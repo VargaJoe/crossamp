@@ -1,7 +1,7 @@
 # Story 02 – WSZ Skin Parser
 
 **Phase:** 1 – Classic Foundation (MVP)  
-**Status:** Not started  
+**Status:** Done ✅  
 **Priority:** Critical  
 **Depends on:** Story 01
 

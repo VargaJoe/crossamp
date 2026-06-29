@@ -24,16 +24,16 @@ Progress tracker for all stories and tasks. Update this file as work progresses.
 
 ### Story 02 – WSZ Skin Parser
 [docs/stories/story02-wsz-skin-parser.md](stories/story02-wsz-skin-parser.md)  
-**Status:** ⬜ Not started
+**Status:** ✅ Done
 
 | # | Task | Status |
 |---|---|---|
-| 2.1 | Add `zip` and `image` crates to `skin_engine` | ⬜ |
-| 2.2 | Implement `SkinAsset` enum and ZIP extraction | ⬜ |
-| 2.3 | Implement fallback placeholder bitmaps | ⬜ |
-| 2.4 | Expose `load_skin(path)` via bridge API | ⬜ |
-| 2.5 | Unit tests with known `.wsz` fixture | ⬜ |
-| 2.6 | Flutter `SkinProvider` + `SkinImageCache` | ⬜ |
+| 2.1 | Add `zip` and `image` crates to `skin_engine` | ✅ |
+| 2.2 | Implement `SkinAsset` enum and ZIP extraction | ✅ |
+| 2.3 | Implement fallback placeholder bitmaps | ✅ |
+| 2.4 | Expose `load_skin(path)` via bridge API | ✅ |
+| 2.5 | Unit tests with known `.wsz` fixture | ✅ |
+| 2.6 | Flutter `SkinProvider` + `SkinImageCache` | ✅ |
 
 ---
 
@@ -200,7 +200,7 @@ Progress tracker for all stories and tasks. Update this file as work progresses.
 | Story | Phase | Status | Priority |
 |---|---|---|---|
 | Story 01 – Project Scaffolding | 1 | ✅ Done | Critical |
-| Story 02 – WSZ Skin Parser | 1 | ⬜ Not started | Critical |
+| Story 02 – WSZ Skin Parser | 1 | ✅ Done | Critical |
 | Story 03 – Main Window Layout | 1 | ⬜ Not started | Critical |
 | Story 04 – Basic Audio Playback | 1 | ⬜ Not started | Critical |
 | Story 05 – Local Library Management | 1 | ⬜ Not started | High |
