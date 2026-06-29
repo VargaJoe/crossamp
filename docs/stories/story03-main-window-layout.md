@@ -1,7 +1,7 @@
 # Story 03 – Main Window Layout
 
 **Phase:** 1 – Classic Foundation (MVP)  
-**Status:** Not started  
+**Status:** In progress  
 **Priority:** Critical  
 **Depends on:** Story 01, Story 02
 
@@ -66,13 +66,13 @@ MainWindow (275×116 Stack)
 ---
 
 ## Tasks
-- [ ] Add `window_manager` dependency and configure fixed window size
-- [ ] Create `WinampCoords` constants file
-- [ ] Implement `MainWindow` widget with `Stack` layout
-- [ ] Implement `SkinBackground` widget (renders `main.bmp`)
-- [ ] Implement `TitleBar` with drag-to-move and close button
-- [ ] Implement `TimeDisplay` using digit sprites
-- [ ] Implement `TrackTitleMarquee` (auto-scrolling)
+- [x] Add `window_manager` dependency and configure fixed window size
+- [x] Create `WinampCoords` constants file
+- [x] Implement `MainWindow` widget with `Stack` layout
+- [x] Implement `SkinBackground` widget (renders `main.bmp`)
+- [x] Implement `TitleBar` with drag-to-move and close button
+- [x] Implement `TimeDisplay` using digit sprites
+- [x] Implement `TrackTitleMarquee` (auto-scrolling)
 - [ ] Verify pixel accuracy against Winamp 2.x screenshot references
 
 ---
