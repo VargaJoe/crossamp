@@ -59,29 +59,23 @@ class _MainWindowPageState extends State<MainWindowPage> {
     final clockText = '$mm:$ss';
     final skin = _skin;
 
-    return ColoredBox(
-      color: Colors.black,
-      child: SizedBox(
-        width: WinampCoords.mainWindowSize.width,
-        height: WinampCoords.mainWindowSize.height,
-        child: Stack(
-          children: [
-            // ── Background ──────────────────────────────────────────────────
-            // Skin loaded: full main.bmp stretched to fit the logical window.
-            // No skin: minimal dark placeholder.
-            if (skin != null)
-              RawImage(
-                image: skin.mainBmp,
-                width: WinampCoords.mainWindowSize.width,
-                height: WinampCoords.mainWindowSize.height,
-                // BoxFit.fill is critical: ui.Image is in physical pixels;
-                // without fill the image would be smaller than the logical
-                // window on high-DPI screens and all hit regions would shift.
-                fit: BoxFit.fill,
-                filterQuality: FilterQuality.none,
-              )
-            else
-              _NoSkinFallback(onOpenSkin: _pickAndLoadSkin),
+    // Stack fills 100% of the Flutter view (= the actual OS window size).
+    // This is robust against DPI-scaling timing: whatever size Flutter reports,
+    // Positioned.fill makes the skin image occupy every pixel of it.
+    return Stack(
+      fit: StackFit.expand,
+      children: [
+        // ── Background ──────────────────────────────────────────────────────
+        if (skin != null)
+          Positioned.fill(
+            child: RawImage(
+              image: skin.mainBmp,
+              fit: BoxFit.fill,
+              filterQuality: FilterQuality.none,
+            ),
+          )
+        else
+          Positioned.fill(child: _NoSkinFallback(onOpenSkin: _pickAndLoadSkin)),
 
             // ── Time display (skin number sprites, no backdrop) ──────────────
             if (skin != null)
@@ -131,8 +125,6 @@ class _MainWindowPageState extends State<MainWindowPage> {
               ),
             ),
           ],
-        ),
-      ),
     );
   }
 }
@@ -146,11 +138,8 @@ class _NoSkinFallback extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return SizedBox(
-      width: WinampCoords.mainWindowSize.width,
-      height: WinampCoords.mainWindowSize.height,
-      child: ColoredBox(
-        color: const Color(0xFF1B1F2E),
+    return ColoredBox(
+      color: const Color(0xFF1B1F2E),
         child: GestureDetector(
           behavior: HitTestBehavior.translucent,
           onPanStart: (_) => windowManager.startDragging(),
@@ -184,7 +173,6 @@ class _NoSkinFallback extends StatelessWidget {
             ],
           ),
         ),
-      ),
     );
   }
 }
