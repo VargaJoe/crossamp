@@ -1,8 +1,17 @@
 #include "flutter_window.h"
 
+#include <dwmapi.h>
 #include <optional>
 
 #include "flutter/generated_plugin_registrant.h"
+
+// DWMWA_WINDOW_CORNER_PREFERENCE is only defined in Windows SDK >= 10.0.22000
+#ifndef DWMWA_WINDOW_CORNER_PREFERENCE
+#define DWMWA_WINDOW_CORNER_PREFERENCE 33
+#endif
+#ifndef DWMWCP_DONOTROUND
+#define DWMWCP_DONOTROUND 1
+#endif
 
 FlutterWindow::FlutterWindow(const flutter::DartProject& project)
     : project_(project) {}
@@ -26,6 +35,11 @@ bool FlutterWindow::OnCreate() {
   }
   RegisterPlugins(flutter_controller_->engine());
   SetChildContent(flutter_controller_->view()->GetNativeWindow());
+
+  // Disable Windows 11 rounded corners so the skin renders pixel-accurate.
+  DWORD cornerPref = DWMWCP_DONOTROUND;
+  DwmSetWindowAttribute(GetHandle(), DWMWA_WINDOW_CORNER_PREFERENCE,
+                        &cornerPref, sizeof(cornerPref));
 
   flutter_controller_->engine()->SetNextFrameCallback([&]() {
     this->Show();
