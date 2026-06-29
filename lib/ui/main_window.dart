@@ -108,25 +108,23 @@ class _MainWindowPageState extends State<MainWindowPage> {
     final seconds = _position.inSeconds.remainder(60).toString().padLeft(2, '0');
     final clockText = '$minutes:$seconds';
 
-    return Scaffold(
-      backgroundColor: Colors.black,
-      body: SizedBox(
-        width: WinampCoords.mainWindowSize.width,
-        height: WinampCoords.mainWindowSize.height,
-        child: Stack(
-          children: [
-            _SkinBackground(skin: _skin, status: _status),
-            _TitleBar(skinLoaded: _skin != null),
-            _TimeDisplay(skin: _skin, text: clockText),
-            _TrackTitleMarquee(
-              skinLoaded: _skin != null,
-              text: _trackTitle,
-              offset: _marqueeOffset,
-            ),
-            _SpectrumPlaceholder(skinLoaded: _skin != null),
-            _ClutterButtons(onTap: _onClutterButtonTap),
-          ],
-        ),
+    return SizedBox(
+      width: WinampCoords.mainWindowSize.width,
+      height: WinampCoords.mainWindowSize.height,
+      child: Stack(
+        children: [
+          _SkinBackground(skin: _skin, status: _status),
+          _ControlButtonsPreview(skin: _skin),
+          _TitleBar(skinLoaded: _skin != null),
+          _TimeDisplay(skin: _skin, text: clockText),
+          _TrackTitleMarquee(
+            skinLoaded: _skin != null,
+            text: _trackTitle,
+            offset: _marqueeOffset,
+          ),
+          _SpectrumPlaceholder(skinLoaded: _skin != null),
+          _ClutterButtons(onTap: _onClutterButtonTap),
+        ],
       ),
     );
   }
@@ -348,7 +346,7 @@ class _TrackTitleMarquee extends StatelessWidget {
 
             final textStyle = TextStyle(
               color: skinLoaded ? const Color(0xFF00FF00) : const Color(0xFF9AC6FF),
-              fontSize: 8,
+              fontSize: 7,
               fontWeight: FontWeight.w500,
             );
 
@@ -421,12 +419,72 @@ class _ClutterButtons extends StatelessWidget {
                 child: Container(
                   width: WinampCoords.clutterButtonWidth,
                   height: WinampCoords.clutterButtonHeight,
+                  alignment: Alignment.center,
                   color: Colors.transparent,
+                  child: Text(
+                    labels[i],
+                    style: const TextStyle(
+                      color: Color(0xFFDDE4F0),
+                      fontSize: 6,
+                      fontWeight: FontWeight.w600,
+                    ),
+                  ),
                 ),
               ),
             ),
         ],
       ),
     );
+  }
+}
+
+class _ControlButtonsPreview extends StatelessWidget {
+  const _ControlButtonsPreview({required this.skin});
+
+  final SkinImageCache? skin;
+
+  @override
+  Widget build(BuildContext context) {
+    if (skin == null) {
+      return const SizedBox.shrink();
+    }
+
+    final strip = skin!.cbuttons;
+    final frameHeight = strip.height / 3;
+
+    return Positioned(
+      left: 16,
+      top: 88,
+      width: strip.width.toDouble(),
+      height: frameHeight,
+      child: CustomPaint(
+        painter: _SpriteSlicePainter(
+          image: strip,
+          source: Rect.fromLTWH(0, 0, strip.width.toDouble(), frameHeight),
+        ),
+      ),
+    );
+  }
+}
+
+class _SpriteSlicePainter extends CustomPainter {
+  _SpriteSlicePainter({required this.image, required this.source});
+
+  final ui.Image image;
+  final Rect source;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    canvas.drawImageRect(
+      image,
+      source,
+      Rect.fromLTWH(0, 0, size.width, size.height),
+      Paint()..filterQuality = FilterQuality.none,
+    );
+  }
+
+  @override
+  bool shouldRepaint(covariant _SpriteSlicePainter oldDelegate) {
+    return oldDelegate.image != image || oldDelegate.source != source;
   }
 }

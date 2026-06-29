@@ -16,14 +16,18 @@ Future<void> main() async {
       minimumSize: windowSize,
       maximumSize: windowSize,
       center: true,
-      backgroundColor: Colors.transparent,
+      backgroundColor: Colors.black,
       skipTaskbar: false,
       titleBarStyle: TitleBarStyle.hidden,
       windowButtonVisibility: false,
     );
 
     await windowManager.waitUntilReadyToShow(options, () async {
+      await windowManager.setAsFrameless();
       await windowManager.setResizable(false);
+      await windowManager.setMaximizable(false);
+      await windowManager.setMinimizable(false);
+      await windowManager.setHasShadow(false);
       await windowManager.show();
       await windowManager.focus();
     });
