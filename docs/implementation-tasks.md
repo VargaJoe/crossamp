@@ -10,15 +10,15 @@ Progress tracker for all stories and tasks. Update this file as work progresses.
 
 ### Story 01 – Project Scaffolding
 [docs/stories/story01-project-scaffolding.md](stories/story01-project-scaffolding.md)  
-**Status:** ⬜ Not started
+**Status:** ✅ Done
 
 | # | Task | Status |
 |---|---|---|
-| 1.1 | Run `flutter create` with multi-platform flags | ⬜ |
-| 1.2 | Initialize Rust workspace with 3 crates | ⬜ |
-| 1.3 | Add `flutter_rust_bridge` to pubspec + Cargo | ⬜ |
-| 1.4 | Implement `ping()` Rust→Flutter smoke test | ⬜ |
-| 1.5 | Document build commands in README | ⬜ |
+| 1.1 | Run `flutter create` with multi-platform flags | ✅ |
+| 1.2 | Initialize Rust workspace with 3 crates | ✅ |
+| 1.3 | Add `flutter_rust_bridge` to pubspec + Cargo | ✅ |
+| 1.4 | Implement `ping()` Rust→Flutter smoke test | ✅ |
+| 1.5 | Document build commands in README | ✅ |
 
 ---
 
@@ -199,7 +199,7 @@ Progress tracker for all stories and tasks. Update this file as work progresses.
 
 | Story | Phase | Status | Priority |
 |---|---|---|---|
-| Story 01 – Project Scaffolding | 1 | ⬜ Not started | Critical |
+| Story 01 – Project Scaffolding | 1 | ✅ Done | Critical |
 | Story 02 – WSZ Skin Parser | 1 | ⬜ Not started | Critical |
 | Story 03 – Main Window Layout | 1 | ⬜ Not started | Critical |
 | Story 04 – Basic Audio Playback | 1 | ⬜ Not started | Critical |
