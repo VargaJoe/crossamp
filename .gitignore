@@ -1,0 +1,145 @@
+# ============================================================
+# CrossAmp – .gitignore
+# Flutter + Rust + ONNX + Android
+# ============================================================
+
+# ------------------------------------------------------------
+# Flutter / Dart
+# ------------------------------------------------------------
+# Build outputs
+build/
+.dart_tool/
+.flutter-plugins
+.flutter-plugins-dependencies
+.packages
+pubspec.lock
+
+# Generated files (flutter_rust_bridge codegen output)
+lib/bridge/bridge_generated.dart
+lib/bridge/bridge_generated.freezed.dart
+lib/bridge/bridge_generated.g.dart
+
+# Dart analysis
+.dart_tool/dart2js/
+
+# IDE
+.idea/
+*.iml
+
+# Flutter web build
+/web/
+
+# Flutter coverage
+coverage/
+
+# ------------------------------------------------------------
+# Rust
+# ------------------------------------------------------------
+native/target/
+**/*.rs.bk
+Cargo.lock
+
+# Cargo registry cache (keep for offline builds if desired, but usually ignored)
+# ~/.cargo/registry is global, not in repo
+
+# Profiling / flamegraph
+perf.data
+perf.data.old
+flamegraph.svg
+
+# ------------------------------------------------------------
+# ONNX / AI Models
+# (Large binary model files should not live in git)
+# ------------------------------------------------------------
+*.onnx
+*.ort
+models/
+assets/models/
+
+# ------------------------------------------------------------
+# Android
+# ------------------------------------------------------------
+**/android/.gradle/
+**/android/captures/
+**/android/gradlew
+**/android/gradlew.bat
+**/android/local.properties
+**/android/GeneratedPluginRegistrant.java
+**/android/app/debug/
+**/android/app/release/
+**/android/app/profile/
+**/android/key.properties
+**/android/*.keystore
+**/android/*.jks
+
+# ------------------------------------------------------------
+# Windows Desktop
+# ------------------------------------------------------------
+**/windows/flutter/generated_plugins.cmake
+**/windows/flutter/generated_plugin_registrant.h
+**/windows/flutter/generated_plugin_registrant.cc
+**/windows/flutter/ephemeral/
+
+# ------------------------------------------------------------
+# Linux Desktop
+# ------------------------------------------------------------
+**/linux/flutter/generated_plugins.cmake
+**/linux/flutter/generated_plugin_registrant.h
+**/linux/flutter/generated_plugin_registrant.cc
+**/linux/flutter/ephemeral/
+
+# ------------------------------------------------------------
+# macOS Desktop (future)
+# ------------------------------------------------------------
+**/macos/Flutter/GeneratedPluginRegistrant.swift
+**/macos/Flutter/ephemeral/
+
+# ------------------------------------------------------------
+# OS Files
+# ------------------------------------------------------------
+.DS_Store
+Thumbs.db
+desktop.ini
+
+# ------------------------------------------------------------
+# IDEs & Editors
+# ------------------------------------------------------------
+.vscode/settings.json
+.vscode/launch.json
+.vscode/tasks.json
+# Keep extensions.json and recommended settings if desired:
+# !.vscode/extensions.json
+
+.idea/
+*.ipr
+*.iws
+*.iml
+*.suo
+*.user
+*.userosscache
+*.sln.docstates
+*.vs/
+
+# ------------------------------------------------------------
+# Environment & Secrets
+# (Never commit secrets, API keys, or OAuth credentials)
+# ------------------------------------------------------------
+.env
+.env.*
+*.pem
+*.key
+secrets.json
+google-services.json
+GoogleService-Info.plist
+
+# ------------------------------------------------------------
+# Logs & Crash Reports
+# ------------------------------------------------------------
+*.log
+crash_reports/
+
+# ------------------------------------------------------------
+# Test Coverage
+# ------------------------------------------------------------
+lcov.info
+coverage/
