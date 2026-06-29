@@ -104,47 +104,28 @@ class _MainWindowPageState extends State<MainWindowPage> {
 
   @override
   Widget build(BuildContext context) {
-    final dpr = MediaQuery.devicePixelRatioOf(context);
-    final scaledWidth = WinampCoords.mainWindowSize.width * dpr;
-    final scaledHeight = WinampCoords.mainWindowSize.height * dpr;
-
     final minutes = _position.inMinutes.remainder(100).toString().padLeft(2, '0');
     final seconds = _position.inSeconds.remainder(60).toString().padLeft(2, '0');
     final clockText = '$minutes:$seconds';
 
     return Scaffold(
-      backgroundColor: const Color(0xFF060606),
-      body: Center(
-        child: SizedBox(
-          width: WinampCoords.mainWindowSize.width,
-          height: WinampCoords.mainWindowSize.height,
-          child: ClipRect(
-            child: Transform.scale(
-              alignment: Alignment.topLeft,
-              scale: 1 / dpr,
-              child: SizedBox(
-                width: scaledWidth,
-                height: scaledHeight,
-                child: Stack(
-                  children: [
-                    _SkinBackground(skin: _skin, dpr: dpr, status: _status),
-                    _TitleBar(dpr: dpr),
-                    _TimeDisplay(skin: _skin, dpr: dpr, text: clockText),
-                    _TrackTitleMarquee(
-                      dpr: dpr,
-                      text: _trackTitle,
-                      offset: _marqueeOffset,
-                    ),
-                    _SpectrumPlaceholder(dpr: dpr),
-                    _ClutterButtons(
-                      dpr: dpr,
-                      onTap: _onClutterButtonTap,
-                    ),
-                  ],
-                ),
-              ),
+      backgroundColor: Colors.black,
+      body: SizedBox(
+        width: WinampCoords.mainWindowSize.width,
+        height: WinampCoords.mainWindowSize.height,
+        child: Stack(
+          children: [
+            _SkinBackground(skin: _skin, status: _status),
+            _TitleBar(skinLoaded: _skin != null),
+            _TimeDisplay(skin: _skin, text: clockText),
+            _TrackTitleMarquee(
+              skinLoaded: _skin != null,
+              text: _trackTitle,
+              offset: _marqueeOffset,
             ),
-          ),
+            _SpectrumPlaceholder(skinLoaded: _skin != null),
+            _ClutterButtons(onTap: _onClutterButtonTap),
+          ],
         ),
       ),
     );
@@ -154,20 +135,18 @@ class _MainWindowPageState extends State<MainWindowPage> {
 class _SkinBackground extends StatelessWidget {
   const _SkinBackground({
     required this.skin,
-    required this.dpr,
     required this.status,
   });
 
   final SkinImageCache? skin;
-  final double dpr;
   final String status;
 
   @override
   Widget build(BuildContext context) {
     if (skin == null) {
       return Container(
-        width: WinampCoords.mainWindowSize.width * dpr,
-        height: WinampCoords.mainWindowSize.height * dpr,
+        width: WinampCoords.mainWindowSize.width,
+        height: WinampCoords.mainWindowSize.height,
         decoration: const BoxDecoration(
           gradient: LinearGradient(
             begin: Alignment.topLeft,
@@ -176,15 +155,15 @@ class _SkinBackground extends StatelessWidget {
           ),
         ),
         child: Padding(
-          padding: EdgeInsets.all(8 * dpr),
+          padding: const EdgeInsets.all(8),
           child: Align(
             alignment: Alignment.bottomLeft,
             child: Text(
               status,
-              style: TextStyle(
+              style: const TextStyle(
                 fontFamily: 'monospace',
-                color: const Color(0xFFE6E6E6),
-                fontSize: 8 * dpr,
+                color: Color(0xFFE6E6E6),
+                fontSize: 8,
               ),
             ),
           ),
@@ -194,58 +173,57 @@ class _SkinBackground extends StatelessWidget {
 
     return RawImage(
       image: skin!.mainBmp,
-      width: WinampCoords.mainWindowSize.width * dpr,
-      height: WinampCoords.mainWindowSize.height * dpr,
-      fit: BoxFit.fill,
+      width: WinampCoords.mainWindowSize.width,
+      height: WinampCoords.mainWindowSize.height,
+      fit: BoxFit.none,
       filterQuality: FilterQuality.none,
     );
   }
 }
 
 class _TitleBar extends StatelessWidget {
-  const _TitleBar({required this.dpr});
+  const _TitleBar({required this.skinLoaded});
 
-  final double dpr;
+  final bool skinLoaded;
 
   @override
   Widget build(BuildContext context) {
-    final titleRect = _scaleRect(WinampCoords.titleBarRect, dpr);
-
     return Positioned.fromRect(
-      rect: titleRect,
+      rect: WinampCoords.titleBarRect,
       child: GestureDetector(
         behavior: HitTestBehavior.translucent,
         onPanStart: (_) => windowManager.startDragging(),
         child: Stack(
           children: [
-            Positioned(
-              left: 8 * dpr,
-              top: 2 * dpr,
-              child: Text(
-                'CrossAmp',
-                style: TextStyle(
-                  color: const Color(0xFFCCCED4),
-                  fontSize: 8 * dpr,
-                  fontWeight: FontWeight.w600,
+            if (!skinLoaded)
+              const Positioned(
+                left: 8,
+                top: 2,
+                child: Text(
+                  'CrossAmp',
+                  style: TextStyle(
+                    color: Color(0xFFCCCED4),
+                    fontSize: 8,
+                    fontWeight: FontWeight.w600,
+                  ),
                 ),
               ),
-            ),
             Positioned(
-              left: 264 * dpr,
-              top: 3 * dpr,
-              width: 9 * dpr,
-              height: 9 * dpr,
+              left: 264,
+              top: 3,
+              width: 9,
+              height: 9,
               child: GestureDetector(
                 behavior: HitTestBehavior.opaque,
                 onTap: windowManager.close,
                 child: Container(
-                  color: const Color(0xFF7B2026),
+                  color: skinLoaded ? Colors.transparent : const Color(0xFF7B2026),
                   alignment: Alignment.center,
                   child: Text(
                     'x',
                     style: TextStyle(
-                      color: Colors.white,
-                      fontSize: 7 * dpr,
+                      color: skinLoaded ? Colors.transparent : Colors.white,
+                      fontSize: 7,
                     ),
                   ),
                 ),
@@ -261,18 +239,16 @@ class _TitleBar extends StatelessWidget {
 class _TimeDisplay extends StatelessWidget {
   const _TimeDisplay({
     required this.skin,
-    required this.dpr,
     required this.text,
   });
 
   final SkinImageCache? skin;
-  final double dpr;
   final String text;
 
   @override
   Widget build(BuildContext context) {
     return Positioned.fromRect(
-      rect: _scaleRect(WinampCoords.timeDisplayRect, dpr),
+      rect: WinampCoords.timeDisplayRect,
       child: CustomPaint(
         painter: _SpriteTimePainter(skin: skin, text: text),
         child: const SizedBox.expand(),
@@ -289,10 +265,9 @@ class _SpriteTimePainter extends CustomPainter {
 
   @override
   void paint(Canvas canvas, Size size) {
-    final backdrop = Paint()..color = const Color(0xFF16181F);
-    canvas.drawRect(Offset.zero & size, backdrop);
-
     if (skin == null) {
+      final backdrop = Paint()..color = const Color(0xFF16181F);
+      canvas.drawRect(Offset.zero & size, backdrop);
       _paintFallbackText(canvas, size, text);
       return;
     }
@@ -350,32 +325,30 @@ class _SpriteTimePainter extends CustomPainter {
 
 class _TrackTitleMarquee extends StatelessWidget {
   const _TrackTitleMarquee({
-    required this.dpr,
+    required this.skinLoaded,
     required this.text,
     required this.offset,
   });
 
-  final double dpr;
+  final bool skinLoaded;
   final String text;
   final double offset;
 
   @override
   Widget build(BuildContext context) {
-    final scaledRect = _scaleRect(WinampCoords.titleMarqueeRect, dpr);
-
     return Positioned.fromRect(
-      rect: scaledRect,
+      rect: WinampCoords.titleMarqueeRect,
       child: ClipRect(
         child: LayoutBuilder(
           builder: (context, constraints) {
             final width = constraints.maxWidth;
-            final contentWidth = text.length * (6.7 * dpr);
-            final loop = math.max(width + contentWidth + (16 * dpr), 1);
+            final contentWidth = text.length * 6.7;
+            final loop = math.max(width + contentWidth + 16, 1);
             final x = width - (offset % loop);
 
             final textStyle = TextStyle(
-              color: const Color(0xFF9AC6FF),
-              fontSize: 8 * dpr,
+              color: skinLoaded ? const Color(0xFF00FF00) : const Color(0xFF9AC6FF),
+              fontSize: 8,
               fontWeight: FontWeight.w500,
             );
 
@@ -387,7 +360,7 @@ class _TrackTitleMarquee extends StatelessWidget {
                   child: Text(text, style: textStyle, maxLines: 1),
                 ),
                 Positioned(
-                  left: x + contentWidth + (16 * dpr),
+                  left: x + contentWidth + 16,
                   top: 0,
                   child: Text(text, style: textStyle, maxLines: 1),
                 ),
@@ -401,18 +374,20 @@ class _TrackTitleMarquee extends StatelessWidget {
 }
 
 class _SpectrumPlaceholder extends StatelessWidget {
-  const _SpectrumPlaceholder({required this.dpr});
+  const _SpectrumPlaceholder({required this.skinLoaded});
 
-  final double dpr;
+  final bool skinLoaded;
 
   @override
   Widget build(BuildContext context) {
     return Positioned.fromRect(
-      rect: _scaleRect(WinampCoords.spectrumRect, dpr),
+      rect: WinampCoords.spectrumRect,
       child: Container(
         decoration: BoxDecoration(
-          color: const Color(0xFF2C2F37),
-          border: Border.all(color: const Color(0xFF4A4F5C), width: 1.0),
+          color: skinLoaded ? Colors.transparent : const Color(0xFF2C2F37),
+          border: skinLoaded
+              ? null
+              : Border.all(color: const Color(0xFF4A4F5C), width: 1.0),
         ),
       ),
     );
@@ -420,12 +395,8 @@ class _SpectrumPlaceholder extends StatelessWidget {
 }
 
 class _ClutterButtons extends StatelessWidget {
-  const _ClutterButtons({
-    required this.dpr,
-    required this.onTap,
-  });
+  const _ClutterButtons({required this.onTap});
 
-  final double dpr;
   final void Function(String key) onTap;
 
   @override
@@ -433,8 +404,8 @@ class _ClutterButtons extends StatelessWidget {
     const labels = ['O', 'A', 'I', 'D', 'V'];
 
     return Positioned(
-      left: WinampCoords.clutterButtonsStartX * dpr,
-      top: WinampCoords.clutterButtonsY * dpr,
+      left: WinampCoords.clutterButtonsStartX,
+      top: WinampCoords.clutterButtonsY,
       child: Row(
         children: [
           for (var i = 0; i < labels.length; i++)
@@ -442,23 +413,15 @@ class _ClutterButtons extends StatelessWidget {
               padding: EdgeInsets.only(
                 right: i == labels.length - 1
                     ? 0
-                    : WinampCoords.clutterButtonsGap * dpr,
+                    : WinampCoords.clutterButtonsGap,
               ),
               child: GestureDetector(
                 behavior: HitTestBehavior.opaque,
                 onTap: () => onTap(labels[i]),
                 child: Container(
-                  width: WinampCoords.clutterButtonWidth * dpr,
-                  height: WinampCoords.clutterButtonHeight * dpr,
-                  alignment: Alignment.center,
-                  color: const Color(0xFF2A2F37),
-                  child: Text(
-                    labels[i],
-                    style: TextStyle(
-                      color: const Color(0xFFD5D8E0),
-                      fontSize: 6 * dpr,
-                    ),
-                  ),
+                  width: WinampCoords.clutterButtonWidth,
+                  height: WinampCoords.clutterButtonHeight,
+                  color: Colors.transparent,
                 ),
               ),
             ),
@@ -466,13 +429,4 @@ class _ClutterButtons extends StatelessWidget {
       ),
     );
   }
-}
-
-Rect _scaleRect(Rect rect, double scale) {
-  return Rect.fromLTWH(
-    rect.left * scale,
-    rect.top * scale,
-    rect.width * scale,
-    rect.height * scale,
-  );
 }
