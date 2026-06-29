@@ -1,7 +1,7 @@
 # Story 01 – Project Scaffolding
 
 **Phase:** 1 – Classic Foundation (MVP)  
-**Status:** Not started  
+**Status:** Done ✅  
 **Priority:** Critical (blocks everything else)
 
 ---

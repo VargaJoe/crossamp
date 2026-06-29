@@ -1,0 +1,12 @@
+[package]
+name = "rust_lib_cross_amp"
+version.workspace = true
+edition.workspace = true
+authors.workspace = true
+license.workspace = true
+
+[lib]
+crate-type = ["staticlib", "cdylib", "lib"]
+
+[dependencies]
+flutter_rust_bridge = "=2.12.0"

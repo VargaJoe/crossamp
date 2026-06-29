@@ -106,6 +106,18 @@ flutter test          # Dart unit tests
 cargo test            # Rust unit tests (from native/ directory)
 ```
 
+Unified test runner (recommended on Windows):
+
+```powershell
+./tests/run-tests.ps1
+```
+
+Optional: skip dependency refresh when already up to date:
+
+```powershell
+./tests/run-tests.ps1 -SkipPubGet
+```
+
 ---
 
 ## Branch Strategy
