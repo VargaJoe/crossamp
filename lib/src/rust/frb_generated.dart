@@ -4,6 +4,7 @@
 // ignore_for_file: unused_import, unused_element, unnecessary_import, duplicate_ignore, invalid_use_of_internal_member, annotate_overrides, non_constant_identifier_names, curly_braces_in_flow_control_structures, prefer_const_literals_to_create_immutables, unused_field
 
 import 'api/simple.dart';
+import 'api/skin.dart';
 import 'dart:async';
 import 'dart:convert';
 import 'frb_generated.dart';
@@ -70,7 +71,7 @@ class RustLib extends BaseEntrypoint<RustLibApi, RustLibApiImpl, RustLibWire> {
   String get codegenVersion => '2.12.0';
 
   @override
-  int get rustContentHash => -1895901131;
+  int get rustContentHash => 1884816578;
 
   static const kDefaultExternalLibraryLoaderConfig =
       ExternalLibraryLoaderConfig(
@@ -83,6 +84,10 @@ class RustLib extends BaseEntrypoint<RustLibApi, RustLibApiImpl, RustLibWire> {
 
 abstract class RustLibApi extends BaseApi {
   Future<void> crateApiSimpleInitApp();
+
+  SkinDataDto crateApiSkinLoadSkinFromBytes({required List<int> data});
+
+  SkinDataDto crateApiSkinLoadSkinFromFile({required String path});
 
   String crateApiSimplePing({required String value});
 }
@@ -119,12 +124,60 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
       );
 
   @override
+  SkinDataDto crateApiSkinLoadSkinFromBytes({required List<int> data}) {
+    return handler.executeSync(SyncTask(
+      callFfi: () {
+        final serializer = SseSerializer(generalizedFrbRustBinding);
+        sse_encode_list_prim_u_8_loose(data, serializer);
+        return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 2)!;
+      },
+      codec: SseCodec(
+        decodeSuccessData: sse_decode_skin_data_dto,
+        decodeErrorData: sse_decode_AnyhowException,
+      ),
+      constMeta: kCrateApiSkinLoadSkinFromBytesConstMeta,
+      argValues: [data],
+      apiImpl: this,
+    ));
+  }
+
+  TaskConstMeta get kCrateApiSkinLoadSkinFromBytesConstMeta =>
+      const TaskConstMeta(
+        debugName: "load_skin_from_bytes",
+        argNames: ["data"],
+      );
+
+  @override
+  SkinDataDto crateApiSkinLoadSkinFromFile({required String path}) {
+    return handler.executeSync(SyncTask(
+      callFfi: () {
+        final serializer = SseSerializer(generalizedFrbRustBinding);
+        sse_encode_String(path, serializer);
+        return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 3)!;
+      },
+      codec: SseCodec(
+        decodeSuccessData: sse_decode_skin_data_dto,
+        decodeErrorData: sse_decode_AnyhowException,
+      ),
+      constMeta: kCrateApiSkinLoadSkinFromFileConstMeta,
+      argValues: [path],
+      apiImpl: this,
+    ));
+  }
+
+  TaskConstMeta get kCrateApiSkinLoadSkinFromFileConstMeta =>
+      const TaskConstMeta(
+        debugName: "load_skin_from_file",
+        argNames: ["path"],
+      );
+
+  @override
   String crateApiSimplePing({required String value}) {
     return handler.executeSync(SyncTask(
       callFfi: () {
         final serializer = SseSerializer(generalizedFrbRustBinding);
         sse_encode_String(value, serializer);
-        return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 2)!;
+        return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 4)!;
       },
       codec: SseCodec(
         decodeSuccessData: sse_decode_String,
@@ -142,15 +195,69 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
       );
 
   @protected
+  AnyhowException dco_decode_AnyhowException(dynamic raw) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    return AnyhowException(raw as String);
+  }
+
+  @protected
   String dco_decode_String(dynamic raw) {
     // Codec=Dco (DartCObject based), see doc to use other codecs
     return raw as String;
   }
 
   @protected
+  BitmapDto dco_decode_bitmap_dto(dynamic raw) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    final arr = raw as List<dynamic>;
+    if (arr.length != 3)
+      throw Exception('unexpected arr length: expect 3 but see ${arr.length}');
+    return BitmapDto(
+      rgba: dco_decode_list_prim_u_8_strict(arr[0]),
+      width: dco_decode_u_32(arr[1]),
+      height: dco_decode_u_32(arr[2]),
+    );
+  }
+
+  @protected
+  List<int> dco_decode_list_prim_u_8_loose(dynamic raw) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    return raw as List<int>;
+  }
+
+  @protected
   Uint8List dco_decode_list_prim_u_8_strict(dynamic raw) {
     // Codec=Dco (DartCObject based), see doc to use other codecs
     return raw as Uint8List;
+  }
+
+  @protected
+  SkinDataDto dco_decode_skin_data_dto(dynamic raw) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    final arr = raw as List<dynamic>;
+    if (arr.length != 13)
+      throw Exception('unexpected arr length: expect 13 but see ${arr.length}');
+    return SkinDataDto(
+      mainBmp: dco_decode_bitmap_dto(arr[0]),
+      cbuttons: dco_decode_bitmap_dto(arr[1]),
+      titleBar: dco_decode_bitmap_dto(arr[2]),
+      posBar: dco_decode_bitmap_dto(arr[3]),
+      numbers: dco_decode_bitmap_dto(arr[4]),
+      playPaus: dco_decode_bitmap_dto(arr[5]),
+      shufRep: dco_decode_bitmap_dto(arr[6]),
+      volume: dco_decode_bitmap_dto(arr[7]),
+      balance: dco_decode_bitmap_dto(arr[8]),
+      eqMain: dco_decode_bitmap_dto(arr[9]),
+      pledit: dco_decode_bitmap_dto(arr[10]),
+      monoster: dco_decode_bitmap_dto(arr[11]),
+      text: dco_decode_bitmap_dto(arr[12]),
+    );
+  }
+
+  @protected
+  int dco_decode_u_32(dynamic raw) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    return raw as int;
   }
 
   @protected
@@ -166,6 +273,13 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   }
 
   @protected
+  AnyhowException sse_decode_AnyhowException(SseDeserializer deserializer) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    var inner = sse_decode_String(deserializer);
+    return AnyhowException(inner);
+  }
+
+  @protected
   String sse_decode_String(SseDeserializer deserializer) {
     // Codec=Sse (Serialization based), see doc to use other codecs
     var inner = sse_decode_list_prim_u_8_strict(deserializer);
@@ -173,10 +287,64 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   }
 
   @protected
+  BitmapDto sse_decode_bitmap_dto(SseDeserializer deserializer) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    var var_rgba = sse_decode_list_prim_u_8_strict(deserializer);
+    var var_width = sse_decode_u_32(deserializer);
+    var var_height = sse_decode_u_32(deserializer);
+    return BitmapDto(rgba: var_rgba, width: var_width, height: var_height);
+  }
+
+  @protected
+  List<int> sse_decode_list_prim_u_8_loose(SseDeserializer deserializer) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    var len_ = sse_decode_i_32(deserializer);
+    return deserializer.buffer.getUint8List(len_);
+  }
+
+  @protected
   Uint8List sse_decode_list_prim_u_8_strict(SseDeserializer deserializer) {
     // Codec=Sse (Serialization based), see doc to use other codecs
     var len_ = sse_decode_i_32(deserializer);
     return deserializer.buffer.getUint8List(len_);
+  }
+
+  @protected
+  SkinDataDto sse_decode_skin_data_dto(SseDeserializer deserializer) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    var var_mainBmp = sse_decode_bitmap_dto(deserializer);
+    var var_cbuttons = sse_decode_bitmap_dto(deserializer);
+    var var_titleBar = sse_decode_bitmap_dto(deserializer);
+    var var_posBar = sse_decode_bitmap_dto(deserializer);
+    var var_numbers = sse_decode_bitmap_dto(deserializer);
+    var var_playPaus = sse_decode_bitmap_dto(deserializer);
+    var var_shufRep = sse_decode_bitmap_dto(deserializer);
+    var var_volume = sse_decode_bitmap_dto(deserializer);
+    var var_balance = sse_decode_bitmap_dto(deserializer);
+    var var_eqMain = sse_decode_bitmap_dto(deserializer);
+    var var_pledit = sse_decode_bitmap_dto(deserializer);
+    var var_monoster = sse_decode_bitmap_dto(deserializer);
+    var var_text = sse_decode_bitmap_dto(deserializer);
+    return SkinDataDto(
+        mainBmp: var_mainBmp,
+        cbuttons: var_cbuttons,
+        titleBar: var_titleBar,
+        posBar: var_posBar,
+        numbers: var_numbers,
+        playPaus: var_playPaus,
+        shufRep: var_shufRep,
+        volume: var_volume,
+        balance: var_balance,
+        eqMain: var_eqMain,
+        pledit: var_pledit,
+        monoster: var_monoster,
+        text: var_text);
+  }
+
+  @protected
+  int sse_decode_u_32(SseDeserializer deserializer) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    return deserializer.buffer.getUint32();
   }
 
   @protected
@@ -203,9 +371,33 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   }
 
   @protected
+  void sse_encode_AnyhowException(
+      AnyhowException self, SseSerializer serializer) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    sse_encode_String(self.message, serializer);
+  }
+
+  @protected
   void sse_encode_String(String self, SseSerializer serializer) {
     // Codec=Sse (Serialization based), see doc to use other codecs
     sse_encode_list_prim_u_8_strict(utf8.encoder.convert(self), serializer);
+  }
+
+  @protected
+  void sse_encode_bitmap_dto(BitmapDto self, SseSerializer serializer) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    sse_encode_list_prim_u_8_strict(self.rgba, serializer);
+    sse_encode_u_32(self.width, serializer);
+    sse_encode_u_32(self.height, serializer);
+  }
+
+  @protected
+  void sse_encode_list_prim_u_8_loose(
+      List<int> self, SseSerializer serializer) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    sse_encode_i_32(self.length, serializer);
+    serializer.buffer
+        .putUint8List(self is Uint8List ? self : Uint8List.fromList(self));
   }
 
   @protected
@@ -214,6 +406,30 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     // Codec=Sse (Serialization based), see doc to use other codecs
     sse_encode_i_32(self.length, serializer);
     serializer.buffer.putUint8List(self);
+  }
+
+  @protected
+  void sse_encode_skin_data_dto(SkinDataDto self, SseSerializer serializer) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    sse_encode_bitmap_dto(self.mainBmp, serializer);
+    sse_encode_bitmap_dto(self.cbuttons, serializer);
+    sse_encode_bitmap_dto(self.titleBar, serializer);
+    sse_encode_bitmap_dto(self.posBar, serializer);
+    sse_encode_bitmap_dto(self.numbers, serializer);
+    sse_encode_bitmap_dto(self.playPaus, serializer);
+    sse_encode_bitmap_dto(self.shufRep, serializer);
+    sse_encode_bitmap_dto(self.volume, serializer);
+    sse_encode_bitmap_dto(self.balance, serializer);
+    sse_encode_bitmap_dto(self.eqMain, serializer);
+    sse_encode_bitmap_dto(self.pledit, serializer);
+    sse_encode_bitmap_dto(self.monoster, serializer);
+    sse_encode_bitmap_dto(self.text, serializer);
+  }
+
+  @protected
+  void sse_encode_u_32(int self, SseSerializer serializer) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    serializer.buffer.putUint32(self);
   }
 
   @protected

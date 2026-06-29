@@ -10,3 +10,5 @@ crate-type = ["staticlib", "cdylib", "lib"]
 
 [dependencies]
 flutter_rust_bridge = "=2.12.0"
+skin_engine = { path = "../skin_engine" }
+anyhow = "1"
