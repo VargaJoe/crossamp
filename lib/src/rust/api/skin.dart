@@ -9,7 +9,7 @@ import 'package:flutter_rust_bridge/flutter_rust_bridge_for_generated.dart';
 // These functions are ignored because they are not marked as `pub`: `bitmap_to_dto`, `skin_to_dto`
 
 /// Load and parse a `.wsz` skin file from the given absolute path.
-/// Every missing asset slot is filled with a fallback so all 9 bitmaps are always present.
+/// Every missing asset slot is filled with a fallback so all expected bitmaps are always present.
 SkinDataDto loadSkinFromFile({required String path}) =>
     RustLib.instance.api.crateApiSkinLoadSkinFromFile(path: path);
 
@@ -43,7 +43,7 @@ class BitmapDto {
           height == other.height;
 }
 
-/// All 9 required bitmaps for a loaded Winamp skin.
+/// Core and extended bitmaps for a loaded Winamp skin.
 class SkinDataDto {
   final BitmapDto mainBmp;
   final BitmapDto cbuttons;
@@ -54,6 +54,10 @@ class SkinDataDto {
   final BitmapDto shufRep;
   final BitmapDto volume;
   final BitmapDto balance;
+  final BitmapDto eqMain;
+  final BitmapDto pledit;
+  final BitmapDto monoster;
+  final BitmapDto text;
 
   const SkinDataDto({
     required this.mainBmp,
@@ -65,6 +69,10 @@ class SkinDataDto {
     required this.shufRep,
     required this.volume,
     required this.balance,
+    required this.eqMain,
+    required this.pledit,
+    required this.monoster,
+    required this.text,
   });
 
   @override
@@ -77,7 +85,11 @@ class SkinDataDto {
       playPaus.hashCode ^
       shufRep.hashCode ^
       volume.hashCode ^
-      balance.hashCode;
+      balance.hashCode ^
+      eqMain.hashCode ^
+      pledit.hashCode ^
+      monoster.hashCode ^
+      text.hashCode;
 
   @override
   bool operator ==(Object other) =>
@@ -92,5 +104,9 @@ class SkinDataDto {
           playPaus == other.playPaus &&
           shufRep == other.shufRep &&
           volume == other.volume &&
-          balance == other.balance;
+          balance == other.balance &&
+          eqMain == other.eqMain &&
+          pledit == other.pledit &&
+          monoster == other.monoster &&
+          text == other.text;
 }

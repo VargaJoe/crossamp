@@ -235,8 +235,8 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   SkinDataDto dco_decode_skin_data_dto(dynamic raw) {
     // Codec=Dco (DartCObject based), see doc to use other codecs
     final arr = raw as List<dynamic>;
-    if (arr.length != 9)
-      throw Exception('unexpected arr length: expect 9 but see ${arr.length}');
+    if (arr.length != 13)
+      throw Exception('unexpected arr length: expect 13 but see ${arr.length}');
     return SkinDataDto(
       mainBmp: dco_decode_bitmap_dto(arr[0]),
       cbuttons: dco_decode_bitmap_dto(arr[1]),
@@ -247,6 +247,10 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
       shufRep: dco_decode_bitmap_dto(arr[6]),
       volume: dco_decode_bitmap_dto(arr[7]),
       balance: dco_decode_bitmap_dto(arr[8]),
+      eqMain: dco_decode_bitmap_dto(arr[9]),
+      pledit: dco_decode_bitmap_dto(arr[10]),
+      monoster: dco_decode_bitmap_dto(arr[11]),
+      text: dco_decode_bitmap_dto(arr[12]),
     );
   }
 
@@ -317,6 +321,10 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     var var_shufRep = sse_decode_bitmap_dto(deserializer);
     var var_volume = sse_decode_bitmap_dto(deserializer);
     var var_balance = sse_decode_bitmap_dto(deserializer);
+    var var_eqMain = sse_decode_bitmap_dto(deserializer);
+    var var_pledit = sse_decode_bitmap_dto(deserializer);
+    var var_monoster = sse_decode_bitmap_dto(deserializer);
+    var var_text = sse_decode_bitmap_dto(deserializer);
     return SkinDataDto(
         mainBmp: var_mainBmp,
         cbuttons: var_cbuttons,
@@ -326,7 +334,11 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
         playPaus: var_playPaus,
         shufRep: var_shufRep,
         volume: var_volume,
-        balance: var_balance);
+        balance: var_balance,
+        eqMain: var_eqMain,
+        pledit: var_pledit,
+        monoster: var_monoster,
+        text: var_text);
   }
 
   @protected
@@ -408,6 +420,10 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     sse_encode_bitmap_dto(self.shufRep, serializer);
     sse_encode_bitmap_dto(self.volume, serializer);
     sse_encode_bitmap_dto(self.balance, serializer);
+    sse_encode_bitmap_dto(self.eqMain, serializer);
+    sse_encode_bitmap_dto(self.pledit, serializer);
+    sse_encode_bitmap_dto(self.monoster, serializer);
+    sse_encode_bitmap_dto(self.text, serializer);
   }
 
   @protected

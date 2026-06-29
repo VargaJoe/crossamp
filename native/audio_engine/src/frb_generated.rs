@@ -231,6 +231,10 @@ impl SseDecode for crate::api::skin::SkinDataDto {
         let mut var_shufRep = <crate::api::skin::BitmapDto>::sse_decode(deserializer);
         let mut var_volume = <crate::api::skin::BitmapDto>::sse_decode(deserializer);
         let mut var_balance = <crate::api::skin::BitmapDto>::sse_decode(deserializer);
+        let mut var_eqMain = <crate::api::skin::BitmapDto>::sse_decode(deserializer);
+        let mut var_pledit = <crate::api::skin::BitmapDto>::sse_decode(deserializer);
+        let mut var_monoster = <crate::api::skin::BitmapDto>::sse_decode(deserializer);
+        let mut var_text = <crate::api::skin::BitmapDto>::sse_decode(deserializer);
         return crate::api::skin::SkinDataDto {
             main_bmp: var_mainBmp,
             cbuttons: var_cbuttons,
@@ -241,6 +245,10 @@ impl SseDecode for crate::api::skin::SkinDataDto {
             shuf_rep: var_shufRep,
             volume: var_volume,
             balance: var_balance,
+            eq_main: var_eqMain,
+            pledit: var_pledit,
+            monoster: var_monoster,
+            text: var_text,
         };
     }
 }
@@ -341,6 +349,10 @@ impl flutter_rust_bridge::IntoDart for crate::api::skin::SkinDataDto {
             self.shuf_rep.into_into_dart().into_dart(),
             self.volume.into_into_dart().into_dart(),
             self.balance.into_into_dart().into_dart(),
+            self.eq_main.into_into_dart().into_dart(),
+            self.pledit.into_into_dart().into_dart(),
+            self.monoster.into_into_dart().into_dart(),
+            self.text.into_into_dart().into_dart(),
         ]
         .into_dart()
     }
@@ -399,6 +411,10 @@ impl SseEncode for crate::api::skin::SkinDataDto {
         <crate::api::skin::BitmapDto>::sse_encode(self.shuf_rep, serializer);
         <crate::api::skin::BitmapDto>::sse_encode(self.volume, serializer);
         <crate::api::skin::BitmapDto>::sse_encode(self.balance, serializer);
+        <crate::api::skin::BitmapDto>::sse_encode(self.eq_main, serializer);
+        <crate::api::skin::BitmapDto>::sse_encode(self.pledit, serializer);
+        <crate::api::skin::BitmapDto>::sse_encode(self.monoster, serializer);
+        <crate::api::skin::BitmapDto>::sse_encode(self.text, serializer);
     }
 }
 

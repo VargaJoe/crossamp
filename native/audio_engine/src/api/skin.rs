@@ -12,7 +12,7 @@ pub struct BitmapDto {
     pub height: u32,
 }
 
-/// All 9 required bitmaps for a loaded Winamp skin.
+/// Core and extended bitmaps for a loaded Winamp skin.
 pub struct SkinDataDto {
     pub main_bmp:  BitmapDto,
     pub cbuttons:  BitmapDto,
@@ -23,10 +23,14 @@ pub struct SkinDataDto {
     pub shuf_rep:  BitmapDto,
     pub volume:    BitmapDto,
     pub balance:   BitmapDto,
+    pub eq_main:   BitmapDto,
+    pub pledit:    BitmapDto,
+    pub monoster:  BitmapDto,
+    pub text:      BitmapDto,
 }
 
 /// Load and parse a `.wsz` skin file from the given absolute path.
-/// Every missing asset slot is filled with a fallback so all 9 bitmaps are always present.
+/// Every missing asset slot is filled with a fallback so all expected bitmaps are always present.
 #[frb(sync)]
 pub fn load_skin_from_file(path: String) -> Result<SkinDataDto> {
     let skin = skin_engine::load_skin(&path)
@@ -58,5 +62,9 @@ fn skin_to_dto(skin: skin_engine::SkinData) -> SkinDataDto {
         shuf_rep:  bitmap_to_dto(skin.get(ShufRep)),
         volume:    bitmap_to_dto(skin.get(Volume)),
         balance:   bitmap_to_dto(skin.get(Balance)),
+        eq_main:   bitmap_to_dto(skin.get(EqMain)),
+        pledit:    bitmap_to_dto(skin.get(Pledit)),
+        monoster:  bitmap_to_dto(skin.get(Monoster)),
+        text:      bitmap_to_dto(skin.get(Text)),
     }
 }

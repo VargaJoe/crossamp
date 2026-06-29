@@ -15,6 +15,10 @@ pub enum SkinAsset {
     ShufRep,
     Volume,
     Balance,
+    EqMain,
+    Pledit,
+    Monoster,
+    Text,
 }
 
 impl SkinAsset {
@@ -30,6 +34,10 @@ impl SkinAsset {
             SkinAsset::ShufRep   => "shufrep.bmp",
             SkinAsset::Volume    => "volume.bmp",
             SkinAsset::Balance   => "balance.bmp",
+            SkinAsset::EqMain    => "eqmain.bmp",
+            SkinAsset::Pledit    => "pledit.bmp",
+            SkinAsset::Monoster  => "monoster.bmp",
+            SkinAsset::Text      => "text.bmp",
         }
     }
 
@@ -45,6 +53,10 @@ impl SkinAsset {
             SkinAsset::ShufRep,
             SkinAsset::Volume,
             SkinAsset::Balance,
+            SkinAsset::EqMain,
+            SkinAsset::Pledit,
+            SkinAsset::Monoster,
+            SkinAsset::Text,
         ]
     }
 
@@ -61,6 +73,10 @@ impl SkinAsset {
             SkinAsset::ShufRep   => (168,  28),
             SkinAsset::Volume    => ( 68,  417),
             SkinAsset::Balance   => ( 38,  422),
+            SkinAsset::EqMain    => (275, 116),
+            SkinAsset::Pledit    => (275, 116),
+            SkinAsset::Monoster  => ( 56,  12),
+            SkinAsset::Text      => (153,  18),
         }
     }
 }

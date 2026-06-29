@@ -1,130 +1,7 @@
-// The original content is temporarily commented out to allow generating a self-contained demo - feel free to uncomment later.
-
-// import 'package:flutter/material.dart';
-//
-// void main() {
-//   runApp(const MyApp());
-// }
-//
-// class MyApp extends StatelessWidget {
-//   const MyApp({super.key});
-//
-//   // This widget is the root of your application.
-//   @override
-//   Widget build(BuildContext context) {
-//     return MaterialApp(
-//       title: 'Flutter Demo',
-//       theme: ThemeData(
-//         // This is the theme of your application.
-//         //
-//         // TRY THIS: Try running your application with "flutter run". You'll see
-//         // the application has a purple toolbar. Then, without quitting the app,
-//         // try changing the seedColor in the colorScheme below to Colors.green
-//         // and then invoke "hot reload" (save your changes or press the "hot
-//         // reload" button in a Flutter-supported IDE, or press "r" if you used
-//         // the command line to start the app).
-//         //
-//         // Notice that the counter didn't reset back to zero; the application
-//         // state is not lost during the reload. To reset the state, use hot
-//         // restart instead.
-//         //
-//         // This works for code too, not just values: Most code changes can be
-//         // tested with just a hot reload.
-//         colorScheme: ColorScheme.fromSeed(seedColor: Colors.deepPurple),
-//       ),
-//       home: const MyHomePage(title: 'Flutter Demo Home Page'),
-//     );
-//   }
-// }
-//
-// class MyHomePage extends StatefulWidget {
-//   const MyHomePage({super.key, required this.title});
-//
-//   // This widget is the home page of your application. It is stateful, meaning
-//   // that it has a State object (defined below) that contains fields that affect
-//   // how it looks.
-//
-//   // This class is the configuration for the state. It holds the values (in this
-//   // case the title) provided by the parent (in this case the App widget) and
-//   // used by the build method of the State. Fields in a Widget subclass are
-//   // always marked "final".
-//
-//   final String title;
-//
-//   @override
-//   State<MyHomePage> createState() => _MyHomePageState();
-// }
-//
-// class _MyHomePageState extends State<MyHomePage> {
-//   int _counter = 0;
-//
-//   void _incrementCounter() {
-//     setState(() {
-//       // This call to setState tells the Flutter framework that something has
-//       // changed in this State, which causes it to rerun the build method below
-//       // so that the display can reflect the updated values. If we changed
-//       // _counter without calling setState(), then the build method would not be
-//       // called again, and so nothing would appear to happen.
-//       _counter++;
-//     });
-//   }
-//
-//   @override
-//   Widget build(BuildContext context) {
-//     // This method is rerun every time setState is called, for instance as done
-//     // by the _incrementCounter method above.
-//     //
-//     // The Flutter framework has been optimized to make rerunning build methods
-//     // fast, so that you can just rebuild anything that needs updating rather
-//     // than having to individually change instances of widgets.
-//     return Scaffold(
-//       appBar: AppBar(
-//         // TRY THIS: Try changing the color here to a specific color (to
-//         // Colors.amber, perhaps?) and trigger a hot reload to see the AppBar
-//         // change color while the other colors stay the same.
-//         backgroundColor: Theme.of(context).colorScheme.inversePrimary,
-//         // Here we take the value from the MyHomePage object that was created by
-//         // the App.build method, and use it to set our appbar title.
-//         title: Text(widget.title),
-//       ),
-//       body: Center(
-//         // Center is a layout widget. It takes a single child and positions it
-//         // in the middle of the parent.
-//         child: Column(
-//           // Column is also a layout widget. It takes a list of children and
-//           // arranges them vertically. By default, it sizes itself to fit its
-//           // children horizontally, and tries to be as tall as its parent.
-//           //
-//           // Column has various properties to control how it sizes itself and
-//           // how it positions its children. Here we use mainAxisAlignment to
-//           // center the children vertically; the main axis here is the vertical
-//           // axis because Columns are vertical (the cross axis would be
-//           // horizontal).
-//           //
-//           // TRY THIS: Invoke "debug painting" (choose the "Toggle Debug Paint"
-//           // action in the IDE, or press "p" in the console), to see the
-//           // wireframe for each widget.
-//           mainAxisAlignment: MainAxisAlignment.center,
-//           children: <Widget>[
-//             const Text('You have pushed the button this many times:'),
-//             Text(
-//               '$_counter',
-//               style: Theme.of(context).textTheme.headlineMedium,
-//             ),
-//           ],
-//         ),
-//       ),
-//       floatingActionButton: FloatingActionButton(
-//         onPressed: _incrementCounter,
-//         tooltip: 'Increment',
-//         child: const Icon(Icons.add),
-//       ), // This trailing comma makes auto-formatting nicer for build methods.
-//     );
-//   }
-// }
-//
-
+import 'package:file_picker/file_picker.dart';
 import 'package:flutter/material.dart';
+
+import 'package:cross_amp/services/skin_service.dart';
 import 'package:cross_amp/src/rust/api/simple.dart';
 import 'package:cross_amp/src/rust/frb_generated.dart';
 
@@ -153,7 +30,9 @@ class SmokeTestPage extends StatefulWidget {
 }
 
 class _SmokeTestPageState extends State<SmokeTestPage> {
-  String _status = 'Initializing Rust bridge...';
+  String _bridgeStatus = 'Initializing Rust bridge...';
+  String _skinStatus = '';
+  SkinImageCache? _skin;
 
   @override
   void initState() {
@@ -166,14 +45,39 @@ class _SmokeTestPageState extends State<SmokeTestPage> {
       await RustLib.init();
       final result = ping(value: 'hello');
       if (!mounted) return;
+      setState(() => _bridgeStatus = 'Bridge OK: $result');
+    } catch (error) {
+      if (!mounted) return;
+      setState(() => _bridgeStatus = 'Rust init failed: $error');
+    }
+  }
+
+  Future<void> _pickAndLoadSkin() async {
+    setState(() => _skinStatus = 'Picking file...');
+    final result = await FilePicker.platform.pickFiles(
+      type: FileType.custom,
+      allowedExtensions: ['wsz'],
+      dialogTitle: 'Select a .wsz Winamp skin',
+    );
+    if (result == null || result.files.single.path == null) {
+      setState(() => _skinStatus = 'No file selected.');
+      return;
+    }
+
+    final path = result.files.single.path!;
+    setState(() => _skinStatus = 'Loading: $path');
+
+    try {
+      final cache = await SkinService.instance.loadFromFile(path);
+      if (!mounted) return;
       setState(() {
-        _status = result;
+        _skin = cache;
+        _skinStatus =
+            'Loaded OK - main.bmp: ${cache.mainBmp.width}x${cache.mainBmp.height}px';
       });
     } catch (error) {
       if (!mounted) return;
-      setState(() {
-        _status = 'Rust init failed: $error';
-      });
+      setState(() => _skinStatus = 'Error: $error');
     }
   }
 
@@ -184,16 +88,157 @@ class _SmokeTestPageState extends State<SmokeTestPage> {
       appBar: AppBar(
         backgroundColor: Colors.black,
         title: const Text(
-          'CrossAmp - Bridge Smoke Test',
-          style: TextStyle(color: Colors.green),
+          'CrossAmp - Story02 Skin Parser Test',
+          style: TextStyle(color: Colors.green, fontSize: 13),
         ),
       ),
-      body: Center(
-        child: Text(
-          _status,
-          style: const TextStyle(color: Colors.green, fontSize: 16),
-          textAlign: TextAlign.center,
+      body: SingleChildScrollView(
+        padding: const EdgeInsets.all(16),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text(
+              _bridgeStatus,
+              style: const TextStyle(color: Colors.green, fontSize: 13),
+            ),
+            const SizedBox(height: 16),
+            ElevatedButton.icon(
+              style: ElevatedButton.styleFrom(
+                backgroundColor: Colors.green.shade900,
+                foregroundColor: Colors.green,
+              ),
+              onPressed: _pickAndLoadSkin,
+              icon: const Icon(Icons.folder_open, size: 16),
+              label: const Text('Pick .wsz skin file'),
+            ),
+            const SizedBox(height: 8),
+            if (_skinStatus.isNotEmpty)
+              Text(
+                _skinStatus,
+                style: TextStyle(
+                  color: _skinStatus.startsWith('Error') ? Colors.red : Colors.green,
+                  fontSize: 12,
+                ),
+              ),
+            if (_skin != null) ...[
+              const SizedBox(height: 16),
+              const Text(
+                'Composite preview (player + EQ + playlist):',
+                style: TextStyle(color: Colors.grey, fontSize: 11),
+              ),
+              const SizedBox(height: 4),
+              _SkinCompositePreview(skin: _skin!),
+              const SizedBox(height: 12),
+              const Text(
+                'Loaded bitmaps:',
+                style: TextStyle(color: Colors.grey, fontSize: 11),
+              ),
+              const SizedBox(height: 4),
+              Wrap(
+                spacing: 12,
+                runSpacing: 12,
+                children: [
+                  _SkinTile(label: 'main.bmp', image: _skin!.mainBmp),
+                  _SkinTile(label: 'eqmain.bmp', image: _skin!.eqMain),
+                  _SkinTile(label: 'pledit.bmp', image: _skin!.pledit),
+                  _SkinTile(label: 'cbuttons.bmp', image: _skin!.cbuttons),
+                  _SkinTile(label: 'titlebar.bmp', image: _skin!.titleBar),
+                  _SkinTile(label: 'posbar.bmp', image: _skin!.posBar),
+                  _SkinTile(label: 'nums_ex.bmp', image: _skin!.numbers),
+                  _SkinTile(label: 'playpaus.bmp', image: _skin!.playPaus),
+                  _SkinTile(label: 'shufrep.bmp', image: _skin!.shufRep),
+                  _SkinTile(label: 'volume.bmp', image: _skin!.volume),
+                  _SkinTile(label: 'balance.bmp', image: _skin!.balance),
+                  _SkinTile(label: 'monoster.bmp', image: _skin!.monoster),
+                  _SkinTile(label: 'text.bmp', image: _skin!.text),
+                ],
+              ),
+            ],
+          ],
         ),
+      ),
+    );
+  }
+}
+
+class _SkinCompositePreview extends StatelessWidget {
+  const _SkinCompositePreview({required this.skin});
+
+  final SkinImageCache skin;
+
+  @override
+  Widget build(BuildContext context) {
+    const spacing = 8.0;
+    final width = (skin.mainBmp.width > skin.eqMain.width ? skin.mainBmp.width : skin.eqMain.width).toDouble();
+    final playlistWidth = skin.pledit.width.toDouble();
+    final totalWidth = width + spacing + playlistWidth;
+    final totalHeight = skin.mainBmp.height.toDouble() + spacing + skin.eqMain.height.toDouble();
+
+    return Container(
+      width: totalWidth,
+      height: totalHeight,
+      decoration: BoxDecoration(
+        border: Border.all(color: Colors.green.shade700),
+        color: const Color(0xFF050505),
+      ),
+      child: Stack(
+        children: [
+          Positioned(
+            left: 0,
+            top: 0,
+            child: RawImage(image: skin.mainBmp, fit: BoxFit.none),
+          ),
+          Positioned(
+            left: 0,
+            top: skin.mainBmp.height.toDouble() + spacing,
+            child: RawImage(image: skin.eqMain, fit: BoxFit.none),
+          ),
+          Positioned(
+            left: width + spacing,
+            top: 0,
+            child: RawImage(image: skin.pledit, fit: BoxFit.none),
+          ),
+          Positioned(
+            left: width + spacing + 6,
+            top: 8,
+            child: RawImage(image: skin.text, fit: BoxFit.none),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _SkinTile extends StatelessWidget {
+  const _SkinTile({required this.label, required this.image});
+
+  final String label;
+  final dynamic image;
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      width: 220,
+      padding: const EdgeInsets.all(6),
+      decoration: BoxDecoration(
+        border: Border.all(color: Colors.green.shade800),
+        color: const Color(0xFF101010),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(label, style: const TextStyle(color: Colors.green, fontSize: 11)),
+          const SizedBox(height: 4),
+          SizedBox(
+            height: 72,
+            width: 208,
+            child: FittedBox(
+              alignment: Alignment.topLeft,
+              fit: BoxFit.contain,
+              child: RawImage(image: image, fit: BoxFit.none),
+            ),
+          ),
+        ],
       ),
     );
   }

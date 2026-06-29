@@ -30,6 +30,10 @@ class SkinImageCache {
   final ui.Image shufRep;
   final ui.Image volume;
   final ui.Image balance;
+  final ui.Image eqMain;
+  final ui.Image pledit;
+  final ui.Image monoster;
+  final ui.Image text;
 
   const SkinImageCache({
     required this.mainBmp,
@@ -41,6 +45,10 @@ class SkinImageCache {
     required this.shufRep,
     required this.volume,
     required this.balance,
+    required this.eqMain,
+    required this.pledit,
+    required this.monoster,
+    required this.text,
   });
 
   /// Build a [SkinImageCache] from a [SkinDataDto] returned by the Rust bridge.
@@ -55,6 +63,10 @@ class SkinImageCache {
       bitmapDtoToUiImage(dto.shufRep),
       bitmapDtoToUiImage(dto.volume),
       bitmapDtoToUiImage(dto.balance),
+      bitmapDtoToUiImage(dto.eqMain),
+      bitmapDtoToUiImage(dto.pledit),
+      bitmapDtoToUiImage(dto.monoster),
+      bitmapDtoToUiImage(dto.text),
     ]);
     return SkinImageCache(
       mainBmp:  images[0],
@@ -66,6 +78,10 @@ class SkinImageCache {
       shufRep:  images[6],
       volume:   images[7],
       balance:  images[8],
+      eqMain:   images[9],
+      pledit:   images[10],
+      monoster: images[11],
+      text:     images[12],
     );
   }
 
@@ -79,6 +95,10 @@ class SkinImageCache {
     shufRep.dispose();
     volume.dispose();
     balance.dispose();
+    eqMain.dispose();
+    pledit.dispose();
+    monoster.dispose();
+    text.dispose();
   }
 }
 
