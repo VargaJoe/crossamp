@@ -129,7 +129,7 @@ import 'package:cross_amp/src/rust/api/simple.dart';
 import 'package:cross_amp/src/rust/frb_generated.dart';
 
 Future<void> main() async {
-  await RustLib.init();
+  WidgetsFlutterBinding.ensureInitialized();
   runApp(const MyApp());
 }
 
@@ -140,20 +140,59 @@ class MyApp extends StatelessWidget {
   Widget build(BuildContext context) {
     return MaterialApp(
       title: 'CrossAmp',
-      home: Scaffold(
+      home: const SmokeTestPage(),
+    );
+  }
+}
+
+class SmokeTestPage extends StatefulWidget {
+  const SmokeTestPage({super.key});
+
+  @override
+  State<SmokeTestPage> createState() => _SmokeTestPageState();
+}
+
+class _SmokeTestPageState extends State<SmokeTestPage> {
+  String _status = 'Initializing Rust bridge...';
+
+  @override
+  void initState() {
+    super.initState();
+    _initializeBridge();
+  }
+
+  Future<void> _initializeBridge() async {
+    try {
+      await RustLib.init();
+      final result = ping(value: 'hello');
+      if (!mounted) return;
+      setState(() {
+        _status = result;
+      });
+    } catch (error) {
+      if (!mounted) return;
+      setState(() {
+        _status = 'Rust init failed: $error';
+      });
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return Scaffold(
+      backgroundColor: Colors.black,
+      appBar: AppBar(
         backgroundColor: Colors.black,
-        appBar: AppBar(
-          backgroundColor: Colors.black,
-          title: const Text(
-            'CrossAmp – Bridge Smoke Test',
-            style: TextStyle(color: Colors.green),
-          ),
+        title: const Text(
+          'CrossAmp - Bridge Smoke Test',
+          style: TextStyle(color: Colors.green),
         ),
-        body: Center(
-          child: Text(
-            ping(value: 'hello'),
-            style: const TextStyle(color: Colors.green, fontSize: 16),
-          ),
+      ),
+      body: Center(
+        child: Text(
+          _status,
+          style: const TextStyle(color: Colors.green, fontSize: 16),
+          textAlign: TextAlign.center,
         ),
       ),
     );
