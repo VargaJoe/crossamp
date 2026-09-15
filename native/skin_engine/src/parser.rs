@@ -95,6 +95,10 @@ pub fn parse_wsz_bytes(data: &[u8]) -> Result<SkinData, String> {
         let raw = read_entry(&mut archive, index, 64 * 1024)?;
         parse_playlist_colors(&String::from_utf8_lossy(&raw), &mut skin);
     }
+    if let Some(&(index, _)) = entries.get("viscolor.txt") {
+        let raw = read_entry(&mut archive, index, 64 * 1024)?;
+        parse_visualizer_colors(&String::from_utf8_lossy(&raw), &mut skin);
+    }
     Ok(skin)
 }
 
@@ -153,6 +157,32 @@ fn decode_bmp_rgba(raw: &[u8]) -> Result<SkinBitmap, String> {
         img.width(),
         img.height(),
     ))
+}
+
+/// Each physical row owns its palette slot, even when that row is malformed.
+/// Accept comma/whitespace-separated decimal RGB and the usual comment suffixes.
+fn parse_visualizer_colors(text: &str, skin: &mut SkinData) {
+    for (index, line) in text.lines().take(24).enumerate() {
+        let line = line.trim_start_matches('\u{feff}');
+        let line = line.split([';', '#', '/']).next().unwrap_or("").trim();
+        let components: Vec<_> = line
+            .split(|c: char| c == ',' || c.is_ascii_whitespace())
+            .filter(|part| !part.is_empty())
+            .collect();
+        if components.len() != 3 {
+            continue;
+        }
+        let rgb: Option<Vec<u8>> = components
+            .iter()
+            .map(|part| part.parse::<u8>().ok())
+            .collect();
+        if let Some(rgb) = rgb {
+            skin.visualizer_colors[index] = 0xff000000
+                | (u32::from(rgb[0]) << 16)
+                | (u32::from(rgb[1]) << 8)
+                | u32::from(rgb[2]);
+        }
+    }
 }
 
 fn parse_playlist_colors(text: &str, skin: &mut SkinData) {
@@ -347,6 +377,67 @@ mod tests {
         assert_eq!(skin.playlist_background, 0xff000000);
         assert_eq!(skin.playlist_selected_background, 0xff0000c6);
     }
+    #[test]
+    fn visualizer_palette_reads_all_slots_from_nested_case_insensitive_entry() {
+        let raw = bmp(90, 13, [1, 2, 3, 255]);
+        let palette = (0..24)
+            .map(|i| format!("{i}, {}, {} ; color\r\n", i + 1, i + 2))
+            .collect::<String>();
+        let skin = parse_wsz_bytes(&wsz(&[
+            ("numbers.bmp", &raw),
+            ("Skin\\VISCOLOR.TXT", palette.as_bytes()),
+        ]))
+        .unwrap();
+        assert_eq!(skin.visualizer_colors.len(), 24);
+        for i in 0..24u32 {
+            assert_eq!(
+                skin.visualizer_colors[i as usize],
+                0xff000000 | (i << 16) | ((i + 1) << 8) | (i + 2)
+            );
+        }
+    }
+
+    #[test]
+    fn visualizer_malformed_and_missing_rows_keep_positional_defaults() {
+        let mut skin = SkinData::new(HashMap::new());
+        parse_visualizer_colors("\u{feff}1,2,3 // background\ninvalid\n\n256,0,0\n-1,2,3\n4 5 6 # spectrum\n7,8\n9,10,11,12", &mut skin);
+        let mut expected = crate::assets::DEFAULT_VISUALIZER_COLORS.to_vec();
+        expected[0] = 0xff010203;
+        expected[5] = 0xff040506;
+        assert_eq!(skin.visualizer_colors, expected);
+    }
+
+    #[test]
+    fn visualizer_missing_file_uses_classic_defaults_and_root_entry_wins() {
+        let raw = bmp(90, 13, [1, 2, 3, 255]);
+        let skin = parse_wsz_bytes(&wsz(&[("numbers.bmp", &raw)])).unwrap();
+        assert_eq!(
+            skin.visualizer_colors,
+            crate::assets::DEFAULT_VISUALIZER_COLORS
+        );
+        let skin = parse_wsz_bytes(&wsz(&[
+            ("numbers.bmp", &raw),
+            ("nested/viscolor.txt", b"1,2,3"),
+            ("VISCOLOR.TXT", b"4,5,6"),
+        ]))
+        .unwrap();
+        assert_eq!(skin.visualizer_colors[0], 0xff040506);
+    }
+
+    #[test]
+    fn visualizer_text_is_bounded_and_extra_rows_are_ignored() {
+        let raw = bmp(90, 13, [1, 2, 3, 255]);
+        assert!(parse_wsz_bytes(&wsz(&[
+            ("numbers.bmp", &raw),
+            ("viscolor.txt", &vec![b'0'; 64 * 1024 + 1]),
+        ]))
+        .unwrap_err()
+        .contains("65536-byte limit"));
+        let mut skin = SkinData::new(HashMap::new());
+        parse_visualizer_colors(&"1,2,3\n".repeat(25), &mut skin);
+        assert_eq!(skin.visualizer_colors, vec![0xff010203; 24]);
+    }
+
     #[test]
     fn generated_fallback_has_readable_digits_and_all_sprite_extents() {
         let b = SkinAsset::Numbers.fallback();

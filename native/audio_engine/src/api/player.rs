@@ -60,3 +60,13 @@ pub fn player_set_equalizer(
         bands_db,
     })
 }
+
+/// Twenty logarithmic 20 Hz–20 kHz post-EQ, pre-volume magnitudes (0..1).
+/// Paused, stopped, ended, missing or stale PCM frames return zeroes.
+pub fn visualizer_get_bands() -> Vec<f32> {
+    let (reply, result) = std::sync::mpsc::channel();
+    if engine::request(engine::Command::Visualizer(reply)).is_err() {
+        return vec![0.; 20];
+    }
+    result.recv().unwrap_or_else(|_| vec![0.; 20])
+}

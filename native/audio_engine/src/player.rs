@@ -19,6 +19,7 @@ pub(crate) enum Command {
     Seek(u64),
     Volume(f64),
     Snapshot,
+    Visualizer(mpsc::Sender<Vec<f32>>),
     Equalizer {
         enabled: bool,
         preamp_db: f64,
@@ -82,6 +83,7 @@ struct Engine {
     stream_error: Arc<Mutex<Option<String>>>,
     snapshot: PlayerSnapshot,
     equalizer: Arc<Mutex<EqSettings>>,
+    visualizer: crate::visualizer::Analyzer,
 }
 
 impl Engine {
@@ -107,6 +109,15 @@ impl Engine {
         self.refresh();
         match command {
             Command::Snapshot => return Ok(self.snapshot.clone()),
+            Command::Visualizer(reply) => {
+                let bands = if self.snapshot.status == "playing" {
+                    self.visualizer.bands()
+                } else {
+                    vec![0.; crate::visualizer::BANDS]
+                };
+                let _ = reply.send(bands);
+                return Ok(self.snapshot.clone());
+            }
             Command::Load(path) => {
                 // Validate before replacing a playing track, so bad selections
                 // leave the existing track and playback intact.
@@ -186,6 +197,9 @@ impl Engine {
                 }
             }
         }
+        if self.snapshot.status != "playing" {
+            self.visualizer.capture.reset();
+        }
         self.snapshot.error = None;
         Ok(self.snapshot.clone())
     }
@@ -201,7 +215,11 @@ impl Engine {
         let player = Player::connect_new(self.output.as_ref().unwrap().mixer());
         player.pause();
         player.set_volume(self.snapshot.volume as f32);
-        player.append(Equalized::new(decoder, self.equalizer.clone()));
+        self.visualizer.capture = Arc::default();
+        player.append(crate::visualizer::Analyzed::new(
+            Equalized::new(decoder, self.equalizer.clone()),
+            self.visualizer.capture.clone(),
+        ));
         self.player = Some(player);
     }
 
@@ -809,5 +827,66 @@ mod codec_tests {
         assert_eq!(engine.execute(Command::Play).unwrap().position_ms, 0);
         assert_eq!(engine.execute(Command::Pause).unwrap().status, "paused");
         assert_eq!(engine.execute(Command::Stop).unwrap().status, "stopped");
+    }
+}
+
+#[cfg(test)]
+mod visualizer_integration_tests {
+    use super::*;
+    use crate::visualizer::Analyzed;
+    use rodio::buffer::SamplesBuffer;
+
+    fn signal() -> SamplesBuffer {
+        SamplesBuffer::new(
+            1.try_into().unwrap(),
+            48000.try_into().unwrap(),
+            (0..8192)
+                .map(|i| (std::f32::consts::TAU * 1500. * i as f32 / 48000.).sin() * 0.1)
+                .collect::<Vec<_>>(),
+        )
+    }
+    fn bands(engine: &mut Engine) -> Vec<f32> {
+        let (tx, rx) = mpsc::channel();
+        engine.execute(Command::Visualizer(tx)).unwrap();
+        rx.recv().unwrap()
+    }
+    #[test]
+    fn muted_playback_still_visualizes_and_paused_stopped_ended_clear() {
+        let mut engine = Engine::default();
+        let (player, mut output) = Player::new();
+        player.set_volume(0.);
+        player.append(Analyzed::new(signal(), engine.visualizer.capture.clone()));
+        engine.player = Some(player);
+        engine.snapshot.path = "fixture.wav".into();
+        engine.snapshot.status = "playing".into();
+        assert!(output.by_ref().take(2048).all(|sample| sample == 0.));
+        assert!(bands(&mut engine).iter().any(|v| *v > 0.5));
+        engine.execute(Command::Pause).unwrap();
+        assert_eq!(bands(&mut engine), vec![0.; 20]);
+        engine.execute(Command::Play).unwrap();
+        output.by_ref().take(2048).for_each(drop);
+        assert!(bands(&mut engine).iter().any(|v| *v > 0.5));
+        output.by_ref().take(16384).for_each(drop);
+        assert_eq!(bands(&mut engine), vec![0.; 20]);
+        assert_eq!(engine.snapshot.status, "ended");
+        engine.execute(Command::Stop).unwrap();
+        assert_eq!(bands(&mut engine), vec![0.; 20]);
+    }
+    #[test]
+    fn visualizer_observes_equalized_pcm() {
+        let mut levels = Vec::new();
+        for preamp_db in [0., -12.] {
+            let mut analyzer = crate::visualizer::Analyzer::default();
+            let settings = Arc::new(Mutex::new(EqSettings {
+                enabled: true,
+                preamp_db,
+                ..Default::default()
+            }));
+            let mut tap =
+                Analyzed::new(Equalized::new(signal(), settings), analyzer.capture.clone());
+            tap.by_ref().take(2048).for_each(drop);
+            levels.push(analyzer.bands().into_iter().fold(0_f32, f32::max));
+        }
+        assert!((levels[0] - levels[1] - 0.2).abs() < 0.001);
     }
 }

@@ -4,6 +4,8 @@ import 'package:flutter/services.dart';
 import 'package:window_manager/window_manager.dart';
 import '../services/player_session.dart';
 import 'skin/skin_panels.dart';
+import 'skin/spectrum_analyzer.dart';
+import '../src/rust/api/player.dart' as native;
 
 class MainWindowPage extends StatefulWidget {
   const MainWindowPage({super.key, required this.session});
@@ -33,6 +35,11 @@ class _MainWindowPageState extends State<MainWindowPage> {
       s.command(op, args);
   Widget _main() => ClassicMainPanel(
       skin: s.skin,
+      visualizer: SpectrumAnalyzer(
+        active: s.playback.status == 'playing' && !s.minimized,
+        readBands: native.visualizerGetBands,
+        colors: s.skin?.visualizerColors ?? const [],
+      ),
       title: s.playback.title.isEmpty
           ? 'CrossAmp - Open local audio'
           : s.playback.title,

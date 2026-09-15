@@ -45,6 +45,7 @@ class BitmapDto {
 
 /// Core and extended bitmaps for a loaded Winamp skin.
 class SkinDataDto {
+  final Uint32List visualizerColors;
   final int playlistNormal;
   final int playlistCurrent;
   final int playlistBackground;
@@ -64,6 +65,7 @@ class SkinDataDto {
   final BitmapDto text;
 
   const SkinDataDto({
+    required this.visualizerColors,
     required this.playlistNormal,
     required this.playlistCurrent,
     required this.playlistBackground,
@@ -85,6 +87,7 @@ class SkinDataDto {
 
   @override
   int get hashCode =>
+      visualizerColors.hashCode ^
       playlistNormal.hashCode ^
       playlistCurrent.hashCode ^
       playlistBackground.hashCode ^
@@ -108,6 +111,7 @@ class SkinDataDto {
       identical(this, other) ||
       other is SkinDataDto &&
           runtimeType == other.runtimeType &&
+          visualizerColors == other.visualizerColors &&
           playlistNormal == other.playlistNormal &&
           playlistCurrent == other.playlistCurrent &&
           playlistBackground == other.playlistBackground &&

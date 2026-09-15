@@ -47,3 +47,10 @@ CrossAmp projekten dolgozunk. Kerlek a teljes folyamat alatt kovetkezetesen tart
 Uj session inditasakor eleg ezt irni:
 
 "Olvasd el a docs/session-continuation-prompt-hu.md fajlt, es ez alapjan folytasd a kovetkezo nyitott story implementaciojat a megallapodott branch/PR/tesztelesi folyamattal."
+
+## Git-mentesi felhatalmazas (Joe, 2026-09-15)
+
+- Joe engedelyezte a projekt helyi commitjait es a GitHub feltoltest a projekt folytatasara is. A szokasos commit + push miatt ne kerj ujra engedelyt.
+- A munka elejen ellenorizd a Git allapotot, a remote celt es a feltoltes lehetoseget. Ha uj engedely vagy kornyezeti korlat akadalyozza a mentest, azonnal jelezd, ne csak a munka vegen.
+- Jelentos munkat koztes checkpoint commitokkal is ments es pusholj. A felkesz allapotot jelold WIP-kent; ez nem jelent kesz feature-t vagy merge-jovahagyast.
+- A feltoltes utan ellenorizd a tavoli branch commit hash-et. A merge tovabbra is Joe feladata.

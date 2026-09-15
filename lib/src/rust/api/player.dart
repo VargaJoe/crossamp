@@ -40,6 +40,11 @@ Future<PlayerSnapshot> playerSetEqualizer(
     RustLib.instance.api.crateApiPlayerPlayerSetEqualizer(
         enabled: enabled, preampDb: preampDb, bandsDb: bandsDb);
 
+/// Twenty logarithmic 20 Hz–20 kHz post-EQ, pre-volume magnitudes (0..1).
+/// Paused, stopped, ended, missing or stale PCM frames return zeroes.
+Future<Float32List> visualizerGetBands() =>
+    RustLib.instance.api.crateApiPlayerVisualizerGetBands();
+
 class PlayerSnapshot {
   final String path;
   final String title;

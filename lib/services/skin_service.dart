@@ -34,10 +34,40 @@ class SkinImageCache {
   final ui.Image pledit;
   final ui.Image monoster;
   final ui.Image text;
+
+  /// Classic 24-entry palette: background, dots, spectrum, scope, peak.
+  final List<Color> visualizerColors;
   final Color playlistNormal;
   final Color playlistCurrent;
   final Color playlistBackground;
   final Color playlistSelectedBackground;
+
+  static const defaultVisualizerColors = <Color>[
+    Color(0xff000000),
+    Color(0xff182129),
+    Color(0xffef3110),
+    Color(0xffce2910),
+    Color(0xffd65a00),
+    Color(0xffd66600),
+    Color(0xffd67300),
+    Color(0xffc67b08),
+    Color(0xffdea518),
+    Color(0xffd6b521),
+    Color(0xffbdde29),
+    Color(0xff94de21),
+    Color(0xff29ce10),
+    Color(0xff32be10),
+    Color(0xff39b510),
+    Color(0xff319c08),
+    Color(0xff299400),
+    Color(0xff188408),
+    Color(0xffffffff),
+    Color(0xffd6d6de),
+    Color(0xffb5bdbd),
+    Color(0xffa0aaaf),
+    Color(0xff949ca5),
+    Color(0xff969696),
+  ];
 
   const SkinImageCache({
     required this.mainBmp,
@@ -53,6 +83,7 @@ class SkinImageCache {
     required this.pledit,
     required this.monoster,
     required this.text,
+    this.visualizerColors = defaultVisualizerColors,
     this.playlistNormal = const Color(0xff00ff00),
     this.playlistCurrent = const Color(0xffffffff),
     this.playlistBackground = const Color(0xff000000),
@@ -101,6 +132,9 @@ class SkinImageCache {
       pledit: images[10],
       monoster: images[11],
       text: images[12],
+      visualizerColors: List<Color>.unmodifiable(
+        dto.visualizerColors.map((color) => Color(color)),
+      ),
       playlistNormal: Color(dto.playlistNormal),
       playlistCurrent: Color(dto.playlistCurrent),
       playlistBackground: Color(dto.playlistBackground),

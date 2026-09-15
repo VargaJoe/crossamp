@@ -13,3 +13,4 @@ flutter_rust_bridge = "=2.12.0"
 skin_engine = { path = "../skin_engine" }
 anyhow = "1"
 rodio = { version = "0.22.2", default-features = false, features = ["playback", "mp3", "flac", "wav", "vorbis"] }
+rustfft = "6.4"
