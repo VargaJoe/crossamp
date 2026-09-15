@@ -1,0 +1,1518 @@
+import 'dart:math' as math;
+import 'dart:ui' as ui;
+import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
+import '../../services/skin_service.dart';
+import 'sprite_atlas.dart';
+
+const _silver = Color(0xffb5b5bc);
+const _green = Color(0xff00e600);
+const _panel = Color(0xff292938);
+const _black = Color(0xff080b08);
+const _small =
+    TextStyle(fontSize: 8, height: 1, fontFamily: 'monospace', color: _silver);
+Rect _r(double x, double y, double w, double h) => Rect.fromLTWH(x, y, w, h);
+Widget _at(double x, double y, double w, double h, Widget child) =>
+    Positioned(left: x, top: y, width: w, height: h, child: child);
+String _time(Duration value) {
+  final seconds = math.max(0, value.inSeconds);
+  return '${seconds ~/ 60}:${(seconds % 60).toString().padLeft(2, '0')}';
+}
+
+/// Playback and native-window state are owned by the caller.
+class ClassicMainPanel extends StatelessWidget {
+  const ClassicMainPanel(
+      {super.key,
+      this.skin,
+      required this.title,
+      required this.position,
+      required this.duration,
+      required this.playback,
+      required this.volume,
+      required this.eqVisible,
+      required this.playlistVisible,
+      required this.shaded,
+      required this.remaining,
+      required this.onPlay,
+      required this.onPause,
+      required this.onStop,
+      required this.onPrevious,
+      required this.onNext,
+      required this.onOpenFiles,
+      required this.onToggleEq,
+      required this.onTogglePlaylist,
+      required this.onOpenMenu,
+      required this.onMinimize,
+      required this.onClose,
+      required this.onToggleShade,
+      required this.onToggleTime,
+      required this.onDrag,
+      required this.onVolumeChanged,
+      required this.onSeek,
+      this.shuffle = false,
+      this.repeat = false,
+      this.onToggleShuffle,
+      this.onToggleRepeat});
+  final SkinImageCache? skin;
+  final String title, playback;
+  final Duration position, duration;
+  final double volume;
+  final bool eqVisible, playlistVisible, shaded, remaining, shuffle, repeat;
+  final VoidCallback onPlay,
+      onPause,
+      onStop,
+      onPrevious,
+      onNext,
+      onOpenFiles,
+      onToggleEq,
+      onTogglePlaylist,
+      onOpenMenu,
+      onMinimize,
+      onClose,
+      onToggleShade,
+      onToggleTime,
+      onDrag;
+  final VoidCallback? onToggleShuffle, onToggleRepeat;
+  final ValueChanged<double> onVolumeChanged;
+  final ValueChanged<Duration> onSeek;
+
+  @override
+  Widget build(BuildContext context) {
+    final s = skin;
+    final time = remaining ? duration - position : position;
+    final progress = duration.inMilliseconds > 0
+        ? (position.inMilliseconds / duration.inMilliseconds).clamp(0.0, 1.0)
+        : 0.0;
+    final transports = [onPrevious, onPlay, onPause, onStop, onNext];
+    const labels = ['Previous', 'Play', 'Pause', 'Stop', 'Next'];
+    const icons = [
+      Icons.skip_previous,
+      Icons.play_arrow,
+      Icons.pause,
+      Icons.stop,
+      Icons.skip_next
+    ];
+    final children = <Widget>[
+      Positioned.fill(
+          child: CustomPaint(
+              painter: _MainPainter(s, shaded, playback, time, remaining))),
+      _at(
+          0,
+          0,
+          275,
+          14,
+          _DragBar(
+              label: 'Move player',
+              onDrag: onDrag,
+              onDoubleTap: onToggleShade)),
+      _at(
+          6,
+          3,
+          9,
+          9,
+          _SkinButton(
+              label: 'Player menu',
+              image: s?.titleBar,
+              normal: _r(0, 0, 9, 9),
+              pressed: _r(0, 9, 9, 9),
+              icon: Icons.menu,
+              onPressed: onOpenMenu)),
+      _at(
+          244,
+          3,
+          9,
+          9,
+          _SkinButton(
+              label: 'Minimize',
+              image: s?.titleBar,
+              normal: _r(9, 0, 9, 9),
+              pressed: _r(9, 9, 9, 9),
+              icon: Icons.minimize,
+              onPressed: onMinimize)),
+      _at(
+          254,
+          3,
+          9,
+          9,
+          _SkinButton(
+              label: shaded ? 'Expand player' : 'Shade player',
+              image: s?.titleBar,
+              normal: _r(0, shaded ? 27 : 18, 9, 9),
+              pressed: _r(9, shaded ? 27 : 18, 9, 9),
+              icon: shaded ? Icons.unfold_more : Icons.unfold_less,
+              onPressed: onToggleShade)),
+      _at(
+          264,
+          3,
+          9,
+          9,
+          _SkinButton(
+              label: 'Close player',
+              image: s?.titleBar,
+              normal: _r(18, 0, 9, 9),
+              pressed: _r(18, 9, 9, 9),
+              icon: Icons.close,
+              onPressed: onClose)),
+    ];
+    if (shaded) {
+      children.addAll([
+        _at(18, 4, 105, 6, _Marquee(image: s?.text, text: title)),
+        _at(127, 4, 38, 6, _TextPixels(image: s?.text, text: _time(time))),
+        for (var i = 0; i < 5; i++)
+          _at(
+              169 + i * 9.0,
+              2,
+              9,
+              10,
+              _SkinButton(
+                  label: labels[i],
+                  icon: icons[i],
+                  transparent: s != null,
+                  onPressed: transports[i])),
+        _at(
+            215,
+            2,
+            10,
+            10,
+            _SkinButton(
+                label: 'Open files',
+                icon: Icons.eject,
+                transparent: s != null,
+                onPressed: onOpenFiles)),
+        _at(
+            226,
+            4,
+            17,
+            7,
+            _PixelSlider(
+                label: 'Seek',
+                value: progress,
+                image: s?.titleBar,
+                background: _r(0, 36, 17, 7),
+                thumb: _r(20, 36, 3, 7),
+                activeThumb: _r(20, 36, 3, 7),
+                thumbSize: const Size(3, 7),
+                enabled: duration > Duration.zero,
+                onChanged: (v) => onSeek(Duration(
+                    milliseconds: (duration.inMilliseconds * v).round())))),
+      ]);
+    } else {
+      children.addAll([
+        _at(111, 27, 154, 6,
+            _Marquee(image: s?.text, text: title.isEmpty ? 'CROSSAMP' : title)),
+        _at(
+            38,
+            26,
+            62,
+            13,
+            _SkinButton(
+                label:
+                    '${remaining ? 'Remaining' : 'Elapsed'} time ${_time(time)}',
+                transparent: true,
+                onPressed: onToggleTime)),
+        _at(
+            107,
+            57,
+            68,
+            13,
+            _PixelSlider(
+                label: 'Volume',
+                value: volume,
+                image: s?.volume,
+                background: ClassicSprites.volumeFrame(volume),
+                thumb: _r(15, 422, 14, 11),
+                activeThumb: _r(0, 422, 14, 11),
+                thumbSize: const Size(14, 11),
+                travel: 51,
+                onChanged: onVolumeChanged)),
+        _at(
+            219,
+            58,
+            23,
+            12,
+            _SkinButton(
+                label: 'Equalizer',
+                image: s?.shufRep,
+                normal: _r(0, eqVisible ? 73 : 61, 23, 12),
+                pressed: _r(46, eqVisible ? 73 : 61, 23, 12),
+                text: 'EQ',
+                selected: eqVisible,
+                onPressed: onToggleEq)),
+        _at(
+            242,
+            58,
+            23,
+            12,
+            _SkinButton(
+                label: 'Playlist',
+                image: s?.shufRep,
+                normal: _r(23, playlistVisible ? 73 : 61, 23, 12),
+                pressed: _r(69, playlistVisible ? 73 : 61, 23, 12),
+                text: 'PL',
+                selected: playlistVisible,
+                onPressed: onTogglePlaylist)),
+        _at(
+            16,
+            72,
+            248,
+            10,
+            _PixelSlider(
+                label: 'Seek',
+                value: progress,
+                image: s?.posBar,
+                background: _r(0, 0, 248, 10),
+                thumb: _r(248, 0, 29, 10),
+                activeThumb: _r(278, 0, 29, 10),
+                thumbSize: const Size(29, 10),
+                enabled: duration > Duration.zero,
+                onChanged: (v) => onSeek(Duration(
+                    milliseconds: (duration.inMilliseconds * v).round())))),
+        for (var i = 0; i < 5; i++)
+          _at(
+              16 + i * 23.0,
+              88,
+              i == 4 ? 22 : 23,
+              18,
+              _SkinButton(
+                  label: labels[i],
+                  image: s?.cbuttons,
+                  normal: ClassicSprites.transport(i),
+                  pressed: ClassicSprites.transport(i, pressed: true),
+                  icon: icons[i],
+                  onPressed: transports[i])),
+        _at(
+            136,
+            89,
+            22,
+            16,
+            _SkinButton(
+                label: 'Open files',
+                image: s?.cbuttons,
+                normal: _r(114, 0, 22, 16),
+                pressed: _r(114, 16, 22, 16),
+                icon: Icons.eject,
+                onPressed: onOpenFiles)),
+        _at(
+            164,
+            89,
+            47,
+            15,
+            _SkinButton(
+                label: 'Shuffle',
+                image: s?.shufRep,
+                normal: _r(28, shuffle ? 30 : 0, 47, 15),
+                pressed: _r(28, shuffle ? 45 : 15, 47, 15),
+                text: 'SHUFFLE',
+                selected: shuffle,
+                onPressed: onToggleShuffle)),
+        _at(
+            210,
+            89,
+            28,
+            15,
+            _SkinButton(
+                label: 'Repeat',
+                image: s?.shufRep,
+                normal: _r(0, repeat ? 30 : 0, 28, 15),
+                pressed: _r(0, repeat ? 45 : 15, 28, 15),
+                icon: Icons.repeat,
+                selected: repeat,
+                onPressed: onToggleRepeat)),
+      ]);
+    }
+    return SizedBox(
+        width: 275,
+        height: shaded ? 14 : 116,
+        child: ClipRect(child: Stack(children: children)));
+  }
+}
+
+class _MainPainter extends CustomPainter {
+  const _MainPainter(
+      this.skin, this.shaded, this.playback, this.time, this.remaining);
+  final SkinImageCache? skin;
+  final bool shaded, remaining;
+  final String playback;
+  final Duration time;
+  @override
+  void paint(Canvas canvas, Size size) {
+    final s = skin;
+    if (s != null) {
+      if (!shaded) {
+        paintSprite(canvas, s.mainBmp, _r(0, 0, 275, 116), _r(0, 0, 275, 116));
+      }
+      paintSprite(
+          canvas,
+          s.titleBar,
+          shaded ? ClassicSprites.shadeTitle : ClassicSprites.title,
+          _r(0, 0, 275, 14));
+      if (shaded) return;
+      paintSprite(canvas, s.titleBar, _r(304, 0, 8, 43), _r(10, 22, 8, 43));
+      final p = playback.toLowerCase();
+      paintSprite(
+          canvas,
+          s.playPaus,
+          _r(
+              p.contains('playing')
+                  ? 0
+                  : p.contains('paused')
+                      ? 9
+                      : 18,
+              0,
+              9,
+              9),
+          _r(26, 28, 9, 9));
+      final seconds = math.max(0, time.inSeconds);
+      final digits = [
+        (seconds ~/ 600) % 10,
+        (seconds ~/ 60) % 10,
+        (seconds % 60) ~/ 10,
+        seconds % 10
+      ];
+      for (var i = 0; i < 4; i++) {
+        paintSprite(canvas, s.numbers, ClassicSprites.digit(digits[i]),
+            _r(ClassicSprites.digitPositions[i], 26, 9, 13));
+      }
+      paintSprite(
+          canvas, s.numbers, _r(remaining ? 20 : 9, 6, 5, 1), _r(38, 32, 5, 1));
+      paintSprite(canvas, s.balance, _r(9, 0, 38, 13), _r(177, 57, 38, 13));
+      paintSprite(canvas, s.balance, _r(15, 422, 14, 11), _r(189, 58, 14, 11));
+      // Decoder channel information is unknown; both lamps remain off.
+      paintSprite(canvas, s.monoster, _r(29, 12, 27, 12), _r(212, 41, 27, 12));
+      paintSprite(canvas, s.monoster, _r(0, 12, 29, 12), _r(239, 41, 29, 12));
+    } else {
+      _frame(canvas, Offset.zero & size);
+      _fallbackTitle(canvas, size.width, 'CROSSAMP');
+      if (shaded) return;
+      canvas.drawRect(_r(23, 23, 78, 39), Paint()..color = _black);
+      canvas.drawRect(_r(110, 24, 155, 12), Paint()..color = _black);
+      _label(
+          canvas, '${remaining ? '-' : ''}${_time(time)}', const Offset(37, 26),
+          color: _green, fontSize: 15);
+      _label(canvas, playback.toUpperCase(), const Offset(25, 48),
+          color: _green, fontSize: 7);
+      _label(canvas, 'VOLUME', const Offset(110, 45), fontSize: 7);
+      _label(canvas, 'CROSSAMP', const Offset(186, 44), fontSize: 7);
+    }
+  }
+
+  @override
+  bool shouldRepaint(_MainPainter old) =>
+      old.skin != skin ||
+      old.shaded != shaded ||
+      old.playback != playback ||
+      old.time != time ||
+      old.remaining != remaining;
+}
+
+class ClassicEqualizerPanel extends StatelessWidget {
+  const ClassicEqualizerPanel(
+      {super.key,
+      this.skin,
+      required this.bands,
+      required this.preamp,
+      required this.enabled,
+      required this.shaded,
+      required this.onDrag,
+      required this.onClose,
+      required this.onToggleShade,
+      required this.onReset,
+      required this.onEnabledChanged,
+      required this.onPreampChanged,
+      required this.onBandChanged});
+  final SkinImageCache? skin;
+  final List<double> bands;
+  final double preamp;
+  final bool enabled, shaded;
+  final VoidCallback onDrag, onClose, onToggleShade, onReset;
+  final ValueChanged<bool> onEnabledChanged;
+  final ValueChanged<double> onPreampChanged;
+  final void Function(int, double) onBandChanged;
+  static const frequencies = [
+    '60',
+    '170',
+    '310',
+    '600',
+    '1K',
+    '3K',
+    '6K',
+    '12K',
+    '14K',
+    '16K'
+  ];
+  @override
+  Widget build(BuildContext context) {
+    final s = skin;
+    Widget band(String label, double value, ValueChanged<double> changed) =>
+        _PixelSlider(
+            label: label,
+            value: (12 - value.clamp(-12, 12)) / 24,
+            vertical: true,
+            image: s?.eqMain,
+            background: ClassicSprites.eqFrame(value),
+            thumb: _r(0, 164, 11, 11),
+            activeThumb: _r(0, 176, 11, 11),
+            thumbSize: const Size(11, 11),
+            travel: 51,
+            onChanged: (v) => changed(12 - v * 24),
+            semanticValue: '${value.toStringAsFixed(1)} dB');
+    return SizedBox(
+        width: 275,
+        height: shaded ? 14 : 116,
+        child: ClipRect(
+            child: Stack(children: [
+          Positioned.fill(
+              child:
+                  CustomPaint(painter: _EqPainter(s, shaded, bands, preamp))),
+          _at(
+              0,
+              0,
+              275,
+              14,
+              _DragBar(
+                  label: 'Move equalizer',
+                  onDrag: onDrag,
+                  onDoubleTap: onToggleShade)),
+          _at(
+              254,
+              3,
+              9,
+              9,
+              _SkinButton(
+                  label: shaded ? 'Expand equalizer' : 'Shade equalizer',
+                  icon: shaded ? Icons.unfold_more : Icons.unfold_less,
+                  transparent: s != null,
+                  onPressed: onToggleShade)),
+          _at(
+              264,
+              3,
+              9,
+              9,
+              _SkinButton(
+                  label: 'Close equalizer',
+                  image: s?.eqMain,
+                  normal: _r(0, 116, 9, 9),
+                  pressed: _r(0, 125, 9, 9),
+                  icon: Icons.close,
+                  onPressed: onClose)),
+          if (!shaded) ...[
+            _at(
+                14,
+                18,
+                26,
+                12,
+                _SkinButton(
+                    label: 'Enable equalizer',
+                    image: s?.eqMain,
+                    normal: _r(enabled ? 69 : 10, 119, 26, 12),
+                    pressed: _r(enabled ? 187 : 128, 119, 26, 12),
+                    text: 'ON',
+                    selected: enabled,
+                    onPressed: () => onEnabledChanged(!enabled))),
+            _at(
+                217,
+                18,
+                44,
+                12,
+                _SkinButton(
+                    label: 'Reset equalizer to flat',
+                    image: s?.eqMain,
+                    normal: _r(224, 164, 44, 12),
+                    pressed: _r(224, 176, 44, 12),
+                    text: 'RESET',
+                    onPressed: onReset)),
+            _at(21, 38, 14, 63, band('Preamp', preamp, onPreampChanged)),
+            for (var i = 0; i < 10; i++)
+              _at(
+                  78 + i * 18.0,
+                  38,
+                  14,
+                  63,
+                  band('${frequencies[i]} Hz', i < bands.length ? bands[i] : 0,
+                      (v) => onBandChanged(i, v))),
+          ],
+        ])));
+  }
+}
+
+class _EqPainter extends CustomPainter {
+  const _EqPainter(this.skin, this.shaded, this.bands, this.preamp);
+  final SkinImageCache? skin;
+  final bool shaded;
+  final List<double> bands;
+  final double preamp;
+  @override
+  void paint(Canvas canvas, Size size) {
+    final s = skin;
+    if (s != null) {
+      if (!shaded) {
+        paintSprite(canvas, s.eqMain, _r(0, 0, 275, 116), _r(0, 0, 275, 116));
+      }
+      paintSprite(canvas, s.eqMain, _r(0, 134, 275, 14), _r(0, 0, 275, 14));
+      if (shaded) return;
+      paintSprite(canvas, s.eqMain, _r(36, 119, 32, 12), _r(40, 18, 32, 12));
+      paintSprite(canvas, s.eqMain, _r(0, 294, 113, 19), _r(86, 17, 113, 19));
+      paintSprite(canvas, s.eqMain, _r(0, 314, 113, 1),
+          _r(86, 26 - preamp.clamp(-12, 12) * .65, 113, 1));
+    } else {
+      _frame(canvas, Offset.zero & size);
+      _fallbackTitle(canvas, 275, 'CROSSAMP EQUALIZER');
+      if (shaded) return;
+      canvas.drawRect(_r(86, 17, 113, 19), Paint()..color = _black);
+      _label(canvas, '+12', const Offset(45, 37), fontSize: 7);
+      _label(canvas, '0 dB', const Offset(45, 65), fontSize: 7);
+      _label(canvas, '-12', const Offset(45, 94), fontSize: 7);
+      _label(canvas, 'PRE', const Offset(19, 105), fontSize: 7);
+      for (var i = 0; i < 10; i++) {
+        _label(canvas, ClassicEqualizerPanel.frequencies[i],
+            Offset(77 + i * 18.0, 105),
+            fontSize: 6);
+      }
+    }
+    canvas.save();
+    canvas.clipRect(_r(86, 17, 113, 19));
+    for (var x = 0; x < 113; x++) {
+      final band = x * 9 / 112;
+      final i = band.floor().clamp(0, 8);
+      final t = band - i;
+      final a = i < bands.length ? bands[i] : 0;
+      final b = i + 1 < bands.length ? bands[i + 1] : 0;
+      final y =
+          (9 - (a + (b - a) * t).clamp(-12, 12) * .65).round().clamp(0, 18);
+      if (s != null) {
+        paintSprite(canvas, s.eqMain, _r(115, 294 + y.toDouble(), 1, 1),
+            _r(86 + x.toDouble(), 17 + y.toDouble(), 1, 1));
+      } else {
+        canvas.drawRect(_r(86 + x.toDouble(), 17 + y.toDouble(), 1, 1),
+            Paint()..color = _green);
+      }
+    }
+    canvas.restore();
+  }
+
+  @override
+  bool shouldRepaint(_EqPainter old) => true;
+}
+
+class PlaylistEntryView {
+  const PlaylistEntryView({required this.title, this.duration});
+  final String title;
+  final Duration? duration;
+}
+
+class ClassicPlaylistPanel extends StatefulWidget {
+  const ClassicPlaylistPanel(
+      {super.key,
+      this.skin,
+      required this.entries,
+      required this.currentIndex,
+      required this.shaded,
+      required this.onDrag,
+      required this.onClose,
+      required this.onToggleShade,
+      required this.onAddFiles,
+      required this.onAddFolder,
+      required this.onClear,
+      required this.onPlayIndex,
+      required this.onRemoveIndex,
+      required this.onReorder});
+  final SkinImageCache? skin;
+  final List<PlaylistEntryView> entries;
+  final int currentIndex;
+  final bool shaded;
+  final VoidCallback onDrag,
+      onClose,
+      onToggleShade,
+      onAddFiles,
+      onAddFolder,
+      onClear;
+  final ValueChanged<int> onPlayIndex, onRemoveIndex;
+  final void Function(int, int) onReorder;
+  @override
+  State<ClassicPlaylistPanel> createState() => _ClassicPlaylistPanelState();
+}
+
+class _ClassicPlaylistPanelState extends State<ClassicPlaylistPanel> {
+  void _refreshScrollMetrics() {
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) setState(() {});
+    });
+  }
+
+  @override
+  void initState() {
+    super.initState();
+    _refreshScrollMetrics();
+  }
+
+  @override
+  void didUpdateWidget(ClassicPlaylistPanel oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (widget.entries.length != oldWidget.entries.length ||
+        widget.shaded != oldWidget.shaded) {
+      _refreshScrollMetrics();
+    }
+  }
+
+  final _scroll = ScrollController();
+  int? _selected;
+  @override
+  void dispose() {
+    _scroll.dispose();
+    super.dispose();
+  }
+
+  Future<void> _menu(
+      BuildContext anchor, List<(String, VoidCallback)> items) async {
+    final box = anchor.findRenderObject()! as RenderBox;
+    final overlay =
+        Overlay.of(context).context.findRenderObject()! as RenderBox;
+    final point = box.localToGlobal(Offset.zero, ancestor: overlay);
+    final result = await showMenu<int>(
+        context: context,
+        position:
+            RelativeRect.fromRect(point & box.size, Offset.zero & overlay.size),
+        items: [
+          for (var i = 0; i < items.length; i++)
+            PopupMenuItem(
+                value: i,
+                height: 30,
+                child: Text(items[i].$1, style: const TextStyle(fontSize: 12)))
+        ]);
+    if (result != null && mounted) items[result].$2();
+  }
+
+  void _remove() {
+    final index = _selected;
+    if (index != null && index < widget.entries.length) {
+      widget.onRemoveIndex(index);
+      setState(() => _selected = null);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) =>
+      LayoutBuilder(builder: (context, constraints) {
+        final w = math.max(
+            275.0, constraints.hasBoundedWidth ? constraints.maxWidth : 275.0);
+        final h = widget.shaded
+            ? 14.0
+            : math.max(116.0,
+                constraints.hasBoundedHeight ? constraints.maxHeight : 232.0);
+        final s = widget.skin;
+        final current = widget.currentIndex >= 0 &&
+                widget.currentIndex < widget.entries.length
+            ? widget.entries[widget.currentIndex]
+            : null;
+        Widget menuButton(double x, String label,
+                List<(String, VoidCallback)> items, String fallback) =>
+            _at(
+                x,
+                h - 30,
+                22,
+                18,
+                Builder(
+                    builder: (anchor) => _SkinButton(
+                        label: label,
+                        text: fallback,
+                        transparent: s != null,
+                        onPressed: () => _menu(anchor, items))));
+        return SizedBox(
+            width: w,
+            height: h,
+            child: ClipRect(
+                child: Stack(children: [
+              Positioned.fill(
+                  child:
+                      CustomPaint(painter: _PlaylistPainter(s, widget.shaded))),
+              _at(
+                  0,
+                  0,
+                  w,
+                  widget.shaded ? 14 : 20,
+                  _DragBar(
+                      label: 'Move playlist',
+                      onDrag: widget.onDrag,
+                      onDoubleTap: widget.onToggleShade)),
+              _at(
+                  w - 21,
+                  3,
+                  9,
+                  9,
+                  _SkinButton(
+                      label:
+                          widget.shaded ? 'Expand playlist' : 'Shade playlist',
+                      image: s?.pledit,
+                      normal: null,
+                      pressed: _r(widget.shaded ? 150 : 62, 42, 9, 9),
+                      icon:
+                          widget.shaded ? Icons.unfold_more : Icons.unfold_less,
+                      transparent: s != null,
+                      onPressed: widget.onToggleShade)),
+              _at(
+                  w - 11,
+                  3,
+                  9,
+                  9,
+                  _SkinButton(
+                      label: 'Close playlist',
+                      image: s?.pledit,
+                      normal: null,
+                      pressed: _r(52, 42, 9, 9),
+                      icon: Icons.close,
+                      transparent: s != null,
+                      onPressed: widget.onClose)),
+              if (widget.shaded)
+                _at(
+                    5,
+                    4,
+                    w - 36,
+                    6,
+                    _Marquee(
+                        image: s?.text, text: current?.title ?? 'PLAYLIST')),
+              if (!widget.shaded) ...[
+                Positioned(
+                    left: 12,
+                    top: 20,
+                    right: 20,
+                    bottom: 38,
+                    child: ColoredBox(
+                        color: s?.playlistBackground ?? _black,
+                        child: Focus(
+                          onKeyEvent: (node, event) {
+                            if (event is! KeyDownEvent) {
+                              return KeyEventResult.ignored;
+                            }
+                            if (event.logicalKey == LogicalKeyboardKey.delete) {
+                              _remove();
+                              return KeyEventResult.handled;
+                            }
+                            if (event.logicalKey == LogicalKeyboardKey.enter &&
+                                _selected != null &&
+                                _selected! < widget.entries.length) {
+                              widget.onPlayIndex(_selected!);
+                              return KeyEventResult.handled;
+                            }
+                            return KeyEventResult.ignored;
+                          },
+                          child: widget.entries.isEmpty
+                              ? Center(
+                                  child: Text('Add files to begin',
+                                      style: _small.copyWith(
+                                          color: s?.playlistNormal ?? _green)))
+                              : ReorderableListView.builder(
+                                  scrollController: _scroll,
+                                  padding: EdgeInsets.zero,
+                                  itemExtent: 13,
+                                  buildDefaultDragHandles: false,
+                                  itemCount: widget.entries.length,
+                                  onReorder: (oldIndex, newIndex) {
+                                    setState(() => _selected = null);
+                                    widget.onReorder(oldIndex, newIndex);
+                                  },
+                                  proxyDecorator: (child, index, animation) =>
+                                      Material(
+                                          color:
+                                              s?.playlistSelectedBackground ??
+                                                  const Color(0xff000080),
+                                          child: child),
+                                  itemBuilder: (context, index) {
+                                    final entry = widget.entries[index];
+                                    final playing =
+                                        index == widget.currentIndex;
+                                    final selected = index == _selected;
+                                    return ReorderableDragStartListener(
+                                        key: ValueKey(index),
+                                        index: index,
+                                        child: GestureDetector(
+                                          behavior: HitTestBehavior.opaque,
+                                          onTap: () {
+                                            setState(() => _selected = index);
+                                            Focus.of(context).requestFocus();
+                                          },
+                                          onDoubleTap: () =>
+                                              widget.onPlayIndex(index),
+                                          onSecondaryTap: () {
+                                            setState(() => _selected = index);
+                                            _menu(context, [
+                                              (
+                                                'Play',
+                                                () => widget.onPlayIndex(index)
+                                              ),
+                                              (
+                                                'Remove',
+                                                () =>
+                                                    widget.onRemoveIndex(index)
+                                              )
+                                            ]);
+                                          },
+                                          child: Semantics(
+                                              label:
+                                                  '${index + 1}. ${entry.title}',
+                                              selected: selected,
+                                              button: true,
+                                              onTap: () =>
+                                                  widget.onPlayIndex(index),
+                                              child: ColoredBox(
+                                                color: selected
+                                                    ? (s?.playlistSelectedBackground ??
+                                                        const Color(0xff000080))
+                                                    : (s?.playlistBackground ??
+                                                        _black),
+                                                child: Padding(
+                                                    padding: const EdgeInsets
+                                                        .symmetric(
+                                                        horizontal: 3),
+                                                    child: Row(children: [
+                                                      Expanded(
+                                                          child: Text(
+                                                              '${index + 1}. ${entry.title}',
+                                                              maxLines: 1,
+                                                              overflow:
+                                                                  TextOverflow
+                                                                      .clip,
+                                                              style: _small.copyWith(
+                                                                  fontSize: 10,
+                                                                  height: 1.1,
+                                                                  color: playing
+                                                                      ? (s?.playlistCurrent ??
+                                                                          Colors
+                                                                              .white)
+                                                                      : (s?.playlistNormal ??
+                                                                          _green)))),
+                                                      if (entry.duration !=
+                                                          null)
+                                                        Text(
+                                                            _time(entry
+                                                                .duration!),
+                                                            style: _small.copyWith(
+                                                                fontSize: 10,
+                                                                color: playing
+                                                                    ? (s?.playlistCurrent ??
+                                                                        Colors
+                                                                            .white)
+                                                                    : (s?.playlistNormal ??
+                                                                        _green))),
+                                                    ])),
+                                              )),
+                                        ));
+                                  },
+                                ),
+                        ))),
+                Positioned(
+                    right: 7,
+                    top: 20,
+                    width: 8,
+                    bottom: 38,
+                    child: AnimatedBuilder(
+                        animation: _scroll,
+                        builder: (context, child) {
+                          final max = _scroll.hasClients &&
+                                  _scroll.position.hasContentDimensions
+                              ? _scroll.position.maxScrollExtent
+                              : 0.0;
+                          return _PixelSlider(
+                              label: 'Scroll playlist',
+                              vertical: true,
+                              value: max > 0
+                                  ? (_scroll.offset / max).clamp(0, 1)
+                                  : 0,
+                              image: s?.pledit,
+                              thumb: _r(52, 53, 8, 18),
+                              activeThumb: _r(61, 53, 8, 18),
+                              thumbSize: const Size(8, 18),
+                              enabled: max > 0,
+                              onChanged: (v) {
+                                if (_scroll.hasClients &&
+                                    _scroll.position.hasContentDimensions) {
+                                  _scroll.jumpTo(
+                                      v * _scroll.position.maxScrollExtent);
+                                }
+                              });
+                        })),
+                menuButton(
+                    14,
+                    'Add to playlist',
+                    [
+                      ('Add files', widget.onAddFiles),
+                      ('Add folder', widget.onAddFolder)
+                    ],
+                    'ADD'),
+                menuButton(
+                    43,
+                    'Remove from playlist',
+                    [
+                      ('Remove selected', _remove),
+                      ('Clear playlist', widget.onClear)
+                    ],
+                    'REM'),
+                menuButton(
+                    72,
+                    'Playlist selection',
+                    [
+                      (
+                        'Select current track',
+                        () {
+                          if (widget.currentIndex >= 0) {
+                            setState(() => _selected = widget.currentIndex);
+                          }
+                        }
+                      ),
+                      (
+                        'Clear selection',
+                        () => setState(() => _selected = null)
+                      )
+                    ],
+                    'SEL'),
+                menuButton(
+                    101,
+                    'Reorder selected track',
+                    [
+                      (
+                        'Move up',
+                        () {
+                          final i = _selected;
+                          if (i != null && i > 0) {
+                            widget.onReorder(i, i - 1);
+                            setState(() => _selected = i - 1);
+                          }
+                        }
+                      ),
+                      (
+                        'Move down',
+                        () {
+                          final i = _selected;
+                          if (i != null && i < widget.entries.length - 1) {
+                            widget.onReorder(i, i + 2);
+                            setState(() => _selected = i + 1);
+                          }
+                        }
+                      ),
+                    ],
+                    'MISC'),
+                _at(
+                    w - 143,
+                    h - 28,
+                    87,
+                    10,
+                    Text('${widget.entries.length} tracks',
+                        style: _small.copyWith(
+                            color: s?.playlistNormal ?? _green))),
+              ],
+            ])));
+      });
+}
+
+class _PlaylistPainter extends CustomPainter {
+  const _PlaylistPainter(this.skin, this.shaded);
+  final SkinImageCache? skin;
+  final bool shaded;
+  @override
+  void paint(Canvas canvas, Size size) {
+    final s = skin;
+    final w = size.width;
+    final h = size.height;
+    if (s == null) {
+      _frame(canvas, Offset.zero & size);
+      _fallbackTitle(canvas, w, 'CROSSAMP PLAYLIST');
+      return;
+    }
+    void part(Rect source, Rect target) =>
+        paintSprite(canvas, s.pledit, source, target);
+    void tile(Rect source, Rect target) {
+      canvas.save();
+      canvas.clipRect(target);
+      for (var y = target.top; y < target.bottom; y += source.height) {
+        for (var x = target.left; x < target.right; x += source.width) {
+          part(source, _r(x, y, source.width, source.height));
+        }
+      }
+      canvas.restore();
+    }
+
+    if (shaded) {
+      tile(_r(72, 57, 25, 14), _r(25, 0, w - 75, 14));
+      part(_r(72, 42, 25, 14), _r(0, 0, 25, 14));
+      part(_r(99, 42, 50, 14), _r(w - 50, 0, 50, 14));
+      return;
+    }
+    canvas.drawRect(Offset.zero & size, Paint()..color = s.playlistBackground);
+    tile(_r(127, 0, 25, 20), _r(25, 0, w - 50, 20));
+    part(_r(0, 0, 25, 20), _r(0, 0, 25, 20));
+    part(_r(26, 0, 100, 20), _r(((w - 100) / 2).floorToDouble(), 0, 100, 20));
+    part(_r(153, 0, 25, 20), _r(w - 25, 0, 25, 20));
+    tile(_r(0, 42, 12, 29), _r(0, 20, 12, h - 58));
+    tile(_r(31, 42, 20, 29), _r(w - 20, 20, 20, h - 58));
+    tile(_r(179, 0, 25, 38), _r(125, h - 38, w - 275, 38));
+    part(_r(0, 72, 125, 38), _r(0, h - 38, 125, 38));
+    part(_r(126, 72, 150, 38), _r(w - 150, h - 38, 150, 38));
+  }
+
+  @override
+  bool shouldRepaint(_PlaylistPainter old) =>
+      old.skin != skin || old.shaded != shaded;
+}
+
+class _DragBar extends StatelessWidget {
+  const _DragBar(
+      {required this.label, required this.onDrag, required this.onDoubleTap});
+  final String label;
+  final VoidCallback onDrag, onDoubleTap;
+  @override
+  Widget build(BuildContext context) => Semantics(
+      label: label,
+      child: GestureDetector(
+          behavior: HitTestBehavior.opaque,
+          onPanStart: (_) => onDrag(),
+          onDoubleTap: onDoubleTap));
+}
+
+class _SkinButton extends StatefulWidget {
+  const _SkinButton(
+      {required this.label,
+      this.image,
+      this.normal,
+      this.pressed,
+      this.text,
+      this.icon,
+      this.selected = false,
+      this.transparent = false,
+      this.onPressed});
+  final String label;
+  final ui.Image? image;
+  final Rect? normal, pressed;
+  final String? text;
+  final IconData? icon;
+  final bool selected, transparent;
+  final VoidCallback? onPressed;
+  @override
+  State<_SkinButton> createState() => _SkinButtonState();
+}
+
+class _SkinButtonState extends State<_SkinButton> {
+  bool _down = false, _focus = false;
+  @override
+  Widget build(BuildContext context) {
+    final source = _down ? (widget.pressed ?? widget.normal) : widget.normal;
+    final hasImage = widget.image != null && source != null;
+    Widget child = hasImage
+        ? SpriteImage(image: widget.image!, source: source)
+        : widget.transparent
+            ? const SizedBox.expand()
+            : CustomPaint(
+                painter: _ButtonPainter(_down, widget.selected),
+                child: Center(
+                    child: widget.icon != null
+                        ? Icon(widget.icon,
+                            size: widget.normal?.height != null
+                                ? math.min(widget.normal!.height, 14)
+                                : 12,
+                            color: widget.selected
+                                ? _green
+                                : const Color(0xff10101c))
+                        : Text(widget.text ?? '',
+                            maxLines: 1,
+                            style: _small.copyWith(
+                                fontSize: 7,
+                                color: widget.selected
+                                    ? _green
+                                    : const Color(0xff10101c)))));
+    if (_focus) {
+      child = DecoratedBox(
+          decoration: BoxDecoration(border: Border.all(color: Colors.white)),
+          child: child);
+    }
+    return Tooltip(
+        message: widget.label,
+        waitDuration: const Duration(milliseconds: 500),
+        child: Semantics(
+            label: widget.label,
+            button: true,
+            enabled: widget.onPressed != null,
+            selected: widget.selected,
+            child: FocusableActionDetector(
+              enabled: widget.onPressed != null,
+              onShowFocusHighlight: (v) => setState(() => _focus = v),
+              shortcuts: const {
+                SingleActivator(LogicalKeyboardKey.enter): ActivateIntent(),
+                SingleActivator(LogicalKeyboardKey.space): ActivateIntent()
+              },
+              actions: {
+                ActivateIntent: CallbackAction<ActivateIntent>(onInvoke: (_) {
+                  widget.onPressed?.call();
+                  return null;
+                })
+              },
+              mouseCursor: widget.onPressed != null
+                  ? SystemMouseCursors.click
+                  : SystemMouseCursors.basic,
+              child: GestureDetector(
+                  behavior: HitTestBehavior.opaque,
+                  onTap: widget.onPressed,
+                  onTapDown: widget.onPressed == null
+                      ? null
+                      : (_) => setState(() => _down = true),
+                  onTapUp: widget.onPressed == null
+                      ? null
+                      : (_) => setState(() => _down = false),
+                  onTapCancel: () => setState(() => _down = false),
+                  child: child),
+            )));
+  }
+}
+
+class _PixelSlider extends StatefulWidget {
+  const _PixelSlider(
+      {required this.label,
+      required this.value,
+      required this.thumbSize,
+      required this.onChanged,
+      this.image,
+      this.background,
+      this.thumb,
+      this.activeThumb,
+      this.vertical = false,
+      this.enabled = true,
+      this.travel,
+      this.semanticValue});
+  final String label;
+  final String? semanticValue;
+  final double value;
+  final Size thumbSize;
+  final ValueChanged<double> onChanged;
+  final ui.Image? image;
+  final Rect? background, thumb, activeThumb;
+  final bool vertical, enabled;
+  final double? travel;
+  @override
+  State<_PixelSlider> createState() => _PixelSliderState();
+}
+
+class _PixelSliderState extends State<_PixelSlider> {
+  final _focusNode = FocusNode();
+  @override
+  void dispose() {
+    _focusNode.dispose();
+    super.dispose();
+  }
+
+  bool _down = false;
+  double? _preview;
+  double _grab = 0;
+  void _start(Offset position, Size size) {
+    if (!widget.enabled) return;
+    final coord = widget.vertical ? position.dy : position.dx;
+    final length =
+        widget.vertical ? widget.thumbSize.height : widget.thumbSize.width;
+    final travel = widget.travel ??
+        ((widget.vertical ? size.height : size.width) - length);
+    final start = widget.value.clamp(0, 1) * travel;
+    _grab =
+        coord >= start && coord < start + length ? coord - start : length / 2;
+    setState(() => _down = true);
+    _move(position, size);
+  }
+
+  void _move(Offset position, Size size) {
+    if (!_down) return;
+    final length =
+        widget.vertical ? widget.thumbSize.height : widget.thumbSize.width;
+    final travel = widget.travel ??
+        ((widget.vertical ? size.height : size.width) - length);
+    if (travel <= 0) return;
+    final value =
+        (((widget.vertical ? position.dy : position.dx) - _grab) / travel)
+            .clamp(0.0, 1.0);
+    setState(() => _preview = value);
+    widget.onChanged(value);
+  }
+
+  void _end() {
+    setState(() {
+      _down = false;
+      _preview = null;
+    });
+  }
+
+  @override
+  Widget build(BuildContext context) =>
+      LayoutBuilder(builder: (context, constraints) {
+        final size = constraints.biggest;
+        final value = (_preview ?? widget.value).clamp(0.0, 1.0);
+        void step(double delta) {
+          if (widget.enabled) widget.onChanged((value + delta).clamp(0.0, 1.0));
+        }
+
+        return Tooltip(
+            message:
+                '${widget.label}: ${widget.semanticValue ?? '${(value * 100).round()}%'}',
+            child: Semantics(
+                label: widget.label,
+                value: widget.semanticValue ?? '${(value * 100).round()}%',
+                increasedValue: widget.semanticValue != null
+                    ? '${(12 - (value + (widget.vertical ? -.04 : .04)).clamp(0.0, 1.0) * 24).toStringAsFixed(1)} dB'
+                    : '${((value + .04).clamp(0.0, 1.0) * 100).round()}%',
+                decreasedValue: widget.semanticValue != null
+                    ? '${(12 - (value + (widget.vertical ? .04 : -.04)).clamp(0.0, 1.0) * 24).toStringAsFixed(1)} dB'
+                    : '${((value - .04).clamp(0.0, 1.0) * 100).round()}%',
+                slider: true,
+                enabled: widget.enabled,
+                onIncrease: widget.enabled
+                    ? () => step(widget.vertical ? -.04 : .04)
+                    : null,
+                onDecrease: widget.enabled
+                    ? () => step(widget.vertical ? 0.04 : -0.04)
+                    : null,
+                child: Focus(
+                  focusNode: _focusNode,
+                  onKeyEvent: (node, event) {
+                    if (event is! KeyDownEvent || !widget.enabled) {
+                      return KeyEventResult.ignored;
+                    }
+                    if (event.logicalKey == LogicalKeyboardKey.arrowRight ||
+                        event.logicalKey == LogicalKeyboardKey.arrowUp) {
+                      step(widget.vertical ? -.04 : .04);
+                      return KeyEventResult.handled;
+                    }
+                    if (event.logicalKey == LogicalKeyboardKey.arrowLeft ||
+                        event.logicalKey == LogicalKeyboardKey.arrowDown) {
+                      step(widget.vertical ? 0.04 : -0.04);
+                      return KeyEventResult.handled;
+                    }
+                    return KeyEventResult.ignored;
+                  },
+                  child: Listener(
+                      onPointerDown: (e) {
+                        _focusNode.requestFocus();
+                        _start(e.localPosition, size);
+                      },
+                      onPointerMove: (e) => _move(e.localPosition, size),
+                      onPointerUp: (_) => _end(),
+                      onPointerCancel: (_) => _end(),
+                      child: CustomPaint(
+                          painter: _SliderPainter(widget, value, _down))),
+                )));
+      });
+}
+
+class _SliderPainter extends CustomPainter {
+  const _SliderPainter(this.slider, this.value, this.pressed);
+  final _PixelSlider slider;
+  final double value;
+  final bool pressed;
+  @override
+  void paint(Canvas canvas, Size size) {
+    final image = slider.image;
+    final background = slider.background;
+    if (image != null && background != null) {
+      paintSprite(canvas, image, background, Offset.zero & size);
+    } else if (image == null) {
+      canvas.drawRect(Offset.zero & size, Paint()..color = _black);
+      if (slider.vertical) {
+        canvas.drawRect(_r(size.width / 2 - 1, 2, 2, size.height - 4),
+            Paint()..color = _silver);
+      } else {
+        canvas.drawRect(_r(1, size.height / 2 - 1, size.width - 2, 2),
+            Paint()..color = _green);
+      }
+    }
+    final travel = slider.travel ??
+        ((slider.vertical ? size.height : size.width) -
+            (slider.vertical
+                ? slider.thumbSize.height
+                : slider.thumbSize.width));
+    final target = Rect.fromLTWH(
+        slider.vertical
+            ? ((size.width - slider.thumbSize.width) / 2).floorToDouble()
+            : (value * travel).floorToDouble(),
+        slider.vertical
+            ? (value * travel).floorToDouble()
+            : ((size.height - slider.thumbSize.height) / 2).floorToDouble(),
+        slider.thumbSize.width,
+        slider.thumbSize.height);
+    final thumb = pressed ? (slider.activeThumb ?? slider.thumb) : slider.thumb;
+    if (image != null && thumb != null) {
+      paintSprite(canvas, image, thumb, target);
+    } else {
+      canvas.save();
+      canvas.translate(target.left, target.top);
+      _ButtonPainter(pressed, false).paint(canvas, target.size);
+      canvas.restore();
+    }
+  }
+
+  @override
+  bool shouldRepaint(_SliderPainter old) => true;
+}
+
+class _Marquee extends StatefulWidget {
+  const _Marquee({required this.image, required this.text});
+  final ui.Image? image;
+  final String text;
+  @override
+  State<_Marquee> createState() => _MarqueeState();
+}
+
+class _MarqueeState extends State<_Marquee>
+    with SingleTickerProviderStateMixin {
+  late final AnimationController _animation =
+      AnimationController(vsync: this, duration: const Duration(seconds: 12));
+  @override
+  void didUpdateWidget(_Marquee old) {
+    super.didUpdateWidget(old);
+    if (widget.text != old.text) {
+      _animation.value = 0;
+    }
+  }
+
+  @override
+  void dispose() {
+    _animation.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) =>
+      LayoutBuilder(builder: (context, constraints) {
+        final width = widget.text.length * 5.0;
+        if (width > constraints.maxWidth && !_animation.isAnimating) {
+          _animation.repeat();
+        } else if (width <= constraints.maxWidth && _animation.isAnimating) {
+          _animation.stop();
+        }
+        return Semantics(
+            label: widget.text,
+            child: ClipRect(
+                child: AnimatedBuilder(
+                    animation: _animation,
+                    builder: (context, child) {
+                      final offset = width > constraints.maxWidth
+                          ? (_animation.value * (width + 25)).floorToDouble()
+                          : 0.0;
+                      return CustomPaint(
+                          painter: _PixelTextPainter(widget.image, widget.text,
+                              offset, width > constraints.maxWidth));
+                    })));
+      });
+}
+
+class _TextPixels extends StatelessWidget {
+  const _TextPixels({required this.image, required this.text});
+  final ui.Image? image;
+  final String text;
+  @override
+  Widget build(BuildContext context) =>
+      CustomPaint(painter: _PixelTextPainter(image, text, 0, false));
+}
+
+class _PixelTextPainter extends CustomPainter {
+  const _PixelTextPainter(this.image, this.text, this.offset, this.repeat);
+  final ui.Image? image;
+  final String text;
+  final double offset;
+  final bool repeat;
+  @override
+  void paint(Canvas canvas, Size size) {
+    canvas.save();
+    canvas.clipRect(Offset.zero & size);
+    final value = repeat ? '$text     $text' : text;
+    if (image == null) {
+      _label(canvas, value, Offset(-offset, 0), color: _green, fontSize: 7);
+      canvas.restore();
+      return;
+    }
+    final s = image!;
+    // TEXT.BMP uses fixed 5x6 glyphs, 31 columns, never proportional text.
+    const punctuation = '0123456789….:()-\'!_+\\/[]^&%,=\$#';
+    for (var i = 0; i < value.length; i++) {
+      final c = value[i].toLowerCase();
+      var col = 30;
+      var row = 0;
+      final code = c.codeUnitAt(0);
+      if (code >= 97 && code <= 122) {
+        col = code - 97;
+      } else if (c == '"') {
+        col = 26;
+      } else if (c == '@') {
+        col = 27;
+      } else if (punctuation.contains(c)) {
+        row = 1;
+        col = punctuation.indexOf(c);
+      } else if (c == '?') {
+        row = 2;
+        col = 3;
+      } else if (c == '*') {
+        row = 2;
+        col = 4;
+      }
+      final x = i * 5.0 - offset;
+      if (x + 5 >= 0 && x < size.width) {
+        paintSprite(canvas, s, _r(col * 5.0, row * 6.0, 5, 6), _r(x, 0, 5, 6));
+      }
+    }
+    canvas.restore();
+  }
+
+  @override
+  bool shouldRepaint(_PixelTextPainter old) =>
+      old.image != image ||
+      old.text != text ||
+      old.offset != offset ||
+      old.repeat != repeat;
+}
+
+void _label(Canvas canvas, String text, Offset offset,
+    {Color color = _silver, double fontSize = 8}) {
+  final painter = TextPainter(
+      text: TextSpan(
+          text: text, style: _small.copyWith(fontSize: fontSize, color: color)),
+      textDirection: TextDirection.ltr)
+    ..layout();
+  painter.paint(canvas, offset);
+}
+
+void _frame(Canvas canvas, Rect rect) {
+  canvas.drawRect(rect, Paint()..color = _panel);
+  canvas.drawLine(rect.topLeft, rect.topRight, Paint()..color = _silver);
+  canvas.drawLine(rect.topLeft, rect.bottomLeft, Paint()..color = _silver);
+  canvas.drawLine(
+      rect.bottomLeft, rect.bottomRight, Paint()..color = Colors.black);
+  canvas.drawLine(
+      rect.topRight, rect.bottomRight, Paint()..color = Colors.black);
+}
+
+void _fallbackTitle(Canvas canvas, double width, String title) {
+  canvas.drawRect(
+      _r(3, 3, width - 6, 9), Paint()..color = const Color(0xff181829));
+  for (var y = 4.0; y < 12; y += 2) {
+    canvas.drawLine(Offset(18, y), Offset(width - 34, y),
+        Paint()..color = const Color(0xff757584));
+  }
+  final titleWidth = title.length * 4.8;
+  canvas.drawRect(_r((width - titleWidth) / 2 - 4, 3, titleWidth + 8, 9),
+      Paint()..color = _panel);
+  _label(canvas, title, Offset((width - titleWidth) / 2, 4), fontSize: 8);
+}
+
+class _ButtonPainter extends CustomPainter {
+  const _ButtonPainter(this.pressed, this.selected);
+  final bool pressed, selected;
+  @override
+  void paint(Canvas canvas, Size size) {
+    final r = Offset.zero & size;
+    canvas.drawRect(
+        r, Paint()..color = pressed ? const Color(0xff85858c) : _silver);
+    canvas.drawLine(r.topLeft, r.topRight,
+        Paint()..color = pressed ? Colors.black : Colors.white);
+    canvas.drawLine(r.topLeft, r.bottomLeft,
+        Paint()..color = pressed ? Colors.black : Colors.white);
+    canvas.drawLine(r.bottomLeft, r.bottomRight,
+        Paint()..color = pressed ? Colors.white : Colors.black);
+    canvas.drawLine(r.topRight, r.bottomRight,
+        Paint()..color = pressed ? Colors.white : Colors.black);
+  }
+
+  @override
+  bool shouldRepaint(_ButtonPainter old) =>
+      old.pressed != pressed || old.selected != selected;
+}

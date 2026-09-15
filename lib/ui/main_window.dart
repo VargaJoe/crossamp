@@ -1,219 +1,219 @@
 import 'dart:async';
-import 'dart:ui' as ui;
-
-import 'package:file_picker/file_picker.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:window_manager/window_manager.dart';
-
-import 'package:cross_amp/services/skin_service.dart';
-import 'package:cross_amp/ui/skin/skin_constants.dart';
+import '../services/player_session.dart';
+import 'skin/skin_panels.dart';
 
 class MainWindowPage extends StatefulWidget {
-  const MainWindowPage({super.key});
-
+  const MainWindowPage({super.key, required this.session});
+  final PlayerSession session;
   @override
   State<MainWindowPage> createState() => _MainWindowPageState();
 }
 
 class _MainWindowPageState extends State<MainWindowPage> {
-  SkinImageCache? _skin;
-  Duration _position = Duration.zero;
-  Timer? _positionTimer;
-
+  PlayerSession get s => widget.session;
   @override
   void initState() {
     super.initState();
-    _positionTimer = Timer.periodic(const Duration(seconds: 1), (_) {
-      if (!mounted) return;
-      setState(() => _position += const Duration(seconds: 1));
+    WidgetsBinding.instance.addPostFrameCallback((_) async {
+      try {
+        await s.start();
+      } catch (e) {
+        s.owner?.reportError(e);
+        s.skinError = 'Window startup failed: $e';
+        debugPrint('CrossAmp window startup failed: $e');
+        if (mounted) setState(() {});
+      }
     });
   }
 
+  Future<void> _command(String op, [Map<String, dynamic> args = const {}]) =>
+      s.command(op, args);
+  Widget _main() => ClassicMainPanel(
+      skin: s.skin,
+      title: s.playback.title.isEmpty
+          ? 'CrossAmp - Open local audio'
+          : s.playback.title,
+      position: Duration(milliseconds: s.playback.positionMs),
+      duration: Duration(milliseconds: s.playback.durationMs),
+      playback: s.playback.status,
+      volume: s.playback.volume,
+      eqVisible: s.flag('eqVisible'),
+      playlistVisible: s.flag('playlistVisible'),
+      shaded: s.shaded,
+      remaining: s.remaining,
+      shuffle: s.flag('shuffle'),
+      repeat: s.flag('repeat'),
+      onPlay: () => _command('play'),
+      onPause: () => _command('pause'),
+      onStop: () => _command('stop'),
+      onPrevious: () => _command('previous'),
+      onNext: () => _command('next'),
+      onOpenFiles: () => _command('files'),
+      onToggleEq: () => _command('equalizer'),
+      onTogglePlaylist: () => _command('playlist'),
+      onToggleShuffle: () => _command('shuffle'),
+      onToggleRepeat: () => _command('repeat'),
+      onOpenMenu: s.openMenu,
+      onMinimize: () {
+        if (s.desktop) windowManager.minimize();
+      },
+      onClose: s.close,
+      onToggleShade: s.toggleShade,
+      onToggleTime: () {
+        setState(() => s.remaining = !s.remaining);
+      },
+      onDrag: s.drag,
+      onVolumeChanged: (v) => _command('volume', {'value': v}),
+      onSeek: (v) => _command('seek', {'ms': v.inMilliseconds}));
+  Widget _equalizer() => ClassicEqualizerPanel(
+      skin: s.skin,
+      bands: (s.data['bands'] as List? ?? List.filled(10, 0))
+          .map((e) => (e as num).toDouble())
+          .toList(),
+      preamp: (s.data['preamp'] as num?)?.toDouble() ?? 0,
+      enabled: s.flag('eqEnabled'),
+      shaded: s.shaded,
+      onDrag: s.drag,
+      onClose: () => _command('hide', {'panel': 'equalizer'}),
+      onToggleShade: s.toggleShade,
+      onReset: () => _command('eq', {'reset': true}),
+      onEnabledChanged: (v) => _command('eq', {'enabled': v}),
+      onPreampChanged: (v) => _command('eq', {'preamp': v}),
+      onBandChanged: (i, v) => _command('eq', {'band': i, 'gain': v}));
+  Widget _playlist() => ClassicPlaylistPanel(
+      skin: s.skin,
+      entries: s.tracks
+          .map((t) => PlaylistEntryView(
+              title: t.title,
+              duration: t.durationMs > 0
+                  ? Duration(milliseconds: t.durationMs)
+                  : null))
+          .toList(),
+      currentIndex: s.currentIndex,
+      shaded: s.shaded,
+      onDrag: s.drag,
+      onClose: () => _command('hide', {'panel': 'playlist'}),
+      onToggleShade: s.toggleShade,
+      onAddFiles: () => _command('files', {'autoplay': false}),
+      onAddFolder: () => _command('folder'),
+      onClear: () => _command('clear'),
+      onPlayIndex: (i) => _command('playIndex', {'index': i}),
+      onRemoveIndex: (i) => _command('remove', {'index': i}),
+      onReorder: (o, n) => _command('reorder', {'old': o, 'new': n}));
   @override
-  void dispose() {
-    _positionTimer?.cancel();
-    super.dispose();
-  }
-
-  Future<void> _pickAndLoadSkin() async {
-    final picked = await FilePicker.platform.pickFiles(
-      type: FileType.custom,
-      allowedExtensions: const ['wsz'],
-      dialogTitle: 'Select a .wsz Winamp skin',
-    );
-    if (picked == null || picked.files.single.path == null) return;
-    try {
-      final cache =
-          await SkinService.instance.loadFromFile(picked.files.single.path!);
-      if (!mounted) return;
-      setState(() => _skin = cache);
-    } catch (_) {}
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    final mm =
-        _position.inMinutes.remainder(100).toString().padLeft(2, '0');
-    final ss =
-        _position.inSeconds.remainder(60).toString().padLeft(2, '0');
-    final clockText = '$mm:$ss';
-    final skin = _skin;
-
-    // Stack fills 100% of the Flutter view (= the actual OS window size).
-    // This is robust against DPI-scaling timing: whatever size Flutter reports,
-    // Positioned.fill makes the skin image occupy every pixel of it.
-    return Stack(
-      fit: StackFit.expand,
-      children: [
-        // ── Background ──────────────────────────────────────────────────────
-        if (skin != null)
+  Widget build(BuildContext context) => AnimatedBuilder(
+      animation: s,
+      builder: (context, _) {
+        final error = s.skinError ?? s.data['error'] as String?;
+        final panel = s.kind == 'equalizer'
+            ? _equalizer()
+            : s.kind == 'playlist'
+                ? _playlist()
+                : _main();
+        final surface = Stack(children: [
           Positioned.fill(
-            child: RawImage(
-              image: skin.mainBmp,
-              fit: BoxFit.fill,
-              filterQuality: FilterQuality.none,
-            ),
-          )
-        else
-          Positioned.fill(child: _NoSkinFallback(onOpenSkin: _pickAndLoadSkin)),
-
-            // ── Time display (skin number sprites, no backdrop) ──────────────
-            if (skin != null)
-              Positioned.fromRect(
-                rect: WinampCoords.timeDisplayRect,
-                child: CustomPaint(
-                  painter: _TimeDigitPainter(
-                    numbers: skin.numbers,
-                    text: clockText,
-                  ),
-                ),
-              ),
-
-            // ── Drag-to-move: entire title bar region ────────────────────────
-            Positioned.fromRect(
-              rect: WinampCoords.titleBarRect,
-              child: GestureDetector(
-                behavior: HitTestBehavior.translucent,
-                onPanStart: (_) => windowManager.startDragging(),
-                child: const SizedBox.expand(),
-              ),
-            ),
-
-            // ── Close button hit area ────────────────────────────────────────
+              child: RepaintBoundary(
+                  key: s.captureKey,
+                  child: SizedBox.expand(
+                      child: FittedBox(
+                          fit: BoxFit.fill,
+                          child: SizedBox(
+                              width: s.logicalSize.width,
+                              height: s.logicalSize.height,
+                              child: panel))))),
+          if (s.loadingSkin)
+            const Positioned(
+                left: 3,
+                right: 3,
+                bottom: 0,
+                child: LinearProgressIndicator(minHeight: 2)),
+          if (error != null)
             Positioned(
-              left: WinampCoords.closeButtonX,
-              top: WinampCoords.closeButtonY,
-              width: WinampCoords.closeButtonSize,
-              height: WinampCoords.closeButtonSize,
-              child: GestureDetector(
-                behavior: HitTestBehavior.opaque,
-                onTap: windowManager.close,
-                child: const SizedBox.expand(),
-              ),
-            ),
-
-            // ── O clutter button hit area (open skin picker) ─────────────────
-            Positioned(
-              left: WinampCoords.clutterButtonsStartX,
-              top: WinampCoords.clutterButtonsY,
-              width: WinampCoords.clutterButtonWidth,
-              height: WinampCoords.clutterButtonHeight,
-              child: GestureDetector(
-                behavior: HitTestBehavior.opaque,
-                onTap: _pickAndLoadSkin,
-                child: const SizedBox.expand(),
-              ),
-            ),
-          ],
-    );
-  }
-}
-
-// ── Fallback UI before any skin is loaded ──────────────────────────────────
-
-class _NoSkinFallback extends StatelessWidget {
-  const _NoSkinFallback({required this.onOpenSkin});
-
-  final VoidCallback onOpenSkin;
-
-  @override
-  Widget build(BuildContext context) {
-    return ColoredBox(
-      color: const Color(0xFF1B1F2E),
-        child: GestureDetector(
-          behavior: HitTestBehavior.translucent,
-          onPanStart: (_) => windowManager.startDragging(),
-          child: Column(
-            mainAxisAlignment: MainAxisAlignment.center,
-            children: [
-              const Text(
-                'CrossAmp',
-                style: TextStyle(
-                  color: Color(0xFF88AADD),
-                  fontSize: 10,
-                  fontWeight: FontWeight.bold,
-                ),
-              ),
-              const SizedBox(height: 6),
-              GestureDetector(
-                onTap: onOpenSkin,
-                child: Container(
-                  padding:
-                      const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
-                  decoration: BoxDecoration(
-                    color: const Color(0xFF2A3050),
-                    border: Border.all(color: const Color(0xFF4466AA)),
-                  ),
-                  child: const Text(
-                    'OPEN SKIN (.wsz)',
-                    style: TextStyle(color: Color(0xFF88AADD), fontSize: 7),
-                  ),
-                ),
-              ),
-            ],
-          ),
-        ),
-    );
-  }
-}
-
-// ── Time digit sprite painter ──────────────────────────────────────────────
-// Renders MM:SS using nums_ex.bmp sprite glyphs.
-// No background fill — skin's main.bmp shows through.
-
-class _TimeDigitPainter extends CustomPainter {
-  const _TimeDigitPainter({required this.numbers, required this.text});
-
-  final ui.Image numbers;
-  final String text;
-
-  @override
-  void paint(Canvas canvas, Size size) {
-    // Winamp nums_ex.bmp layout: 11 equal-width glyphs (0-9 then colon)
-    const glyphCount = 11;
-    final glyphW = numbers.width / glyphCount;
-    final glyphH = numbers.height.toDouble();
-
-    final chars = text.split('');
-    final totalW = chars.length * glyphW;
-    var x = (size.width - totalW) / 2;
-    final y = (size.height - glyphH) / 2;
-    final paint = Paint()..filterQuality = FilterQuality.none;
-
-    for (final char in chars) {
-      final idx =
-          char == ':' ? 10 : (int.tryParse(char) ?? 0).clamp(0, 9);
-      canvas.drawImageRect(
-        numbers,
-        Rect.fromLTWH(idx * glyphW, 0, glyphW, glyphH),
-        Rect.fromLTWH(x, y, glyphW, glyphH),
-        paint,
-      );
-      x += glyphW;
+                left: 2,
+                right: 2,
+                bottom: 0,
+                child: Tooltip(
+                    message: error,
+                    child: Material(
+                        color: const Color(0xff651b19),
+                        child: InkWell(
+                            onTap: () => _showError(error),
+                            child: Padding(
+                                padding: const EdgeInsets.symmetric(
+                                    horizontal: 3, vertical: 1),
+                                child: Text('Error: $error',
+                                    maxLines: 1,
+                                    overflow: TextOverflow.ellipsis,
+                                    style: const TextStyle(
+                                        fontSize: 9, color: Colors.white)))))))
+        ]);
+        return Material(
+            color: Colors.black,
+            child: CallbackShortcuts(
+                bindings: {
+                  const SingleActivator(LogicalKeyboardKey.keyO, control: true):
+                      () => _command('files'),
+                  const SingleActivator(LogicalKeyboardKey.keyK, control: true):
+                      () => _command('skin'),
+                  const SingleActivator(LogicalKeyboardKey.keyE, control: true):
+                      () => _command('equalizer'),
+                  const SingleActivator(LogicalKeyboardKey.keyL, control: true):
+                      () => _command('playlist'),
+                  const SingleActivator(LogicalKeyboardKey.space): () =>
+                      _command(
+                          s.playback.status == 'playing' ? 'pause' : 'play'),
+                },
+                child: Focus(
+                    autofocus: true,
+                    child: GestureDetector(
+                        onSecondaryTap: s.openMenu,
+                        child: s.desktop
+                            ? surface
+                            : Center(
+                                child: SingleChildScrollView(
+                                    child: Column(
+                                        mainAxisSize: MainAxisSize.min,
+                                        children: [
+                                    SizedBox(
+                                        width: 275,
+                                        height: 116,
+                                        child: _main()),
+                                    TextButton(
+                                        onPressed: () => _command('skin'),
+                                        child: const Text('Load skin')),
+                                    if (s.flag('eqVisible'))
+                                      SizedBox(
+                                          width: 275,
+                                          height: 116,
+                                          child: _equalizer()),
+                                    if (s.flag('playlistVisible'))
+                                      SizedBox(
+                                          width: 275,
+                                          height: 232,
+                                          child: _playlist()),
+                                    if (error != null) Text(error),
+                                  ])))))));
+      });
+  Future<void> _showError(String error) async {
+    await showDialog<void>(
+        context: context,
+        builder: (context) => AlertDialog(
+                insetPadding: const EdgeInsets.all(4),
+                contentPadding: const EdgeInsets.all(6),
+                content: SingleChildScrollView(
+                    child: Text(error, style: const TextStyle(fontSize: 11))),
+                actions: [
+                  TextButton(
+                      onPressed: () => Navigator.pop(context),
+                      child: const Text('OK'))
+                ]));
+    if (mounted) {
+      s.skinError = null;
+      await _command('dismiss');
+      setState(() {});
     }
   }
-
-  @override
-  bool shouldRepaint(covariant _TimeDigitPainter old) =>
-      old.text != text || old.numbers != numbers;
 }

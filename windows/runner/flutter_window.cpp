@@ -4,6 +4,8 @@
 #include <optional>
 
 #include "flutter/generated_plugin_registrant.h"
+#include "desktop_multi_window/desktop_multi_window_plugin.h"
+#include "window_manager/window_manager_plugin.h"
 
 // DWMWA_WINDOW_CORNER_PREFERENCE is only defined in Windows SDK >= 10.0.22000
 #ifndef DWMWA_WINDOW_CORNER_PREFERENCE
@@ -12,6 +14,17 @@
 #ifndef DWMWCP_DONOTROUND
 #define DWMWCP_DONOTROUND 1
 #endif
+
+namespace {
+void ConfigureClassicWindow(HWND window) {
+  // A hidden caption still imposes the system minimum caption height. Remove
+  // the native frame so a classic 14-pixel windowshade can have its real size.
+  const LONG_PTR style = GetWindowLongPtr(window, GWL_STYLE);
+  SetWindowLongPtr(window, GWL_STYLE, style & ~(WS_CAPTION | WS_THICKFRAME));
+  SetWindowPos(window, nullptr, 0, 0, 0, 0,
+               SWP_NOMOVE | SWP_NOSIZE | SWP_NOZORDER | SWP_FRAMECHANGED);
+}
+}  // namespace
 
 FlutterWindow::FlutterWindow(const flutter::DartProject& project)
     : project_(project) {}
@@ -33,7 +46,21 @@ bool FlutterWindow::OnCreate() {
   if (!flutter_controller_->engine() || !flutter_controller_->view()) {
     return false;
   }
+  ConfigureClassicWindow(GetHandle());
   RegisterPlugins(flutter_controller_->engine());
+  DesktopMultiWindowSetWindowCreatedCallback([](void* controller) {
+    auto* view = reinterpret_cast<flutter::FlutterViewController*>(controller);
+    // Register only services used by auxiliary engines. Native menus are
+    // dispatched through main because contextual_menu owns a process-global channel.
+    auto* engine = view->engine();
+    DesktopMultiWindowPluginRegisterWithRegistrar(engine->GetRegistrarForPlugin("DesktopMultiWindowPlugin"));
+    WindowManagerPluginRegisterWithRegistrar(engine->GetRegistrarForPlugin("WindowManagerPlugin"));
+    DWORD squareCorners = DWMWCP_DONOTROUND;
+    HWND window = GetAncestor(view->view()->GetNativeWindow(), GA_ROOT);
+    ConfigureClassicWindow(window);
+    DwmSetWindowAttribute(window, DWMWA_WINDOW_CORNER_PREFERENCE,
+                         &squareCorners, sizeof(squareCorners));
+  });
   SetChildContent(flutter_controller_->view()->GetNativeWindow());
 
   // Disable Windows 11 rounded corners so the skin renders pixel-accurate.

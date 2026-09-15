@@ -1,0 +1,398 @@
+import 'dart:async';
+import 'dart:convert';
+import 'dart:io';
+
+import 'package:cross_amp/services/player_controller.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:path/path.dart' as p;
+
+class FakeAudioBackend implements AudioBackend {
+  Playback state = const Playback();
+  final calls = <String>[];
+  String? failingPath;
+  bool failEqualizer = false;
+  Completer<void>? loadGate;
+  Completer<void>? loadStarted;
+
+  Playback update({
+    String? path,
+    String? title,
+    String? status,
+    int? positionMs,
+    int? durationMs,
+    double? volume,
+  }) {
+    return state = Playback(
+      path: path ?? state.path,
+      title: title ?? state.title,
+      status: status ?? state.status,
+      positionMs: positionMs ?? state.positionMs,
+      durationMs: durationMs ?? state.durationMs,
+      volume: volume ?? state.volume,
+    );
+  }
+
+  @override
+  Future<Playback> load(String path) async {
+    calls.add('load:$path');
+    loadStarted?.complete();
+    await loadGate?.future;
+    if (path == failingPath) throw StateError('Unsupported audio payload');
+    return update(
+      path: path,
+      title: 'Metadata: ${p.basename(path)}',
+      status: 'stopped',
+      positionMs: 0,
+      durationMs: 120000,
+    );
+  }
+
+  @override
+  Future<Playback> play() async {
+    calls.add('play');
+    return update(status: 'playing');
+  }
+
+  @override
+  Future<Playback> pause() async {
+    calls.add('pause');
+    return update(status: 'paused');
+  }
+
+  @override
+  Future<Playback> stop() async {
+    calls.add('stop');
+    return update(status: 'stopped', positionMs: 0);
+  }
+
+  @override
+  Future<Playback> seek(int ms) async {
+    calls.add('seek:$ms');
+    return update(positionMs: ms);
+  }
+
+  @override
+  Future<Playback> volume(double value) async {
+    calls.add('volume:$value');
+    return update(volume: value);
+  }
+
+  @override
+  Future<Playback> snapshot() async {
+    calls.add('snapshot');
+    return state;
+  }
+
+  @override
+  Future<Playback> equalizer(
+    bool enabled,
+    double preamp,
+    List<double> bands,
+  ) async {
+    calls.add('equalizer:$enabled:$preamp:${bands.join(',')}');
+    if (failEqualizer) throw StateError('Device EQ unavailable');
+    return state;
+  }
+}
+
+void main() {
+  late Directory directory;
+  late FakeAudioBackend backend;
+  late PlayerController player;
+  late List<String> paths;
+
+  Future<String> createFile(String relative) async {
+    final file = File(p.join(directory.path, relative));
+    await file.parent.create(recursive: true);
+    await file.writeAsBytes([0, 1, 2, 3]);
+    return p.normalize(file.absolute.path);
+  }
+
+  setUp(() async {
+    directory = await Directory.systemTemp.createTemp('crossamp-player-test-');
+    backend = FakeAudioBackend();
+    player = PlayerController(
+      backend: backend,
+      storage: File(p.join(directory.path, 'settings', 'player.json')),
+      poll: false,
+    );
+    paths = [
+      await createFile('one.mp3'),
+      await createFile('two.FLAC'),
+      await createFile('three.wav'),
+    ];
+    await player.initialize();
+    backend.calls.clear();
+  });
+
+  tearDown(() async {
+    await player.save();
+    player.dispose();
+    await directory.delete(recursive: true);
+  });
+
+  test('imports existing supported files once and selects first new track',
+      () async {
+    final unsupported = await createFile('notes.txt');
+    await player.addFiles([
+      paths[0],
+      p.join(directory.path, '.', 'one.mp3'),
+      paths[1],
+      unsupported,
+      p.join(directory.path, 'missing.mp3'),
+    ]);
+    expect(player.tracks.map((track) => track.path), paths.take(2));
+    expect(player.currentIndex, 0);
+    expect(player.tracks.first.title, 'Metadata: one.mp3');
+    expect(player.tracks.first.durationMs, 120000);
+    expect(player.playback.status, 'playing');
+    expect(backend.calls, ['load:${paths[0]}', 'play']);
+
+    await player.addFiles([paths[1], paths[2]]);
+    expect(player.tracks.map((track) => track.path), paths);
+    expect(player.currentIndex, 2);
+    expect(player.playback.path, paths[2]);
+  });
+
+  test(
+      'recursive folder import sorts supported files and preserves playback on append',
+      () async {
+    final root = p.join(directory.path, 'album');
+    final second = await createFile('album/b.ogg');
+    final first = await createFile('album/a.FLAC');
+    final nested = await createFile('album/disc/c.wav');
+    await createFile('album/cover.png');
+    await createFile('album/unsupported.aac');
+    await player.addFolder(root);
+    expect(player.tracks.map((track) => track.path), [first, second, nested]);
+    expect(player.playback.path, first);
+
+    backend.calls.clear();
+    final extra = await createFile('more/d.mp3');
+    await player.addFolder(p.dirname(extra));
+    expect(player.tracks.last.path, extra);
+    expect(player.playback.path, first);
+    expect(backend.calls, isEmpty);
+  });
+
+  test('skin, panel and scale changes retain queue, position and playback',
+      () async {
+    await player.addFiles(paths);
+    await player.seek(const Duration(seconds: 37));
+    final playback = player.playback;
+    final tracks = List<TrackItem>.of(player.tracks);
+    backend.calls.clear();
+
+    player.setSkin(p.join(directory.path, 'custom.wsz'));
+    player.setPanel('equalizer', true);
+    player.setPanel('playlist', false);
+    player.setScale(2);
+    player.setSkin(null);
+    player.setPanel('equalizer', false);
+
+    expect(player.playback, same(playback));
+    expect(player.tracks, tracks);
+    expect(player.currentIndex, 0);
+    expect(player.playback.positionMs, 37000);
+    expect(player.playback.status, 'playing');
+    expect(player.eqVisible, isFalse);
+    expect(player.playlistVisible, isFalse);
+    expect(player.scale, 2);
+    expect(backend.calls, isEmpty);
+  });
+
+  test('reordering and removing earlier rows preserve current track identity',
+      () async {
+    await player.addFiles(paths, autoplay: false);
+    await player.playIndex(1);
+    backend.calls.clear();
+
+    await player.reorder(1, 3);
+    expect(player.tracks.map((track) => track.path),
+        [paths[0], paths[2], paths[1]]);
+    expect(player.currentIndex, 2);
+    expect(player.playback.path, paths[1]);
+    await player.remove(0);
+    expect(player.currentIndex, 1);
+    expect(player.tracks[player.currentIndex].path, paths[1]);
+    expect(backend.calls, isEmpty);
+
+    await player.remove(player.currentIndex);
+    expect(player.currentIndex, -1);
+    expect(player.playback.status, 'stopped');
+    expect(backend.calls, ['stop']);
+    await player.play();
+    expect(player.playback.path, paths[2]);
+    expect(player.currentIndex, 0);
+  });
+
+  test('EOF advances once and ends at last track without repeat', () async {
+    await player.addFiles(paths.take(2).toList());
+    backend.calls.clear();
+    backend.update(status: 'ended', positionMs: 120000);
+
+    await player.pollNow();
+    expect(player.currentIndex, 1);
+    expect(backend.calls, ['snapshot', 'load:${paths[1]}', 'play']);
+    backend.calls.clear();
+    backend.update(status: 'ended', positionMs: 120000);
+
+    await player.pollNow();
+    await player.pollNow();
+    expect(player.currentIndex, 1);
+    expect(player.playback.status, 'ended');
+    expect(backend.calls, ['snapshot', 'snapshot']);
+  });
+
+  test('repeat wraps EOF and shuffle never immediately repeats current item',
+      () async {
+    await player.addFiles(paths);
+    await player.playIndex(2);
+    player.toggleRepeat();
+    backend.update(status: 'ended', positionMs: 120000);
+    await player.pollNow();
+    expect(player.currentIndex, 0);
+    expect(player.playback.status, 'playing');
+
+    player.toggleShuffle();
+    for (var i = 0; i < 12; i++) {
+      final previous = player.currentIndex;
+      await player.next();
+      expect(player.currentIndex, isNot(previous));
+      expect(player.currentIndex, inInclusiveRange(0, 2));
+    }
+  });
+
+  test('serialized commands wait for load and polling cannot overwrite them',
+      () async {
+    await player.addFiles(paths, autoplay: false);
+    backend.calls.clear();
+    backend.loadGate = Completer<void>();
+    backend.loadStarted = Completer<void>();
+
+    final start = player.playIndex(1);
+    await backend.loadStarted!.future;
+    final pause = player.pause();
+    final seek = player.seek(const Duration(seconds: 15));
+    await player.pollNow();
+    expect(backend.calls, ['load:${paths[1]}']);
+
+    backend.loadGate!.complete();
+    await Future.wait([start, pause, seek]);
+    expect(backend.calls, ['load:${paths[1]}', 'play', 'pause', 'seek:15000']);
+    expect(player.playback.status, 'paused');
+    expect(player.playback.positionMs, 15000);
+  });
+
+  test('persists queue and preferences, restores without autoplay or position',
+      () async {
+    await player.addFiles(paths);
+    await player.playIndex(1);
+    await player.seek(const Duration(seconds: 25));
+    await player.setVolume(0.42);
+    await player.setEqualizer(enabled: true, preampDb: 3, band: 4, gain: -5);
+    player.setSkin(p.join(directory.path, 'skin.wsz'));
+    player.setPanel('equalizer', true);
+    player.setPanel('playlist', false);
+    player.setScale(2);
+    player.toggleRepeat();
+    player.toggleShuffle();
+    await player.save();
+
+    final saved = jsonDecode(await player.storage.readAsString()) as Map;
+    expect(saved.containsKey('playback'), isFalse);
+    expect(saved.containsKey('error'), isFalse);
+    final restoredBackend = FakeAudioBackend();
+    final restored = PlayerController(
+      backend: restoredBackend,
+      storage: player.storage,
+      poll: false,
+    );
+    try {
+      await restored.initialize();
+      expect(restored.tracks.map((track) => track.path), paths);
+      expect(restored.currentIndex, 1);
+      expect(restored.skinPath, player.skinPath);
+      expect(restored.eqVisible, isTrue);
+      expect(restored.playlistVisible, isFalse);
+      expect(restored.scale, 2);
+      expect(restored.repeat, isTrue);
+      expect(restored.shuffle, isTrue);
+      expect(restored.eqEnabled, isTrue);
+      expect(restored.preamp, 3);
+      expect(restored.bands[4], -5);
+      expect(restored.playback.volume, 0.42);
+      expect(restored.playback.status, 'stopped');
+      expect(restored.playback.positionMs, 0);
+      expect(restoredBackend.calls.any((call) => call.startsWith('load:')),
+          isFalse);
+      expect(restoredBackend.calls, isNot(contains('play')));
+
+      await restored.play();
+      expect(restored.playback.path, paths[1]);
+    } finally {
+      restored.dispose();
+    }
+  });
+
+  test(
+      'load failures preserve current playback and subsequent commands recover',
+      () async {
+    await player.addFiles(paths);
+    final previous = player.playback;
+    backend.failingPath = paths[1];
+
+    await player.playIndex(1);
+    expect(player.error, contains('Unsupported audio payload'));
+    expect(player.currentIndex, 0);
+    expect(player.playback, same(previous));
+
+    await player.pause();
+    expect(player.error, isNull);
+    expect(player.playback.status, 'paused');
+    backend.failEqualizer = true;
+    await player.setEqualizer(enabled: true, band: 3, gain: 10);
+    expect(player.error, contains('Device EQ unavailable'));
+    expect(player.eqEnabled, isFalse);
+    expect(player.bands[3], 0);
+  });
+
+  test('empty imports and missing folders expose useful errors without loading',
+      () async {
+    await player.addFiles([p.join(directory.path, 'missing.wav')]);
+    expect(player.error, contains('No new supported audio files'));
+    expect(player.tracks, isEmpty);
+    await player.addFolder(p.join(directory.path, 'missing-folder'));
+    expect(player.error, contains('Could not scan folder'));
+    expect(backend.calls, isEmpty);
+  });
+
+  test('seek, volume and EQ clamp values before sending to backend', () async {
+    await player.addFiles(paths);
+    await player.seek(const Duration(seconds: -2));
+    expect(player.playback.positionMs, 0);
+    await player.seek(const Duration(hours: 1));
+    expect(player.playback.positionMs, 120000);
+    await player.setVolume(2);
+    expect(player.playback.volume, 1);
+    await player.setVolume(-1);
+    expect(player.playback.volume, 0);
+    await player.setEqualizer(enabled: true, preampDb: 99, band: 0, gain: -99);
+    expect(player.preamp, 12);
+    expect(player.bands.first, -12);
+    await player.setEqualizer(reset: true);
+    expect(player.preamp, 0);
+    expect(player.bands, List<double>.filled(10, 0));
+  });
+
+  test('clear stops playback and discards the current queue', () async {
+    await player.addFiles(paths);
+    await player.clear();
+    expect(player.tracks, isEmpty);
+    expect(player.currentIndex, -1);
+    expect(player.playback.status, 'stopped');
+    backend.calls.clear();
+    await player.play();
+    expect(backend.calls, isEmpty);
+  });
+}

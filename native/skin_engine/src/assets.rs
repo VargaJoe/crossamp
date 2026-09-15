@@ -1,9 +1,6 @@
-// skin_engine/src/assets.rs
-// Asset slot definitions, the SkinData container, and fallback bitmap generation.
-
 use std::collections::HashMap;
 
-/// All bitmap slots that CrossAmp requires from a .wsz skin.
+/// Bitmap sprite sheets used by classic Winamp skins.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum SkinAsset {
     MainBmp,
@@ -22,69 +19,79 @@ pub enum SkinAsset {
 }
 
 impl SkinAsset {
-    /// The filename (lowercase) as stored inside the .wsz ZIP archive.
     pub fn filename(self) -> &'static str {
         match self {
-            SkinAsset::MainBmp   => "main.bmp",
-            SkinAsset::CButtons  => "cbuttons.bmp",
-            SkinAsset::TitleBar  => "titlebar.bmp",
-            SkinAsset::PosBar    => "posbar.bmp",
-            SkinAsset::Numbers   => "nums_ex.bmp",
-            SkinAsset::PlayPaus  => "playpaus.bmp",
-            SkinAsset::ShufRep   => "shufrep.bmp",
-            SkinAsset::Volume    => "volume.bmp",
-            SkinAsset::Balance   => "balance.bmp",
-            SkinAsset::EqMain    => "eqmain.bmp",
-            SkinAsset::Pledit    => "pledit.bmp",
-            SkinAsset::Monoster  => "monoster.bmp",
-            SkinAsset::Text      => "text.bmp",
+            Self::MainBmp => "main.bmp",
+            Self::CButtons => "cbuttons.bmp",
+            Self::TitleBar => "titlebar.bmp",
+            Self::PosBar => "posbar.bmp",
+            Self::Numbers => "nums_ex.bmp",
+            Self::PlayPaus => "playpaus.bmp",
+            Self::ShufRep => "shufrep.bmp",
+            Self::Volume => "volume.bmp",
+            Self::Balance => "balance.bmp",
+            Self::EqMain => "eqmain.bmp",
+            Self::Pledit => "pledit.bmp",
+            Self::Monoster => "monoster.bmp",
+            Self::Text => "text.bmp",
         }
     }
 
-    /// All required slots in load order.
-    pub fn all() -> &'static [SkinAsset] {
+    /// Extended numbers take precedence; ordinary numbers remain a valid classic sheet.
+    pub fn filenames(self) -> Vec<&'static str> {
+        if self == Self::Numbers {
+            vec!["nums_ex.bmp", "numbers.bmp"]
+        } else {
+            vec![self.filename()]
+        }
+    }
+
+    pub fn all() -> &'static [Self] {
         &[
-            SkinAsset::MainBmp,
-            SkinAsset::CButtons,
-            SkinAsset::TitleBar,
-            SkinAsset::PosBar,
-            SkinAsset::Numbers,
-            SkinAsset::PlayPaus,
-            SkinAsset::ShufRep,
-            SkinAsset::Volume,
-            SkinAsset::Balance,
-            SkinAsset::EqMain,
-            SkinAsset::Pledit,
-            SkinAsset::Monoster,
-            SkinAsset::Text,
+            Self::MainBmp,
+            Self::CButtons,
+            Self::TitleBar,
+            Self::PosBar,
+            Self::Numbers,
+            Self::PlayPaus,
+            Self::ShufRep,
+            Self::Volume,
+            Self::Balance,
+            Self::EqMain,
+            Self::Pledit,
+            Self::Monoster,
+            Self::Text,
         ]
     }
 
-    /// Expected pixel dimensions for each slot (width × height).
-    /// Used to generate correctly-sized fallback bitmaps.
+    /// Full sprite extents, including alternate states and slider thumbs.
+    /// Reference: https://github.com/captbaritone/webamp/blob/master/packages/webamp/js/skinSprites.ts.
+    /// Shorter classic sheets are padded, never stretched to these dimensions.
     pub fn expected_size(self) -> (u32, u32) {
         match self {
-            SkinAsset::MainBmp   => (275, 116),
-            SkinAsset::CButtons  => (161,  18),
-            SkinAsset::TitleBar  => (275,  14),
-            SkinAsset::PosBar    => (248,  10),
-            SkinAsset::Numbers   => ( 99,  13),
-            SkinAsset::PlayPaus  => (  8,   9),
-            SkinAsset::ShufRep   => (168,  28),
-            SkinAsset::Volume    => ( 68,  417),
-            SkinAsset::Balance   => ( 38,  422),
-            SkinAsset::EqMain    => (275, 116),
-            SkinAsset::Pledit    => (275, 116),
-            SkinAsset::Monoster  => ( 56,  12),
-            SkinAsset::Text      => (153,  18),
+            Self::MainBmp => (275, 116),
+            Self::CButtons => (136, 36),
+            Self::TitleBar => (344, 86),
+            Self::PosBar => (307, 10),
+            Self::Numbers => (108, 13),
+            Self::PlayPaus => (48, 9),
+            Self::ShufRep => (92, 85),
+            Self::Volume => (68, 433),
+            Self::Balance => (47, 433),
+            Self::EqMain => (275, 315),
+            Self::Pledit => (280, 186),
+            Self::Monoster => (56, 24),
+            Self::Text => (155, 18),
         }
+    }
+
+    pub fn fallback(self) -> SkinBitmap {
+        crate::fallback::generate(self)
     }
 }
 
-/// Raw RGBA bitmap for a single skin asset.
 #[derive(Debug, Clone)]
 pub struct SkinBitmap {
-    /// Raw RGBA bytes (4 bytes per pixel, row-major).
     pub rgba: Vec<u8>,
     pub width: u32,
     pub height: u32,
@@ -92,53 +99,68 @@ pub struct SkinBitmap {
 
 impl SkinBitmap {
     pub fn new(rgba: Vec<u8>, width: u32, height: u32) -> Self {
-        Self { rgba, width, height }
+        Self {
+            rgba,
+            width,
+            height,
+        }
     }
 
-    /// Solid-colour fallback: dark grey with a 1-px magenta border so it is
-    /// visually obvious that the bitmap came from the fallback path.
-    pub fn fallback(width: u32, height: u32) -> Self {
-        let w = width as usize;
-        let h = height as usize;
-        let mut rgba = vec![0u8; w * h * 4];
-
-        for y in 0..h {
-            for x in 0..w {
-                let i = (y * w + x) * 4;
-                let border = x == 0 || y == 0 || x == w - 1 || y == h - 1;
-                if border {
-                    // 1-px magenta border
-                    rgba[i]     = 255;
-                    rgba[i + 1] = 0;
-                    rgba[i + 2] = 255;
-                    rgba[i + 3] = 255;
-                } else {
-                    // Dark grey interior
-                    rgba[i]     = 40;
-                    rgba[i + 1] = 40;
-                    rgba[i + 2] = 40;
-                    rgba[i + 3] = 255;
-                }
-            }
+    /// Preserve every supplied pixel and fill only absent sheet area.
+    pub fn padded(self, slot: SkinAsset) -> Self {
+        let (min_w, min_h) = slot.expected_size();
+        if self.width >= min_w && self.height >= min_h {
+            return self;
         }
-        Self { rgba, width, height }
+        let mut result = SkinBitmap::solid(
+            self.width.max(min_w),
+            self.height.max(min_h),
+            [36, 39, 46, 255],
+        );
+        let fallback = slot.fallback();
+        result.overlay(&fallback);
+        result.overlay(&self);
+        result
+    }
+
+    pub(crate) fn solid(width: u32, height: u32, color: [u8; 4]) -> Self {
+        Self::new(color.repeat((width * height) as usize), width, height)
+    }
+
+    fn overlay(&mut self, source: &Self) {
+        for y in 0..source.height.min(self.height) {
+            let count = source.width.min(self.width) as usize * 4;
+            let dest = (y * self.width) as usize * 4;
+            let src = (y * source.width) as usize * 4;
+            self.rgba[dest..dest + count].copy_from_slice(&source.rgba[src..src + count]);
+        }
     }
 }
 
-/// All parsed bitmaps for a loaded skin.
 #[derive(Debug)]
 pub struct SkinData {
     pub bitmaps: HashMap<SkinAsset, SkinBitmap>,
+    /// Opaque ARGB values from pledit.txt, with classic defaults.
+    pub playlist_normal: u32,
+    pub playlist_current: u32,
+    pub playlist_background: u32,
+    pub playlist_selected_background: u32,
 }
 
 impl SkinData {
     pub fn new(bitmaps: HashMap<SkinAsset, SkinBitmap>) -> Self {
-        Self { bitmaps }
+        Self {
+            bitmaps,
+            playlist_normal: 0xff00ff00,
+            playlist_current: 0xffffffff,
+            playlist_background: 0xff000000,
+            playlist_selected_background: 0xff0000c6,
+        }
     }
 
     pub fn get(&self, asset: SkinAsset) -> &SkinBitmap {
         self.bitmaps
             .get(&asset)
-            .expect("SkinData must always contain every SkinAsset slot")
+            .expect("SkinData must contain every SkinAsset slot")
     }
 }

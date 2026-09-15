@@ -32,15 +32,20 @@ try {
     if (-not $SkipPubGet) {
         Write-Host "`n[1/3] flutter pub get" -ForegroundColor Yellow
         flutter pub get
+        if ($LASTEXITCODE -ne 0) { throw "flutter pub get failed ($LASTEXITCODE)" }
     }
 
     Write-Host "`n[2/3] flutter test" -ForegroundColor Yellow
-    flutter test
+    flutter analyze --no-pub
+    if ($LASTEXITCODE -ne 0) { throw "flutter analyze failed ($LASTEXITCODE)" }
+    flutter test --no-pub
+    if ($LASTEXITCODE -ne 0) { throw "flutter test failed ($LASTEXITCODE)" }
 
     Write-Host "`n[3/3] cargo test (native workspace)" -ForegroundColor Yellow
     Push-Location (Join-Path $repoRoot 'native')
     try {
-        cargo test
+        cargo test --workspace --locked
+        if ($LASTEXITCODE -ne 0) { throw "cargo test failed ($LASTEXITCODE)" }
     }
     finally {
         Pop-Location

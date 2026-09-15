@@ -34,6 +34,10 @@ class SkinImageCache {
   final ui.Image pledit;
   final ui.Image monoster;
   final ui.Image text;
+  final Color playlistNormal;
+  final Color playlistCurrent;
+  final Color playlistBackground;
+  final Color playlistSelectedBackground;
 
   const SkinImageCache({
     required this.mainBmp,
@@ -49,39 +53,58 @@ class SkinImageCache {
     required this.pledit,
     required this.monoster,
     required this.text,
+    this.playlistNormal = const Color(0xff00ff00),
+    this.playlistCurrent = const Color(0xffffffff),
+    this.playlistBackground = const Color(0xff000000),
+    this.playlistSelectedBackground = const Color(0xff0000c6),
   });
 
   /// Build a [SkinImageCache] from a [SkinDataDto] returned by the Rust bridge.
   static Future<SkinImageCache> fromDto(SkinDataDto dto) async {
-    final images = await Future.wait([
-      bitmapDtoToUiImage(dto.mainBmp),
-      bitmapDtoToUiImage(dto.cbuttons),
-      bitmapDtoToUiImage(dto.titleBar),
-      bitmapDtoToUiImage(dto.posBar),
-      bitmapDtoToUiImage(dto.numbers),
-      bitmapDtoToUiImage(dto.playPaus),
-      bitmapDtoToUiImage(dto.shufRep),
-      bitmapDtoToUiImage(dto.volume),
-      bitmapDtoToUiImage(dto.balance),
-      bitmapDtoToUiImage(dto.eqMain),
-      bitmapDtoToUiImage(dto.pledit),
-      bitmapDtoToUiImage(dto.monoster),
-      bitmapDtoToUiImage(dto.text),
-    ]);
+    final images = <ui.Image>[];
+    final bitmaps = <BitmapDto>[
+      dto.mainBmp,
+      dto.cbuttons,
+      dto.titleBar,
+      dto.posBar,
+      dto.numbers,
+      dto.playPaus,
+      dto.shufRep,
+      dto.volume,
+      dto.balance,
+      dto.eqMain,
+      dto.pledit,
+      dto.monoster,
+      dto.text,
+    ];
+    try {
+      for (final bitmap in bitmaps) {
+        images.add(await bitmapDtoToUiImage(bitmap));
+      }
+    } catch (_) {
+      for (final image in images) {
+        image.dispose();
+      }
+      rethrow;
+    }
     return SkinImageCache(
-      mainBmp:  images[0],
+      mainBmp: images[0],
       cbuttons: images[1],
       titleBar: images[2],
-      posBar:   images[3],
-      numbers:  images[4],
+      posBar: images[3],
+      numbers: images[4],
       playPaus: images[5],
-      shufRep:  images[6],
-      volume:   images[7],
-      balance:  images[8],
-      eqMain:   images[9],
-      pledit:   images[10],
+      shufRep: images[6],
+      volume: images[7],
+      balance: images[8],
+      eqMain: images[9],
+      pledit: images[10],
       monoster: images[11],
-      text:     images[12],
+      text: images[12],
+      playlistNormal: Color(dto.playlistNormal),
+      playlistCurrent: Color(dto.playlistCurrent),
+      playlistBackground: Color(dto.playlistBackground),
+      playlistSelectedBackground: Color(dto.playlistSelectedBackground),
     );
   }
 
@@ -111,23 +134,35 @@ class SkinService {
   SkinImageCache? _cache;
   SkinImageCache? get current => _cache;
 
-  /// Load a skin from an absolute file [path].
-  /// Disposes the previous skin cache if one is loaded.
-  Future<SkinImageCache> loadFromFile(String path) async {
-    final dto = loadSkinFromFile(path: path);
-    final cache = await SkinImageCache.fromDto(dto);
-    _cache?.dispose();
+  int _generation = 0;
+
+  Future<SkinImageCache> loadFromFile(String path) =>
+      _load(() => loadSkinFromFile(path: path));
+
+  Future<SkinImageCache> loadFromBytes(Uint8List bytes) =>
+      _load(() => loadSkinFromBytes(data: bytes));
+
+  Future<SkinImageCache> _load(Future<SkinDataDto> Function() decode) async {
+    final generation = ++_generation;
+    final cache = await SkinImageCache.fromDto(await decode());
+    if (generation != _generation) {
+      cache.dispose();
+      throw StateError('Skin load superseded');
+    }
+    final previous = _cache;
     _cache = cache;
+    // Keep the old image alive until widgets have painted the replacement.
+    WidgetsBinding.instance.addPostFrameCallback((_) => previous?.dispose());
+    WidgetsBinding.instance.scheduleFrame();
     return cache;
   }
 
-  /// Load a skin from raw [bytes] (e.g. a bundled default skin).
-  Future<SkinImageCache> loadFromBytes(Uint8List bytes) async {
-    final dto = loadSkinFromBytes(data: bytes);
-    final cache = await SkinImageCache.fromDto(dto);
-    _cache?.dispose();
-    _cache = cache;
-    return cache;
+  void clear() {
+    _generation++;
+    final previous = _cache;
+    _cache = null;
+    WidgetsBinding.instance.addPostFrameCallback((_) => previous?.dispose());
+    WidgetsBinding.instance.scheduleFrame();
   }
 }
 
@@ -149,8 +184,7 @@ class SkinProvider extends InheritedWidget {
   final SkinImageCache skin;
 
   static SkinImageCache of(BuildContext context) {
-    final provider =
-        context.dependOnInheritedWidgetOfExactType<SkinProvider>();
+    final provider = context.dependOnInheritedWidgetOfExactType<SkinProvider>();
     assert(provider != null, 'No SkinProvider found in widget tree');
     return provider!.skin;
   }

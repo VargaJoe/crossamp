@@ -1,0 +1,62 @@
+//! Asynchronous Flutter bridge entry points. All device ownership stays on one Rust thread.
+use anyhow::Result;
+
+use crate::player as engine;
+
+#[derive(Clone, Debug, PartialEq)]
+pub struct PlayerSnapshot {
+    pub path: String,
+    pub title: String,
+    /// Zero when the decoder cannot determine a duration.
+    pub duration_ms: u64,
+    pub position_ms: u64,
+    /// Linear gain from 0 (mute) to 1 (full volume).
+    pub volume: f64,
+    /// stopped, playing, paused, or ended.
+    pub status: String,
+    pub error: Option<String>,
+}
+
+/// Prepare a local file at position zero; call player_play to start playback.
+pub fn player_load(path: String) -> Result<PlayerSnapshot> {
+    engine::request(engine::Command::Load(path))
+}
+
+pub fn player_play() -> Result<PlayerSnapshot> {
+    engine::request(engine::Command::Play)
+}
+
+pub fn player_pause() -> Result<PlayerSnapshot> {
+    engine::request(engine::Command::Pause)
+}
+
+/// Stop playback and reset the loaded track to position zero.
+pub fn player_stop() -> Result<PlayerSnapshot> {
+    engine::request(engine::Command::Stop)
+}
+
+pub fn player_seek(position_ms: u64) -> Result<PlayerSnapshot> {
+    engine::request(engine::Command::Seek(position_ms))
+}
+
+pub fn player_set_volume(volume: f64) -> Result<PlayerSnapshot> {
+    engine::request(engine::Command::Volume(volume))
+}
+
+pub fn player_snapshot() -> Result<PlayerSnapshot> {
+    engine::request(engine::Command::Snapshot)
+}
+
+/// Configure the ten classic frequency bands (60, 170, 310, 600, 1000,
+/// 3000, 6000, 12000, 14000, 16000 Hz). Gains must be within -12..12 dB.
+pub fn player_set_equalizer(
+    enabled: bool,
+    preamp_db: f64,
+    bands_db: Vec<f64>,
+) -> Result<PlayerSnapshot> {
+    engine::request(engine::Command::Equalizer {
+        enabled,
+        preamp_db,
+        bands_db,
+    })
+}

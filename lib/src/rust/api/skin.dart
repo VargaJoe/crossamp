@@ -10,11 +10,11 @@ import 'package:flutter_rust_bridge/flutter_rust_bridge_for_generated.dart';
 
 /// Load and parse a `.wsz` skin file from the given absolute path.
 /// Every missing asset slot is filled with a fallback so all expected bitmaps are always present.
-SkinDataDto loadSkinFromFile({required String path}) =>
+Future<SkinDataDto> loadSkinFromFile({required String path}) =>
     RustLib.instance.api.crateApiSkinLoadSkinFromFile(path: path);
 
 /// Parse a `.wsz` skin from raw bytes.
-SkinDataDto loadSkinFromBytes({required List<int> data}) =>
+Future<SkinDataDto> loadSkinFromBytes({required List<int> data}) =>
     RustLib.instance.api.crateApiSkinLoadSkinFromBytes(data: data);
 
 /// A single bitmap extracted from a skin.
@@ -45,6 +45,10 @@ class BitmapDto {
 
 /// Core and extended bitmaps for a loaded Winamp skin.
 class SkinDataDto {
+  final int playlistNormal;
+  final int playlistCurrent;
+  final int playlistBackground;
+  final int playlistSelectedBackground;
   final BitmapDto mainBmp;
   final BitmapDto cbuttons;
   final BitmapDto titleBar;
@@ -60,6 +64,10 @@ class SkinDataDto {
   final BitmapDto text;
 
   const SkinDataDto({
+    required this.playlistNormal,
+    required this.playlistCurrent,
+    required this.playlistBackground,
+    required this.playlistSelectedBackground,
     required this.mainBmp,
     required this.cbuttons,
     required this.titleBar,
@@ -77,6 +85,10 @@ class SkinDataDto {
 
   @override
   int get hashCode =>
+      playlistNormal.hashCode ^
+      playlistCurrent.hashCode ^
+      playlistBackground.hashCode ^
+      playlistSelectedBackground.hashCode ^
       mainBmp.hashCode ^
       cbuttons.hashCode ^
       titleBar.hashCode ^
@@ -96,6 +108,10 @@ class SkinDataDto {
       identical(this, other) ||
       other is SkinDataDto &&
           runtimeType == other.runtimeType &&
+          playlistNormal == other.playlistNormal &&
+          playlistCurrent == other.playlistCurrent &&
+          playlistBackground == other.playlistBackground &&
+          playlistSelectedBackground == other.playlistSelectedBackground &&
           mainBmp == other.mainBmp &&
           cbuttons == other.cbuttons &&
           titleBar == other.titleBar &&

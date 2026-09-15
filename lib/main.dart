@@ -1,57 +1,94 @@
-import 'package:flutter/foundation.dart';
+import 'dart:convert';
+import 'dart:io';
+import 'package:desktop_multi_window/desktop_multi_window.dart';
 import 'package:flutter/material.dart';
+import 'package:path/path.dart' as p;
+import 'package:path_provider/path_provider.dart';
 import 'package:window_manager/window_manager.dart';
+import 'services/player_controller.dart';
+import 'services/player_session.dart';
+import 'src/rust/frb_generated.dart';
+import 'ui/main_window.dart';
 
-import 'package:cross_amp/src/rust/frb_generated.dart';
-import 'package:cross_amp/ui/main_window.dart';
+PlayerSession? activeSession;
 
-Future<void> main() async {
+Future<void> main([List<String> arguments = const []]) async {
   WidgetsFlutterBinding.ensureInitialized();
-
-  if (!kIsWeb && _isDesktopPlatform()) {
+  final desktop = Platform.isWindows || Platform.isLinux || Platform.isMacOS;
+  WindowController? window;
+  var kind = 'main', rootId = '';
+  if (desktop) {
+    window = await WindowController.fromCurrentEngine();
+    if (window.arguments.isNotEmpty) {
+      final args = jsonDecode(window.arguments) as Map<String, dynamic>;
+      kind = args['kind'] as String? ?? 'main';
+      rootId = args['rootId'] as String? ?? '';
+    }
+    if (kind == 'main') rootId = window.windowId;
     await windowManager.ensureInitialized();
-    const windowSize = Size(275, 116);
-    const options = WindowOptions(
-      size: windowSize,
-      minimumSize: windowSize,
-      maximumSize: windowSize,
-      center: true,
-      backgroundColor: Colors.black,
-      skipTaskbar: false,
-      titleBarStyle: TitleBarStyle.hidden,
-      windowButtonVisibility: false,
-    );
-
-    await windowManager.waitUntilReadyToShow(options, () async {
+    final size = Size(275, kind == 'playlist' ? 232 : 116);
+    await windowManager.waitUntilReadyToShow(
+        WindowOptions(
+            size: size,
+            minimumSize: size,
+            center: kind == 'main',
+            backgroundColor: Colors.black,
+            skipTaskbar: kind != 'main',
+            titleBarStyle: TitleBarStyle.hidden,
+            windowButtonVisibility: false), () async {
       await windowManager.setAsFrameless();
+      await windowManager.setHasShadow(false);
       await windowManager.setResizable(false);
       await windowManager.setMaximizable(false);
-      await windowManager.setMinimizable(false);
-      await windowManager.setHasShadow(false);
-      await windowManager.show();
-      await windowManager.focus();
+      await windowManager.setPreventClose(true);
+      await windowManager
+          .setTitle('CrossAmp${kind == 'main' ? '' : ' - $kind'}');
+      if (kind == 'main') {
+        await windowManager.show();
+      }
     });
   }
-
-  await RustLib.init();
-  runApp(const CrossAmpApp());
-}
-
-bool _isDesktopPlatform() {
-  return defaultTargetPlatform == TargetPlatform.windows ||
-      defaultTargetPlatform == TargetPlatform.linux ||
-      defaultTargetPlatform == TargetPlatform.macOS;
+  try {
+    await RustLib.init();
+    PlayerController? owner;
+    if (kind == 'main') {
+      const testSupport = String.fromEnvironment('CROSSAMP_TEST_SUPPORT');
+      final directory = testSupport.isEmpty
+          ? await getApplicationSupportDirectory()
+          : Directory(testSupport);
+      owner = PlayerController(
+          backend: NativeAudioBackend(),
+          storage: File(p.join(directory.path, 'player.json')));
+    }
+    final session =
+        PlayerSession(kind: kind, window: window, rootId: rootId, owner: owner);
+    activeSession = session;
+    runApp(CrossAmpApp(session: session));
+  } catch (e) {
+    runApp(MaterialApp(
+        home: Scaffold(
+            backgroundColor: Colors.black,
+            body: Center(
+                child: SingleChildScrollView(
+                    child: Column(mainAxisSize: MainAxisSize.min, children: [
+              Text('CrossAmp could not start:\n$e',
+                  style: const TextStyle(color: Colors.white, fontSize: 11)),
+              TextButton(
+                  onPressed: () async {
+                    if (desktop) await windowManager.destroy();
+                  },
+                  child: const Text('Close'))
+            ]))))));
+  }
 }
 
 class CrossAmpApp extends StatelessWidget {
-  const CrossAmpApp({super.key});
-
+  const CrossAmpApp({super.key, required this.session});
+  final PlayerSession session;
   @override
-  Widget build(BuildContext context) {
-    return MaterialApp(
+  Widget build(BuildContext context) => MaterialApp(
       debugShowCheckedModeBanner: false,
       title: 'CrossAmp',
-      home: const MainWindowPage(),
-    );
-  }
+      theme: ThemeData.dark(useMaterial3: false),
+      home: MainWindowPage(session: session));
 }
