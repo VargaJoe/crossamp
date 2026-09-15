@@ -2,6 +2,7 @@
 
 #include <dwmapi.h>
 #include <optional>
+#include <flutter/standard_method_codec.h>
 
 #include "flutter/generated_plugin_registrant.h"
 #include "desktop_multi_window/desktop_multi_window_plugin.h"
@@ -16,6 +17,7 @@
 #endif
 
 namespace {
+constexpr UINT kShutdownWindows = WM_APP + 51;
 void ConfigureClassicWindow(HWND window) {
   // A hidden caption still imposes the system minimum caption height. Remove
   // the native frame so a classic 14-pixel windowshade can have its real size.
@@ -48,6 +50,17 @@ bool FlutterWindow::OnCreate() {
   }
   ConfigureClassicWindow(GetHandle());
   RegisterPlugins(flutter_controller_->engine());
+  lifecycle_channel_ = std::make_unique<flutter::MethodChannel<flutter::EncodableValue>>(
+      flutter_controller_->engine()->messenger(), "crossamp/lifecycle",
+      &flutter::StandardMethodCodec::GetInstance());
+  lifecycle_channel_->SetMethodCallHandler([this](const auto& call, auto result) {
+    if (call.method_name() == "shutdown") {
+      result->Success();
+      PostMessage(GetHandle(), kShutdownWindows, 0, 0);
+    } else {
+      result->NotImplemented();
+    }
+  });
   DesktopMultiWindowSetWindowCreatedCallback([](void* controller) {
     auto* view = reinterpret_cast<flutter::FlutterViewController*>(controller);
     // Register only services used by auxiliary engines. Native menus are
@@ -81,6 +94,7 @@ bool FlutterWindow::OnCreate() {
 }
 
 void FlutterWindow::OnDestroy() {
+  lifecycle_channel_.reset();
   if (flutter_controller_) {
     flutter_controller_ = nullptr;
   }
@@ -92,6 +106,14 @@ LRESULT
 FlutterWindow::MessageHandler(HWND hwnd, UINT const message,
                               WPARAM const wparam,
                               LPARAM const lparam) noexcept {
+  if (message == kShutdownWindows) {
+    // Only the main Dart owner requests this after stopping audio and flushing
+    // preferences. Multi-engine teardown stalls for 6-7 seconds even when all
+    // child HWNDs are destroyed first. End our own process without running the
+    // problematic plugin/engine destructors; Windows releases its resources.
+    TerminateProcess(GetCurrentProcess(), EXIT_SUCCESS);
+    return 0;
+  }
   // Give Flutter, including plugins, an opportunity to handle window messages.
   if (flutter_controller_) {
     std::optional<LRESULT> result =

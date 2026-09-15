@@ -49,3 +49,19 @@ A Linux runner kiegészült a gyermekablak-pluginokkal, de Linuxon nem futott va
 - Korábban átmenetileg nem volt alapértelmezett Windows-hangkimenet. Ugyanaz a natív teszt a kimenet visszatérése után átment; emiatt nem került feltételezett COM/FFI-javítás a kódba.
 
 A vizuális mintaképek és a lejátszás automatizált ellenőrzése elkészült; a fizikai egérhúzás, a natív fájlválasztó és a hallható hangminőség végső próbájához használd a fenti manuális listát.
+
+## Release regresszió javítása
+
+Joe visszajelzése alapján külön AOT/Release próbát adtunk hozzá. A korábbi debug E2E nem igazolta a Release gyermekablakok indulását: az isolate a natív plugin regisztrálása előtt hívhatta a getWindowDefinition metódust. Most a MissingPluginException esetén korlátos újrapróbálás várja meg a regisztrálást; más hibákat nem nyel el.
+
+A főablak bezárása nem vár a gyermekablakok Dart-csatornáira. Az audio megállítása és a beállítások mentése legfeljebb két másodpercet kap. Windows alatt a natív runner ezután lezárja a saját folyamatát, kihagyva a több Flutter-engine 6–7 másodpercig akadó destruktorait. A mentés és a hang leállítása ezt megelőzi; a folyamat erőforrásait a Windows felszabadítja. A panelek saját X gombja továbbra is csak elrejti az adott panelt.
+
+A kilépési időt egyetlen monoton host-órával mérjük a zárási jelzőfájl megjelenésétől a processz megszűnéséig. A mentés és hangmegállítás külön mért ideje 18 ms volt; a késés a natív hívás visszatérése után keletkezett. Ez tudatos Windows-specifikus kilépési kerülőmegoldás; Linuxon a szokásos window_manager kilépés marad.
+
+```powershell
+.\tests\run-release-smoke.ps1
+```
+
+Ez három valódi Release-indítást ellenőriz: EQ/playlist megnyitás, panelbezárás és újranyitás, majd főablak-kilépés három másodpercen belül. Külön tesztadat-könyvtárat használ, és végül visszaépíti a normál Release EXE-t. A két új Dart-regressziós teszt a későn regisztrált plugin sikeres újrapróbálását és az egyéb hibák továbbadását ellenőrzi.
+
+Release regressziós eredmény: három egymást követő futás sikeres, 31 / 34 / 36 ms kilépési idővel. Mindkét panel megnyílt, elrejtés után újranyílt, a beállításfájl érvényes maradt. Elemzés tiszta, 23 Flutter-teszt sikeres. A normál Release EXE a teszt után újraépült.

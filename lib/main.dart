@@ -2,6 +2,7 @@ import 'dart:convert';
 import 'dart:io';
 import 'package:desktop_multi_window/desktop_multi_window.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:path/path.dart' as p;
 import 'package:path_provider/path_provider.dart';
 import 'package:window_manager/window_manager.dart';
@@ -12,13 +13,26 @@ import 'ui/main_window.dart';
 
 PlayerSession? activeSession;
 
+// A release child isolate can reach Dart before desktop_multi_window has
+// registered its native channels. Debug builds are slow enough to hide this race.
+Future<WindowController> currentWindowWhenReady() async {
+  for (var attempt = 0;; attempt++) {
+    try {
+      return await WindowController.fromCurrentEngine();
+    } on MissingPluginException {
+      if (attempt >= 99) rethrow;
+      await Future<void>.delayed(const Duration(milliseconds: 50));
+    }
+  }
+}
+
 Future<void> main([List<String> arguments = const []]) async {
   WidgetsFlutterBinding.ensureInitialized();
   final desktop = Platform.isWindows || Platform.isLinux || Platform.isMacOS;
   WindowController? window;
   var kind = 'main', rootId = '';
   if (desktop) {
-    window = await WindowController.fromCurrentEngine();
+    window = await currentWindowWhenReady();
     if (window.arguments.isNotEmpty) {
       final args = jsonDecode(window.arguments) as Map<String, dynamic>;
       kind = args['kind'] as String? ?? 'main';

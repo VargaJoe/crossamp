@@ -1,4 +1,5 @@
 import 'dart:ui' as ui;
+import 'dart:io';
 import 'package:flutter/widgets.dart';
 import 'package:flutter/rendering.dart';
 import 'dart:async';
@@ -571,7 +572,7 @@ class PlayerSession extends ChangeNotifier with WindowListener {
     }
   }
 
-  Future<void> closeAll() async {
+  Future<void> closeAll({void Function(String)? trace}) async {
     if (!isMain) {
       await WindowController.fromWindowId(rootId)
           .invokeMethod('command', {'op': 'exit'});
@@ -579,14 +580,21 @@ class PlayerSession extends ChangeNotifier with WindowListener {
     }
     if (_closing) return;
     _closing = true;
-    await owner!.stop();
-    await owner!.save();
-    for (final panel in panels.values) {
-      try {
-        await panel.invokeMethod('shutdown');
-      } catch (_) {}
+    trace?.call('start');
+    // Closing a child through its Dart channel can wait forever if that engine
+    // never started. The main native event loop owns process shutdown, so it
+    // must not depend on acknowledgements from auxiliary engines.
+    await Future.wait([
+      owner!.stop().timeout(const Duration(seconds: 2), onTimeout: () {}),
+      owner!.save().timeout(const Duration(seconds: 2), onTimeout: () {}),
+    ]);
+    trace?.call('savedAndStopped');
+    if (desktop && Platform.isWindows) {
+      await const MethodChannel('crossamp/lifecycle').invokeMethod('shutdown');
+    } else if (desktop) {
+      await windowManager.destroy();
     }
-    if (desktop) await windowManager.destroy();
+    trace?.call('nativeReturned');
   }
 
   @override
