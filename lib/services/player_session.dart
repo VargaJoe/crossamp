@@ -1,0 +1,608 @@
+import 'dart:ui' as ui;
+import 'dart:io';
+import 'package:flutter/widgets.dart';
+import 'package:flutter/rendering.dart';
+import 'dart:async';
+import 'dart:convert';
+import 'package:contextual_menu/contextual_menu.dart' as menus;
+import 'package:desktop_multi_window/desktop_multi_window.dart';
+import 'package:file_picker/file_picker.dart';
+import 'package:flutter/foundation.dart';
+import 'package:flutter/services.dart';
+import 'package:window_manager/window_manager.dart';
+import 'player_controller.dart';
+import 'skin_service.dart';
+import 'window_layout.dart';
+
+/// Every native window has its own engine. Only main owns the audio queue.
+class PlayerSession extends ChangeNotifier with WindowListener {
+  PlayerSession(
+      {required this.kind,
+      required this.window,
+      required this.rootId,
+      required this.owner});
+  final String kind, rootId;
+  final WindowController? window;
+  final PlayerController? owner;
+  final Map<String, WindowController> panels = {};
+  final Map<String, Rect> frames = {};
+  final Set<String> _ready = {}, _creating = {};
+  final Map<String, bool> _visibility = {};
+  bool _minimized = false;
+  Map<String, dynamic> data = {};
+  final GlobalKey captureKey = GlobalKey();
+  SkinImageCache? skin;
+  String? skinError;
+  bool loadingSkin = false, shaded = false, remaining = false;
+  String? _loadedPath, _requestedPath, _failedPath;
+  int _skinTicket = 0;
+  double _appliedScale = 0;
+  Timer? _moveTimer;
+  bool _disposed = false,
+      _started = false,
+      _closing = false,
+      _movingGroup = false;
+  DateTime _ignoreMovesUntil = DateTime(0);
+  bool get desktop => window != null;
+  bool get isMain => kind == 'main';
+  double get scale => (data['scale'] as num?)?.toDouble() ?? 1;
+  Playback get playback => Playback.fromJson(
+      Map<String, dynamic>.from(data['playback'] as Map? ?? {}));
+  List<TrackItem> get tracks => (data['tracks'] as List? ?? [])
+      .map((e) => TrackItem.fromJson(Map<String, dynamic>.from(e as Map)))
+      .toList();
+  bool flag(String key) => data[key] == true;
+  int get currentIndex => (data['currentIndex'] as num?)?.toInt() ?? -1;
+  Size get logicalSize => Size(
+      275,
+      shaded
+          ? 14
+          : kind == 'playlist'
+              ? 232
+              : 116);
+
+  Future<void> start() async {
+    if (desktop) {
+      await window!.setWindowMethodHandler(_handleMethod);
+      windowManager.addListener(this);
+    }
+    if (isMain) {
+      await owner!.initialize();
+      owner!.addListener(_ownerChanged);
+      data = owner!.toJson();
+      await _applyState(data);
+      if (desktop) frames['main'] = await windowManager.getBounds();
+      _started = true;
+      await _syncPanels();
+    } else {
+      final reply = await WindowController.fromWindowId(rootId)
+          .invokeMethod<Map>('ready', {'kind': kind, 'id': window!.windowId});
+      if (reply != null) {
+        await _applyState(Map<String, dynamic>.from(reply['state'] as Map));
+        await _setPosition(Offset(
+            (reply['x'] as num).toDouble(), (reply['y'] as num).toDouble()));
+      }
+      _started = true;
+      await window!.show();
+    }
+    _notify();
+  }
+
+  void _notify() {
+    if (!_disposed) notifyListeners();
+  }
+
+  void _ownerChanged() {
+    if (_disposed) return;
+    data = owner!.toJson();
+    unawaited(_applyState(data));
+    if (_started) {
+      unawaited(_syncPanels());
+      _broadcast();
+    }
+    _notify();
+  }
+
+  Future<void> _applyState(Map<String, dynamic> state) async {
+    data = state;
+    if (desktop && _appliedScale != scale) {
+      _appliedScale = scale;
+      await resize();
+    }
+    final path = state['skinPath'] as String?;
+    if (path != _loadedPath && path != _requestedPath && path != _failedPath) {
+      await loadSkin(path, commit: false);
+    }
+    _notify();
+  }
+
+  Future<void> loadSkin(String? path, {bool commit = true}) async {
+    final ticket = ++_skinTicket;
+    _requestedPath = path;
+    _failedPath = null;
+    loadingSkin = true;
+    skinError = null;
+    _notify();
+    try {
+      if (path == null) {
+        SkinService.instance.clear();
+        skin = null;
+      } else {
+        final loaded = await SkinService.instance.loadFromFile(path);
+        if (ticket != _skinTicket) return;
+        skin = loaded;
+      }
+      _loadedPath = path;
+      if (commit && isMain) owner!.setSkin(path);
+    } catch (e) {
+      if (ticket == _skinTicket) {
+        _failedPath = path;
+        skinError = 'Could not load skin: $e';
+        if (commit) owner?.reportError(skinError!);
+      }
+    } finally {
+      if (ticket == _skinTicket) {
+        loadingSkin = false;
+        _requestedPath = null;
+        _notify();
+      }
+    }
+  }
+
+  Future<void> resize() async {
+    if (!desktop) return;
+    final size = logicalSize * scale;
+    await windowManager.setMinimumSize(size);
+    await windowManager.setMaximumSize(const Size(10000, 10000));
+    await windowManager.setSize(size);
+    await windowManager.setMinimumSize(size);
+    await windowManager.setMaximumSize(size);
+    await windowManager.setResizable(false);
+    if (isMain) frames['main'] = await windowManager.getBounds();
+  }
+
+  Future<void> toggleShade() async {
+    shaded = !shaded;
+    await resize();
+    _notify();
+    if (desktop) await _reportMoved(snap: false);
+  }
+
+  Future<void> drag() async {
+    if (desktop) await windowManager.startDragging();
+  }
+
+  Future<void> _setPosition(Offset position) async {
+    _ignoreMovesUntil = DateTime.now().add(const Duration(milliseconds: 200));
+    await windowManager.setPosition(position);
+  }
+
+  Future<void> _syncPanels() async {
+    if (!desktop || !isMain || !_started || _closing || _minimized) return;
+    for (final panel in ['equalizer', 'playlist']) {
+      final visible =
+          flag(panel == 'equalizer' ? 'eqVisible' : 'playlistVisible');
+      final existing = panels[panel];
+      if (existing != null && _visibility[panel] != visible) {
+        _visibility[panel] = visible;
+        if (visible) {
+          await existing.show();
+        } else {
+          await existing.hide();
+        }
+      } else if (existing == null && visible && _creating.add(panel)) {
+        try {
+          final child = await WindowController.create(WindowConfiguration(
+              hiddenAtLaunch: true,
+              arguments:
+                  jsonEncode({'kind': panel, 'rootId': window!.windowId})));
+          panels[panel] = child;
+          _visibility[panel] = true;
+        } catch (e) {
+          owner!.reportError('Could not open $panel: $e');
+        } finally {
+          _creating.remove(panel);
+        }
+      }
+    }
+  }
+
+  void _broadcast() {
+    for (final entry in panels.entries) {
+      if (!_ready.contains(entry.key)) continue;
+      unawaited(entry.value.invokeMethod('state', data).catchError((Object e) {
+        // An auxiliary engine may be closing; the main player remains usable.
+        _ready.remove(entry.key);
+        return null;
+      }));
+    }
+  }
+
+  Future<dynamic> _handleMethod(MethodCall call) async {
+    final args = Map<String, dynamic>.from(call.arguments as Map? ?? {});
+    switch (call.method) {
+      case 'capture':
+        if (!const bool.fromEnvironment('CROSSAMP_TEST')) {
+          throw MissingPluginException(call.method);
+        }
+        return capture();
+      case 'state':
+        await _applyState(args);
+        return true;
+      case 'ready':
+        final panel = args['kind'] as String;
+        panels[panel] = WindowController.fromWindowId(args['id'] as String);
+        _ready.add(panel);
+        final main = await windowManager.getBounds();
+        final top = panel == 'equalizer'
+            ? main.bottom
+            : main.bottom + (flag('eqVisible') ? 116 * scale : 0);
+        frames[panel] = Rect.fromLTWH(main.left, top, 275 * scale,
+            (panel == 'playlist' ? 232 : 116) * scale);
+        return {'state': owner!.toJson(), 'x': main.left, 'y': top};
+      case 'command':
+        await command(args['op'] as String,
+            Map<String, dynamic>.from(args['args'] as Map? ?? {}));
+        return true;
+      case 'position':
+        await _setPosition(Offset(
+            (args['x'] as num).toDouble(), (args['y'] as num).toDouble()));
+        return true;
+      case 'bounds':
+        final bounds = await windowManager.getBounds();
+        return {
+          'x': bounds.left,
+          'y': bounds.top,
+          'w': bounds.width,
+          'h': bounds.height,
+          'shaded': shaded,
+          'skinPath': _loadedPath,
+          'skinError': skinError,
+          'visible': await windowManager.isVisible()
+        };
+      case 'moved':
+        await _acceptMoved(args['kind'] as String, _rect(args),
+            snap: args['snap'] == true);
+        return true;
+      case 'shade':
+        await toggleShade();
+        return true;
+      case 'shutdown':
+        await windowManager.destroy();
+        return true;
+      default:
+        throw MissingPluginException(call.method);
+    }
+  }
+
+  Rect _rect(Map<String, dynamic> args) => Rect.fromLTWH(
+      (args['x'] as num).toDouble(),
+      (args['y'] as num).toDouble(),
+      (args['w'] as num).toDouble(),
+      (args['h'] as num).toDouble());
+  Future<void> _reportMoved({required bool snap}) async {
+    if (!desktop || !_started || DateTime.now().isBefore(_ignoreMovesUntil)) {
+      return;
+    }
+    final bounds = await windowManager.getBounds();
+    if (isMain) {
+      await _acceptMoved(kind, bounds, snap: snap);
+    } else {
+      await WindowController.fromWindowId(rootId).invokeMethod('moved', {
+        'kind': kind,
+        'x': bounds.left,
+        'y': bounds.top,
+        'w': bounds.width,
+        'h': bounds.height,
+        'snap': snap
+      });
+    }
+  }
+
+  Future<void> _acceptMoved(String panel, Rect bounds,
+      {required bool snap}) async {
+    if (_movingGroup) return;
+    final old = frames[panel];
+    final active = <String, Rect>{
+      for (final e in frames.entries)
+        if (e.key == 'main' ||
+            flag(e.key == 'equalizer' ? 'eqVisible' : 'playlistVisible'))
+          e.key: e.value
+    };
+    if (panel == 'main' && old != null) {
+      final delta = bounds.topLeft - old.topLeft;
+      if (delta.distance > 0) {
+        _movingGroup = true;
+        try {
+          for (final key
+              in connectedPanels(active, 'main').where((k) => k != 'main')) {
+            final next = frames[key]!.shift(delta);
+            frames[key] = next;
+            await panels[key]
+                ?.invokeMethod('position', {'x': next.left, 'y': next.top});
+          }
+        } finally {
+          _movingGroup = false;
+        }
+      }
+    }
+    frames[panel] = bounds;
+    if (snap && panel != 'main') {
+      final target = snapPanel(bounds,
+          active.entries.where((e) => e.key != panel).map((e) => e.value),
+          distance: 12 * scale);
+      if (target.topLeft != bounds.topLeft) {
+        frames[panel] = target;
+        await panels[panel]
+            ?.invokeMethod('position', {'x': target.left, 'y': target.top});
+      }
+    }
+  }
+
+  @override
+  void onWindowMove() {
+    _moveTimer?.cancel();
+    _moveTimer =
+        Timer(const Duration(milliseconds: 70), () => _reportMoved(snap: true));
+  }
+
+  @override
+  void onWindowMoved() {
+    _moveTimer?.cancel();
+    unawaited(_reportMoved(snap: true));
+  }
+
+  @override
+  void onWindowClose() {
+    unawaited(close());
+  }
+
+  @override
+  void onWindowMinimize() {
+    if (isMain) {
+      _minimized = true;
+      _visibility.clear();
+      for (final panel in panels.values) {
+        unawaited(panel.hide());
+      }
+    }
+  }
+
+  @override
+  void onWindowRestore() {
+    if (isMain) {
+      _minimized = false;
+      unawaited(_syncPanels());
+    }
+  }
+
+  Future<void> command(String op,
+      [Map<String, dynamic> args = const {}]) async {
+    if (!isMain) {
+      await WindowController.fromWindowId(rootId)
+          .invokeMethod('command', {'op': op, 'args': args});
+      return;
+    }
+    try {
+      switch (op) {
+        case 'menu':
+          await openMenu();
+          break;
+        case 'exit':
+          await closeAll();
+          break;
+        case 'play':
+          if (owner!.tracks.isEmpty) {
+            await _pickFiles();
+          } else {
+            await owner!.play();
+          }
+          break;
+        case 'pause':
+          await owner!.pause();
+          break;
+        case 'stop':
+          await owner!.stop();
+          break;
+        case 'previous':
+          await owner!.previous();
+          break;
+        case 'next':
+          await owner!.next();
+          break;
+        case 'seek':
+          await owner!
+              .seek(Duration(milliseconds: (args['ms'] as num).toInt()));
+          break;
+        case 'volume':
+          await owner!.setVolume((args['value'] as num).toDouble());
+          break;
+        case 'files':
+          await _pickFiles(autoplay: args['autoplay'] != false);
+          break;
+        case 'folder':
+          final path = await FilePicker.platform
+              .getDirectoryPath(dialogTitle: 'Add music folder');
+          if (path != null) await owner!.addFolder(path);
+          break;
+        case 'skin':
+          final picked = await FilePicker.platform.pickFiles(
+              type: FileType.custom,
+              allowedExtensions: ['wsz'],
+              dialogTitle: 'Open Winamp skin');
+          if (picked?.files.single.path != null) {
+            await loadSkin(picked!.files.single.path!);
+          }
+          break;
+        case 'defaultSkin':
+          await loadSkin(null);
+          break;
+        case 'playlist':
+          owner!.setPanel('playlist', !owner!.playlistVisible);
+          break;
+        case 'equalizer':
+          owner!.setPanel('equalizer', !owner!.eqVisible);
+          break;
+        case 'hide':
+          owner!.setPanel(args['panel'] as String, false);
+          break;
+        case 'playIndex':
+          await owner!.playIndex((args['index'] as num).toInt());
+          break;
+        case 'remove':
+          await owner!.remove((args['index'] as num).toInt());
+          break;
+        case 'reorder':
+          await owner!.reorder(
+              (args['old'] as num).toInt(), (args['new'] as num).toInt());
+          break;
+        case 'clear':
+          await owner!.clear();
+          break;
+        case 'shuffle':
+          owner!.toggleShuffle();
+          break;
+        case 'repeat':
+          owner!.toggleRepeat();
+          break;
+        case 'scale':
+          owner!.setScale((args['value'] as num).toDouble());
+          break;
+        case 'eq':
+          await owner!.setEqualizer(
+              enabled: args['enabled'] as bool?,
+              gain: (args['gain'] as num?)?.toDouble(),
+              band: (args['band'] as num?)?.toInt(),
+              preampDb: (args['preamp'] as num?)?.toDouble(),
+              reset: args['reset'] == true);
+          break;
+        case 'dismiss':
+          owner!.dismissError();
+          break;
+        case 'attach':
+          await attachPanels();
+          break;
+      }
+    } catch (e) {
+      owner!.reportError(e);
+    }
+  }
+
+  Future<void> _pickFiles({bool autoplay = true}) async {
+    final picked = await FilePicker.platform.pickFiles(
+        type: FileType.custom,
+        allowedExtensions:
+            PlayerController.extensions.map((e) => e.substring(1)).toList(),
+        allowMultiple: true,
+        dialogTitle: 'Open local audio');
+    if (picked != null) {
+      await owner!.addFiles(picked.paths.whereType<String>().toList(),
+          autoplay: autoplay);
+    }
+  }
+
+  Future<void> attachPanels() async {
+    final main = await windowManager.getBounds();
+    frames['main'] = main;
+    var y = main.bottom;
+    for (final kind in ['equalizer', 'playlist']) {
+      final panel = panels[kind];
+      if (panel == null ||
+          !flag(kind == 'equalizer' ? 'eqVisible' : 'playlistVisible')) {
+        continue;
+      }
+      await panel.invokeMethod('position', {'x': main.left, 'y': y});
+      final bounds = await panel.invokeMethod<Map>('bounds');
+      if (bounds != null) {
+        frames[kind] = _rect(Map<String, dynamic>.from(bounds));
+        y = frames[kind]!.bottom;
+      }
+    }
+  }
+
+  Future<void> openMenu() async {
+    if (!isMain && desktop) {
+      await WindowController.fromWindowId(rootId)
+          .invokeMethod('command', {'op': 'menu'});
+      return;
+    }
+    if (!desktop) return;
+    item(String label, String op, [Map<String, dynamic> args = const {}]) =>
+        menus.MenuItem(label: label, onClick: (_) => command(op, args));
+    await menus.popUpContextualMenu(menus.Menu(items: [
+      item('Open audio files...  Ctrl+O', 'files'),
+      item('Add music folder...', 'folder'),
+      menus.MenuItem.separator(),
+      item('Load Winamp skin...  Ctrl+K', 'skin'),
+      item('Use CrossAmp default skin', 'defaultSkin'),
+      menus.MenuItem.separator(),
+      menus.MenuItem.checkbox(
+          label: 'Equalizer',
+          checked: flag('eqVisible'),
+          onClick: (_) => command('equalizer')),
+      menus.MenuItem.checkbox(
+          label: 'Playlist',
+          checked: flag('playlistVisible'),
+          onClick: (_) => command('playlist')),
+      item('Attach panels', 'attach'),
+      item(scale == 1 ? 'Double size (2x)' : 'Original size (1x)', 'scale',
+          {'value': scale == 1 ? 2 : 1}),
+      menus.MenuItem.separator(),
+      menus.MenuItem(label: 'Exit CrossAmp', onClick: (_) => closeAll()),
+    ]));
+  }
+
+  Future<Uint8List> capture() async {
+    final boundary =
+        captureKey.currentContext!.findRenderObject() as RenderRepaintBoundary;
+    final image = await boundary.toImage(pixelRatio: 2);
+    try {
+      final bytes = await image.toByteData(format: ui.ImageByteFormat.png);
+      return bytes!.buffer.asUint8List();
+    } finally {
+      image.dispose();
+    }
+  }
+
+  Future<void> close() async {
+    if (isMain) {
+      await closeAll();
+    } else {
+      await command('hide', {'panel': kind});
+    }
+  }
+
+  Future<void> closeAll({void Function(String)? trace}) async {
+    if (!isMain) {
+      await WindowController.fromWindowId(rootId)
+          .invokeMethod('command', {'op': 'exit'});
+      return;
+    }
+    if (_closing) return;
+    _closing = true;
+    trace?.call('start');
+    // Closing a child through its Dart channel can wait forever if that engine
+    // never started. The main native event loop owns process shutdown, so it
+    // must not depend on acknowledgements from auxiliary engines.
+    await Future.wait([
+      owner!.stop().timeout(const Duration(seconds: 2), onTimeout: () {}),
+      owner!.save().timeout(const Duration(seconds: 2), onTimeout: () {}),
+    ]);
+    trace?.call('savedAndStopped');
+    if (desktop && Platform.isWindows) {
+      await const MethodChannel('crossamp/lifecycle').invokeMethod('shutdown');
+    } else if (desktop) {
+      await windowManager.destroy();
+    }
+    trace?.call('nativeReturned');
+  }
+
+  @override
+  void dispose() {
+    _disposed = true;
+    _moveTimer?.cancel();
+    owner?.removeListener(_ownerChanged);
+    if (desktop) windowManager.removeListener(this);
+    super.dispose();
+  }
+}

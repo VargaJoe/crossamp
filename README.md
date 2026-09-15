@@ -1,158 +1,49 @@
 # CrossAmp
 
-**A modern, cross-platform music player with retro Winamp skin support, AI voice control, and unified local/streaming library.**
+A Flutter + Rust music player rebuilding the classic Winamp 2.x desktop experience.
 
-> Windows · Linux · Android · Flutter + Rust · ONNX AI
+## Current recovery milestone
 
----
+- Classic `.wsz` skins on separate main, equalizer and playlist windows.
+- Skin bitmap controls, `numbers.bmp` / `nums_ex.bmp`, playlist colors and safe fallbacks for missing optional sprites.
+- Toggle and move auxiliary windows, edge snapping, attached group movement, windowshade, 1x / 2x scale.
+- Local MP3, FLAC, WAV and OGG Vorbis playback through rodio, with pause, seek, stop, volume and a real 10-band equalizer.
+- File/folder import, queue reorder/remove, shuffle/repeat and saved queue/preferences. Startup never autoplays.
 
-## What is CrossAmp?
+Windows is the validation target for this milestone. Linux runner support is implemented but not validated on Linux. Android and macOS are not validated. Modern Winamp skins (`.wal`), gapless playback, spectrum analysis, streaming services and AI features remain future work. Compatibility is checked against six local classic skins; arbitrary skin compatibility is not guaranteed.
 
-CrossAmp brings back the iconic Winamp 2.x experience with a 2026-era tech stack. Load any classic `.wsz` skin and get pixel-perfect rendering — then go further with gapless playback, a 10-band equalizer, real-time spectrum analyzer, Spotify/YouTube Music integration, and fully offline AI voice commands.
+## Build
 
----
+Validated toolchain: Flutter 3.32.1 / Dart 3.8.1, Rust 1.96.0, Visual Studio C++ desktop tools. Generated Flutter Rust Bridge bindings are included (version 2.12.0).
 
-## Features
-
-| Feature | Status |
-|---|---|
-| `.wsz` Winamp skin rendering | 🔲 Planned |
-| Local MP3/FLAC playback | 🔲 Planned |
-| Gapless playback + 10-band EQ | 🔲 Planned |
-| Real-time spectrum analyzer | 🔲 Planned |
-| Spotify & YouTube Music streaming | 🔲 Planned |
-| Offline AI voice commands (Whisper) | 🔲 Planned |
-| AI Smart Shuffle (local LLM) | 🔲 Planned |
-| Android touch-optimized skin | 🔲 Planned |
-
----
-
-## Tech Stack
-
-- **UI:** Flutter ≥ 3.22 (Dart 3.4)
-- **Audio Engine:** Rust 2021 (`rodio`, `symphonia`)
-- **Flutter ↔ Rust Bridge:** `flutter_rust_bridge` v2
-- **AI Inference:** ONNX Runtime (`ort` crate) — Whisper + sentence transformers
-- **Streaming:** Spotify Web API, YouTube Data API v3
-
----
-
-## Project Structure
-
-```
-crossamp/
-├── lib/                    # Flutter/Dart application
-│   ├── ui/                 # Skin widgets, player UI
-│   ├── services/           # Library, streaming, AI services
-│   └── bridge/             # flutter_rust_bridge generated code
-├── native/                 # Rust workspace
-│   ├── audio_engine/       # Playback, decoding, EQ, FFT
-│   ├── skin_engine/        # .wsz parser, bitmap extraction
-│   └── ai_engine/          # ONNX Whisper + LLM inference
-└── docs/                   # Architecture docs + user stories
-    ├── architecture.md
-    ├── implementation-tasks.md
-    └── stories/
-```
-
----
-
-## Getting Started
-
-### Prerequisites
-- Flutter SDK ≥ 3.22 ([install](https://docs.flutter.dev/get-started/install))
-- Rust toolchain ≥ 1.78 ([install](https://rustup.rs))
-- `flutter_rust_bridge_codegen` CLI
-
-```bash
-cargo install flutter_rust_bridge_codegen
-```
-
-### Build (Desktop)
-
-```bash
-# Clone
-git clone https://github.com/VargaJoe/crossamp.git
-cd crossamp
-
-# Install Flutter deps
+```powershell
 flutter pub get
-
-# Generate Rust bridge bindings
-flutter_rust_bridge_codegen generate
-
-# Run on Windows
 flutter run -d windows
-
-# Run on Linux
-flutter run -d linux
+# Distributable output includes the entire Release directory, not just the EXE:
+flutter build windows --release
 ```
 
-### Build (Android)
-
-```bash
-# Install cargo-ndk
-cargo install cargo-ndk
-rustup target add aarch64-linux-android armv7-linux-androideabi
-
-# Build APK
-flutter build apk --release
-```
-
-### Tests
-
-```bash
-flutter test          # Dart unit tests
-cargo test            # Rust unit tests (from native/ directory)
-```
-
-Unified test runner (recommended on Windows):
+After changing bridge API signatures:
 
 ```powershell
-./tests/run-tests.ps1
+cargo install flutter_rust_bridge_codegen --version 2.12.0 --locked
+flutter_rust_bridge_codegen generate
 ```
 
-Optional: skip dependency refresh when already up to date:
+## Validate
 
 ```powershell
-./tests/run-tests.ps1 -SkipPubGet
+.\tests\run-tests.ps1
 ```
 
----
+This checks analysis, Flutter unit/widget tests and Rust workspace tests, stopping on errors. A working audio output device is needed for the optional native device test and desktop integration test. See [the recovery handoff](docs/classic-player-recovery.md) for exact commands, implementation boundaries and manual checks. [The original audit](docs/validation-2026-09-14-hu.md) describes the pre-recovery state.
 
-## Branch Strategy
+## Code map
 
-| Branch | Purpose |
-|---|---|
-| `main` | Stable releases — merged manually by maintainer |
-| `develop` | Integration branch — every commit = one completed feature |
-| `feature/*` | Individual feature development |
+- `lib/services/player_controller.dart`: queue, commands, persistence, native backend.
+- `lib/services/player_session.dart`: native windows, state synchronization and skin selection.
+- `lib/ui/skin/skin_panels.dart`: classic main / EQ / playlist controls.
+- `native/audio_engine/src/player.rs`: streaming playback and equalizer.
+- `native/skin_engine/src/parser.rs`: bounded WSZ archive decoding.
 
-**Workflow:**
-1. Branch off `develop`: `git checkout -b feature/my-feature develop`
-2. Develop and commit freely on the feature branch
-3. Open a PR from `feature/*` → `develop`
-4. PR is merged via **squash merge** (one clean commit per feature)
-5. `main` receives periodic merges from `develop` at stable milestones
-
----
-
-## Roadmap
-
-See [docs/implementation-tasks.md](docs/implementation-tasks.md) for the detailed task tracker.
-
-- **Phase 1 (MVP):** Skin rendering, local playback, playlist
-- **Phase 2:** Gapless EQ, spectrum analyzer, streaming services
-- **Phase 3:** Offline AI voice commands, Smart Shuffle, Android port
-
----
-
-## License
-
-MIT License — see [LICENSE](LICENSE) for details.
-
----
-
-## Contributing
-
-Contributions welcome! Please read the branch strategy above and open a PR against `develop`.
+The repository's earlier architecture and story documents include planned capabilities; the recovery handoff is the current implementation status.

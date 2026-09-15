@@ -1,0 +1,269 @@
+import 'dart:ui' as ui;
+import 'package:cross_amp/services/skin_service.dart';
+import 'package:cross_amp/ui/skin/skin_panels.dart';
+import 'package:cross_amp/ui/skin/sprite_atlas.dart';
+import 'package:flutter/material.dart';
+import 'package:flutter/rendering.dart';
+import 'package:flutter_test/flutter_test.dart';
+
+void noop() {}
+ClassicMainPanel mainPanel(
+        {SkinImageCache? skin,
+        VoidCallback? play,
+        ValueChanged<Duration>? seek,
+        ValueChanged<double>? volume,
+        bool shaded = false}) =>
+    ClassicMainPanel(
+      skin: skin,
+      title: 'Track',
+      position: const Duration(minutes: 12, seconds: 34),
+      duration: const Duration(minutes: 30),
+      playback: 'playing',
+      volume: .5,
+      eqVisible: true,
+      playlistVisible: true,
+      shaded: shaded,
+      remaining: false,
+      onPlay: play ?? noop,
+      onPause: noop,
+      onStop: noop,
+      onPrevious: noop,
+      onNext: noop,
+      onOpenFiles: noop,
+      onToggleEq: noop,
+      onTogglePlaylist: noop,
+      onOpenMenu: noop,
+      onMinimize: noop,
+      onClose: noop,
+      onToggleShade: noop,
+      onToggleTime: noop,
+      onDrag: noop,
+      onVolumeChanged: volume ?? (_) {},
+      onSeek: seek ?? (_) {},
+    );
+Widget host(Widget panel, {Size size = const Size(275, 116), Key? boundary}) =>
+    MaterialApp(
+        home: Scaffold(
+            body: Align(
+                alignment: Alignment.topLeft,
+                child: RepaintBoundary(
+                    key: boundary,
+                    child: SizedBox.fromSize(size: size, child: panel)))));
+ui.Image atlas(int width, int height, List<(Rect, Color)> rects) {
+  final recorder = ui.PictureRecorder();
+  final canvas = Canvas(recorder);
+  canvas.drawColor(const Color(0xff101010), BlendMode.src);
+  for (final item in rects) {
+    canvas.drawRect(item.$1, Paint()..color = item.$2);
+  }
+  final picture = recorder.endRecording();
+  final image = picture.toImageSync(width, height);
+  picture.dispose();
+  return image;
+}
+
+Future<Color> pixel(WidgetTester tester, GlobalKey key, int x, int y) async {
+  final boundary =
+      key.currentContext!.findRenderObject()! as RenderRepaintBoundary;
+  final image = boundary.toImageSync(pixelRatio: 1);
+  final bytes = (await tester
+      .runAsync(() => image.toByteData(format: ui.ImageByteFormat.rawRgba)))!;
+  final index = (y * image.width + x) * 4;
+  final color = Color.fromARGB(bytes.getUint8(index + 3), bytes.getUint8(index),
+      bytes.getUint8(index + 1), bytes.getUint8(index + 2));
+  image.dispose();
+  return color;
+}
+
+void main() {
+  test('digits keep canonical 9x13 geometry and colon gap', () {
+    expect(ClassicSprites.digit(9), const Rect.fromLTWH(81, 0, 9, 13));
+    expect(ClassicSprites.digitPositions, [48, 60, 78, 90]);
+    expect(ClassicSprites.eqFrame(-12), const Rect.fromLTWH(13, 164, 14, 63));
+    expect(ClassicSprites.eqFrame(12), const Rect.fromLTWH(208, 229, 14, 63));
+    expect(ClassicSprites.volumeFrame(1), const Rect.fromLTWH(0, 405, 68, 13));
+  });
+  testWidgets('fallback transport, seek and volume are functional',
+      (tester) async {
+    var plays = 0;
+    Duration? seek;
+    double? volume;
+    await tester.pumpWidget(host(mainPanel(
+        play: () => plays++,
+        seek: (v) => seek = v,
+        volume: (v) => volume = v)));
+    expect(tester.getSize(find.byType(ClassicMainPanel)), const Size(275, 116));
+    await tester.tap(find.byTooltip('Play'));
+    await tester.pump();
+    expect(plays, 1);
+    await tester.tapAt(const Offset(262, 77));
+    await tester.pump();
+    expect(seek, const Duration(minutes: 30));
+    await tester.tapAt(const Offset(108, 62));
+    await tester.pump();
+    expect(volume, 0);
+    expect(tester.takeException(), isNull);
+    await tester.pumpWidget(const SizedBox());
+  });
+  testWidgets('loaded skin composes digits and pressed transport independently',
+      (tester) async {
+    final base =
+        atlas(400, 450, [(const Rect.fromLTWH(72, 26, 3, 13), Colors.purple)]);
+    final numbers = atlas(99, 13, [
+      for (var i = 0; i < 10; i++)
+        (
+          Rect.fromLTWH(i * 9.0, 0, 9, 13),
+          Color(0xff000000 | ((i + 1) * 20 << 16))
+        )
+    ]);
+    final buttons = atlas(136, 36, [
+      (const Rect.fromLTWH(23, 0, 23, 18), Colors.blue),
+      (const Rect.fromLTWH(23, 18, 23, 18), Colors.yellow)
+    ]);
+    final skin = SkinImageCache(
+        mainBmp: base,
+        cbuttons: buttons,
+        titleBar: base,
+        posBar: base,
+        numbers: numbers,
+        playPaus: base,
+        shufRep: base,
+        volume: base,
+        balance: base,
+        eqMain: base,
+        pledit: base,
+        monoster: base,
+        text: base);
+    final boundary = GlobalKey();
+    await tester.pumpWidget(host(mainPanel(skin: skin), boundary: boundary));
+    await tester.pump();
+    expect(await pixel(tester, boundary, 49, 27), const Color(0xff280000));
+    expect(await pixel(tester, boundary, 61, 27), const Color(0xff3c0000));
+    expect(await pixel(tester, boundary, 79, 27), const Color(0xff500000));
+    expect(await pixel(tester, boundary, 91, 27), const Color(0xff640000));
+    expect(await pixel(tester, boundary, 73, 30), const Color(0xff9c27b0),
+        reason: 'colon pixels belong to main.bmp');
+    expect(await pixel(tester, boundary, 45, 94), const Color(0xff2196f3));
+    final gesture = await tester.startGesture(const Offset(45, 94));
+    await tester.pump(const Duration(milliseconds: 120));
+    expect(await pixel(tester, boundary, 45, 94), const Color(0xffffeb3b));
+    await gesture.up();
+    await tester.pump();
+    expect(await pixel(tester, boundary, 45, 94), const Color(0xff2196f3));
+    await tester.pumpWidget(const SizedBox());
+    base.dispose();
+    numbers.dispose();
+    buttons.dispose();
+  });
+  testWidgets('EQ sliders clamp to real gain endpoints', (tester) async {
+    double? gain;
+    int? changedBand;
+    bool? enabled;
+    await tester.pumpWidget(host(ClassicEqualizerPanel(
+        bands: List.filled(10, 0),
+        preamp: 0,
+        enabled: false,
+        shaded: false,
+        onDrag: noop,
+        onClose: noop,
+        onToggleShade: noop,
+        onReset: noop,
+        onEnabledChanged: (v) => enabled = v,
+        onPreampChanged: (_) {},
+        onBandChanged: (i, v) {
+          changedBand = i;
+          gain = v;
+        })));
+    await tester.tap(find.byTooltip('Enable equalizer'));
+    expect(enabled, true);
+    await tester.tapAt(const Offset(84, 39));
+    await tester.pump();
+    expect(changedBand, 0);
+    expect(gain, 12);
+    await tester.tapAt(const Offset(84, 99));
+    await tester.pump();
+    expect(gain, -12);
+    expect(tester.takeException(), isNull);
+  });
+  testWidgets('playlist scroll, double click play, add menu and removal',
+      (tester) async {
+    int? played;
+    int? removed;
+    var folders = 0;
+    await tester.pumpWidget(host(
+        ClassicPlaylistPanel(
+            entries: [
+              for (var i = 0; i < 30; i++)
+                PlaylistEntryView(
+                    title: 'Track $i', duration: const Duration(seconds: 60))
+            ],
+            currentIndex: 1,
+            shaded: false,
+            onDrag: noop,
+            onClose: noop,
+            onToggleShade: noop,
+            onAddFiles: noop,
+            onAddFolder: () => folders++,
+            onClear: noop,
+            onPlayIndex: (v) => played = v,
+            onRemoveIndex: (v) => removed = v,
+            onReorder: (_, __) {}),
+        size: const Size(275, 232)));
+    await tester.tap(find.text('1. Track 0'));
+    await tester.pump(const Duration(milliseconds: 50));
+    await tester.tap(find.text('1. Track 0'));
+    await tester.pump();
+    expect(played, 0);
+    await tester.tap(find.text('2. Track 1'));
+    await tester.pump(const Duration(milliseconds: 400));
+    await tester.tap(find.byTooltip('Remove from playlist'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Remove selected'));
+    await tester.pumpAndSettle();
+    expect(removed, 1);
+    await tester.tap(find.byTooltip('Add to playlist'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Add folder'));
+    await tester.pumpAndSettle();
+    expect(folders, 1);
+    await tester.drag(find.byType(ReorderableListView), const Offset(0, -160));
+    await tester.pump(const Duration(milliseconds: 400));
+    expect(tester.takeException(), isNull);
+  });
+  testWidgets('all three shade views fit fourteen logical pixels',
+      (tester) async {
+    final panels = <Widget>[
+      mainPanel(shaded: true),
+      ClassicEqualizerPanel(
+          bands: List.filled(10, 0),
+          preamp: 0,
+          enabled: false,
+          shaded: true,
+          onDrag: noop,
+          onClose: noop,
+          onToggleShade: noop,
+          onReset: noop,
+          onEnabledChanged: (_) {},
+          onPreampChanged: (_) {},
+          onBandChanged: (_, __) {}),
+      ClassicPlaylistPanel(
+          entries: const [],
+          currentIndex: -1,
+          shaded: true,
+          onDrag: noop,
+          onClose: noop,
+          onToggleShade: noop,
+          onAddFiles: noop,
+          onAddFolder: noop,
+          onClear: noop,
+          onPlayIndex: (_) {},
+          onRemoveIndex: (_) {},
+          onReorder: (_, __) {}),
+    ];
+    for (final panel in panels) {
+      await tester.pumpWidget(host(panel, size: const Size(275, 14)));
+      expect(tester.takeException(), isNull);
+    }
+    await tester.pumpWidget(const SizedBox());
+  });
+}

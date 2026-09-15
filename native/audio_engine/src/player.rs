@@ -1,0 +1,813 @@
+//! Local streaming audio. CPAL's device handle and rodio's player are created,
+//! used, and dropped on the owner thread, never in a Flutter bridge worker.
+use crate::api::player::PlayerSnapshot;
+use anyhow::{anyhow, bail, Context, Result};
+use rodio::{Decoder, DeviceSinkBuilder, MixerDeviceSink, Player, Source};
+use std::{
+    fs::File,
+    io::BufReader,
+    path::Path,
+    sync::{mpsc, Arc, Mutex, OnceLock},
+    time::Duration,
+};
+
+pub(crate) enum Command {
+    Load(String),
+    Play,
+    Pause,
+    Stop,
+    Seek(u64),
+    Volume(f64),
+    Snapshot,
+    Equalizer {
+        enabled: bool,
+        preamp_db: f64,
+        bands_db: Vec<f64>,
+    },
+}
+
+type Reply = mpsc::Sender<Result<PlayerSnapshot>>;
+type Request = (Command, Reply);
+static OWNER: OnceLock<Result<mpsc::SyncSender<Request>, String>> = OnceLock::new();
+
+pub(crate) fn request(command: Command) -> Result<PlayerSnapshot> {
+    let owner = OWNER.get_or_init(|| {
+        let (tx, rx) = mpsc::sync_channel::<Request>(32);
+        std::thread::Builder::new()
+            .name("crossamp-audio".into())
+            .spawn(move || {
+                let mut engine = Engine::default();
+                while let Ok((command, reply)) = rx.recv() {
+                    let result = engine.execute(command);
+                    let _ = reply.send(result);
+                }
+            })
+            .map_err(|e| format!("Cannot start audio thread: {e}"))?;
+        Ok(tx)
+    });
+    let owner = owner.as_ref().map_err(|e| anyhow!(e.clone()))?;
+    let (reply, result) = mpsc::channel();
+    owner
+        .try_send((command, reply))
+        .map_err(|error| match error {
+            mpsc::TrySendError::Full(_) => anyhow!("Audio command queue is busy; retry the action"),
+            mpsc::TrySendError::Disconnected(_) => {
+                anyhow!("Audio thread stopped; restart CrossAmp")
+            }
+        })?;
+    result
+        .recv()
+        .context("Audio thread stopped before completing the action")?
+}
+
+impl Default for PlayerSnapshot {
+    fn default() -> Self {
+        Self {
+            path: String::new(),
+            title: String::new(),
+            duration_ms: 0,
+            position_ms: 0,
+            volume: 0.75,
+            status: "stopped".into(),
+            error: None,
+        }
+    }
+}
+
+#[derive(Default)]
+struct Engine {
+    // Drop the player before its output device.
+    player: Option<Player>,
+    output: Option<MixerDeviceSink>,
+    stream_error: Arc<Mutex<Option<String>>>,
+    snapshot: PlayerSnapshot,
+    equalizer: Arc<Mutex<EqSettings>>,
+}
+
+impl Engine {
+    fn ensure_output(&mut self) -> Result<()> {
+        if self.output.is_none() {
+            let errors = self.stream_error.clone();
+            self.output = Some(
+                DeviceSinkBuilder::from_default_device()
+                    .context("No default audio output device is available")?
+                    .with_error_callback(move |error| {
+                        if let Ok(mut slot) = errors.lock() {
+                            *slot = Some(format!("Audio output failed: {error}"));
+                        }
+                    })
+                    .open_sink_or_fallback()
+                    .context("Cannot open the default audio output device")?,
+            );
+        }
+        Ok(())
+    }
+
+    fn execute(&mut self, command: Command) -> Result<PlayerSnapshot> {
+        self.refresh();
+        match command {
+            Command::Snapshot => return Ok(self.snapshot.clone()),
+            Command::Load(path) => {
+                // Validate before replacing a playing track, so bad selections
+                // leave the existing track and playback intact.
+                let decoder = open_decoder(&path)?;
+                let duration_ms = decoder.total_duration().map(millis).unwrap_or(0);
+                self.ensure_output()?;
+                self.replace_source(decoder);
+                self.snapshot.path = path.clone();
+                self.snapshot.title = track_title(&path);
+                self.snapshot.duration_ms = duration_ms;
+                self.snapshot.position_ms = 0;
+                self.snapshot.status = "stopped".into();
+            }
+            Command::Play => {
+                self.require_track()?;
+                if self.snapshot.status == "ended" || self.player.is_none() {
+                    self.reload()?;
+                }
+                self.player.as_ref().unwrap().play();
+                self.snapshot.status = "playing".into();
+            }
+            Command::Pause => {
+                if let Some(player) = &self.player {
+                    player.pause();
+                    if self.snapshot.status == "playing" {
+                        self.snapshot.status = "paused".into();
+                    }
+                }
+            }
+            Command::Stop => {
+                // Clearing is immediate and also succeeds if the original file
+                // has subsequently disappeared. Reopen only on the next play.
+                self.player.take();
+                self.snapshot.position_ms = 0;
+                self.snapshot.status = "stopped".into();
+            }
+            Command::Seek(position_ms) => {
+                self.require_track()?;
+                let target = bounded_position(position_ms, self.snapshot.duration_ms);
+                let resume = self.snapshot.status == "playing";
+                if self.player.is_none() || self.snapshot.status == "ended" {
+                    self.reload()?;
+                }
+                let player = self.player.as_ref().unwrap();
+                player
+                    .try_seek(Duration::from_millis(target))
+                    .context("This audio file could not seek to the requested position")?;
+                self.snapshot.position_ms = target;
+                if self.snapshot.duration_ms > 0 && target == self.snapshot.duration_ms {
+                    player.pause();
+                    self.snapshot.status = "ended".into();
+                } else if resume {
+                    player.play();
+                    self.snapshot.status = "playing".into();
+                } else {
+                    self.snapshot.status = "paused".into();
+                }
+            }
+            Command::Equalizer {
+                enabled,
+                preamp_db,
+                bands_db,
+            } => {
+                let settings = EqSettings::validated(enabled, preamp_db, bands_db)?;
+                *self
+                    .equalizer
+                    .lock()
+                    .map_err(|_| anyhow!("Equalizer state is unavailable"))? = settings;
+            }
+            Command::Volume(volume) => {
+                if !volume.is_finite() || !(0.0..=1.0).contains(&volume) {
+                    bail!("Volume must be a finite number between 0 and 1");
+                }
+                self.snapshot.volume = volume;
+                if let Some(player) = &self.player {
+                    player.set_volume(volume as f32);
+                }
+            }
+        }
+        self.snapshot.error = None;
+        Ok(self.snapshot.clone())
+    }
+
+    fn require_track(&self) -> Result<()> {
+        if self.snapshot.path.is_empty() {
+            bail!("Open a local audio file first");
+        }
+        Ok(())
+    }
+
+    fn replace_source(&mut self, decoder: Decoder<BufReader<File>>) {
+        let player = Player::connect_new(self.output.as_ref().unwrap().mixer());
+        player.pause();
+        player.set_volume(self.snapshot.volume as f32);
+        player.append(Equalized::new(decoder, self.equalizer.clone()));
+        self.player = Some(player);
+    }
+
+    fn reload(&mut self) -> Result<()> {
+        let decoder = open_decoder(&self.snapshot.path)?;
+        self.ensure_output()?;
+        self.replace_source(decoder);
+        self.snapshot.position_ms = 0;
+        Ok(())
+    }
+
+    fn refresh(&mut self) {
+        let error = self
+            .stream_error
+            .lock()
+            .ok()
+            .and_then(|mut slot| slot.take());
+        if let Some(error) = error {
+            self.player.take();
+            self.output.take();
+            self.snapshot.status = "stopped".into();
+            self.snapshot.position_ms = 0;
+            self.snapshot.error = Some(error);
+            return;
+        }
+        if let Some(player) = &self.player {
+            if self.snapshot.status == "playing" {
+                if player.empty() {
+                    self.snapshot.status = "ended".into();
+                    if self.snapshot.duration_ms > 0 {
+                        self.snapshot.position_ms = self.snapshot.duration_ms;
+                    }
+                } else {
+                    self.snapshot.position_ms =
+                        bounded_position(millis(player.get_pos()), self.snapshot.duration_ms);
+                }
+            }
+        }
+    }
+}
+
+fn millis(duration: Duration) -> u64 {
+    duration.as_millis().min(u64::MAX as u128) as u64
+}
+
+fn bounded_position(position: u64, duration: u64) -> u64 {
+    if duration == 0 {
+        position
+    } else {
+        position.min(duration)
+    }
+}
+
+fn track_title(path: &str) -> String {
+    Path::new(path)
+        .file_stem()
+        .unwrap_or_default()
+        .to_string_lossy()
+        .into_owned()
+}
+
+fn open_decoder(path: &str) -> Result<Decoder<BufReader<File>>> {
+    let path = Path::new(path);
+    if !path.is_absolute() {
+        bail!("Choose an absolute local audio file path");
+    }
+    let file =
+        File::open(path).with_context(|| format!("Cannot open audio file {}", path.display()))?;
+    if !file
+        .metadata()
+        .context("Cannot inspect the audio file")?
+        .is_file()
+    {
+        bail!("Audio path must point to a regular file");
+    }
+    Decoder::try_from(file)
+        .context("Cannot decode audio; use a valid MP3, FLAC, WAV, or OGG Vorbis file")
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::io::Cursor;
+
+    fn wav() -> Vec<u8> {
+        // 100 ms mono 8 kHz, signed 16-bit PCM, a constant nonzero signal.
+        let data_len = 800_u32 * 2;
+        let mut bytes = Vec::new();
+        bytes.extend(b"RIFF");
+        bytes.extend((36 + data_len).to_le_bytes());
+        bytes.extend(b"WAVEfmt ");
+        bytes.extend(16_u32.to_le_bytes());
+        bytes.extend(1_u16.to_le_bytes());
+        bytes.extend(1_u16.to_le_bytes());
+        bytes.extend(8000_u32.to_le_bytes());
+        bytes.extend(16000_u32.to_le_bytes());
+        bytes.extend(2_u16.to_le_bytes());
+        bytes.extend(16_u16.to_le_bytes());
+        bytes.extend(b"data");
+        bytes.extend(data_len.to_le_bytes());
+        for _ in 0..800 {
+            bytes.extend(8192_i16.to_le_bytes());
+        }
+        bytes
+    }
+
+    #[test]
+    fn decoder_reads_duration_samples_and_seeks_without_an_audio_device() {
+        let bytes = wav();
+        let mut decoder = Decoder::builder()
+            .with_byte_len(bytes.len() as u64)
+            .with_data(Cursor::new(bytes))
+            .build()
+            .unwrap();
+        assert_eq!(decoder.total_duration(), Some(Duration::from_millis(100)));
+        assert!((decoder.next().unwrap() - 0.25).abs() < 0.001);
+        decoder.try_seek(Duration::from_millis(50)).unwrap();
+        let remaining = decoder.count();
+        assert!(
+            (390..=410).contains(&remaining),
+            "remaining samples: {remaining}"
+        );
+    }
+
+    #[test]
+    fn decoder_rejects_corrupt_audio() {
+        assert!(Decoder::try_from(Cursor::new(b"not audio".to_vec())).is_err());
+    }
+
+    #[test]
+    fn seeks_clamp_only_when_duration_is_known() {
+        assert_eq!(bounded_position(500, 100), 100);
+        assert_eq!(bounded_position(50, 100), 50);
+        assert_eq!(bounded_position(500, 0), 500);
+        assert_eq!(bounded_position(u64::MAX, 100), 100);
+    }
+
+    #[test]
+    fn empty_player_controls_are_safe_and_invalid_inputs_do_not_change_state() {
+        let mut engine = Engine::default();
+        assert!(engine.execute(Command::Play).is_err());
+        assert!(engine.execute(Command::Seek(20)).is_err());
+        for volume in [f64::NAN, f64::INFINITY, -0.1, 1.1] {
+            assert!(engine.execute(Command::Volume(volume)).is_err());
+            assert_eq!(engine.snapshot.volume, 0.75);
+        }
+        assert_eq!(engine.execute(Command::Pause).unwrap().status, "stopped");
+        assert_eq!(engine.execute(Command::Stop).unwrap().position_ms, 0);
+        assert_eq!(engine.execute(Command::Volume(0.0)).unwrap().volume, 0.0);
+    }
+
+    #[test]
+    fn bad_load_preserves_the_current_track() {
+        let mut engine = Engine::default();
+        engine.snapshot.path = "existing.wav".into();
+        engine.snapshot.status = "paused".into();
+        let before = engine.snapshot.clone();
+        assert!(engine
+            .execute(Command::Load("https://example.test/audio.mp3".into()))
+            .is_err());
+        assert_eq!(engine.snapshot, before);
+    }
+
+    #[test]
+    fn playback_progress_eof_pause_and_stop_use_the_actual_source() {
+        let (player, mut output) = Player::new();
+        player.append(Decoder::try_from(Cursor::new(wav())).unwrap());
+        let mut engine = Engine::default();
+        engine.player = Some(player);
+        engine.snapshot.path = "fixture.wav".into();
+        engine.snapshot.duration_ms = 100;
+        engine.snapshot.status = "playing".into();
+        for _ in 0..240 {
+            output.next();
+        }
+        let state = engine.execute(Command::Snapshot).unwrap();
+        assert_eq!(state.status, "playing");
+        assert!(state.position_ms > 0 && state.position_ms < 100);
+        let state = engine.execute(Command::Pause).unwrap();
+        assert_eq!(state.status, "paused");
+        assert!(engine.player.as_ref().unwrap().is_paused());
+        engine.execute(Command::Play).unwrap();
+        for _ in 0..1200 {
+            output.next();
+        }
+        let state = engine.execute(Command::Snapshot).unwrap();
+        assert_eq!(state.status, "ended");
+        assert_eq!(state.position_ms, 100);
+        let state = engine.execute(Command::Stop).unwrap();
+        assert_eq!(state.status, "stopped");
+        assert_eq!(state.position_ms, 0);
+        assert!(engine.player.is_none());
+    }
+
+    #[test]
+    fn output_failure_is_visible_and_resets_playback() {
+        let mut engine = Engine::default();
+        engine.snapshot.status = "playing".into();
+        engine.snapshot.position_ms = 42;
+        *engine.stream_error.lock().unwrap() = Some("Output disconnected".into());
+        let state = engine.execute(Command::Snapshot).unwrap();
+        assert_eq!(state.status, "stopped");
+        assert_eq!(state.position_ms, 0);
+        assert_eq!(state.error.as_deref(), Some("Output disconnected"));
+    }
+}
+
+const EQ_FREQUENCIES: [f64; 10] = [
+    60., 170., 310., 600., 1000., 3000., 6000., 12000., 14000., 16000.,
+];
+
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+struct EqSettings {
+    enabled: bool,
+    preamp_db: f64,
+    bands_db: [f64; 10],
+}
+
+impl EqSettings {
+    fn validated(enabled: bool, preamp_db: f64, bands_db: Vec<f64>) -> Result<Self> {
+        if bands_db.len() != 10 {
+            bail!("Equalizer requires exactly ten frequency bands");
+        }
+        if !std::iter::once(&preamp_db)
+            .chain(bands_db.iter())
+            .all(|gain| gain.is_finite() && (-12.0..=12.0).contains(gain))
+        {
+            bail!("Equalizer and preamp gains must be finite values between -12 and 12 dB");
+        }
+        Ok(Self {
+            enabled,
+            preamp_db,
+            bands_db: bands_db.try_into().unwrap(),
+        })
+    }
+}
+
+/// Normalized RBJ peaking-EQ biquad coefficients, with per-channel delay state.
+#[derive(Clone, Copy)]
+struct Biquad {
+    b0: f64,
+    b1: f64,
+    b2: f64,
+    a1: f64,
+    a2: f64,
+}
+
+impl Biquad {
+    const IDENTITY: Self = Self {
+        b0: 1.,
+        b1: 0.,
+        b2: 0.,
+        a1: 0.,
+        a2: 0.,
+    };
+
+    fn peak(frequency: f64, sample_rate: f64, gain_db: f64) -> Self {
+        // Frequencies beyond this recording's Nyquist limit cannot be boosted.
+        if gain_db == 0. || frequency >= sample_rate * 0.49 {
+            return Self::IDENTITY;
+        }
+        let amplitude = 10_f64.powf(gain_db / 40.);
+        let omega = 2. * std::f64::consts::PI * frequency / sample_rate;
+        let alpha = omega.sin() / (2. * 1.4);
+        let a0 = 1. + alpha / amplitude;
+        Self {
+            b0: (1. + alpha * amplitude) / a0,
+            b1: -2. * omega.cos() / a0,
+            b2: (1. - alpha * amplitude) / a0,
+            a1: -2. * omega.cos() / a0,
+            a2: (1. - alpha / amplitude) / a0,
+        }
+    }
+
+    fn process(self, input: f64, delay: &mut [f64; 2]) -> f64 {
+        let output = self.b0 * input + delay[0];
+        delay[0] = self.b1 * input - self.a1 * output + delay[1];
+        delay[1] = self.b2 * input - self.a2 * output;
+        output
+    }
+}
+
+struct Equalized<S> {
+    source: S,
+    shared: Arc<Mutex<EqSettings>>,
+    settings: EqSettings,
+    filters: [Biquad; 10],
+    delays: Vec<[[f64; 2]; 10]>,
+    channel: usize,
+    frames_until_update: usize,
+    gain: f64,
+    sample_rate: u32,
+}
+
+impl<S: Source<Item = f32>> Equalized<S> {
+    fn new(source: S, shared: Arc<Mutex<EqSettings>>) -> Self {
+        let channels = source.channels().get() as usize;
+        let sample_rate = source.sample_rate().get();
+        let mut result = Self {
+            source,
+            shared,
+            settings: EqSettings::default(),
+            filters: [Biquad::IDENTITY; 10],
+            delays: vec![[[0.; 2]; 10]; channels],
+            channel: 0,
+            frames_until_update: 0,
+            gain: 1.,
+            sample_rate,
+        };
+        result.update_settings();
+        result
+    }
+
+    fn update_settings(&mut self) {
+        // The audio callback never waits for UI settings. Retry the next block
+        // if the owner is updating; only a small fixed-size struct is copied.
+        let settings = self.shared.try_lock().ok().map(|slot| *slot);
+        if let Some(settings) = settings {
+            if settings != self.settings {
+                self.settings = settings;
+                self.gain = 10_f64.powf(settings.preamp_db / 20.);
+                for (index, frequency) in EQ_FREQUENCIES.iter().enumerate() {
+                    self.filters[index] = Biquad::peak(
+                        *frequency,
+                        self.sample_rate as f64,
+                        settings.bands_db[index],
+                    );
+                }
+                self.delays.fill([[0.; 2]; 10]);
+            }
+        }
+    }
+}
+
+impl<S: Source<Item = f32>> Iterator for Equalized<S> {
+    type Item = f32;
+    fn next(&mut self) -> Option<f32> {
+        let input = self.source.next()?;
+        // Chained containers can change their format between decoder spans.
+        let channels = self.source.channels().get() as usize;
+        let sample_rate = self.source.sample_rate().get();
+        if channels != self.delays.len() || sample_rate != self.sample_rate {
+            self.delays = vec![[[0.; 2]; 10]; channels];
+            self.channel = 0;
+            self.sample_rate = sample_rate;
+            for (index, frequency) in EQ_FREQUENCIES.iter().enumerate() {
+                self.filters[index] = Biquad::peak(
+                    *frequency,
+                    sample_rate as f64,
+                    self.settings.bands_db[index],
+                );
+            }
+        }
+        if self.channel == 0 {
+            if self.frames_until_update == 0 {
+                self.update_settings();
+                self.frames_until_update = 128;
+            }
+            self.frames_until_update -= 1;
+        }
+        let output = if self.settings.enabled {
+            let mut value = input as f64 * self.gain;
+            for (filter, delay) in self
+                .filters
+                .iter()
+                .zip(self.delays[self.channel].iter_mut())
+            {
+                value = filter.process(value, delay);
+            }
+            value.clamp(-1., 1.) as f32
+        } else {
+            input
+        };
+        self.channel = (self.channel + 1) % self.delays.len();
+        Some(output)
+    }
+    fn size_hint(&self) -> (usize, Option<usize>) {
+        self.source.size_hint()
+    }
+}
+
+impl<S: Source<Item = f32>> Source for Equalized<S> {
+    fn current_span_len(&self) -> Option<usize> {
+        self.source.current_span_len()
+    }
+    fn channels(&self) -> rodio::ChannelCount {
+        self.source.channels()
+    }
+    fn sample_rate(&self) -> rodio::SampleRate {
+        self.source.sample_rate()
+    }
+    fn total_duration(&self) -> Option<Duration> {
+        self.source.total_duration()
+    }
+    fn try_seek(
+        &mut self,
+        position: Duration,
+    ) -> std::result::Result<(), rodio::source::SeekError> {
+        self.source.try_seek(position)?;
+        self.delays.fill([[0.; 2]; 10]);
+        self.channel = 0;
+        Ok(())
+    }
+}
+
+#[cfg(test)]
+mod equalizer_tests {
+    use super::*;
+    use rodio::buffer::SamplesBuffer;
+
+    fn signal(settings: EqSettings, stereo: bool) -> Vec<f32> {
+        let samples: Vec<f32> = (0..4800)
+            .flat_map(|index| {
+                let sample =
+                    (index as f64 * 2. * std::f64::consts::PI * 1000. / 48000.).sin() as f32 * 0.1;
+                if stereo {
+                    vec![sample, 0.]
+                } else {
+                    vec![sample]
+                }
+            })
+            .collect();
+        let source = SamplesBuffer::new(
+            (if stereo { 2 } else { 1 }).try_into().unwrap(),
+            48000.try_into().unwrap(),
+            samples,
+        );
+        Equalized::new(source, Arc::new(Mutex::new(settings))).collect()
+    }
+
+    fn rms(samples: &[f32]) -> f64 {
+        (samples.iter().map(|v| (*v as f64).powi(2)).sum::<f64>() / samples.len() as f64).sqrt()
+    }
+
+    #[test]
+    fn enabled_flat_equalizer_preserves_samples_exactly() {
+        assert_eq!(
+            signal(EqSettings::default(), false),
+            signal(
+                EqSettings {
+                    enabled: true,
+                    ..Default::default()
+                },
+                false
+            )
+        );
+    }
+
+    #[test]
+    fn preamp_and_center_band_change_the_actual_signal() {
+        let flat = signal(EqSettings::default(), false);
+        let attenuated = signal(
+            EqSettings {
+                enabled: true,
+                preamp_db: -6.,
+                ..Default::default()
+            },
+            false,
+        );
+        let mut boosted = EqSettings {
+            enabled: true,
+            ..Default::default()
+        };
+        boosted.bands_db[4] = 6.;
+        let boosted = signal(boosted, false);
+        assert!((rms(&attenuated[1000..]) / rms(&flat[1000..]) - 0.5012).abs() < 0.001);
+        assert!((rms(&boosted[1000..]) / rms(&flat[1000..]) - 1.9953).abs() < 0.01);
+    }
+
+    #[test]
+    fn filter_history_never_leaks_between_stereo_channels() {
+        let settings = EqSettings {
+            enabled: true,
+            bands_db: [6.; 10],
+            ..Default::default()
+        };
+        let output = signal(settings, true);
+        assert!(output.iter().skip(1).step_by(2).all(|sample| *sample == 0.));
+        assert!(output
+            .iter()
+            .all(|sample| sample.is_finite() && sample.abs() <= 1.));
+    }
+
+    #[test]
+    fn rejects_bad_band_counts_and_nonfinite_or_excessive_gain() {
+        assert!(EqSettings::validated(true, 0., vec![0.; 9]).is_err());
+        assert!(EqSettings::validated(true, f64::NAN, vec![0.; 10]).is_err());
+        assert!(EqSettings::validated(true, 0., vec![12.1; 10]).is_err());
+        assert!(EqSettings::validated(true, -12., vec![12.; 10]).is_ok());
+    }
+
+    #[test]
+    fn live_settings_take_effect_without_restarting_the_source() {
+        let shared = Arc::new(Mutex::new(EqSettings::default()));
+        let source = SamplesBuffer::new(
+            1.try_into().unwrap(),
+            48000.try_into().unwrap(),
+            vec![0.1; 512],
+        );
+        let mut output = Equalized::new(source, shared.clone());
+        assert_eq!(output.next().unwrap(), 0.1);
+        *shared.lock().unwrap() = EqSettings {
+            enabled: true,
+            preamp_db: -6.,
+            ..Default::default()
+        };
+        for _ in 0..128 {
+            output.next();
+        }
+        assert!((output.next().unwrap() - 0.05012).abs() < 0.0001);
+    }
+
+    #[test]
+    fn seeking_clears_filter_history() {
+        let shared = Arc::new(Mutex::new(EqSettings {
+            enabled: true,
+            bands_db: [6.; 10],
+            ..Default::default()
+        }));
+        let source = SamplesBuffer::new(
+            2.try_into().unwrap(),
+            48000.try_into().unwrap(),
+            vec![0.1; 2048],
+        );
+        let mut output = Equalized::new(source, shared);
+        let initial: Vec<_> = output.by_ref().take(128).collect();
+        output.by_ref().take(512).for_each(drop);
+        output.try_seek(Duration::ZERO).unwrap();
+        assert_eq!(output.take(128).collect::<Vec<_>>(), initial);
+    }
+
+    #[test]
+    fn unrepresentable_high_frequency_bands_are_identity() {
+        let mut delay = [0.; 2];
+        assert_eq!(
+            Biquad::peak(16000., 8000., 12.).process(0.5, &mut delay),
+            0.5
+        );
+    }
+}
+
+#[cfg(test)]
+mod codec_tests {
+    use super::*;
+
+    #[test]
+    fn generated_mp3_flac_wav_and_vorbis_files_decode_and_seek() {
+        for extension in ["mp3", "flac", "wav", "ogg"] {
+            let path = format!(
+                "{}/tests/fixtures/tone.{extension}",
+                env!("CARGO_MANIFEST_DIR")
+            );
+            let mut decoder = open_decoder(&path).unwrap_or_else(|e| panic!("{extension}: {e:#}"));
+            assert_eq!(decoder.channels().get(), 2, "{extension}");
+            assert_eq!(decoder.sample_rate().get(), 44100, "{extension}");
+            if let Some(duration) = decoder.total_duration() {
+                assert!(
+                    (200..=350).contains(&millis(duration)),
+                    "{extension}: {duration:?}"
+                );
+            }
+            assert!(
+                decoder
+                    .by_ref()
+                    .take(4096)
+                    .any(|sample| sample.abs() > 0.01),
+                "{extension}"
+            );
+            decoder
+                .try_seek(Duration::from_millis(100))
+                .unwrap_or_else(|e| panic!("{extension}: {e}"));
+            assert!(
+                decoder.take(4096).any(|sample| sample.abs() > 0.01),
+                "{extension}"
+            );
+        }
+    }
+
+    #[test]
+    #[ignore = "requires a working system audio output device; playback is muted"]
+    fn native_device_load_seek_stop_and_eof_round_trip() {
+        let mut engine = Engine::default();
+        engine.execute(Command::Volume(0.)).unwrap();
+        let path = format!("{}/tests/fixtures/tone.flac", env!("CARGO_MANIFEST_DIR"));
+        let state = engine.execute(Command::Load(path)).unwrap();
+        assert_eq!(state.status, "stopped");
+        assert_eq!(state.position_ms, 0);
+        assert_eq!(engine.execute(Command::Seek(100)).unwrap().status, "paused");
+        assert_eq!(engine.execute(Command::Stop).unwrap().position_ms, 0);
+        assert_eq!(engine.execute(Command::Play).unwrap().status, "playing");
+        let deadline = std::time::Instant::now() + Duration::from_secs(3);
+        loop {
+            let state = engine.execute(Command::Snapshot).unwrap();
+            assert!(state.error.is_none(), "{:?}", state.error);
+            if state.status == "ended" {
+                assert_eq!(state.position_ms, state.duration_ms);
+                break;
+            }
+            assert!(
+                std::time::Instant::now() < deadline,
+                "Playback never reached EOF: {state:?}"
+            );
+            std::thread::sleep(Duration::from_millis(20));
+        }
+        assert_eq!(engine.execute(Command::Play).unwrap().position_ms, 0);
+        assert_eq!(engine.execute(Command::Pause).unwrap().status, "paused");
+        assert_eq!(engine.execute(Command::Stop).unwrap().status, "stopped");
+    }
+}
