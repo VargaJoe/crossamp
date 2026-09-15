@@ -39,17 +39,17 @@ Progress tracker for all stories and tasks. Update this file as work progresses.
 
 ### Story 03 – Main Window Layout
 [docs/stories/story03-main-window-layout.md](stories/story03-main-window-layout.md)  
-**Status:** ⬜ Not started
+**Status:** 🔄 In progress
 
 | # | Task | Status |
 |---|---|---|
-| 3.1 | Add `window_manager`, configure fixed 275×116 window | ⬜ |
-| 3.2 | Create `WinampCoords` constants file | ⬜ |
-| 3.3 | Implement `MainWindow` Stack layout | ⬜ |
-| 3.4 | Implement `SkinBackground` widget | ⬜ |
-| 3.5 | Implement `TitleBar` (draggable + close) | ⬜ |
-| 3.6 | Implement `TimeDisplay` (digit sprites) | ⬜ |
-| 3.7 | Implement `TrackTitleMarquee` | ⬜ |
+| 3.1 | Add `window_manager`, configure fixed 275×116 window | ✅ |
+| 3.2 | Create `WinampCoords` constants file | ✅ |
+| 3.3 | Implement `MainWindow` Stack layout | ✅ |
+| 3.4 | Implement `SkinBackground` widget | ✅ |
+| 3.5 | Implement `TitleBar` (draggable + close) | ✅ |
+| 3.6 | Implement `TimeDisplay` (digit sprites) | ✅ |
+| 3.7 | Implement `TrackTitleMarquee` | ✅ |
 | 3.8 | Pixel accuracy verification vs Winamp 2.x reference | ⬜ |
 
 ---
