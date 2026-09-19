@@ -13,7 +13,7 @@ Current feature status and open acceptance work: [Implementation roadmap](docs/i
 - Real PCM spectrum: 20 bars with peak hold, skin `viscolor.txt` colors, click to toggle, clearing on pause/stop.
 - File/folder import, queue reorder/remove, shuffle/repeat and saved queue/preferences. Startup never autoplays.
 
-Windows is the validation target for this milestone. Linux runner support is implemented but not validated on Linux. Android and macOS are not validated. Modern Winamp skins (`.wal`), gapless playback, streaming services and AI features remain future work. Compatibility is checked against six local classic skins; arbitrary skin compatibility is not guaranteed.
+Windows is the validation target for this milestone. Linux runner support is implemented but not validated on Linux. Android and macOS are not validated. Native gapless playback is implemented; [measurement evidence and codec limits](docs/gapless-playback.md) distinguish inserted silence from source padding. Modern Winamp skins (`.wal`), named EQ presets, streaming services and AI features remain future work. Compatibility is checked against six local classic skins; arbitrary skin compatibility is not guaranteed.
 
 ## Build
 
@@ -37,6 +37,7 @@ flutter_rust_bridge_codegen generate
 
 ```powershell
 .\tests\run-tests.ps1
+.\tests\run-gapless-smoke.ps1
 ```
 
 This checks analysis, Flutter unit/widget tests and Rust workspace tests, stopping on errors. A working audio output device is needed for the optional native device test and desktop integration test. See [the recovery handoff](docs/classic-player-recovery.md) for exact commands, implementation boundaries and manual checks. See [spectrum implementation and validation](docs/spectrum-analyzer.md) for Release performance checks and the merge checklist. [The original audit](docs/validation-2026-09-14-hu.md) describes the pre-recovery state.

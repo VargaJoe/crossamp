@@ -12,6 +12,8 @@ A fixed PCM mailbox and `try_lock` drop a frame instead of blocking audio. Hann 
 
 The 1024-point FFT captures 1024 samples at 44.1/48 kHz. Lower rates use a power-of-two window within 24 ms and zero-pad the FFT; 8/16 kHz takes 16 ms. Interpolation avoids permanently empty low bars without inventing finer bass resolution. Bands above source Nyquist remain zero. Up to eight channels are analyzed separately; opposite-phase stereo does not cancel. This is a music visualizer, not a calibrated spectrum instrument.
 
+Story06's [gapless source](gapless-playback.md) normalizes playback to 48 kHz stereo before EQ and capture. The analyzer therefore observes that continuous output format, including any resampling artifacts; its low-rate bounds apply to the rate it actually receives. Automatic track boundaries retain capture and filter history.
+
 ## Validation evidence
 
 - Flutter analysis clean; 27 Flutter tests passed.

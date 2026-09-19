@@ -18,30 +18,50 @@ const CHANNELS: u16 = 2;
 const CHUNK: usize = 1024;
 const BUFFER_SAMPLES: usize = 48_000; // 500 ms stereo, about 192 KiB.
 const MAX_CHUNKS: usize = 256; // Also bounds metadata for extremely short files.
-type Audio = UniformSourceIterator<Decoded>;
+struct Audio {
+    samples: UniformSourceIterator<Decoded<Decoder<BufReader<File>>>>,
+    format_error: Arc<AtomicBool>,
+}
+impl Iterator for Audio {
+    type Item = f32;
+    fn next(&mut self) -> Option<f32> {
+        self.samples.next()
+    }
+}
 
 // Symphonia Vorbis can initially report an empty packet span. Rodio's
 // UniformSourceIterator treats two empty spans as EOF. Prime the decoder on
 // the worker, and expose this file's constant format as one continuous span.
-struct Decoded {
+struct Decoded<S> {
     first: Option<f32>,
-    decoder: Decoder<BufReader<File>>,
+    decoder: S,
+    channels: rodio::ChannelCount,
+    rate: rodio::SampleRate,
+    format_error: Arc<AtomicBool>,
 }
-impl Iterator for Decoded {
+impl<S: Source<Item = f32>> Iterator for Decoded<S> {
     type Item = f32;
     fn next(&mut self) -> Option<f32> {
-        self.first.take().or_else(|| self.decoder.next())
+        if self.format_error.load(Ordering::Relaxed) {
+            return None;
+        }
+        let sample = self.first.take().or_else(|| self.decoder.next());
+        if self.channels != self.decoder.channels() || self.rate != self.decoder.sample_rate() {
+            self.format_error.store(true, Ordering::Relaxed);
+            return None;
+        }
+        sample
     }
 }
-impl Source for Decoded {
+impl<S: Source<Item = f32>> Source for Decoded<S> {
     fn current_span_len(&self) -> Option<usize> {
         None
     }
     fn channels(&self) -> rodio::ChannelCount {
-        self.decoder.channels()
+        self.channels
     }
     fn sample_rate(&self) -> rodio::SampleRate {
-        self.decoder.sample_rate()
+        self.rate
     }
     fn total_duration(&self) -> Option<Duration> {
         self.decoder.total_duration()
@@ -55,6 +75,12 @@ pub(crate) struct Queue {
     pub repeat: bool,
 }
 impl Queue {
+    pub fn select_manual(&self, current: &str, previous: bool, random: &mut u64) -> Option<String> {
+        if !self.paths.iter().any(|path| path == current) {
+            return self.paths.first().cloned();
+        }
+        self.select(current, previous, random)
+    }
     pub fn select(&self, current: &str, previous: bool, random: &mut u64) -> Option<String> {
         let index = self.paths.iter().position(|p| p == current)?;
         let len = self.paths.len();
@@ -101,6 +127,7 @@ struct State {
 struct Shared {
     state: Mutex<State>,
     stopped: AtomicBool,
+    paused: AtomicBool,
     shutdown: AtomicBool,
     underruns: AtomicU64,
 }
@@ -118,6 +145,11 @@ pub(crate) struct View {
     pub error: Option<String>,
 }
 impl Control {
+    pub fn set_paused(&self, paused: bool) {
+        // Serialize the gate with selection of the first chunk of a new track.
+        let _state = self.shared.state.lock().unwrap();
+        self.shared.paused.store(paused, Ordering::Release);
+    }
     pub fn view(&self) -> View {
         let state = self.shared.state.lock().unwrap();
         View {
@@ -167,6 +199,7 @@ pub(crate) struct Stream {
     chunk: Option<Chunk>,
     offset: usize,
     silence_remaining: usize,
+    silence_is_underrun: bool,
     worker: std::thread::Thread,
 }
 impl Drop for Stream {
@@ -207,6 +240,7 @@ impl Stream {
                 error: None,
             }),
             stopped: AtomicBool::new(false),
+            paused: AtomicBool::new(false),
             shutdown: AtomicBool::new(false),
             underruns: AtomicU64::new(0),
         });
@@ -226,6 +260,7 @@ impl Stream {
                 chunk: None,
                 offset: 0,
                 silence_remaining: 0,
+                silence_is_underrun: false,
                 worker: worker.clone(),
             },
             Control { shared, worker },
@@ -234,11 +269,24 @@ impl Stream {
 }
 fn uniform(mut decoder: Decoder<BufReader<File>>) -> Audio {
     let first = decoder.next();
-    UniformSourceIterator::new(
-        Decoded { first, decoder },
+    let format_error = Arc::new(AtomicBool::new(false));
+    let channels = decoder.channels();
+    let rate = decoder.sample_rate();
+    let samples = UniformSourceIterator::new(
+        Decoded {
+            first,
+            decoder,
+            channels,
+            rate,
+            format_error: format_error.clone(),
+        },
         CHANNELS.try_into().unwrap(),
         RATE.try_into().unwrap(),
-    )
+    );
+    Audio {
+        samples,
+        format_error,
+    }
 }
 
 fn produce(shared: Arc<Shared>, mut track: Arc<Track>, source: Audio, ready: mpsc::Sender<()>) {
@@ -325,8 +373,16 @@ fn produce(shared: Arc<Shared>, mut track: Arc<Track>, source: Audio, ready: mps
             continue;
         }
         if pcm.is_empty() {
+            let format_error = source
+                .as_ref()
+                .unwrap()
+                .format_error
+                .load(Ordering::Relaxed);
             source = None;
-            if produced == 0 {
+            if format_error {
+                state.packets.push_back(Packet::End(Some(format!("Audio changes channel count or sample rate inside the file; use a constant-format mono/stereo file: {}", track.path))));
+                terminal = true;
+            } else if produced == 0 {
                 state.packets.push_back(Packet::End(Some(format!(
                     "Audio file contains no playable samples: {}",
                     track.path
@@ -352,7 +408,14 @@ impl Iterator for Stream {
         }
         if self.silence_remaining > 0 {
             self.silence_remaining -= 1;
-            self.shared.underruns.fetch_add(1, Ordering::Relaxed);
+            if self.silence_is_underrun {
+                self.shared.underruns.fetch_add(1, Ordering::Relaxed);
+            }
+            return Some(0.);
+        }
+        if self.shared.paused.load(Ordering::Acquire) && self.offset % CHANNELS as usize == 0 {
+            self.silence_remaining = CHANNELS as usize - 1;
+            self.silence_is_underrun = false;
             return Some(0.);
         }
         if self
@@ -363,8 +426,14 @@ impl Iterator for Stream {
             let Ok(mut state) = self.shared.state.try_lock() else {
                 self.shared.underruns.fetch_add(1, Ordering::Relaxed);
                 self.silence_remaining = CHANNELS as usize - 1;
+                self.silence_is_underrun = true;
                 return Some(0.);
             };
+            if self.shared.paused.load(Ordering::Acquire) {
+                self.silence_remaining = CHANNELS as usize - 1;
+                self.silence_is_underrun = false;
+                return Some(0.);
+            }
             match state.packets.pop_front() {
                 Some(Packet::Audio(chunk)) => {
                     state.samples -= chunk.pcm.len();
@@ -384,6 +453,7 @@ impl Iterator for Stream {
                 None => {
                     self.shared.underruns.fetch_add(1, Ordering::Relaxed);
                     self.silence_remaining = CHANNELS as usize - 1;
+                    self.silence_is_underrun = true;
                     return Some(0.);
                 }
             }
@@ -426,6 +496,49 @@ mod tests {
     use super::*;
     use std::time::Instant;
 
+    struct WavFixture {
+        directory: std::path::PathBuf,
+        path: String,
+    }
+    impl WavFixture {
+        fn new(rate: u32, channels: u16, frames: u32) -> Self {
+            static UNIQUE: AtomicU64 = AtomicU64::new(0);
+            let directory = std::env::temp_dir().join(format!(
+                "crossamp-gapless-{}-{}",
+                std::process::id(),
+                UNIQUE.fetch_add(1, Ordering::Relaxed)
+            ));
+            std::fs::create_dir_all(&directory).unwrap();
+            let path = directory.join("tone.wav").to_string_lossy().into_owned();
+            let data_len = frames * u32::from(channels) * 2;
+            let mut bytes = Vec::new();
+            bytes.extend(b"RIFF");
+            bytes.extend((36 + data_len).to_le_bytes());
+            bytes.extend(b"WAVEfmt ");
+            bytes.extend(16_u32.to_le_bytes());
+            bytes.extend(1_u16.to_le_bytes());
+            bytes.extend(channels.to_le_bytes());
+            bytes.extend(rate.to_le_bytes());
+            bytes.extend((rate * u32::from(channels) * 2).to_le_bytes());
+            bytes.extend((channels * 2).to_le_bytes());
+            bytes.extend(16_u16.to_le_bytes());
+            bytes.extend(b"data");
+            bytes.extend(data_len.to_le_bytes());
+            for _ in 0..frames {
+                for channel in 0..channels {
+                    bytes.extend((if channel == 0 { 8192_i16 } else { -16384_i16 }).to_le_bytes());
+                }
+            }
+            std::fs::write(&path, bytes).unwrap();
+            Self { directory, path }
+        }
+    }
+    impl Drop for WavFixture {
+        fn drop(&mut self) {
+            let _ = std::fs::remove_dir_all(&self.directory);
+        }
+    }
+
     fn fixture(extension: &str) -> String {
         format!(
             "{}/tests/fixtures/tone.{extension}",
@@ -455,21 +568,33 @@ mod tests {
     // bounded; draining as fast as the CPU can run would test disk throughput,
     // not gapless playback. Only inserted samples are removed for comparison.
     fn drain(stream: &mut Stream) -> (Vec<f32>, u64) {
+        let (pcm, inserted, _) = drain_with_metrics(stream);
+        (pcm, inserted)
+    }
+    fn drain_with_metrics(stream: &mut Stream) -> (Vec<f32>, u64, u64) {
         let start = Instant::now();
         let mut pcm = Vec::new();
         let initial_underruns = stream.shared.underruns.load(Ordering::Relaxed);
+        let mut run = 0;
+        let mut longest_run = 0;
         for buffer in 0..5000 {
             for _ in 0..96 {
                 let before = stream.shared.underruns.load(Ordering::Relaxed);
                 match stream.next() {
                     Some(value) if stream.shared.underruns.load(Ordering::Relaxed) == before => {
-                        pcm.push(value)
+                        pcm.push(value);
+                        run = 0;
                     }
-                    Some(value) => assert_eq!(value, 0.),
+                    Some(value) => {
+                        assert_eq!(value, 0.);
+                        run += 1;
+                        longest_run = longest_run.max(run);
+                    }
                     None => {
                         return (
                             pcm,
                             stream.shared.underruns.load(Ordering::Relaxed) - initial_underruns,
+                            longest_run,
                         )
                     }
                 }
@@ -486,28 +611,30 @@ mod tests {
     fn gapless_boundary_measurement() {
         for extension in ["wav", "flac", "mp3", "ogg"] {
             let path = fixture(extension);
-            // Repeat the fixture through two independently opened decoders.
+            // Four independently opened decoders exceed the 500 ms prefetch
+            // window and exercise worker refill during active consumption.
             // Turning repeat off after preparation would deliberately invalidate
             // lookahead, so use two paths to the same content with a lexical alias.
-            let alias = format!(
-                "{}/tests/fixtures/./tone.{extension}",
-                env!("CARGO_MANIFEST_DIR")
-            );
+            let paths: Vec<_> = (0..4)
+                .map(|index| {
+                    format!(
+                        "{}/tests/fixtures/{}tone.{extension}",
+                        env!("CARGO_MANIFEST_DIR"),
+                        "./".repeat(index)
+                    )
+                })
+                .collect();
             let expected_one = reference(&path);
             assert!(expected_one.iter().any(|v| v.abs() > 0.01));
-            let expected: Vec<_> = expected_one
-                .iter()
-                .chain(expected_one.iter())
-                .copied()
-                .collect();
-            let (mut stream, control) = start(vec![path, alias]);
-            let (actual, inserted) = drain(&mut stream);
+            let expected = expected_one.repeat(4);
+            let (mut stream, control) = start(paths);
+            let (actual, inserted, longest_run) = drain_with_metrics(&mut stream);
             assert_eq!(
                 actual, expected,
                 "{extension}: PCM changed or samples lost at boundary"
             );
             let silence_ms = inserted as f64 * 1000. / (RATE as f64 * CHANNELS as f64);
-            println!("gapless {extension}: reference_samples_per_track={}, emitted_content_samples={}, inserted_silence_samples={inserted}, inserted_silence_ms={silence_ms:.6}; codec padding retained in standalone gapless-enabled decoder reference", expected_one.len(), actual.len());
+            println!("gapless {extension}: tracks=4, reference_samples_per_track={}, emitted_content_samples={}, inserted_silence_samples={inserted}, longest_inserted_run_samples={longest_run}, inserted_silence_ms={silence_ms:.6}; codec padding retained in standalone gapless-enabled decoder reference", expected_one.len(), actual.len());
             assert!(
                 silence_ms < 5.,
                 "{extension}: added silence {silence_ms} ms"
@@ -601,6 +728,17 @@ mod tests {
     fn selection_preserves_manual_previous_and_repeat_shuffle_rules() {
         let mut queue = queue(vec!["a".into(), "b".into(), "c".into()]);
         let mut random = 123;
+        assert_eq!(
+            queue
+                .select_manual("missing", false, &mut random)
+                .as_deref(),
+            Some("a")
+        );
+        assert_eq!(
+            queue.select_manual("missing", true, &mut random).as_deref(),
+            Some("a")
+        );
+        assert_eq!(queue.select("missing", false, &mut random), None);
         assert_eq!(queue.select("a", true, &mut random).as_deref(), Some("a"));
         assert_eq!(queue.select("c", false, &mut random), None);
         queue.repeat = true;
@@ -670,5 +808,229 @@ mod tests {
         assert!(state.samples <= BUFFER_SAMPLES + CHUNK);
         assert!(state.packets.len() <= MAX_CHUNKS);
         assert!(!state.ended);
+    }
+
+    #[test]
+    fn hundred_one_ms_tracks_advance_without_bridge_polling() {
+        let fixture = WavFixture::new(RATE, CHANNELS, 48);
+        let mut path = fixture.directory.to_string_lossy().into_owned();
+        let paths: Vec<_> = (0..100)
+            .map(|_| {
+                path.push_str("/.");
+                format!("{path}/tone.wav")
+            })
+            .collect();
+        let (mut stream, control) = start(paths.clone());
+        let (pcm, inserted) = drain(&mut stream);
+        assert_eq!(pcm.len(), 9600);
+        assert!(pcm.chunks_exact(2).all(|pair| pair == [0.25, -0.5]));
+        assert!(
+            inserted < 480,
+            "short-track added silence: {inserted} samples"
+        );
+        let view = control.view();
+        assert_eq!(view.path, *paths.last().unwrap());
+        assert!(view.ended);
+        assert!(view.error.is_none());
+    }
+
+    #[test]
+    fn single_one_ms_repeat_is_bounded_by_chunk_count() {
+        let fixture = WavFixture::new(RATE, CHANNELS, 48);
+        let mut config = queue(vec![fixture.path.clone()]);
+        config.repeat = true;
+        let (mut stream, control) = Stream::prepare(
+            &fixture.path,
+            crate::player::open_decoder(&fixture.path).unwrap(),
+            config,
+            0,
+        )
+        .unwrap();
+        {
+            let state = control.shared.state.lock().unwrap();
+            assert_eq!(state.packets.len(), MAX_CHUNKS);
+            assert_eq!(state.samples, 96 * MAX_CHUNKS);
+        }
+        let original = control.shared.state.lock().unwrap().current.clone();
+        for _ in 0..960 {
+            assert!(stream.next().is_some());
+        }
+        assert!(!Arc::ptr_eq(
+            &original,
+            &control.shared.state.lock().unwrap().current
+        ));
+        control.set_queue(Queue::default());
+        assert!(stream.next().is_none());
+    }
+
+    #[test]
+    fn mixed_rates_channels_and_current_decoder_edit_preserve_pcm() {
+        // Current is longer than the entire prefetch window, exercising edits
+        // while that same decoder still owns unread samples (not only its EOF).
+        let mono = WavFixture::new(8000, 1, 6000);
+        let stereo = WavFixture::new(48000, 2, 2400);
+        let (mut stream, control) = start(vec![mono.path.clone(), fixture("mp3")]);
+        let first = stream.next().unwrap();
+        control.set_queue(queue(vec![mono.path.clone(), stereo.path.clone()]));
+        let (remaining, inserted) = drain(&mut stream);
+        assert!(
+            inserted < 480,
+            "mixed-format added silence: {inserted} samples"
+        );
+        let actual: Vec<_> = std::iter::once(first).chain(remaining).collect();
+        let expected: Vec<_> = reference(&mono.path)
+            .into_iter()
+            .chain(reference(&stereo.path))
+            .collect();
+        assert_eq!(actual, expected);
+        assert_eq!(control.view().path, stereo.path);
+    }
+
+    #[test]
+    fn seeking_prepares_relative_progress_and_discards_old_lookahead() {
+        let first = fixture("wav");
+        let next = fixture("flac");
+        let config = queue(vec![first.clone(), next.clone()]);
+        let (mut stream, control) = Stream::prepare(
+            &first,
+            crate::player::open_decoder(&first).unwrap(),
+            config,
+            100,
+        )
+        .unwrap();
+        assert_eq!(control.view().position_ms, 100);
+        let mut decoder = crate::player::open_decoder(&first).unwrap();
+        decoder.try_seek(Duration::from_millis(100)).unwrap();
+        let expected: Vec<_> = uniform(decoder).chain(reference(&next)).collect();
+        let (actual, _) = drain(&mut stream);
+        assert_eq!(actual, expected);
+        assert_eq!(control.view().path, next);
+    }
+
+    #[test]
+    fn corrupt_and_empty_successors_report_terminal_failure_without_spinning() {
+        for corrupt in [false, true] {
+            let bad = WavFixture::new(RATE, CHANNELS, 0);
+            if corrupt {
+                std::fs::write(&bad.path, b"not an audio file").unwrap();
+            }
+            let first = fixture("wav");
+            let (mut stream, control) = start(vec![first.clone(), bad.path.clone()]);
+            let (pcm, _) = drain(&mut stream);
+            assert_eq!(pcm, reference(&first));
+            assert!(control.view().ended);
+            assert!(control.view().error.is_some());
+            assert!(stream.next().is_none());
+        }
+    }
+
+    #[test]
+    fn disabling_repeat_discards_prepared_copies_without_restarting_current() {
+        let path = fixture("wav");
+        let mut config = queue(vec![path.clone()]);
+        config.repeat = true;
+        let (mut stream, control) = Stream::prepare(
+            &path,
+            crate::player::open_decoder(&path).unwrap(),
+            config,
+            0,
+        )
+        .unwrap();
+        let first = stream.next().unwrap();
+        control.set_queue(queue(vec![path.clone()]));
+        let (remaining, _) = drain(&mut stream);
+        assert_eq!(
+            std::iter::once(first).chain(remaining).collect::<Vec<_>>(),
+            reference(&path)
+        );
+        assert!(control.view().ended);
+    }
+
+    #[test]
+    fn multichannel_is_rejected_instead_of_discarding_channels() {
+        let fixture = WavFixture::new(RATE, 3, 48);
+        let error = crate::player::open_decoder(&fixture.path)
+            .err()
+            .unwrap()
+            .to_string();
+        assert!(error.contains("more than two channels"), "{error}");
+    }
+
+    #[test]
+    fn mid_file_rate_or_channel_changes_terminate_with_a_format_error() {
+        struct Changing {
+            position: usize,
+            channel_change: bool,
+        }
+        impl Iterator for Changing {
+            type Item = f32;
+            fn next(&mut self) -> Option<f32> {
+                self.position += 1;
+                Some(0.25)
+            }
+        }
+        impl Source for Changing {
+            fn current_span_len(&self) -> Option<usize> {
+                None
+            }
+            fn channels(&self) -> rodio::ChannelCount {
+                (if self.channel_change && self.position >= 2 {
+                    2
+                } else {
+                    1
+                })
+                .try_into()
+                .unwrap()
+            }
+            fn sample_rate(&self) -> rodio::SampleRate {
+                (if !self.channel_change && self.position >= 2 {
+                    8000
+                } else {
+                    RATE
+                })
+                .try_into()
+                .unwrap()
+            }
+            fn total_duration(&self) -> Option<Duration> {
+                None
+            }
+        }
+        for channel_change in [false, true] {
+            let error = Arc::new(AtomicBool::new(false));
+            let mut decoded = Decoded {
+                first: None,
+                decoder: Changing {
+                    position: 0,
+                    channel_change,
+                },
+                channels: 1.try_into().unwrap(),
+                rate: RATE.try_into().unwrap(),
+                format_error: error.clone(),
+            };
+            assert_eq!(decoded.next(), Some(0.25));
+            assert_eq!(decoded.next(), None);
+            assert!(error.load(Ordering::Relaxed));
+            assert_eq!(decoded.next(), None);
+        }
+    }
+
+    #[test]
+    fn pause_finishes_stereo_frame_then_prevents_a_track_boundary() {
+        let first = WavFixture::new(RATE, CHANNELS, 48);
+        let next = WavFixture::new(RATE, CHANNELS, 48);
+        let (mut stream, control) = start(vec![first.path.clone(), next.path.clone()]);
+        for _ in 0..95 {
+            stream.next().unwrap();
+        }
+        control.set_paused(true);
+        assert_eq!(stream.next(), Some(-0.5));
+        for _ in 0..1000 {
+            assert_eq!(stream.next(), Some(0.));
+        }
+        assert_eq!(control.view().path, first.path);
+        assert_eq!(control.view().position_ms, 1);
+        control.set_paused(false);
+        assert_eq!(stream.next(), Some(0.25));
+        assert_eq!(control.view().path, next.path);
     }
 }

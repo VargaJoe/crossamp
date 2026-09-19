@@ -4,6 +4,7 @@ import 'dart:math' as math;
 import 'dart:typed_data';
 import 'package:cross_amp/services/player_session.dart';
 import 'package:cross_amp/src/rust/api/player.dart' as native;
+import 'package:path/path.dart' as p;
 
 /// Real Windows Release/bridge/device verification. PCM gap measurement is a
 /// separate native test: UI polling cannot measure an audio boundary accurately.
@@ -45,7 +46,7 @@ Future<void> verifyGapless(
     }
     final file = File('$output.track-$track.wav');
     await file.writeAsBytes(data.buffer.asUint8List());
-    paths.add(file.absolute.path);
+    paths.add(p.normalize(file.absolute.path));
   }
   await model.setEqualizer(enabled: true, preampDb: -3, band: 4, gain: 2);
   await model.addFiles(paths);
@@ -102,8 +103,34 @@ Future<void> verifyGapless(
   }
   await model.toggleRepeat();
   await model.clear();
+  await model.addFiles(paths);
+  await model.pause();
+  await model.reorder(1, 3); // Replace the prepared next track: 0, 2, 1.
+  await model.next();
+  if (model.playback.path != paths[2]) {
+    throw StateError('Manual next ignored the edited native queue');
+  }
+  await model.previous();
+  if (model.playback.path != paths[0]) {
+    throw StateError('Manual previous ignored native order');
+  }
+  await model.remove(0);
+  if (model.playback.status != 'stopped' || model.currentIndex != -1) {
+    throw StateError('Removing the current native track did not stop');
+  }
+  await model.toggleShuffle();
+  await model.play();
+  final beforeShuffle = model.playback.path;
+  await model.next();
+  if (model.playback.path == beforeShuffle || model.currentIndex < 0) {
+    throw StateError('Shuffle repeated the current track');
+  }
+  await model.stop();
+  await model.toggleShuffle();
+  await model.clear();
   await model.setEqualizer(enabled: false, reset: true);
   report['gaplessPassed'] = true;
+  report['queueNavigationPassed'] = true;
   report['nativeSequence'] = seen;
   report['firstObservedPositionsMs'] = positions;
   report['postEqSpectrumObserved'] = spectrumSeen;

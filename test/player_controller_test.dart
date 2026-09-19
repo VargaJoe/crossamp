@@ -16,6 +16,7 @@ class FakeAudioBackend implements AudioBackend {
   Playback? queueReply, nextReply, previousReply;
   Completer<void>? loadGate;
   Completer<void>? loadStarted;
+  Completer<Playback>? snapshotGate;
 
   Playback update({
     String? path,
@@ -83,6 +84,7 @@ class FakeAudioBackend implements AudioBackend {
   @override
   Future<Playback> snapshot() async {
     calls.add('snapshot');
+    if (snapshotGate != null) return snapshotGate!.future;
     return state;
   }
 
@@ -275,6 +277,17 @@ void main() {
     expect(backend.calls, ['snapshot', 'snapshot']);
   });
 
+  test('idle restored selection follows its row through queue edits', () async {
+    await player.addFiles(paths, autoplay: false);
+    player.currentIndex = 1;
+    await player.reorder(1, 3);
+    expect(player.currentIndex, 2);
+    await player.remove(0);
+    expect(player.currentIndex, 1);
+    expect(player.tracks[player.currentIndex].path, paths[1]);
+    expect(player.playback.path, isEmpty);
+  });
+
   test('modes and manual navigation delegate to the authoritative native queue',
       () async {
     await player.addFiles(paths);
@@ -318,14 +331,31 @@ void main() {
     expect(player.error, contains('Queue unavailable'));
   });
 
-  test('native preparation failure adopts terminal state and exposes error', () async {
+  test('native preparation failure adopts terminal state and exposes error',
+      () async {
     await player.addFiles(paths);
-    backend.state = Playback(path: paths[0], status: 'ended',
-        positionMs: 120000, error: 'Cannot prepare next track');
+    backend.state = Playback(
+        path: paths[0],
+        status: 'ended',
+        positionMs: 120000,
+        error: 'Cannot prepare next track');
     await player.pollNow();
     expect(player.playback.status, 'ended');
     expect(player.currentIndex, 0);
     expect(player.error, contains('Cannot prepare next track'));
+  });
+
+  test('late snapshot cannot overwrite a completed manual track change',
+      () async {
+    await player.addFiles(paths);
+    final stale = backend.state;
+    backend.snapshotGate = Completer<Playback>();
+    final polling = player.pollNow();
+    await player.playIndex(2);
+    backend.snapshotGate!.complete(stale);
+    await polling;
+    expect(player.currentIndex, 2);
+    expect(player.playback.path, paths[2]);
   });
 
   test('serialized commands wait for load and polling cannot overwrite them',

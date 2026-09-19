@@ -130,6 +130,7 @@ class PlayerController extends ChangeNotifier {
   Timer? _timer, _saveTimer;
   Future<void> _commands = Future.value(), _writes = Future.value();
   int _pending = 0;
+  int _commandRevision = 0;
   bool _polling = false, _disposed = false;
 
   Future<void> initialize() async {
@@ -181,6 +182,7 @@ class PlayerController extends ChangeNotifier {
 
   Future<void> _run(Future<void> Function() operation) {
     _pending++;
+    _commandRevision++;
     return _commands = _commands.then((_) async {
       try {
         error = null;
@@ -198,9 +200,10 @@ class PlayerController extends ChangeNotifier {
   Future<void> pollNow() async {
     if (_pending > 0 || _polling || _disposed) return;
     _polling = true;
+    final revision = _commandRevision;
     try {
       final snapshot = await backend.snapshot();
-      if (_pending > 0 || _disposed) return;
+      if (_pending > 0 || _disposed || revision != _commandRevision) return;
       final changedTrack = snapshot.path != playback.path ||
           snapshot.title != playback.title ||
           snapshot.durationMs != playback.durationMs;
@@ -208,6 +211,7 @@ class PlayerController extends ChangeNotifier {
       _notify();
       if (changedTrack) scheduleSave();
     } catch (e) {
+      if (_disposed || revision != _commandRevision) return;
       error = e.toString();
       _notify();
     } finally {
@@ -231,6 +235,9 @@ class PlayerController extends ChangeNotifier {
 
   Future<void> _publishQueue(List<TrackItem> updated,
       {bool? shuffled, bool? repeated}) async {
+    final selectedPath = currentIndex >= 0 && currentIndex < tracks.length
+        ? tracks[currentIndex].path
+        : null;
     final nextShuffle = shuffled ?? shuffle;
     final nextRepeat = repeated ?? repeat;
     final snapshot = await backend.queue(
@@ -238,7 +245,9 @@ class PlayerController extends ChangeNotifier {
     tracks = updated;
     shuffle = nextShuffle;
     repeat = nextRepeat;
-    if (currentIndex >= tracks.length) currentIndex = -1;
+    if (snapshot.path.isEmpty) {
+      currentIndex = tracks.indexWhere((track) => track.path == selectedPath);
+    }
     _adopt(snapshot);
   }
 

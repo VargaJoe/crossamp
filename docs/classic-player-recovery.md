@@ -2,6 +2,8 @@
 
 Ág: `codex/classic-player-recovery`. Ez a leírás a helyreállítás megvalósítási és tesztbizonyítékait rögzíti. A 2026-09-19-én egyeztetett aktuális készültség és hátralévő kritériumok: [roadmap](implementation-tasks.md). A korábbi audit történeti állapotot rögzít.
 
+A Story06 óta a sorrendválasztás és automatikus továbblépés natív Rust feladat; a Dart a szerkeszthető metadata-listát publikálja és az állapotot jeleníti meg. Az alábbi recovery-eredmények történetiek; a jelenlegi modell és ellenőrzés: [gapless lejátszás](gapless-playback.md).
+
 ## Mit javítottunk?
 
 A Flutter/Rust alap megmaradt, a hamis időzítős lejátszást valódi streaming hangmotor váltotta. Egyetlen Rust audio-owner és egyetlen Dart queue-owner vezérli a hangot; a külön Flutter engine-ben futó ablakok állapotot kapnak és parancsokat küldenek a főablaknak.

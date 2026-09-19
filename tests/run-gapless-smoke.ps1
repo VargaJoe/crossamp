@@ -1,4 +1,4 @@
-param([switch]$SkipMeasurement)
+param([switch]$SkipMeasurement, [switch]$SkipBuild)
 $ErrorActionPreference = 'Stop'
 $repo = Split-Path -Parent $PSScriptRoot
 Push-Location $repo
@@ -10,8 +10,10 @@ try {
         cargo test --release --locked --manifest-path native/Cargo.toml -p rust_lib_cross_amp gapless_boundary_measurement -- --nocapture 2>&1 | Tee-Object -FilePath "$output.measurement.log"
         if ($LASTEXITCODE -ne 0) { throw 'Native gapless measurement failed' }
     }
-    flutter build windows --release --no-pub -t tool/release_smoke.dart "--dart-define=CROSSAMP_TEST_SUPPORT=$support" "--dart-define=CROSSAMP_SMOKE_OUTPUT=$output" --dart-define=CROSSAMP_GAPLESS_SMOKE=true
-    if ($LASTEXITCODE -ne 0) { throw 'Gapless smoke build failed' }
+    if (-not $SkipBuild) {
+        flutter build windows --release --no-pub -t tool/release_smoke.dart "--dart-define=CROSSAMP_TEST_SUPPORT=$support" "--dart-define=CROSSAMP_SMOKE_OUTPUT=$output" --dart-define=CROSSAMP_GAPLESS_SMOKE=true
+        if ($LASTEXITCODE -ne 0) { throw 'Gapless smoke build failed' }
+    }
     if (Test-Path -LiteralPath $output) { Remove-Item -LiteralPath $output }
     $clock = [System.Diagnostics.Stopwatch]::StartNew()
     $closingTick = $null
@@ -24,10 +26,10 @@ try {
     if (-not $process.HasExited) { $process.Kill(); throw 'Gapless smoke timed out' }
     if (-not (Test-Path -LiteralPath $output)) { throw 'No gapless report' }
     $report = Get-Content -LiteralPath $output -Raw | ConvertFrom-Json
-    if (-not $report.passed -or -not $report.gaplessPassed) { throw "Gapless failed: $($report.error)" }
+    if (-not $report.passed -or -not $report.gaplessPassed -or -not $report.queueNavigationPassed) { throw "Gapless failed: $($report.error)" }
     $closingMs = if ($null -eq $closingTick) { 0 } else { $clock.ElapsedMilliseconds - $closingTick }
     if ($closingMs -gt 3000) { throw "Slow shutdown: $closingMs ms" }
-    Write-Output "Gapless Windows Release passed: native sequence, UI, repeat, pause/seek/stop, EQ/visualizer; shutdown $closingMs ms"
+    Write-Output "Gapless Windows Release passed: sequence, UI, shuffle/repeat, reorder/remove, next/previous, pause/seek/stop, EQ/visualizer; shutdown $closingMs ms"
 } finally {
     flutter build windows --release --no-pub
     $restoreExit = $LASTEXITCODE

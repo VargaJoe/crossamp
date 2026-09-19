@@ -1,7 +1,7 @@
 # Story 06 – Gapless Playback & 10-Band Equalizer
 
 **Phase:** 2 – Modern Audio & Streaming  
-**Status:** Partial — EQ implemented; gapless and presets missing
+**Status:** Partial — native gapless and EQ implemented; named presets missing
 **Priority:** High  
 **Depends on:** Story 04, Story 05
 
@@ -14,9 +14,9 @@
 
 ## Verified state — 2026-09-19
 
-**Implemented:** Ten real EQ bands, preamp, on/off, skin controls and current-setting persistence work.
+**Implemented:** Native queue progression, background next-track preparation, continuous EQ/analyzer PCM, queue-edit invalidation and UI snapshot synchronization. Ten real EQ bands, preamp, on/off, skin controls and current-setting persistence work.
 
-**Remaining / scope:** No gapless scheduling/preload or transition test exists: queue advancement currently waits for the 250-ms Flutter status poll after EOF. Named preset save/load is missing; saving current settings is not preset support.
+**Remaining / scope:** Named preset save/load remains a separate task; saving current settings is not preset support. Gapless validation and exact codec/platform limits are recorded in [gapless playback](../gapless-playback.md). UI polling only observes native transitions.
 
 **Evidence:** `native/audio_engine/src/player.rs` (`Equalized`), `lib/services/player_controller.dart` (`pollNow`, `setEqualizer`), `lib/ui/skin/skin_panels.dart`. See [roadmap](../implementation-tasks.md), [recovery validation](../classic-player-recovery.md) and [spectrum validation](../spectrum-analyzer.md).
 
@@ -37,9 +37,10 @@ Acceptance criteria below retain the original target; a working Windows core doe
 ## Technical Notes
 
 ### Gapless Playback (Rust)
-- Pre-decode the **next track** in a background thread while the current track is playing.
-- Use a **double-buffer** strategy: when the current decoder finishes, the pre-decoded buffer is seamlessly switched in.
-- `rodio` supports `Source::chain()` for basic gapless; consider custom implementation for full control.
+- A background decoder worker prepares a bounded PCM queue, including successor tracks.
+- One continuous 48 kHz stereo source retains EQ/analyzer state across native boundaries.
+- Generation invalidation rejects stale lookahead after queue edits; load/seek/stop replace or discard the stream.
+- See [measurement and codec limits](../gapless-playback.md).
 
 ### Equalizer (Rust)
 - Implement a cascade of **10 biquad IIR bandpass filters** (one per band).
@@ -61,13 +62,13 @@ Acceptance criteria below retain the original target; a working Windows core doe
 
 ## Tasks
 
-- [ ] 6.1: Gapless next-track preparation and native transition
+- [x] 6.1: Gapless next-track preparation and native transition
 - [x] 6.2: Ten-band biquad EQ
 - [x] 6.3: EQ/preamp/enabled bridge API
 - [x] 6.4: Separate skinned EQ panel
 - [x] 6.5: Ten band sliders and preamp
 - [ ] 6.6: Named EQ preset save/load
-- [ ] 6.7: Measured gapless transition integration test
+- [x] 6.7: Measured gapless transition integration test
 - [x] 6.8: EQ on/off and current-setting persistence
 
 ---

@@ -4,13 +4,28 @@
 
 Rust owns playback progression, next/previous selection, shuffle and repeat. Flutter owns the editable playlist metadata and publishes the complete ordered path list and modes in one command. Its 250 ms poll updates the displayed track and position; it never starts the next file after EOF. Auxiliary windows still route commands through the main Flutter controller.
 
-The decoder worker reads and converts local files into a bounded PCM buffer. A continuous 48 kHz stereo source feeds the existing EQ, PCM analyzer and output player. Automatic transitions retain their filter/capture history and output device. Files are opened and decoded outside the device callback. The callback consumes prepared samples and uses a nonblocking queue handoff; unavailable samples produce counted silence, never a blocking filesystem read.
+The decoder worker reads and converts local files into a bounded PCM buffer. The PCM lookahead is bounded to roughly 500 ms plus one decoded chunk, with a separate 256-chunk cap for very short files. A continuous 48 kHz stereo source feeds the existing EQ, PCM analyzer and output player. Automatic transitions retain their filter/capture history and output device. Files are opened and decoded outside the device callback. The callback consumes prepared samples and uses a nonblocking queue handoff; unavailable samples produce counted silence, never a blocking filesystem read.
 
 Queue edits invalidate prepared future audio by generation while preserving the current track's samples and position. The native boundary and queue edit are serialized so removing a track that has just become current stops it even when Flutter's displayed selection is stale. Load, seek and stop discard the previous prepared stream. Pause retains it. Failed next-file preparation reports an error instead of skipping unpredictably or looping forever.
 
 ## Measurement and evidence
 
-Validation is in progress on `feature/story06-gapless`. Do not treat this checkpoint as merge-ready.
+Measured on Windows, 2026-09-19, using optimized Rust and a 1 ms paced device-less callback. Four independently opened tracks per format exceed the 500 ms startup buffer and exercise rolling worker refill. The content sequence matches the standalone decoded/resampled reference sample-for-sample.
+
+| Fixture | Reference samples per track (48 kHz stereo) | Four-track content samples | Inserted silence | Longest inserted run |
+|---|---:|---:|---:|---:|
+| PCM WAV | 24,000 | 96,000 | 0 samples / 0.000 ms | 0 samples |
+| FLAC | 24,000 | 96,000 | 0 samples / 0.000 ms | 0 samples |
+| MP3 (LAME fixture with trim metadata) | 24,000 | 96,000 | 0 samples / 0.000 ms | 0 samples |
+| OGG Vorbis | 25,774 | 103,096 | 0 samples / 0.000 ms | 0 samples |
+
+The <5 ms **player-added** silence criterion passes for these fixtures. Decoder gapless mode is enabled. The Vorbis decoder emits 1,774 additional interleaved samples per track compared with the 250 ms PCM original (about 18.48 ms); this is retained in the reference, not attributed to the player. It is not a claim that every extra sample is silence or that arbitrary Vorbis albums are sample-perfect. MP3 trimming is only evidenced for the generated tagged fixture; files without usable encoder delay/padding metadata may retain their encoded padding.
+
+Additional regressions cover 100 one-millisecond tracks without status polling, bounded short-track repeat, an 8 kHz mono to 48 kHz stereo boundary, nonflat EQ history across a boundary, queue edits/removal after unpolled advancement, invalid/empty successors, seek/stop, pause and stereo alignment under contention. Constant-format mono/stereo files are supported. More than two channels and decoder-reported mid-file sample-rate/channel changes are rejected visibly; chained-container compatibility is not claimed.
+
+Validation: **32 Flutter tests, clean analysis, 59 Rust workspace tests passed** (three environment/benchmark tests remain opt-in). The actual Windows Release gapless smoke passed automatic sequence, UI reconciliation, repeat, shuffle, reordered next selection, previous, current removal, pause/seek/stop and post-EQ spectrum; shutdown was **29 ms**. Three separate panel open/hide/reopen runs passed with **10 / 15 / 10 ms** shutdown. The normal Release build was restored after each smoke.
+
+Visualizer regression: six skins and inspected screenshots passed; two runs measured **67 / 37 ms** spectrum response against the native timeline and **1.0673% / 1.2354%** whole-machine on/off CPU delta. Both pass the existing script's 3% guard, but these runs do not reaffirm Story07's original <1% CPU target. A same-host develop comparison is recorded when available; do not infer a gapless regression solely from the older historical measurement.
 
 The native `gapless_boundary_measurement` compares continuous output with individually decoded and resampled reference PCM. Player-inserted silence is measured separately from samples already present in decoded files. Source silence is retained: this feature does not trim intentional silence, perform crossfades, or infer missing encoder padding metadata.
 
@@ -25,7 +40,7 @@ The Windows Release smoke separately exercises the real Rust bridge and audio de
 .\tests\run-visualizer-smoke.ps1
 ```
 
-On a fresh worktree, run `flutter pub get` and `dart pub get --directory rust_builder/cargokit/build_tool` first. The visualizer smoke uses six local, ignored `sample/*.wsz` files. Generated reports and WAVs remain under ignored `build/recovery-validation/`. Each Release script restores the normal application build in `finally`.
+On a fresh worktree, run `flutter pub get` at the repository root, then `dart pub get` inside `rust_builder/cargokit/build_tool/`. The visualizer smoke uses six local, ignored `sample/*.wsz` files. Generated reports and WAVs remain under ignored `build/recovery-validation/`. Each Release script restores the normal application build in `finally`.
 
 Native PCM measurement without a physical device:
 

@@ -141,6 +141,9 @@ impl Engine {
                 if self.snapshot.status == "ended" || self.player.is_none() {
                     self.reload()?;
                 }
+                if let Some(control) = &self.gapless {
+                    control.set_paused(false);
+                }
                 self.player.as_ref().unwrap().play();
                 self.snapshot.status = "playing".into();
             }
@@ -148,7 +151,13 @@ impl Engine {
                 if let Some(player) = &self.player {
                     player.pause();
                     if self.snapshot.status == "playing" {
-                        self.snapshot.status = "paused".into();
+                        if let Some(control) = &self.gapless {
+                            control.set_paused(true);
+                        }
+                        self.refresh();
+                        if self.snapshot.status == "playing" {
+                            self.snapshot.status = "paused".into();
+                        }
                     }
                 }
             }
@@ -217,9 +226,9 @@ impl Engine {
                     .unwrap_or_default()
                     .as_nanos() as u64
                     | 1;
-                if let Some(path) = self
-                    .queue
-                    .select(&self.snapshot.path, previous, &mut random)
+                if let Some(path) =
+                    self.queue
+                        .select_manual(&self.snapshot.path, previous, &mut random)
                 {
                     let decoder = open_decoder(&path)?;
                     self.ensure_output()?;
@@ -294,6 +303,12 @@ impl Engine {
         }
         if let Some(control) = &self.gapless {
             let view = control.view();
+            // Rodio observes Player.pause on a later callback. Freeze the
+            // captured paused view; a final in-flight half-frame is inaudible
+            // UI progress. Queue removal must still be observed while paused.
+            if self.snapshot.status == "paused" && !view.stopped {
+                return;
+            }
             self.snapshot.path = view.path;
             self.snapshot.title = track_title(&self.snapshot.path);
             self.snapshot.duration_ms = view.duration_ms;
@@ -361,12 +376,16 @@ pub(crate) fn open_decoder(path: &str) -> Result<Decoder<BufReader<File>>> {
         bail!("Audio path must point to a regular file");
     }
     let len = file.metadata()?.len();
-    Decoder::builder()
+    let decoder = Decoder::builder()
         .with_data(BufReader::new(file))
         .with_byte_len(len)
         .with_gapless(true)
         .build()
-        .context("Cannot decode audio; use a valid MP3, FLAC, WAV, or OGG Vorbis file")
+        .context("Cannot decode audio; use a valid MP3, FLAC, WAV, or OGG Vorbis file")?;
+    if decoder.channels().get() > 2 {
+        bail!("Audio with more than two channels is not supported; use a mono or stereo file");
+    }
+    Ok(decoder)
 }
 
 #[cfg(test)]
@@ -494,6 +513,61 @@ mod tests {
         assert_eq!(state.status, "stopped");
         assert_eq!(state.position_ms, 0);
         assert_eq!(state.error.as_deref(), Some("Output disconnected"));
+    }
+
+    #[test]
+    fn paused_snapshot_stays_fixed_while_rodio_consumes_output() {
+        let path = format!("{}/tests/fixtures/tone.wav", env!("CARGO_MANIFEST_DIR"));
+        let queue = crate::gapless::Queue {
+            paths: vec![path.clone()],
+            repeat: true,
+            shuffle: false,
+        };
+        let (source, control) =
+            crate::gapless::Stream::prepare(&path, open_decoder(&path).unwrap(), queue.clone(), 0)
+                .unwrap();
+        let (player, mut output) = Player::new();
+        player.append(source);
+        let mut engine = Engine::default();
+        engine.player = Some(player);
+        engine.gapless = Some(control);
+        engine.queue = queue;
+        engine.snapshot.status = "playing".into();
+        output.by_ref().take(4000).for_each(drop);
+        let paused = engine.execute(Command::Pause).unwrap();
+        assert!(paused.position_ms > 0);
+        output.by_ref().take(20_000).for_each(drop);
+        assert_eq!(engine.execute(Command::Snapshot).unwrap(), paused);
+        engine.execute(Command::Play).unwrap();
+        output.by_ref().take(4000).for_each(drop);
+        assert!(engine.execute(Command::Snapshot).unwrap().position_ms > paused.position_ms);
+        engine.execute(Command::Stop).unwrap();
+        output.by_ref().take(20_000).for_each(drop);
+        let stopped = engine.execute(Command::Snapshot).unwrap();
+        assert_eq!(stopped.status, "stopped");
+        assert_eq!(stopped.position_ms, 0);
+    }
+
+    #[test]
+    fn pause_at_eof_preserves_ended_state_for_replay() {
+        let path = format!("{}/tests/fixtures/tone.wav", env!("CARGO_MANIFEST_DIR"));
+        let queue = crate::gapless::Queue {
+            paths: vec![path.clone()],
+            ..Default::default()
+        };
+        let (source, control) =
+            crate::gapless::Stream::prepare(&path, open_decoder(&path).unwrap(), queue, 0).unwrap();
+        let (player, mut output) = Player::new();
+        player.append(source);
+        let mut engine = Engine::default();
+        engine.player = Some(player);
+        engine.gapless = Some(control);
+        engine.snapshot.status = "playing".into();
+        // Do not refresh engine snapshots while the callback reaches EOF.
+        output.by_ref().take(30_000).for_each(drop);
+        let state = engine.execute(Command::Pause).unwrap();
+        assert_eq!(state.status, "ended");
+        assert_eq!(state.position_ms, state.duration_ms);
     }
 }
 
@@ -828,6 +902,85 @@ mod equalizer_tests {
             Biquad::peak(16000., 8000., 12.).process(0.5, &mut delay),
             0.5
         );
+    }
+
+    #[test]
+    fn real_gapless_boundary_preserves_nonflat_equalizer_history() {
+        let paths: Vec<_> = ["wav", "flac"]
+            .iter()
+            .map(|extension| {
+                format!(
+                    "{}/tests/fixtures/tone.{extension}",
+                    env!("CARGO_MANIFEST_DIR")
+                )
+            })
+            .collect();
+        let mut reference_pcm = Vec::new();
+        for path in &paths {
+            let decoder = open_decoder(path).unwrap();
+            let channels = decoder.channels();
+            let rate = decoder.sample_rate();
+            // Tiny fixtures only: decode whole reference files in the test to
+            // eliminate packet spans from the independent resampling reference.
+            let decoded = SamplesBuffer::new(channels, rate, decoder.collect::<Vec<_>>());
+            reference_pcm.extend(rodio::source::UniformSourceIterator::new(
+                decoded,
+                2.try_into().unwrap(),
+                48000.try_into().unwrap(),
+            ));
+        }
+        assert_eq!(reference_pcm.len(), 48_000);
+        let settings = Arc::new(Mutex::new(EqSettings {
+            enabled: true,
+            preamp_db: -3.,
+            bands_db: [6.; 10],
+        }));
+        let expected: Vec<_> = Equalized::new(
+            SamplesBuffer::new(
+                2.try_into().unwrap(),
+                48000.try_into().unwrap(),
+                reference_pcm.clone(),
+            ),
+            settings.clone(),
+        )
+        .collect();
+        // Demonstrate that this signal/settings combination detects a reset.
+        let reset_second: Vec<_> = Equalized::new(
+            SamplesBuffer::new(
+                2.try_into().unwrap(),
+                48000.try_into().unwrap(),
+                reference_pcm[24_000..].to_vec(),
+            ),
+            settings.clone(),
+        )
+        .take(64)
+        .collect();
+        assert_ne!(reset_second, expected[24_000..24_064]);
+        let queue = crate::gapless::Queue {
+            paths: paths.clone(),
+            ..Default::default()
+        };
+        let (source, _) =
+            crate::gapless::Stream::prepare(&paths[0], open_decoder(&paths[0]).unwrap(), queue, 0)
+                .unwrap();
+        let mut equalized = Equalized::new(source, settings);
+        let mut actual = Vec::new();
+        let start = std::time::Instant::now();
+        for buffer in 0..1000 {
+            for _ in 0..96 {
+                let Some(sample) = equalized.next() else {
+                    assert_eq!(actual, expected);
+                    return;
+                };
+                actual.push(sample);
+            }
+            if let Some(wait) = (start + Duration::from_millis(buffer + 1))
+                .checked_duration_since(std::time::Instant::now())
+            {
+                std::thread::sleep(wait);
+            }
+        }
+        panic!("gapless equalizer stream failed to reach EOF");
     }
 }
 
