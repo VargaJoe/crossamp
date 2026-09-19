@@ -13,7 +13,7 @@ Current feature status and open acceptance work: [Implementation roadmap](docs/i
 - Real PCM spectrum: 20 bars with peak hold, skin `viscolor.txt` colors, click to toggle, clearing on pause/stop.
 - File/folder import, queue reorder/remove, shuffle/repeat and saved queue/preferences. Startup never autoplays.
 
-Windows is the validation target for this milestone. Linux runner support is implemented but not validated on Linux. Android and macOS are not validated. Native gapless playback is implemented; [measurement evidence and codec limits](docs/gapless-playback.md) distinguish inserted silence from source padding. Modern Winamp skins (`.wal`), named EQ presets, streaming services and AI features remain future work. Compatibility is checked against six local classic skins; arbitrary skin compatibility is not guaranteed.
+Windows is the validation target for this milestone. Linux runner support is implemented but not validated on Linux. Android and macOS are not validated. Technical gapless playback is implemented; [measurement evidence and codec limits](docs/gapless-playback.md) distinguish inserted silence from source padding. **Radio-style continuous playback (source-edge silence removal and crossfade) is planned, not implemented**; see the [implementation plan](docs/radio-mix-playback-plan.md). Modern Winamp skins (`.wal`), named EQ presets, streaming services and AI features remain future work. Compatibility is checked against six local classic skins; arbitrary skin compatibility is not guaranteed.
 
 ## Build
 

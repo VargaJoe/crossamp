@@ -1,5 +1,7 @@
 # Story06 — native gapless playback
 
+**Scope correction:** This is the technical baseline only. Joe's requested continuous listening means source-edge silence removal plus radio-style overlapping transitions. That behavior and its controls are not implemented. Keep this fix and continue on the same branch using the [radio mix plan](radio-mix-playback-plan.md); the evidence below does not complete the requested feature.
+
 ## Behavior and ownership
 
 Rust owns playback progression, next/previous selection, shuffle and repeat. Flutter owns the editable playlist metadata and publishes the complete ordered path list and modes in one command. Its 250 ms poll updates the displayed track and position; it never starts the next file after EOF. Auxiliary windows still route commands through the main Flutter controller.
@@ -29,7 +31,7 @@ Visualizer regression: six skins and inspected screenshots passed. Final spectru
 
 Two earlier gapless runs measured 1.0673% / 1.2354%; an isolated same-host `27f6e85` develop run measured 0.1954%, with substantially different off-phase CPU costs. These runs pass the existing 3% smoke guard, but **do not establish CPU non-regression or reaffirm Story07's original <1% CPU target**. The known redundant FFT work is fixed; broader process/UI CPU variability remains an explicit validation limitation, not a claim of equivalent performance. Baseline artifacts are retained locally under `build/visualizer-baseline/build/recovery-validation/`.
 
-Final review found no blocking functional issue for the documented Windows gapless scope. Merge recommendation: ready for `develop` with the codec and CPU measurement limitations above. Manual album listening remains Joe's smoke check; merge and main promotion are manual.
+Final review found no blocking functional issue for the documented Windows technical gapless baseline. The earlier merge recommendation covered only that baseline and must not be read as completion of radio-style continuous listening. Joe chose to keep the fix and continue the remaining feature on this branch. Final feature merge readiness requires the [radio mix acceptance evidence](radio-mix-playback-plan.md); merge and main promotion remain manual.
 
 The native `gapless_boundary_measurement` compares continuous output with individually decoded and resampled reference PCM. Player-inserted silence is measured separately from samples already present in decoded files. Source silence is retained: this feature does not trim intentional silence, perform crossfades, or infer missing encoder padding metadata.
 
@@ -61,7 +63,7 @@ cargo test --release --locked --manifest-path native/Cargo.toml -p rust_lib_cros
 
 ## Scope and code map
 
-Windows local files are the validation target. The Rust core is reusable on Android; Android builds, lifecycle/audio focus and mobile UI are a separate milestone. Named EQ presets and streaming remain outside this change. Story06 remains partial until its preset criteria are delivered.
+Windows local files are the validation target. The Rust core is reusable on Android; Android builds, lifecycle/audio focus and mobile UI are a separate milestone. Named EQ presets and streaming remain outside this baseline change. Story06 remains partial: both the clarified radio-mix criteria and named preset criteria are still outstanding.
 
 - `native/audio_engine/src/gapless.rs`: bounded decoder worker, native queue and PCM boundary tests.
 - `native/audio_engine/src/player.rs`: transport, output ownership, continuous EQ/analyzer pipeline.
