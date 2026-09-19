@@ -36,7 +36,7 @@ Képek és jelentések: `build/recovery-validation/`. A tesztek után a normál 
 
 ## Határok
 
-A Linux runner kiegészült a gyermekablak-pluginokkal, de Linuxon nem futott validálás. Mobil és macOS támogatást ez a mérföldkő nem igazol. Modern WAL skinek, spektrumanalizátor, gapless, streaming és AI még nincsenek készen. A sérült vagy szokatlan skinekhez további kompatibilitási minták szükségesek lehetnek.
+A Linux runner kiegészült a gyermekablak-pluginokkal, de Linuxon nem futott validálás. Mobil és macOS támogatást ez a mérföldkő nem igazol. Modern WAL skinek, gapless, streaming és AI még nincsenek készen. A spektrumanalizátor a következő Story07-ben elkészült; aktuális leírás: [Spectrum analyzer](spectrum-analyzer.md). A sérült vagy szokatlan skinekhez további kompatibilitási minták szükségesek lehetnek.
 
 ## Igazolt eredmény – 2026-09-15
 

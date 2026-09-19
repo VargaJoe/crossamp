@@ -1,7 +1,7 @@
 # Story 07 – Spectrum Analyzer Visualizer
 
 **Phase:** 2 – Modern Audio & Streaming  
-**Status:** Not started  
+**Status:** Done — Windows validated
 **Priority:** Medium  
 **Depends on:** Story 04
 
@@ -25,23 +25,18 @@
 
 ## Technical Notes
 
-### Rust: FFT Processing
-- Apply a **Fast Fourier Transform (FFT)** to PCM audio chunks in the audio thread.
-- Use the `rustfft` crate (zero-allocation FFT).
-- Window function: Hann window applied before FFT to reduce spectral leakage.
-- FFT size: 1024 samples → 512 frequency bins; map to 20 log-spaced display bands.
-- Expose current band magnitudes via a shared `Arc<Mutex<[f32; 20]>>` read by the bridge polling call.
-
-**Bridge API:**
-```rust
-pub fn visualizer_get_bands() -> Vec<f32>; // 20 values, 0.0–1.0 normalized
-```
+### Rust: capture and FFT
+- Capture finite PCM after EQ and before output volume into a fixed mailbox. Audio capture uses `try_lock` and does not wait for FFT.
+- Compute Hann-windowed `rustfft` on the audio owner when polled; reuse scratch storage. The bridge returns 20 normalized values.
+- 1024 samples at 44.1/48 kHz. Lower rates use a power-of-two capture window within 24 ms, zero-padded to 1024 FFT points; 8/16 kHz capture takes 16 ms.
+- Interpolate logarithmic band centers and retain contained-bin peaks. Narrow bass bands share measured support where FFT resolution is insufficient. Bands above source Nyquist remain zero.
+- Analyze up to eight channels separately to avoid opposite-phase stereo cancellation; reject consumed/stale frames and reset after seek/source changes.
 
 ### Flutter: Rendering
-- Use `CustomPainter` for the 75×16 canvas.
-- Refresh rate: driven by `Ticker` (60 fps) — poll `visualizer_get_bands()` on each frame.
-- Bar height mapped from normalized magnitude to the 16 px height.
-- Peak hold: maintain a separate `List<double> peakHeights` that decays at 2 px/frame.
+- `CustomPainter` in a 75×16 logical-pixel `RepaintBoundary` at (24,43).
+- Display `Ticker` drives animation; native polling is bounded to about 30 Hz with one request in flight. No per-frame queue/window broadcast.
+- Peak hold is 180 ms, then time-based decay of 0.7 normalized units/second.
+- Pause/stop clears bars and peaks. Clicking toggles polling; minimize suspends it and shade removes the hidden widget. Late replies cannot revive stopped bars.
 
 ### Skin Colors
 - Read `viscolor.txt` from the `.wsz` archive (if present) for custom bar/peak colors.
@@ -50,16 +45,20 @@ pub fn visualizer_get_bands() -> Vec<f32>; // 20 values, 0.0–1.0 normalized
 ---
 
 ## Tasks
-- [ ] Rust: add `rustfft` crate, implement FFT processing in audio thread
-- [ ] Rust: implement 20-band log mapping from FFT bins
-- [ ] Rust: expose `visualizer_get_bands()` bridge function
-- [ ] Rust: parse `viscolor.txt` in `skin_engine`
-- [ ] Flutter: implement `SpectrumAnalyzer` `CustomPainter`
-- [ ] Flutter: wire `Ticker` for 60 fps refresh
-- [ ] Flutter: implement peak-hold decay logic
-- [ ] Performance test: measure CPU delta with analyzer running
+- [x] Rust: add `rustfft` crate, implement FFT processing in audio thread
+- [x] Rust: implement 20-band log mapping from FFT bins
+- [x] Rust: expose `visualizer_get_bands()` bridge function
+- [x] Rust: parse `viscolor.txt` in `skin_engine`
+- [x] Flutter: implement `SpectrumAnalyzer` `CustomPainter`
+- [x] Flutter: wire display `Ticker` with bounded bridge polling
+- [x] Flutter: implement peak-hold decay logic
+- [x] Performance test: measure CPU delta with analyzer running
 
 ---
 
 ## Definition of Done
 The spectrum analyzer renders 20 animated bars in the main window in real time; peak hold works; CPU impact is within limits; colors respect the loaded skin.
+
+## Validation and handoff
+
+See [Spectrum analyzer](../spectrum-analyzer.md) for measured Release latency/CPU, checks, limitations and the manual merge checklist. Performance percentages use whole-machine CPU; one-core equivalents are reported separately. Timeline validation does not measure physical speaker/display latency. PR #5 targets `develop`; `main` promotion remains manual.

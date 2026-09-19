@@ -137,9 +137,19 @@ impl SkinBitmap {
     }
 }
 
+/// Classic viscolor.txt order: background, dots, 16 spectrum colors (top to
+/// bottom), 5 oscilloscope colors, peak. Values are opaque ARGB.
+/// Reference: Webamp packages/webamp/js/baseSkin.json and components/VisPainter.ts.
+pub const DEFAULT_VISUALIZER_COLORS: [u32; 24] = [
+    0xff000000, 0xff182129, 0xffef3110, 0xffce2910, 0xffd65a00, 0xffd66600, 0xffd67300, 0xffc67b08,
+    0xffdea518, 0xffd6b521, 0xffbdde29, 0xff94de21, 0xff29ce10, 0xff32be10, 0xff39b510, 0xff319c08,
+    0xff299400, 0xff188408, 0xffffffff, 0xffd6d6de, 0xffb5bdbd, 0xffa0aaaf, 0xff949ca5, 0xff969696,
+];
+
 #[derive(Debug)]
 pub struct SkinData {
     pub bitmaps: HashMap<SkinAsset, SkinBitmap>,
+    pub visualizer_colors: Vec<u32>,
     /// Opaque ARGB values from pledit.txt, with classic defaults.
     pub playlist_normal: u32,
     pub playlist_current: u32,
@@ -151,6 +161,7 @@ impl SkinData {
     pub fn new(bitmaps: HashMap<SkinAsset, SkinBitmap>) -> Self {
         Self {
             bitmaps,
+            visualizer_colors: DEFAULT_VISUALIZER_COLORS.to_vec(),
             playlist_normal: 0xff00ff00,
             playlist_current: 0xffffffff,
             playlist_background: 0xff000000,

@@ -24,6 +24,7 @@ class ClassicMainPanel extends StatelessWidget {
   const ClassicMainPanel(
       {super.key,
       this.skin,
+      this.visualizer,
       required this.title,
       required this.position,
       required this.duration,
@@ -54,6 +55,7 @@ class ClassicMainPanel extends StatelessWidget {
       this.onToggleShuffle,
       this.onToggleRepeat});
   final SkinImageCache? skin;
+  final Widget? visualizer;
   final String title, playback;
   final Duration position, duration;
   final double volume;
@@ -198,6 +200,7 @@ class ClassicMainPanel extends StatelessWidget {
       ]);
     } else {
       children.addAll([
+        if (visualizer != null) _at(24, 43, 75, 16, visualizer!),
         _at(111, 27, 154, 6,
             _Marquee(image: s?.text, text: title.isEmpty ? 'CROSSAMP' : title)),
         _at(

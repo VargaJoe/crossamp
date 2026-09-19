@@ -72,7 +72,7 @@ class RustLib extends BaseEntrypoint<RustLibApi, RustLibApiImpl, RustLibWire> {
   String get codegenVersion => '2.12.0';
 
   @override
-  int get rustContentHash => 1359768318;
+  int get rustContentHash => 597198075;
 
   static const kDefaultExternalLibraryLoaderConfig =
       ExternalLibraryLoaderConfig(
@@ -111,6 +111,8 @@ abstract class RustLibApi extends BaseApi {
   Future<PlayerSnapshot> crateApiPlayerPlayerSnapshot();
 
   Future<PlayerSnapshot> crateApiPlayerPlayerStop();
+
+  Future<Float32List> crateApiPlayerVisualizerGetBands();
 }
 
 class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
@@ -415,6 +417,30 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
         argNames: [],
       );
 
+  @override
+  Future<Float32List> crateApiPlayerVisualizerGetBands() {
+    return handler.executeNormal(NormalTask(
+      callFfi: (port_) {
+        final serializer = SseSerializer(generalizedFrbRustBinding);
+        pdeCallFfi(generalizedFrbRustBinding, serializer,
+            funcId: 13, port: port_);
+      },
+      codec: SseCodec(
+        decodeSuccessData: sse_decode_list_prim_f_32_strict,
+        decodeErrorData: null,
+      ),
+      constMeta: kCrateApiPlayerVisualizerGetBandsConstMeta,
+      argValues: [],
+      apiImpl: this,
+    ));
+  }
+
+  TaskConstMeta get kCrateApiPlayerVisualizerGetBandsConstMeta =>
+      const TaskConstMeta(
+        debugName: "visualizer_get_bands",
+        argNames: [],
+      );
+
   @protected
   AnyhowException dco_decode_AnyhowException(dynamic raw) {
     // Codec=Dco (DartCObject based), see doc to use other codecs
@@ -447,9 +473,21 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   }
 
   @protected
+  double dco_decode_f_32(dynamic raw) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    return raw as double;
+  }
+
+  @protected
   double dco_decode_f_64(dynamic raw) {
     // Codec=Dco (DartCObject based), see doc to use other codecs
     return raw as double;
+  }
+
+  @protected
+  Float32List dco_decode_list_prim_f_32_strict(dynamic raw) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    return raw as Float32List;
   }
 
   @protected
@@ -462,6 +500,12 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   Float64List dco_decode_list_prim_f_64_strict(dynamic raw) {
     // Codec=Dco (DartCObject based), see doc to use other codecs
     return raw as Float64List;
+  }
+
+  @protected
+  Uint32List dco_decode_list_prim_u_32_strict(dynamic raw) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    return raw as Uint32List;
   }
 
   @protected
@@ -503,26 +547,27 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   SkinDataDto dco_decode_skin_data_dto(dynamic raw) {
     // Codec=Dco (DartCObject based), see doc to use other codecs
     final arr = raw as List<dynamic>;
-    if (arr.length != 17)
-      throw Exception('unexpected arr length: expect 17 but see ${arr.length}');
+    if (arr.length != 18)
+      throw Exception('unexpected arr length: expect 18 but see ${arr.length}');
     return SkinDataDto(
-      playlistNormal: dco_decode_u_32(arr[0]),
-      playlistCurrent: dco_decode_u_32(arr[1]),
-      playlistBackground: dco_decode_u_32(arr[2]),
-      playlistSelectedBackground: dco_decode_u_32(arr[3]),
-      mainBmp: dco_decode_bitmap_dto(arr[4]),
-      cbuttons: dco_decode_bitmap_dto(arr[5]),
-      titleBar: dco_decode_bitmap_dto(arr[6]),
-      posBar: dco_decode_bitmap_dto(arr[7]),
-      numbers: dco_decode_bitmap_dto(arr[8]),
-      playPaus: dco_decode_bitmap_dto(arr[9]),
-      shufRep: dco_decode_bitmap_dto(arr[10]),
-      volume: dco_decode_bitmap_dto(arr[11]),
-      balance: dco_decode_bitmap_dto(arr[12]),
-      eqMain: dco_decode_bitmap_dto(arr[13]),
-      pledit: dco_decode_bitmap_dto(arr[14]),
-      monoster: dco_decode_bitmap_dto(arr[15]),
-      text: dco_decode_bitmap_dto(arr[16]),
+      visualizerColors: dco_decode_list_prim_u_32_strict(arr[0]),
+      playlistNormal: dco_decode_u_32(arr[1]),
+      playlistCurrent: dco_decode_u_32(arr[2]),
+      playlistBackground: dco_decode_u_32(arr[3]),
+      playlistSelectedBackground: dco_decode_u_32(arr[4]),
+      mainBmp: dco_decode_bitmap_dto(arr[5]),
+      cbuttons: dco_decode_bitmap_dto(arr[6]),
+      titleBar: dco_decode_bitmap_dto(arr[7]),
+      posBar: dco_decode_bitmap_dto(arr[8]),
+      numbers: dco_decode_bitmap_dto(arr[9]),
+      playPaus: dco_decode_bitmap_dto(arr[10]),
+      shufRep: dco_decode_bitmap_dto(arr[11]),
+      volume: dco_decode_bitmap_dto(arr[12]),
+      balance: dco_decode_bitmap_dto(arr[13]),
+      eqMain: dco_decode_bitmap_dto(arr[14]),
+      pledit: dco_decode_bitmap_dto(arr[15]),
+      monoster: dco_decode_bitmap_dto(arr[16]),
+      text: dco_decode_bitmap_dto(arr[17]),
     );
   }
 
@@ -580,9 +625,22 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   }
 
   @protected
+  double sse_decode_f_32(SseDeserializer deserializer) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    return deserializer.buffer.getFloat32();
+  }
+
+  @protected
   double sse_decode_f_64(SseDeserializer deserializer) {
     // Codec=Sse (Serialization based), see doc to use other codecs
     return deserializer.buffer.getFloat64();
+  }
+
+  @protected
+  Float32List sse_decode_list_prim_f_32_strict(SseDeserializer deserializer) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    var len_ = sse_decode_i_32(deserializer);
+    return deserializer.buffer.getFloat32List(len_);
   }
 
   @protected
@@ -597,6 +655,13 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     // Codec=Sse (Serialization based), see doc to use other codecs
     var len_ = sse_decode_i_32(deserializer);
     return deserializer.buffer.getFloat64List(len_);
+  }
+
+  @protected
+  Uint32List sse_decode_list_prim_u_32_strict(SseDeserializer deserializer) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    var len_ = sse_decode_i_32(deserializer);
+    return deserializer.buffer.getUint32List(len_);
   }
 
   @protected
@@ -647,6 +712,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   @protected
   SkinDataDto sse_decode_skin_data_dto(SseDeserializer deserializer) {
     // Codec=Sse (Serialization based), see doc to use other codecs
+    var var_visualizerColors = sse_decode_list_prim_u_32_strict(deserializer);
     var var_playlistNormal = sse_decode_u_32(deserializer);
     var var_playlistCurrent = sse_decode_u_32(deserializer);
     var var_playlistBackground = sse_decode_u_32(deserializer);
@@ -665,6 +731,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     var var_monoster = sse_decode_bitmap_dto(deserializer);
     var var_text = sse_decode_bitmap_dto(deserializer);
     return SkinDataDto(
+        visualizerColors: var_visualizerColors,
         playlistNormal: var_playlistNormal,
         playlistCurrent: var_playlistCurrent,
         playlistBackground: var_playlistBackground,
@@ -741,9 +808,23 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   }
 
   @protected
+  void sse_encode_f_32(double self, SseSerializer serializer) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    serializer.buffer.putFloat32(self);
+  }
+
+  @protected
   void sse_encode_f_64(double self, SseSerializer serializer) {
     // Codec=Sse (Serialization based), see doc to use other codecs
     serializer.buffer.putFloat64(self);
+  }
+
+  @protected
+  void sse_encode_list_prim_f_32_strict(
+      Float32List self, SseSerializer serializer) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    sse_encode_i_32(self.length, serializer);
+    serializer.buffer.putFloat32List(self);
   }
 
   @protected
@@ -761,6 +842,14 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     // Codec=Sse (Serialization based), see doc to use other codecs
     sse_encode_i_32(self.length, serializer);
     serializer.buffer.putFloat64List(self);
+  }
+
+  @protected
+  void sse_encode_list_prim_u_32_strict(
+      Uint32List self, SseSerializer serializer) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    sse_encode_i_32(self.length, serializer);
+    serializer.buffer.putUint32List(self);
   }
 
   @protected
@@ -806,6 +895,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   @protected
   void sse_encode_skin_data_dto(SkinDataDto self, SseSerializer serializer) {
     // Codec=Sse (Serialization based), see doc to use other codecs
+    sse_encode_list_prim_u_32_strict(self.visualizerColors, serializer);
     sse_encode_u_32(self.playlistNormal, serializer);
     sse_encode_u_32(self.playlistCurrent, serializer);
     sse_encode_u_32(self.playlistBackground, serializer);

@@ -2,6 +2,8 @@
 
 Progress tracker for all stories and tasks. Update this file as work progresses.
 
+Current implemented behavior and platform limits: [classic player recovery](classic-player-recovery.md) and [spectrum analyzer](spectrum-analyzer.md). Older story checklists describe the original plan, not release guarantees.
+
 **Legend:** ⬜ Not started | 🔄 In progress | ✅ Done | ❌ Blocked
 
 ---
@@ -109,18 +111,18 @@ Progress tracker for all stories and tasks. Update this file as work progresses.
 
 ### Story 07 – Spectrum Analyzer Visualizer
 [docs/stories/story07-spectrum-analyzer.md](stories/story07-spectrum-analyzer.md)  
-**Status:** ⬜ Not started
+**Status:** ✅ Done (Windows validated)
 
 | # | Task | Status |
 |---|---|---|
-| 7.1 | Rust: `rustfft` + Hann window in audio thread | ⬜ |
-| 7.2 | Rust: 20-band log-spaced mapping from FFT bins | ⬜ |
-| 7.3 | Rust: `visualizer_get_bands()` bridge function | ⬜ |
-| 7.4 | Rust: `viscolor.txt` parser in `skin_engine` | ⬜ |
-| 7.5 | Flutter: `SpectrumAnalyzer` `CustomPainter` | ⬜ |
-| 7.6 | Flutter: 60 fps `Ticker` refresh | ⬜ |
-| 7.7 | Flutter: peak-hold decay logic | ⬜ |
-| 7.8 | Performance test: CPU delta measurement | ⬜ |
+| 7.1 | Rust: `rustfft` + Hann FFT on audio owner; bounded callback capture | ✅ |
+| 7.2 | Rust: 20-band log-spaced mapping from FFT bins | ✅ |
+| 7.3 | Rust: `visualizer_get_bands()` bridge function | ✅ |
+| 7.4 | Rust: `viscolor.txt` parser in `skin_engine` | ✅ |
+| 7.5 | Flutter: `SpectrumAnalyzer` `CustomPainter` | ✅ |
+| 7.6 | Flutter: display `Ticker` + bounded ~30 Hz polling | ✅ |
+| 7.7 | Flutter: peak-hold decay logic | ✅ |
+| 7.8 | Performance test: CPU delta measurement | ✅ |
 
 ---
 
@@ -205,7 +207,7 @@ Progress tracker for all stories and tasks. Update this file as work progresses.
 | Story 04 – Basic Audio Playback | 1 | ⬜ Not started | Critical |
 | Story 05 – Local Library Management | 1 | ⬜ Not started | High |
 | Story 06 – Gapless Playback & EQ | 2 | ⬜ Not started | High |
-| Story 07 – Spectrum Analyzer | 2 | ⬜ Not started | Medium |
+| Story 07 – Spectrum Analyzer | 2 | ✅ Done (Windows) | Medium |
 | Story 08 – Streaming Integration | 2 | ⬜ Not started | Medium |
 | Story 09 – Offline Voice Commands | 3 | ⬜ Not started | Medium |
 | Story 10 – AI Smart Shuffle | 3 | ⬜ Not started | Low |

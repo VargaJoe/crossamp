@@ -2,15 +2,16 @@
 
 A Flutter + Rust music player rebuilding the classic Winamp 2.x desktop experience.
 
-## Current recovery milestone
+## Current desktop milestone
 
 - Classic `.wsz` skins on separate main, equalizer and playlist windows.
 - Skin bitmap controls, `numbers.bmp` / `nums_ex.bmp`, playlist colors and safe fallbacks for missing optional sprites.
 - Toggle and move auxiliary windows, edge snapping, attached group movement, windowshade, 1x / 2x scale.
 - Local MP3, FLAC, WAV and OGG Vorbis playback through rodio, with pause, seek, stop, volume and a real 10-band equalizer.
+- Real PCM spectrum: 20 bars with peak hold, skin `viscolor.txt` colors, click to toggle, clearing on pause/stop.
 - File/folder import, queue reorder/remove, shuffle/repeat and saved queue/preferences. Startup never autoplays.
 
-Windows is the validation target for this milestone. Linux runner support is implemented but not validated on Linux. Android and macOS are not validated. Modern Winamp skins (`.wal`), gapless playback, spectrum analysis, streaming services and AI features remain future work. Compatibility is checked against six local classic skins; arbitrary skin compatibility is not guaranteed.
+Windows is the validation target for this milestone. Linux runner support is implemented but not validated on Linux. Android and macOS are not validated. Modern Winamp skins (`.wal`), gapless playback, streaming services and AI features remain future work. Compatibility is checked against six local classic skins; arbitrary skin compatibility is not guaranteed.
 
 ## Build
 
@@ -36,14 +37,20 @@ flutter_rust_bridge_codegen generate
 .\tests\run-tests.ps1
 ```
 
-This checks analysis, Flutter unit/widget tests and Rust workspace tests, stopping on errors. A working audio output device is needed for the optional native device test and desktop integration test. See [the recovery handoff](docs/classic-player-recovery.md) for exact commands, implementation boundaries and manual checks. [The original audit](docs/validation-2026-09-14-hu.md) describes the pre-recovery state.
+This checks analysis, Flutter unit/widget tests and Rust workspace tests, stopping on errors. A working audio output device is needed for the optional native device test and desktop integration test. See [the recovery handoff](docs/classic-player-recovery.md) for exact commands, implementation boundaries and manual checks. See [spectrum implementation and validation](docs/spectrum-analyzer.md) for Release performance checks and the merge checklist. [The original audit](docs/validation-2026-09-14-hu.md) describes the pre-recovery state.
 
 ## Code map
 
 - `lib/services/player_controller.dart`: queue, commands, persistence, native backend.
 - `lib/services/player_session.dart`: native windows, state synchronization and skin selection.
 - `lib/ui/skin/skin_panels.dart`: classic main / EQ / playlist controls.
+- `lib/ui/skin/spectrum_analyzer.dart`: spectrum painting and polling.
+- `native/audio_engine/src/visualizer.rs`: bounded PCM capture and FFT.
 - `native/audio_engine/src/player.rs`: streaming playback and equalizer.
 - `native/skin_engine/src/parser.rs`: bounded WSZ archive decoding.
 
-The repository's earlier architecture and story documents include planned capabilities; the recovery handoff is the current implementation status.
+The repository's earlier architecture and story documents include planned capabilities; the recovery and spectrum handoffs describe the current implementation status. PRs target `develop`; Joe promotes `main` manually after validation.
+
+## Android status
+
+An Android project and Rust/NDK build integration exist, but this milestone does not provide a validated phone application. Desktop EQ/playlist windows are skipped on the non-desktop path; a mobile layout/navigation is still needed. A separate Android milestone should verify APK/ABI builds, file access, touch interaction, audio focus/background playback and lifecycle on a real phone. The Flutter/Rust core can be reused; this is platform adaptation, not a planned rewrite.

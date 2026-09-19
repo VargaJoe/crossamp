@@ -43,6 +43,7 @@ class PlayerSession extends ChangeNotifier with WindowListener {
       _closing = false,
       _movingGroup = false;
   DateTime _ignoreMovesUntil = DateTime(0);
+  bool get minimized => _minimized;
   bool get desktop => window != null;
   bool get isMain => kind == 'main';
   double get scale => (data['scale'] as num?)?.toDouble() ?? 1;
@@ -361,6 +362,7 @@ class PlayerSession extends ChangeNotifier with WindowListener {
   void onWindowMinimize() {
     if (isMain) {
       _minimized = true;
+      _notify();
       _visibility.clear();
       for (final panel in panels.values) {
         unawaited(panel.hide());
@@ -372,6 +374,7 @@ class PlayerSession extends ChangeNotifier with WindowListener {
   void onWindowRestore() {
     if (isMain) {
       _minimized = false;
+      _notify();
       unawaited(_syncPanels());
     }
   }

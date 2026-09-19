@@ -13,6 +13,7 @@ pub struct BitmapDto {
 
 /// Core and extended bitmaps for a loaded Winamp skin.
 pub struct SkinDataDto {
+    pub visualizer_colors: Vec<u32>,
     pub playlist_normal: u32,
     pub playlist_current: u32,
     pub playlist_background: u32,
@@ -58,6 +59,7 @@ fn bitmap_to_dto(bm: &skin_engine::SkinBitmap) -> BitmapDto {
 fn skin_to_dto(skin: skin_engine::SkinData) -> SkinDataDto {
     use skin_engine::SkinAsset::*;
     SkinDataDto {
+        visualizer_colors: skin.visualizer_colors.clone(),
         playlist_normal: skin.playlist_normal,
         playlist_current: skin.playlist_current,
         playlist_background: skin.playlist_background,
