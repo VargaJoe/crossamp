@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 import 'package:cross_amp/main.dart' as app;
+import 'visualizer_smoke.dart';
 
 /// Standalone AOT check: flutter drive cannot run Windows Release builds.
 Future<void> main(List<String> arguments) async {
@@ -41,6 +42,9 @@ Future<void> main(List<String> arguments) async {
       if ((await entry.value.invokeMethod<Map>('bounds'))?['visible'] != true) {
         throw StateError('${entry.key} did not reopen');
       }
+    }
+    if (const bool.fromEnvironment('CROSSAMP_VISUALIZER_SMOKE')) {
+      await verifyVisualizer(session, output, report);
     }
     report['passed'] = true;
   } catch (error, stack) {

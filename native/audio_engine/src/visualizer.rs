@@ -14,6 +14,13 @@ pub(crate) const BANDS: usize = 20;
 // summing PCM before the FFT would erase opposite-phase stereo signals.
 const CHANNELS: usize = 8;
 
+// Keep capture below 24 ms at low sample rates, leaving time for bridge
+// polling and painting. Normal 44.1/48 kHz sources retain all 1024 samples.
+fn capture_size(rate: u32) -> usize {
+    let budget = (u64::from(rate) * 24 / 1000).clamp(1, SIZE as u64) as usize;
+    1 << (usize::BITS - 1 - budget.leading_zeros())
+}
+
 struct Frame {
     pcm: [[f32; SIZE]; CHANNELS],
     channels: usize,
@@ -49,6 +56,7 @@ pub(crate) struct Analyzer {
     scratch: Vec<Complex<f32>>,
     buffer: [Complex<f32>; SIZE],
     window: [f32; SIZE],
+    window_size: usize,
 }
 impl Default for Analyzer {
     fn default() -> Self {
@@ -58,6 +66,7 @@ impl Default for Analyzer {
             scratch: vec![Complex::default(); fft.get_inplace_scratch_len()],
             fft,
             buffer: [Complex::default(); SIZE],
+            window_size: SIZE,
             window: std::array::from_fn(|i| {
                 0.5 - 0.5 * (std::f32::consts::TAU * i as f32 / SIZE as f32).cos()
             }),
@@ -92,12 +101,42 @@ impl Analyzer {
         if upper <= 20. {
             return result;
         }
+        let samples = capture_size(frame.rate);
+        if self.window_size != samples {
+            self.window_size = samples;
+            for i in 0..samples {
+                self.window[i] =
+                    0.5 - 0.5 * (std::f32::consts::TAU * i as f32 / samples as f32).cos();
+            }
+        }
         for channel in 0..frame.channels {
-            for i in 0..SIZE {
+            for i in 0..samples {
                 self.buffer[i] = Complex::new(frame.pcm[channel][i] * self.window[i], 0.);
             }
+            // Zero padding keeps the FFT grid fixed; it adds no resolution.
+            self.buffer[samples..].fill(Complex::default());
             self.fft
                 .process_with_scratch(&mut self.buffer, &mut self.scratch);
+            // Sample every display band's center as well as its contained
+            // bins. Narrow bass bands can fall entirely between FFT bins;
+            // interpolation avoids permanently empty bars without claiming
+            // frequency resolution beyond the captured window. Below the
+            // first non-DC bin, use that bin rather than displaying DC energy.
+            for (band, value) in result.iter_mut().enumerate() {
+                let frequency = 20. * 1000_f32.powf((band as f32 + 0.5) / BANDS as f32);
+                if frequency > upper {
+                    continue;
+                }
+                let position =
+                    (frequency * SIZE as f32 / frame.rate as f32).clamp(1., (SIZE / 2) as f32);
+                let left = position.floor() as usize;
+                let right = (left + 1).min(SIZE / 2);
+                let fraction = position - left as f32;
+                let amplitude = (self.buffer[left].norm() * (1. - fraction)
+                    + self.buffer[right].norm() * fraction)
+                    * (4. / samples as f32);
+                *value = value.max(display_level(amplitude));
+            }
             for bin in 1..=SIZE / 2 {
                 let frequency = bin as f32 * frame.rate as f32 / SIZE as f32;
                 if !(20. ..=upper).contains(&frequency) {
@@ -106,14 +145,17 @@ impl Analyzer {
                 // Fixed audible-range log bands; those above Nyquist stay zero.
                 let band = ((frequency / 20.).ln() / 1000_f32.ln() * BANDS as f32) as usize;
                 let band = band.min(BANDS - 1);
-                let amplitude = self.buffer[bin].norm() * (4. / SIZE as f32);
-                // -60 dBFS is the display floor, full-scale sine is 1.
-                let level = ((20. * amplitude.max(1e-9).log10() + 60.) / 60.).clamp(0., 1.);
-                result[band] = result[band].max(level);
+                let amplitude = self.buffer[bin].norm() * (4. / samples as f32);
+                result[band] = result[band].max(display_level(amplitude));
             }
         }
         result
     }
+}
+
+// -60 dBFS is the display floor, full-scale sine is 1.
+fn display_level(amplitude: f32) -> f32 {
+    ((20. * amplitude.max(1e-9).log10() + 60.) / 60.).clamp(0., 1.)
 }
 
 pub(crate) struct Analyzed<S> {
@@ -122,6 +164,7 @@ pub(crate) struct Analyzed<S> {
     pcm: [[f32; SIZE]; CHANNELS],
     channel: usize,
     frames: usize,
+    frame_size: usize,
     channels: usize,
     rate: u32,
     generation: u64,
@@ -130,6 +173,7 @@ impl<S: Source<Item = f32>> Analyzed<S> {
     pub(crate) fn new(source: S, capture: Arc<Capture>) -> Self {
         Self {
             channels: source.channels().get() as usize,
+            frame_size: capture_size(source.sample_rate().get()),
             rate: source.sample_rate().get(),
             generation: capture.generation.load(Ordering::Acquire),
             source,
@@ -159,6 +203,7 @@ impl<S: Source<Item = f32>> Iterator for Analyzed<S> {
             }
             self.channels = channels;
             self.rate = rate;
+            self.frame_size = capture_size(rate);
             self.generation = generation;
         }
         if self.channel < CHANNELS {
@@ -168,7 +213,7 @@ impl<S: Source<Item = f32>> Iterator for Analyzed<S> {
         if self.channel == self.channels {
             self.channel = 0;
             self.frames += 1;
-            if self.frames == SIZE {
+            if self.frames == self.frame_size {
                 if let Ok(mut slot) = self.capture.frame.try_lock() {
                     slot.pcm = self.pcm;
                     slot.channels = self.channels.min(CHANNELS);
@@ -261,6 +306,55 @@ mod tests {
         }
     }
     #[test]
+    fn low_sample_rates_publish_normalized_spectra_within_32_ms() {
+        assert_eq!(capture_size(48000), SIZE);
+        // Reuse the analyzer across format changes to also exercise window
+        // resizing and clearing FFT padding after a larger preceding frame.
+        let mut analyzer = Analyzer::default();
+        for rate in [48000_u32, 8000, 16000, 48000] {
+            let count = capture_size(rate);
+            assert!(count * 1000 <= rate as usize * 32);
+            let source = SamplesBuffer::new(
+                1.try_into().unwrap(),
+                rate.try_into().unwrap(),
+                (0..count)
+                    .map(|i| (std::f32::consts::TAU * 1500. * i as f32 / rate as f32).sin() * 0.5)
+                    .collect::<Vec<_>>(),
+            );
+            let mut tap = Analyzed::new(source, analyzer.capture.clone());
+            tap.by_ref().take(count - 1).for_each(drop);
+            assert_eq!(analyzer.bands(), vec![0.; BANDS]);
+            assert!(tap.next().is_some());
+            let bands = analyzer.bands();
+            let (peak, level) = bands
+                .iter()
+                .enumerate()
+                .max_by(|a, b| a.1.total_cmp(b.1))
+                .unwrap();
+            assert_eq!(peak, 12, "rate {rate}");
+            let expected = (20. * 0.5_f32.log10() + 60.) / 60.;
+            assert!((level - expected).abs() < 0.001, "rate {rate}: {level}");
+            assert_eq!(analyzer.bands(), vec![0.; BANDS]);
+        }
+    }
+
+    #[test]
+    fn bass_bands_between_fft_bins_still_respond_to_audio() {
+        // At 48 kHz the first FFT bin is 46.875 Hz. Display bands 0, 1,
+        // and 3 contain no bin centers, but must not remain permanently flat.
+        let (mut analyzer, mut tap) = tone(46.875, false);
+        tap.by_ref().take(SIZE).for_each(drop);
+        let bands = analyzer.bands();
+        for band in [0, 1, 3] {
+            assert!(bands[band] > 0.5, "bass band {band}: {}", bands[band]);
+        }
+        // Interpolation is display sampling, not invented finer resolution:
+        // both sub-bin bands share the first measured non-DC bin.
+        assert_eq!(bands[0], bands[1]);
+        assert_eq!(analyzer.bands(), vec![0.; BANDS]);
+    }
+
+    #[test]
     fn opposite_phase_stereo_does_not_cancel() {
         let (mut mono, mut a) = tone(1500., false);
         let (mut stereo, mut b) = tone(1500., true);
@@ -281,5 +375,75 @@ mod tests {
         analyzer.capture.frame.lock().unwrap().captured =
             Some(Instant::now() - Duration::from_secs(1));
         assert_eq!(analyzer.bands(), vec![0.; BANDS]);
+    }
+
+    #[test]
+    #[ignore = "manual Release benchmark of incremental PCM capture cost"]
+    fn capture_cpu_overhead_benchmark() {
+        assert!(!cfg!(debug_assertions), "run this benchmark with --release");
+        const RATE: u32 = 48000;
+        const SECONDS: usize = 30;
+        const ROUNDS: usize = 24;
+        let samples: Vec<f32> = (0..RATE as usize * SECONDS)
+            .flat_map(|i| {
+                let sample = (std::f32::consts::TAU * 1500. * i as f32 / RATE as f32).sin();
+                [sample, -sample]
+            })
+            .collect();
+        let mut baseline = Duration::ZERO;
+        let mut captured = Duration::ZERO;
+        for round in 0..=ROUNDS {
+            // Source construction, data allocation/copying, and tap allocation
+            // are outside both timed regions. Round zero warms both paths.
+            let mut source = SamplesBuffer::new(
+                2.try_into().unwrap(),
+                RATE.try_into().unwrap(),
+                samples.clone(),
+            );
+            let mut tap = Analyzed::new(
+                SamplesBuffer::new(
+                    2.try_into().unwrap(),
+                    RATE.try_into().unwrap(),
+                    samples.clone(),
+                ),
+                Arc::default(),
+            );
+            let mut measure_baseline = || {
+                let start = Instant::now();
+                for sample in std::hint::black_box(&mut source) {
+                    std::hint::black_box(sample);
+                }
+                start.elapsed()
+            };
+            let mut measure_capture = || {
+                let start = Instant::now();
+                for sample in std::hint::black_box(&mut tap) {
+                    std::hint::black_box(sample);
+                }
+                start.elapsed()
+            };
+            // Alternate order to reduce systematic warm-cache/frequency bias.
+            let (plain, analyzed) = if round % 2 == 0 {
+                (measure_baseline(), measure_capture())
+            } else {
+                let analyzed = measure_capture();
+                (measure_baseline(), analyzed)
+            };
+            if round > 0 {
+                baseline += plain;
+                captured += analyzed;
+            }
+        }
+        let audio_seconds = (SECONDS * ROUNDS) as f64;
+        let overhead = (captured.as_secs_f64() - baseline.as_secs_f64()).max(0.);
+        println!(
+            "PCM capture, stereo {RATE} Hz, {audio_seconds:.0} seconds simulated: \
+             baseline={:.3} ms, analyzed={:.3} ms, incremental={:.3} ms; \
+             realtime single-core overhead={:.4}% (elapsed-time estimate; includes scheduling)",
+            baseline.as_secs_f64() * 1000.,
+            captured.as_secs_f64() * 1000.,
+            overhead * 1000.,
+            overhead / audio_seconds * 100.,
+        );
     }
 }
