@@ -3,6 +3,7 @@ import 'dart:convert';
 import 'dart:io';
 import 'package:cross_amp/main.dart' as app;
 import 'visualizer_smoke.dart';
+import 'gapless_smoke.dart';
 
 /// Standalone AOT check: flutter drive cannot run Windows Release builds.
 Future<void> main(List<String> arguments) async {
@@ -45,6 +46,9 @@ Future<void> main(List<String> arguments) async {
     }
     if (const bool.fromEnvironment('CROSSAMP_VISUALIZER_SMOKE')) {
       await verifyVisualizer(session, output, report);
+    }
+    if (const bool.fromEnvironment('CROSSAMP_GAPLESS_SMOKE')) {
+      await verifyGapless(session, output, report);
     }
     report['passed'] = true;
   } catch (error, stack) {

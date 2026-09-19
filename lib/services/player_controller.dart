@@ -1,7 +1,6 @@
 import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
-import 'dart:math';
 import 'package:flutter/foundation.dart';
 import 'package:path/path.dart' as p;
 import '../src/rust/api/player.dart' as native;
@@ -13,8 +12,10 @@ class Playback {
       this.status = 'stopped',
       this.positionMs = 0,
       this.durationMs = 0,
-      this.volume = 0.7});
+      this.volume = 0.7,
+      this.error});
   final String path, title, status;
+  final String? error;
   final int positionMs, durationMs;
   final double volume;
   Map<String, dynamic> toJson() => {
@@ -23,7 +24,8 @@ class Playback {
         'status': status,
         'positionMs': positionMs,
         'durationMs': durationMs,
-        'volume': volume
+        'volume': volume,
+        'error': error
       };
   factory Playback.fromJson(Map<String, dynamic> data) => Playback(
       path: data['path'] as String? ?? '',
@@ -31,7 +33,8 @@ class Playback {
       status: data['status'] as String? ?? 'stopped',
       positionMs: (data['positionMs'] as num?)?.toInt() ?? 0,
       durationMs: (data['durationMs'] as num?)?.toInt() ?? 0,
-      volume: (data['volume'] as num?)?.toDouble() ?? 0.7);
+      volume: (data['volume'] as num?)?.toDouble() ?? 0.7,
+      error: data['error'] as String?);
 }
 
 abstract class AudioBackend {
@@ -42,21 +45,22 @@ abstract class AudioBackend {
   Future<Playback> seek(int ms);
   Future<Playback> volume(double value);
   Future<Playback> snapshot();
+  Future<Playback> queue(List<String> paths, bool shuffle, bool repeat);
+  Future<Playback> next();
+  Future<Playback> previous();
   Future<Playback> equalizer(bool enabled, double preamp, List<double> bands);
 }
 
 class NativeAudioBackend implements AudioBackend {
   Playback _convert(native.PlayerSnapshot s) {
-    if (s.error != null) {
-      throw StateError(s.error!);
-    }
     return Playback(
         path: s.path,
         title: s.title,
         status: s.status,
         positionMs: s.positionMs.toInt(),
         durationMs: s.durationMs.toInt(),
-        volume: s.volume);
+        volume: s.volume,
+        error: s.error);
   }
 
   @override
@@ -77,6 +81,14 @@ class NativeAudioBackend implements AudioBackend {
   @override
   Future<Playback> snapshot() async => _convert(await native.playerSnapshot());
   @override
+  Future<Playback> queue(List<String> paths, bool shuffle, bool repeat) async =>
+      _convert(await native.playerSetQueue(
+          paths: paths, shuffle: shuffle, repeat: repeat));
+  @override
+  Future<Playback> next() async => _convert(await native.playerNext());
+  @override
+  Future<Playback> previous() async => _convert(await native.playerPrevious());
+  @override
   Future<Playback> equalizer(
           bool enabled, double preamp, List<double> bands) async =>
       _convert(await native.playerSetEqualizer(
@@ -95,7 +107,8 @@ class TrackItem {
       (data['durationMs'] as num?)?.toInt() ?? 0);
 }
 
-/// Sole playback/queue owner. Auxiliary windows send commands here.
+/// Owns editable playlist metadata and UI commands. Rust owns playback order
+/// and automatic advancement; auxiliary windows only send commands here.
 class PlayerController extends ChangeNotifier {
   PlayerController(
       {required this.backend, required this.storage, this.poll = true});
@@ -151,6 +164,7 @@ class PlayerController extends ChangeNotifier {
       }
       playback = await backend.volume(playback.volume);
       playback = await backend.equalizer(eqEnabled, preamp, bands);
+      await _publishQueue(tracks);
     } catch (e) {
       error = 'Could not restore player: $e';
     }
@@ -187,15 +201,12 @@ class PlayerController extends ChangeNotifier {
     try {
       final snapshot = await backend.snapshot();
       if (_pending > 0 || _disposed) return;
-      final wasEnded = playback.status == 'ended';
-      playback = snapshot;
+      final changedTrack = snapshot.path != playback.path ||
+          snapshot.title != playback.title ||
+          snapshot.durationMs != playback.durationMs;
+      _adopt(snapshot);
       _notify();
-      if (snapshot.status == 'ended' &&
-          !wasEnded &&
-          currentIndex >= 0 &&
-          (currentIndex + 1 < tracks.length || repeat || shuffle)) {
-        await next();
-      }
+      if (changedTrack) scheduleSave();
     } catch (e) {
       error = e.toString();
       _notify();
@@ -204,61 +215,74 @@ class PlayerController extends ChangeNotifier {
     }
   }
 
+  void _adopt(Playback snapshot) {
+    playback = snapshot;
+    if (snapshot.error != null) error = snapshot.error;
+    if (snapshot.path.isEmpty) return; // Retain the restored, idle selection.
+    currentIndex = tracks.indexWhere((track) => track.path == snapshot.path);
+    if (currentIndex >= 0) {
+      final old = tracks[currentIndex];
+      tracks[currentIndex] = TrackItem(
+          old.path,
+          snapshot.title.isEmpty ? old.title : snapshot.title,
+          snapshot.durationMs);
+    }
+  }
+
+  Future<void> _publishQueue(List<TrackItem> updated,
+      {bool? shuffled, bool? repeated}) async {
+    final nextShuffle = shuffled ?? shuffle;
+    final nextRepeat = repeated ?? repeat;
+    final snapshot = await backend.queue(
+        updated.map((track) => track.path).toList(), nextShuffle, nextRepeat);
+    tracks = updated;
+    shuffle = nextShuffle;
+    repeat = nextRepeat;
+    if (currentIndex >= tracks.length) currentIndex = -1;
+    _adopt(snapshot);
+  }
+
   Future<void> _loadIndex(int index) async {
     if (index < 0 || index >= tracks.length) return;
     final loaded = await backend.load(tracks[index].path);
-    currentIndex = index;
-    tracks[index] = TrackItem(
-        loaded.path,
-        loaded.title.isEmpty ? p.basename(loaded.path) : loaded.title,
-        loaded.durationMs);
-    playback = loaded;
-    playback = await backend.play();
+    _adopt(loaded);
+    _adopt(await backend.play());
   }
 
   Future<void> playIndex(int index) => _run(() => _loadIndex(index));
   Future<void> play() => _run(() async {
         if (tracks.isEmpty) return;
-        final index = currentIndex < 0 ? 0 : currentIndex;
-        if (playback.path != tracks[index].path || playback.status == 'ended') {
-          await _loadIndex(index);
+        _adopt(await backend.snapshot());
+        if (playback.path.isEmpty || currentIndex < 0) {
+          await _loadIndex(currentIndex < 0 ? 0 : currentIndex);
         } else {
-          playback = await backend.play();
+          _adopt(await backend.play());
         }
       });
   Future<void> pause() => _run(() async {
-        playback = await backend.pause();
+        _adopt(await backend.pause());
       });
   Future<void> stop() => _run(() async {
-        playback = await backend.stop();
+        _adopt(await backend.stop());
       });
   Future<void> seek(Duration value) => _run(() async {
-        playback = await backend
-            .seek(value.inMilliseconds.clamp(0, playback.durationMs));
+        _adopt(await backend
+            .seek(value.inMilliseconds < 0 ? 0 : value.inMilliseconds));
       });
   Future<void> setVolume(double value) => _run(() async {
-        playback = await backend.volume(value.clamp(0.0, 1.0));
+        _adopt(await backend.volume(value.clamp(0.0, 1.0)));
       });
   Future<void> next() => _run(() async {
-        if (tracks.isEmpty) return;
-        var index = currentIndex + 1;
-        if (shuffle && tracks.length > 1) {
-          index = (currentIndex + 1 + Random().nextInt(tracks.length - 1)) %
-              tracks.length;
-        } else if (index >= tracks.length) {
-          if (!repeat) return;
-          index = 0;
-        }
-        await _loadIndex(index);
+        if (tracks.isNotEmpty) _adopt(await backend.next());
       });
   Future<void> previous() => _run(() async {
-        if (tracks.isNotEmpty) {
-          await _loadIndex((currentIndex - 1).clamp(0, tracks.length - 1));
-        }
+        if (tracks.isNotEmpty) _adopt(await backend.previous());
       });
+
   Future<void> addFiles(List<String> paths, {bool autoplay = true}) =>
       _run(() async {
         final start = tracks.length;
+        final updated = List<TrackItem>.of(tracks);
         final existing = tracks.map((t) => t.path).toSet();
         for (final path in paths) {
           final absolute = p.normalize(p.absolute(path));
@@ -267,13 +291,14 @@ class PlayerController extends ChangeNotifier {
             continue;
           }
           if (await File(absolute).exists()) {
-            tracks.add(TrackItem(absolute, p.basename(absolute)));
+            updated.add(TrackItem(absolute, p.basename(absolute)));
           }
         }
-        if (tracks.length == start) {
+        if (updated.length == start) {
           error = 'No new supported audio files were found.';
           return;
         }
+        await _publishQueue(updated);
         if (autoplay) await _loadIndex(start);
       });
   Future<void> addFolder(String path) async {
@@ -296,17 +321,11 @@ class PlayerController extends ChangeNotifier {
 
   Future<void> remove(int index) => _run(() async {
         if (index < 0 || index >= tracks.length) return;
-        if (index == currentIndex) {
-          playback = await backend.stop();
-          currentIndex = -1;
-        } else if (index < currentIndex) {
-          currentIndex--;
-        }
-        tracks.removeAt(index);
+        final updated = List<TrackItem>.of(tracks)..removeAt(index);
+        await _publishQueue(updated);
       });
   Future<void> clear() => _run(() async {
-        playback = await backend.stop();
-        tracks.clear();
+        await _publishQueue([]);
         currentIndex = -1;
       });
   Future<void> reorder(int oldIndex, int newIndex) => _run(() async {
@@ -316,11 +335,10 @@ class PlayerController extends ChangeNotifier {
             newIndex > tracks.length) {
           return;
         }
-        final current = currentIndex >= 0 ? tracks[currentIndex] : null;
+        final updated = List<TrackItem>.of(tracks);
         if (newIndex > oldIndex) newIndex--;
-        final track = tracks.removeAt(oldIndex);
-        tracks.insert(newIndex, track);
-        currentIndex = current == null ? -1 : tracks.indexOf(current);
+        updated.insert(newIndex, updated.removeAt(oldIndex));
+        await _publishQueue(updated);
       });
   void setSkin(String? path) {
     skinPath = path;
@@ -341,17 +359,11 @@ class PlayerController extends ChangeNotifier {
     scheduleSave();
   }
 
-  void toggleShuffle() {
-    shuffle = !shuffle;
-    _notify();
-    scheduleSave();
-  }
+  Future<void> toggleShuffle() =>
+      _run(() => _publishQueue(List<TrackItem>.of(tracks), shuffled: !shuffle));
 
-  void toggleRepeat() {
-    repeat = !repeat;
-    _notify();
-    scheduleSave();
-  }
+  Future<void> toggleRepeat() =>
+      _run(() => _publishQueue(List<TrackItem>.of(tracks), repeated: !repeat));
 
   void dismissError() {
     error = null;
@@ -378,7 +390,7 @@ class PlayerController extends ChangeNotifier {
         final nextPreamp =
             reset ? 0.0 : (preampDb ?? preamp).clamp(-12.0, 12.0);
         final nextEnabled = enabled ?? eqEnabled;
-        playback = await backend.equalizer(nextEnabled, nextPreamp, nextBands);
+        _adopt(await backend.equalizer(nextEnabled, nextPreamp, nextBands));
         bands = nextBands;
         preamp = nextPreamp;
         eqEnabled = nextEnabled;

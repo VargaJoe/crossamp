@@ -18,6 +18,9 @@ pub(crate) enum Command {
     Stop,
     Seek(u64),
     Volume(f64),
+    Queue(crate::gapless::Queue),
+    Next,
+    Previous,
     Snapshot,
     Visualizer(mpsc::Sender<Vec<f32>>),
     Equalizer {
@@ -84,6 +87,8 @@ struct Engine {
     snapshot: PlayerSnapshot,
     equalizer: Arc<Mutex<EqSettings>>,
     visualizer: crate::visualizer::Analyzer,
+    queue: crate::gapless::Queue,
+    gapless: Option<crate::gapless::Control>,
 }
 
 impl Engine {
@@ -124,7 +129,7 @@ impl Engine {
                 let decoder = open_decoder(&path)?;
                 let duration_ms = decoder.total_duration().map(millis).unwrap_or(0);
                 self.ensure_output()?;
-                self.replace_source(decoder);
+                self.replace_source(&path, decoder, 0)?;
                 self.snapshot.path = path.clone();
                 self.snapshot.title = track_title(&path);
                 self.snapshot.duration_ms = duration_ms;
@@ -151,6 +156,7 @@ impl Engine {
                 // Clearing is immediate and also succeeds if the original file
                 // has subsequently disappeared. Reopen only on the next play.
                 self.player.take();
+                self.gapless.take();
                 self.snapshot.position_ms = 0;
                 self.snapshot.status = "stopped".into();
             }
@@ -158,13 +164,13 @@ impl Engine {
                 self.require_track()?;
                 let target = bounded_position(position_ms, self.snapshot.duration_ms);
                 let resume = self.snapshot.status == "playing";
-                if self.player.is_none() || self.snapshot.status == "ended" {
-                    self.reload()?;
-                }
+                // Seek and reopen off the device callback, invalidating all
+                // prepared successors without relying on Rodio's callback seek.
+                let path = self.snapshot.path.clone();
+                let decoder = open_decoder(&path)?;
+                self.ensure_output()?;
+                self.replace_source(&path, decoder, target)?;
                 let player = self.player.as_ref().unwrap();
-                player
-                    .try_seek(Duration::from_millis(target))
-                    .context("This audio file could not seek to the requested position")?;
                 self.snapshot.position_ms = target;
                 if self.snapshot.duration_ms > 0 && target == self.snapshot.duration_ms {
                     player.pause();
@@ -196,11 +202,41 @@ impl Engine {
                     player.set_volume(volume as f32);
                 }
             }
+            Command::Queue(queue) => {
+                crate::gapless::validate_queue(&queue)?;
+                if let Some(control) = &self.gapless {
+                    control.set_queue(queue.clone());
+                    self.refresh();
+                }
+                self.queue = queue;
+            }
+            Command::Next | Command::Previous => {
+                let previous = matches!(command, Command::Previous);
+                let mut random = std::time::SystemTime::now()
+                    .duration_since(std::time::UNIX_EPOCH)
+                    .unwrap_or_default()
+                    .as_nanos() as u64
+                    | 1;
+                if let Some(path) = self
+                    .queue
+                    .select(&self.snapshot.path, previous, &mut random)
+                {
+                    let decoder = open_decoder(&path)?;
+                    self.ensure_output()?;
+                    self.replace_source(&path, decoder, 0)?;
+                    self.snapshot.path = path.clone();
+                    self.snapshot.title = track_title(&path);
+                    self.snapshot.position_ms = 0;
+                    self.player.as_ref().unwrap().play();
+                    self.snapshot.status = "playing".into();
+                }
+            }
         }
         if self.snapshot.status != "playing" {
             self.visualizer.capture.reset();
         }
         self.snapshot.error = None;
+        self.refresh();
         Ok(self.snapshot.clone())
     }
 
@@ -211,22 +247,32 @@ impl Engine {
         Ok(())
     }
 
-    fn replace_source(&mut self, decoder: Decoder<BufReader<File>>) {
+    fn replace_source(
+        &mut self,
+        path: &str,
+        decoder: Decoder<BufReader<File>>,
+        position_ms: u64,
+    ) -> Result<()> {
+        let (source, control) =
+            crate::gapless::Stream::prepare(path, decoder, self.queue.clone(), position_ms)?;
         let player = Player::connect_new(self.output.as_ref().unwrap().mixer());
         player.pause();
         player.set_volume(self.snapshot.volume as f32);
         self.visualizer.capture = Arc::default();
         player.append(crate::visualizer::Analyzed::new(
-            Equalized::new(decoder, self.equalizer.clone()),
+            Equalized::new(source, self.equalizer.clone()),
             self.visualizer.capture.clone(),
         ));
         self.player = Some(player);
+        self.gapless = Some(control);
+        Ok(())
     }
 
     fn reload(&mut self) -> Result<()> {
         let decoder = open_decoder(&self.snapshot.path)?;
         self.ensure_output()?;
-        self.replace_source(decoder);
+        let path = self.snapshot.path.clone();
+        self.replace_source(&path, decoder, 0)?;
         self.snapshot.position_ms = 0;
         Ok(())
     }
@@ -239,13 +285,32 @@ impl Engine {
             .and_then(|mut slot| slot.take());
         if let Some(error) = error {
             self.player.take();
+            self.gapless.take();
             self.output.take();
             self.snapshot.status = "stopped".into();
             self.snapshot.position_ms = 0;
             self.snapshot.error = Some(error);
             return;
         }
-        if let Some(player) = &self.player {
+        if let Some(control) = &self.gapless {
+            let view = control.view();
+            self.snapshot.path = view.path;
+            self.snapshot.title = track_title(&self.snapshot.path);
+            self.snapshot.duration_ms = view.duration_ms;
+            self.snapshot.position_ms = bounded_position(view.position_ms, view.duration_ms);
+            if view.stopped {
+                self.player.take();
+                self.gapless.take();
+                self.snapshot.status = "stopped".into();
+                self.snapshot.position_ms = 0;
+            } else if view.ended {
+                self.snapshot.status = "ended".into();
+                self.snapshot.error = view.error;
+                if self.snapshot.duration_ms > 0 {
+                    self.snapshot.position_ms = self.snapshot.duration_ms;
+                }
+            }
+        } else if let Some(player) = &self.player {
             if self.snapshot.status == "playing" {
                 if player.empty() {
                     self.snapshot.status = "ended".into();
@@ -281,7 +346,7 @@ fn track_title(path: &str) -> String {
         .into_owned()
 }
 
-fn open_decoder(path: &str) -> Result<Decoder<BufReader<File>>> {
+pub(crate) fn open_decoder(path: &str) -> Result<Decoder<BufReader<File>>> {
     let path = Path::new(path);
     if !path.is_absolute() {
         bail!("Choose an absolute local audio file path");
@@ -295,7 +360,12 @@ fn open_decoder(path: &str) -> Result<Decoder<BufReader<File>>> {
     {
         bail!("Audio path must point to a regular file");
     }
-    Decoder::try_from(file)
+    let len = file.metadata()?.len();
+    Decoder::builder()
+        .with_data(BufReader::new(file))
+        .with_byte_len(len)
+        .with_gapless(true)
+        .build()
         .context("Cannot decode audio; use a valid MP3, FLAC, WAV, or OGG Vorbis file")
 }
 

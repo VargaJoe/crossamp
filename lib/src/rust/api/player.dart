@@ -31,6 +31,20 @@ Future<PlayerSnapshot> playerSetVolume({required double volume}) =>
 Future<PlayerSnapshot> playerSnapshot() =>
     RustLib.instance.api.crateApiPlayerPlayerSnapshot();
 
+/// Publish the editable queue. Native playback owns automatic progression.
+Future<PlayerSnapshot> playerSetQueue(
+        {required List<String> paths,
+        required bool shuffle,
+        required bool repeat}) =>
+    RustLib.instance.api.crateApiPlayerPlayerSetQueue(
+        paths: paths, shuffle: shuffle, repeat: repeat);
+
+Future<PlayerSnapshot> playerNext() =>
+    RustLib.instance.api.crateApiPlayerPlayerNext();
+
+Future<PlayerSnapshot> playerPrevious() =>
+    RustLib.instance.api.crateApiPlayerPlayerPrevious();
+
 /// Configure the ten classic frequency bands (60, 170, 310, 600, 1000,
 /// 3000, 6000, 12000, 14000, 16000 Hz). Gains must be within -12..12 dB.
 Future<PlayerSnapshot> playerSetEqualizer(

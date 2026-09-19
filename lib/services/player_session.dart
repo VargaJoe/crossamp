@@ -463,10 +463,10 @@ class PlayerSession extends ChangeNotifier with WindowListener {
           await owner!.clear();
           break;
         case 'shuffle':
-          owner!.toggleShuffle();
+          await owner!.toggleShuffle();
           break;
         case 'repeat':
-          owner!.toggleRepeat();
+          await owner!.toggleRepeat();
           break;
         case 'scale':
           owner!.setScale((args['value'] as num).toDouble());
