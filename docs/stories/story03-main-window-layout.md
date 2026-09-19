@@ -1,7 +1,7 @@
 # Story 03 – Main Window Layout
 
 **Phase:** 1 – Classic Foundation (MVP)  
-**Status:** In progress  
+**Status:** Partial — Windows UI implemented; reference/Linux validation pending
 **Priority:** Critical  
 **Depends on:** Story 01, Story 02
 
@@ -11,6 +11,16 @@
 > As a user, I want to load a .wsz skin file so that the player looks exactly like classic Winamp, with all controls positioned at their original pixel coordinates.
 
 ---
+
+## Verified state — 2026-09-19
+
+**Implemented:** Classic main/EQ/playlist windows, sprites, transport regions, marquee, shade and 1x/2x scale are implemented and tested on Windows.
+
+**Remaining / scope:** Six-skin visual inspection is recorded, but exact Winamp-reference comparison and Linux rendering validation remain open.
+
+**Evidence:** `lib/ui/skin/skin_panels.dart`, `lib/ui/skin/sprite_atlas.dart`, `lib/services/player_session.dart`, `integration_test/skin_validation_test.dart`. See [roadmap](../implementation-tasks.md), [recovery validation](../classic-player-recovery.md) and [spectrum validation](../spectrum-analyzer.md).
+
+Acceptance criteria below retain the original target; a working Windows core does not imply every criterion/platform is complete. Technical notes are the original proposal where the current implementation above differs.
 
 ## Acceptance Criteria
 1. The main window is exactly **275×116 logical pixels** (non-resizable by default).
@@ -66,14 +76,16 @@ MainWindow (275×116 Stack)
 ---
 
 ## Tasks
-- [x] Add `window_manager` dependency and configure fixed window size
-- [x] Create `WinampCoords` constants file
-- [x] Implement `MainWindow` widget with `Stack` layout
-- [x] Implement `SkinBackground` widget (renders `main.bmp`)
-- [x] Implement `TitleBar` with drag-to-move and close button
-- [x] Implement `TimeDisplay` using digit sprites
-- [x] Implement `TrackTitleMarquee` (auto-scrolling)
-- [ ] Verify pixel accuracy against Winamp 2.x screenshot references
+
+- [x] 3.1: Fixed logical window dimensions via window_manager
+- [x] 3.2: Classic coordinates and sprite atlas
+- [x] 3.3: ClassicMainPanel Stack layout in MainWindowPage
+- [x] 3.4: Skin background painting
+- [x] 3.5: Window drag and close controls
+- [x] 3.6: Sprite digit time display
+- [x] 3.7: Track title marquee
+- [ ] 3.8: Exact Winamp reference comparison (validation pending)
+- [ ] 3.9: Linux desktop rendering validation (validation pending)
 
 ---
 

@@ -1,7 +1,7 @@
 # Story 11 – Android Mobile Port
 
 **Phase:** 3 – AI & Mobile Port  
-**Status:** Not started  
+**Status:** Partial — Android scaffold only; phone app unvalidated
 **Priority:** Medium  
 **Depends on:** Story 04, Story 05
 
@@ -11,6 +11,16 @@
 > As a user, I want to use CrossAmp on my Android phone with a touch-optimized version of the Winamp skin so that I get the same nostalgic experience on mobile.
 
 ---
+
+## Verified state — 2026-09-19
+
+**Implemented:** Flutter Android project and Cargokit/NDK wiring exist.
+
+**Remaining / scope:** No validated phone APK/runtime; mobile navigation must replace desktop auxiliary windows. Touch layout, audio focus/background service/media controls, file access, device tests and APK-size measurement remain open. Android 10/12/14 below are the original test targets, not a current support guarantee.
+
+**Evidence:** `android/`, `rust_builder/android/build.gradle`, `lib/main.dart`, `lib/services/player_session.dart` (`_syncPanels`). See [roadmap](../implementation-tasks.md), [recovery validation](../classic-player-recovery.md) and [spectrum validation](../spectrum-analyzer.md).
+
+Acceptance criteria below retain the original target; a working Windows core does not imply every criterion/platform is complete. Technical notes are the original proposal where the current implementation above differs.
 
 ## Acceptance Criteria
 1. The app builds and runs on Android 10+ (API 29+).
@@ -55,14 +65,15 @@
 ---
 
 ## Tasks
-- [ ] Add Android as a Flutter target (`flutter create --platforms=android .`)
-- [ ] Set up `cargo-ndk` for Rust cross-compilation to ARM
-- [ ] Implement adaptive scale logic in `MainWindow`
-- [ ] Integrate `audio_service` for background playback
-- [ ] Implement `AudioHandler` delegating to `PlayerService`
-- [ ] Configure `AndroidManifest.xml` permissions and foreground service
-- [ ] Manual test on Android 10, 12, and 14 (emulator acceptable for 10/12)
-- [ ] Measure and optimize APK size
+
+- [x] 11.1: Android Flutter target scaffold
+- [ ] 11.2: Cargokit/NDK wiring exists; ARM build unvalidated (partial)
+- [ ] 11.3: Phone layout/navigation and touch adaptation
+- [ ] 11.4: Background audio service
+- [ ] 11.5: Media-session controls/AudioHandler
+- [ ] 11.6: Media/file access and foreground-service manifest setup
+- [ ] 11.7: Android device/version validation (validation pending)
+- [ ] 11.8: APK size measurement/optimization (validation pending)
 
 ---
 

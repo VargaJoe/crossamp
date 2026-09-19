@@ -12,6 +12,16 @@
 
 ---
 
+## Verified state — 2026-09-19
+
+**Implemented:** PCM spectrum, skin palette, peak hold, lifecycle handling and Windows Release performance checks are complete.
+
+**Remaining / scope:** Scope is Windows; finite FFT bass resolution, host-specific CPU measurement and timeline-versus-physical-latency limits are documented in the spectrum handoff.
+
+**Evidence:** [Spectrum handoff](../spectrum-analyzer.md). See [roadmap](../implementation-tasks.md), [recovery validation](../classic-player-recovery.md) and [spectrum validation](../spectrum-analyzer.md).
+
+Acceptance criteria below retain the original target; a working Windows core does not imply every criterion/platform is complete. Technical notes are the original proposal where the current implementation above differs.
+
 ## Acceptance Criteria
 1. The spectrum analyzer renders in the **75×16 px** area of the main window (Winamp standard position).
 2. It displays **20 frequency bars** covering the audible range (20 Hz – 20 kHz, log scale).
@@ -45,14 +55,15 @@
 ---
 
 ## Tasks
-- [x] Rust: add `rustfft` crate, implement FFT processing in audio thread
-- [x] Rust: implement 20-band log mapping from FFT bins
-- [x] Rust: expose `visualizer_get_bands()` bridge function
-- [x] Rust: parse `viscolor.txt` in `skin_engine`
-- [x] Flutter: implement `SpectrumAnalyzer` `CustomPainter`
-- [x] Flutter: wire display `Ticker` with bounded bridge polling
-- [x] Flutter: implement peak-hold decay logic
-- [x] Performance test: measure CPU delta with analyzer running
+
+- [x] 7.1: Rust: `rustfft` + Hann FFT on audio owner; bounded callback capture
+- [x] 7.2: Rust: 20-band log-spaced mapping from FFT bins
+- [x] 7.3: Rust: `visualizer_get_bands()` bridge function
+- [x] 7.4: Rust: `viscolor.txt` parser in `skin_engine`
+- [x] 7.5: Flutter: `SpectrumAnalyzer` `CustomPainter`
+- [x] 7.6: Flutter: display `Ticker` + bounded ~30 Hz polling
+- [x] 7.7: Flutter: peak-hold decay logic
+- [x] 7.8: Performance test: CPU delta measurement
 
 ---
 

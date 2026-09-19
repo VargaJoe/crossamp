@@ -1,7 +1,7 @@
 # Story 06 – Gapless Playback & 10-Band Equalizer
 
 **Phase:** 2 – Modern Audio & Streaming  
-**Status:** Not started  
+**Status:** Partial — EQ implemented; gapless and presets missing
 **Priority:** High  
 **Depends on:** Story 04, Story 05
 
@@ -11,6 +11,16 @@
 > As a user, I want gapless playback between tracks and a 10-band equalizer so that my listening experience is smooth and customizable.
 
 ---
+
+## Verified state — 2026-09-19
+
+**Implemented:** Ten real EQ bands, preamp, on/off, skin controls and current-setting persistence work.
+
+**Remaining / scope:** No gapless scheduling/preload or transition test exists: queue advancement currently waits for the 250-ms Flutter status poll after EOF. Named preset save/load is missing; saving current settings is not preset support.
+
+**Evidence:** `native/audio_engine/src/player.rs` (`Equalized`), `lib/services/player_controller.dart` (`pollNow`, `setEqualizer`), `lib/ui/skin/skin_panels.dart`. See [roadmap](../implementation-tasks.md), [recovery validation](../classic-player-recovery.md) and [spectrum validation](../spectrum-analyzer.md).
+
+Acceptance criteria below retain the original target; a working Windows core does not imply every criterion/platform is complete. Technical notes are the original proposal where the current implementation above differs.
 
 ## Acceptance Criteria
 1. Transitions between consecutive playlist tracks produce **no audible gap** (< 5 ms silence).
@@ -50,14 +60,15 @@
 ---
 
 ## Tasks
-- [ ] Rust: implement double-buffer gapless track pre-decoding
-- [ ] Rust: implement 10-band biquad EQ filter chain
-- [ ] Rust: expose EQ control bridge API
-- [ ] Flutter: implement `EQWindow` widget (275×116, skin-accurate)
-- [ ] Flutter: implement 10 vertical band sliders + preamp slider
-- [ ] Flutter: implement preset save/load (JSON in app documents dir)
-- [ ] Flutter: EQ on/off toggle wired to Rust backend
-- [ ] Integration test: gapless transition between two test tracks
+
+- [ ] 6.1: Gapless next-track preparation and native transition
+- [x] 6.2: Ten-band biquad EQ
+- [x] 6.3: EQ/preamp/enabled bridge API
+- [x] 6.4: Separate skinned EQ panel
+- [x] 6.5: Ten band sliders and preamp
+- [ ] 6.6: Named EQ preset save/load
+- [ ] 6.7: Measured gapless transition integration test
+- [x] 6.8: EQ on/off and current-setting persistence
 
 ---
 

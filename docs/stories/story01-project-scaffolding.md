@@ -1,7 +1,7 @@
 # Story 01 – Project Scaffolding
 
 **Phase:** 1 – Classic Foundation (MVP)  
-**Status:** Done ✅  
+**Status:** Partial — scaffolding implemented; platform validation pending
 **Priority:** Critical (blocks everything else)
 
 ---
@@ -10,6 +10,16 @@
 > As a developer, I need a working Flutter Desktop project with a Rust backend bridge so that subsequent features can be built on a solid, reproducible foundation.
 
 ---
+
+## Verified state — 2026-09-19
+
+**Implemented:** Flutter targets, three Rust crates, bridge ping and Windows build/test workflow exist.
+
+**Remaining / scope:** Linux launch and clean-clone validation across the original targets are not evidenced. Android scaffold is not a validated Android app.
+
+**Evidence:** `lib/main.dart`, `native/Cargo.toml`, `native/audio_engine/src/api/simple.rs`, `tests/run-tests.ps1`. See [roadmap](../implementation-tasks.md), [recovery validation](../classic-player-recovery.md) and [spectrum validation](../spectrum-analyzer.md).
+
+Acceptance criteria below retain the original target; a working Windows core does not imply every criterion/platform is complete. Technical notes are the original proposal where the current implementation above differs.
 
 ## Acceptance Criteria
 1. `flutter create --template=app cross_amp` produces a buildable project targeting Windows, Linux, and Android.
@@ -46,11 +56,13 @@
 ---
 
 ## Tasks
-- [ ] Run `flutter create` with multi-platform flags
-- [ ] Initialize Rust workspace with three crates (stubs OK for non-audio crates)
-- [ ] Add `flutter_rust_bridge` dependency to `pubspec.yaml` and `Cargo.toml`
-- [ ] Implement `ping() -> String` in Rust, call from Flutter, verify output in console
-- [ ] Add `flutter test` and `cargo test` to project README
+
+- [x] 1.1: Flutter platform project scaffolds
+- [x] 1.2: Three-crate Rust workspace
+- [x] 1.3: Flutter Rust Bridge integration
+- [x] 1.4: Rust/Flutter ping smoke test
+- [x] 1.5: Document build/test commands
+- [ ] 1.6: Linux launch and original-target clean-clone validation (validation pending)
 
 ---
 

@@ -1,7 +1,7 @@
 # Story 02 – WSZ Skin Parser
 
 **Phase:** 1 – Classic Foundation (MVP)  
-**Status:** Done ✅  
+**Status:** Partial — parser implemented; remaining acceptance checks pending
 **Priority:** Critical  
 **Depends on:** Story 01
 
@@ -11,6 +11,16 @@
 > As a developer, I need a Skin Parser that extracts .bmp files from a .wsz archive and maps them to named asset slots, so that the UI can render classic Winamp skins pixel-perfectly.
 
 ---
+
+## Verified state — 2026-09-19
+
+**Implemented:** Bounded WSZ decoding, generated sprite fallbacks, Flutter image cache/provider and parser tests exist; six local skins were inspected in Windows integration.
+
+**Remaining / scope:** The original under-200-ms parser criterion has no recorded benchmark. Compatibility is limited by archive/image safety limits and tested fixtures, not every possible valid ZIP. The original missing-bitmap warning-log criterion is not evidenced.
+
+**Evidence:** `native/skin_engine/src/parser.rs`, `native/skin_engine/src/fallback.rs`, `lib/services/skin_service.dart`. See [roadmap](../implementation-tasks.md), [recovery validation](../classic-player-recovery.md) and [spectrum validation](../spectrum-analyzer.md).
+
+Acceptance criteria below retain the original target; a working Windows core does not imply every criterion/platform is complete. Technical notes are the original proposal where the current implementation above differs.
 
 ## Acceptance Criteria
 1. Rust `skin_engine` crate can open any valid `.wsz` file (ZIP archive renamed to `.wsz`).
@@ -64,12 +74,15 @@ The canonical sprite sheet layout is documented in the [Winamp Skin Archive](htt
 ---
 
 ## Tasks
-- [ ] Add `zip` and `image` crates to `skin_engine/Cargo.toml`
-- [ ] Implement `SkinAsset` enum and ZIP extraction in `parser.rs`
-- [ ] Implement fallback bitmap generation (solid-color placeholder)
-- [ ] Expose `load_skin(path: String) -> SkinData` via bridge API
-- [ ] Write unit tests for extraction (test with a known `.wsz` fixture)
-- [ ] Flutter: implement `SkinProvider` + `SkinImageCache`
+
+- [x] 2.1: ZIP/image dependencies
+- [x] 2.2: Bounded SkinAsset extraction
+- [x] 2.3: Generated sprite fallback bitmaps
+- [x] 2.4: Skin load bridge API
+- [x] 2.5: Parser unit tests and local WSZ fixture coverage
+- [x] 2.6: Flutter SkinProvider / SkinImageCache
+- [ ] 2.7: Measure original 500 KB / under 200 ms parser target (validation pending)
+- [ ] 2.8: Verify original missing-bitmap warning-log requirement (validation pending)
 
 ---
 
