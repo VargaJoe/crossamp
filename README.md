@@ -2,6 +2,8 @@
 
 A Flutter + Rust music player rebuilding the classic Winamp 2.x desktop experience.
 
+Current feature status and open acceptance work: [Implementation roadmap](docs/implementation-tasks.md).
+
 ## Current desktop milestone
 
 - Classic `.wsz` skins on separate main, equalizer and playlist windows.
@@ -49,7 +51,7 @@ This checks analysis, Flutter unit/widget tests and Rust workspace tests, stoppi
 - `native/audio_engine/src/player.rs`: streaming playback and equalizer.
 - `native/skin_engine/src/parser.rs`: bounded WSZ archive decoding.
 
-The repository's earlier architecture and story documents include planned capabilities; the recovery and spectrum handoffs describe the current implementation status. PRs target `develop`; Joe promotes `main` manually after validation.
+The roadmap and each story distinguish implemented behavior from remaining acceptance work; recovery and spectrum handoffs hold validation evidence. PRs target `develop`; Joe promotes `main` manually after validation.
 
 ## Android status
 

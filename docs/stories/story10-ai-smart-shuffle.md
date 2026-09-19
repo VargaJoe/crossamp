@@ -1,7 +1,7 @@
 # Story 10 – AI Smart Shuffle
 
 **Phase:** 3 – AI & Mobile Port  
-**Status:** Not started  
+**Status:** Not started
 **Priority:** Low  
 **Depends on:** Story 05, Story 09
 
@@ -11,6 +11,16 @@
 > As a user, I want an AI-generated "Smart Shuffle" based on my listening habits and mood so that the next track always feels like a good choice.
 
 ---
+
+## Verified state — 2026-09-19
+
+**Implemented:** Ordinary random shuffle exists.
+
+**Remaining / scope:** AI selection, feature extraction, embeddings, mood input and evaluation are not implemented. Random shuffle does not complete this story.
+
+**Evidence:** `lib/services/player_controller.dart`, `native/ai_engine/src/lib.rs`. See [roadmap](../implementation-tasks.md), [recovery validation](../classic-player-recovery.md) and [spectrum validation](../spectrum-analyzer.md).
+
+Acceptance criteria below retain the original target; a working Windows core does not imply every criterion/platform is complete. Technical notes are the original proposal where the current implementation above differs.
 
 ## Acceptance Criteria
 1. A **Smart Shuffle** toggle is available in the playlist window (distinct from random shuffle).
@@ -51,15 +61,16 @@ pub fn smart_shuffle_update_history(played_path: String, was_skipped: bool);
 ---
 
 ## Tasks
-- [ ] Research and select lightweight ONNX embedding model (< 50 MB)
-- [ ] Rust: implement track feature extraction (BPM, energy from PCM)
-- [ ] Rust: implement cosine similarity ranking
-- [ ] Rust: integrate mood text embedding via sentence transformer ONNX model
-- [ ] Rust: implement history and skip tracking
-- [ ] Flutter: implement `SmartShuffleService`
-- [ ] Flutter: Smart Shuffle toggle + mood prompt UI
-- [ ] Flutter: "AI Pick" badge on now-playing
-- [ ] Evaluation: subjective test with 50+ track library
+
+- [ ] 10.1: Research & select ONNX embedding model (< 50 MB)
+- [ ] 10.2: Rust: track feature extraction (BPM, energy)
+- [ ] 10.3: Rust: cosine similarity ranking
+- [ ] 10.4: Rust: mood text embedding (sentence transformer)
+- [ ] 10.5: Rust: history and skip tracking
+- [ ] 10.6: Flutter: `SmartShuffleService`
+- [ ] 10.7: Flutter: Smart Shuffle toggle + mood prompt UI
+- [ ] 10.8: Flutter: "AI Pick" badge on now-playing
+- [ ] 10.9: Subjective evaluation with 50+ tracks
 
 ---
 

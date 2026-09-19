@@ -1,7 +1,7 @@
 # Story 08 – Streaming Service Integration
 
 **Phase:** 2 – Modern Audio & Streaming  
-**Status:** Not started  
+**Status:** Not started
 **Priority:** Medium  
 **Depends on:** Story 05
 
@@ -11,6 +11,16 @@
 > As a user, I want to connect my YouTube Music or Spotify account so that I can play streams directly within the CrossAmp skin alongside my local library.
 
 ---
+
+## Verified state — 2026-09-19
+
+**Implemented:** No streaming service implementation exists.
+
+**Remaining / scope:** OAuth, provider-specific playback feasibility, queue integration and token storage remain future work. Technical notes below are proposals requiring revalidation before implementation.
+
+**Evidence:** `pubspec.yaml`, `lib/services/`, `native/audio_engine/src/`. See [roadmap](../implementation-tasks.md), [recovery validation](../classic-player-recovery.md) and [spectrum validation](../spectrum-analyzer.md).
+
+Acceptance criteria below retain the original target; a working Windows core does not imply every criterion/platform is complete. Technical notes are the original proposal where the current implementation above differs.
 
 ## Acceptance Criteria
 1. User can authenticate with **Spotify** via OAuth 2.0 PKCE flow (browser redirect).
@@ -57,15 +67,15 @@ Concrete implementations: `SpotifyService`, `YouTubeMusicService`.
 ---
 
 ## Tasks
-- [ ] Register OAuth app on Spotify Developer Dashboard and Google Console
-- [ ] Set up custom URI scheme on all platforms
-- [ ] Implement `SpotifyService` with PKCE auth + playlist fetch
-- [ ] Implement `YouTubeMusicService` with OAuth + stream URL resolution
-- [ ] Integrate `flutter_secure_storage` for token storage
-- [ ] Flutter: extend `PlaylistWindow` with Streaming section
-- [ ] Flutter: show streaming track metadata in skin UI
-- [ ] Flutter: handle offline/token-expired error states gracefully
-- [ ] Document ToS limitations in README
+
+- [ ] 8.1: Register OAuth apps (Spotify + Google Console)
+- [ ] 8.2: Custom URI scheme on all platforms
+- [ ] 8.3: `SpotifyService` (PKCE auth + playlist fetch)
+- [ ] 8.4: `YouTubeMusicService` (OAuth + stream URL)
+- [ ] 8.5: `flutter_secure_storage` for token storage
+- [ ] 8.6: Extend `PlaylistWindow` with Streaming section
+- [ ] 8.7: Show streaming metadata in skin UI
+- [ ] 8.8: Offline / token-expired error handling
 
 ---
 

@@ -1,7 +1,7 @@
 # Story 04 – Basic Audio Playback
 
 **Phase:** 1 – Classic Foundation (MVP)  
-**Status:** Not started  
+**Status:** Partial — Windows playback validated; Linux validation pending
 **Priority:** Critical  
 **Depends on:** Story 01, Story 03
 
@@ -11,6 +11,16 @@
 > As a user, I want to play local MP3 files with basic controls (Play, Pause, Stop, Seek, Volume) so that I can listen to my music collection.
 
 ---
+
+## Verified state — 2026-09-19
+
+**Implemented:** Real MP3/FLAC/WAV/OGG playback, file picking, transport, seeking, output volume and time display are implemented; Windows device/E2E and Release evidence is recorded.
+
+**Remaining / scope:** Linux playback and physical input/audio checks there remain unvalidated. Filename-based titles satisfy the filename fallback; ID3 extraction is not implemented.
+
+**Evidence:** `native/audio_engine/src/player.rs`, `native/audio_engine/src/api/player.rs`, `lib/services/player_controller.dart`. See [roadmap](../implementation-tasks.md), [recovery validation](../classic-player-recovery.md) and [spectrum validation](../spectrum-analyzer.md).
+
+Acceptance criteria below retain the original target; a working Windows core does not imply every criterion/platform is complete. Technical notes are the original proposal where the current implementation above differs.
 
 ## Acceptance Criteria
 1. User can open a single MP3 or FLAC file via a native file-picker dialog.
@@ -83,16 +93,18 @@ Use `CustomPaint` or `ClipRect`+`Positioned` to extract sprites.
 ---
 
 ## Tasks
-- [ ] Add `rodio`, `symphonia`, `id3` crates to `audio_engine/Cargo.toml`
-- [ ] Implement `Player` state machine in Rust (`player.rs`)
-- [ ] Implement bridge API functions in `api.rs`
-- [ ] Flutter: implement `PlayerService` singleton
-- [ ] Flutter: implement `ControlButtons` widget with sprite extraction
-- [ ] Flutter: implement `PositionBar` (seekable slider)
-- [ ] Flutter: implement `VolumeBar` (vertical slider mapped to volume)
-- [ ] Integrate `file_picker` and wire up open-file action
-- [ ] Wire position polling timer to `TimeDisplay` and `PositionBar`
-- [ ] Manual test: play, pause, seek, stop on MP3 and FLAC files
+
+- [x] 4.1: Rodio codecs for supported local formats (no separate ID3 integration)
+- [x] 4.2: Rust audio-owner playback state
+- [x] 4.3: Load/play/pause/stop/seek/volume bridge
+- [x] 4.4: PlayerController + NativeAudioBackend (replaces planned singleton)
+- [x] 4.5: Sprite transport buttons
+- [x] 4.6: Seek slider
+- [x] 4.7: Classic horizontal volume slider
+- [x] 4.8: Native file picker action
+- [x] 4.9: 250-ms status polling for time/seek UI
+- [x] 4.10: Windows device/Release and user-confirmed recovery checks
+- [ ] 4.11: Linux playback validation (validation pending)
 
 ---
 

@@ -1,117 +1,181 @@
-# CrossAmp – Implementation Tasks
+# CrossAmp — Implementation Roadmap
 
-Progress tracker for all stories and tasks. Update this file as work progresses.
+Reconciled on **2026-09-19** against `develop` at `5a02042` (recovery #4 and visualizer #5 merged). This is the current status inventory; original acceptance targets remain in each story. No new feature was implemented during this audit.
 
-Current implemented behavior and platform limits: [classic player recovery](classic-player-recovery.md) and [spectrum analyzer](spectrum-analyzer.md). Older story checklists describe the original plan, not release guarantees.
+**Story status:** Partial means an implemented subset exists but the full original acceptance scope is not complete. Done is explicitly platform-scoped. Validation pending is not a failed test.
 
-**Legend:** ⬜ Not started | 🔄 In progress | ✅ Done | ❌ Blocked
+**Task legend:** ✅ implemented/evidenced | 🔄 partial implementation | ⬜ not implemented | 🔎 validation not evidenced | ↪ original design superseded by the documented implementation.
 
----
+## At a glance
 
-## Phase 1: Classic Foundation (MVP)
+| Story | Current status | Main remaining work |
+|---|---|---|
+| [Story 01 – Project Scaffolding](stories/story01-project-scaffolding.md) | Scaffold implemented; validation pending | Linux launch and clean-clone platform checks |
+| [Story 02 – WSZ Skin Parser](stories/story02-wsz-skin-parser.md) | Parser implemented; acceptance checks pending | Parser timing, warning-log criterion; bounded compatibility |
+| [Story 03 – Main Window Layout](stories/story03-main-window-layout.md) | Windows UI implemented; validation pending | Exact reference comparison; Linux UI |
+| [Story 04 – Basic Audio Playback](stories/story04-basic-audio-playback.md) | Windows playback validated; Linux pending | Linux playback |
+| [Story 05 – Local Library Management](stories/story05-local-library-management.md) | Partial local library | All-track durations, variable height, scan benchmark |
+| [Story 06 – Gapless Playback & 10-Band Equalizer](stories/story06-gapless-playback-equalizer.md) | Partial: EQ ready | Gapless and named EQ presets |
+| [Story 07 – Spectrum Analyzer Visualizer](stories/story07-spectrum-analyzer.md) | Done — Windows | Other platforms outside validated scope |
+| [Story 08 – Streaming Service Integration](stories/story08-streaming-integration.md) | Not started | Provider feasibility, OAuth and playback integration |
+| [Story 09 – Offline Voice Commands](stories/story09-offline-voice-commands.md) | Not started | Voice recognition and controls |
+| [Story 10 – AI Smart Shuffle](stories/story10-ai-smart-shuffle.md) | Not started | AI selection and evaluation |
+| [Story 11 – Android Mobile Port](stories/story11-android-mobile-port.md) | Scaffold only; Android unvalidated | Mobile UI, build/device validation, background audio |
+
+## Platform validation
+
+| Platform | Evidence / status |
+|---|---|
+| Windows | Recovery playback/window integration and Release checks; Story07 spectrum validation. See handoffs. |
+| Linux | Runner source exists; current runtime/audio validation pending. |
+| macOS | No validated current build/runtime. |
+| Android | Scaffold and Rust build wiring only; mobile app unvalidated. |
+
+## Planning order
+
+Proposed sequence: Story06 gapless playback, then Android's first usable version, then streaming feasibility. These increments are **not started**. Named EQ presets and Story05 gaps remain visible below rather than being silently folded into gapless.
+
+## Detailed tasks
 
 ### Story 01 – Project Scaffolding
-[docs/stories/story01-project-scaffolding.md](stories/story01-project-scaffolding.md)  
-**Status:** ✅ Done
+
+[Story specification](stories/story01-project-scaffolding.md)
+
+**Status:** Partial — scaffolding implemented; platform validation pending
+
+Flutter targets, three Rust crates, bridge ping and Windows build/test workflow exist.
+
+**Remaining:** Linux launch and clean-clone validation across the original targets are not evidenced. Android scaffold is not a validated Android app.
 
 | # | Task | Status |
 |---|---|---|
-| 1.1 | Run `flutter create` with multi-platform flags | ✅ |
-| 1.2 | Initialize Rust workspace with 3 crates | ✅ |
-| 1.3 | Add `flutter_rust_bridge` to pubspec + Cargo | ✅ |
-| 1.4 | Implement `ping()` Rust→Flutter smoke test | ✅ |
-| 1.5 | Document build commands in README | ✅ |
-
----
+| 1.1 | Flutter platform project scaffolds | ✅ |
+| 1.2 | Three-crate Rust workspace | ✅ |
+| 1.3 | Flutter Rust Bridge integration | ✅ |
+| 1.4 | Rust/Flutter ping smoke test | ✅ |
+| 1.5 | Document build/test commands | ✅ |
+| 1.6 | Linux launch and original-target clean-clone validation | 🔎 |
 
 ### Story 02 – WSZ Skin Parser
-[docs/stories/story02-wsz-skin-parser.md](stories/story02-wsz-skin-parser.md)  
-**Status:** ✅ Done
+
+[Story specification](stories/story02-wsz-skin-parser.md)
+
+**Status:** Partial — parser implemented; remaining acceptance checks pending
+
+Bounded WSZ decoding, generated sprite fallbacks, Flutter image cache/provider and parser tests exist; six local skins were inspected in Windows integration.
+
+**Remaining:** The original under-200-ms parser criterion has no recorded benchmark. Compatibility is limited by archive/image safety limits and tested fixtures, not every possible valid ZIP. The original missing-bitmap warning-log criterion is not evidenced.
 
 | # | Task | Status |
 |---|---|---|
-| 2.1 | Add `zip` and `image` crates to `skin_engine` | ✅ |
-| 2.2 | Implement `SkinAsset` enum and ZIP extraction | ✅ |
-| 2.3 | Implement fallback placeholder bitmaps | ✅ |
-| 2.4 | Expose `load_skin(path)` via bridge API | ✅ |
-| 2.5 | Unit tests with known `.wsz` fixture | ✅ |
-| 2.6 | Flutter `SkinProvider` + `SkinImageCache` | ✅ |
-
----
+| 2.1 | ZIP/image dependencies | ✅ |
+| 2.2 | Bounded SkinAsset extraction | ✅ |
+| 2.3 | Generated sprite fallback bitmaps | ✅ |
+| 2.4 | Skin load bridge API | ✅ |
+| 2.5 | Parser unit tests and local WSZ fixture coverage | ✅ |
+| 2.6 | Flutter SkinProvider / SkinImageCache | ✅ |
+| 2.7 | Measure original 500 KB / under 200 ms parser target | 🔎 |
+| 2.8 | Verify original missing-bitmap warning-log requirement | 🔎 |
 
 ### Story 03 – Main Window Layout
-[docs/stories/story03-main-window-layout.md](stories/story03-main-window-layout.md)  
-**Status:** 🔄 In progress
+
+[Story specification](stories/story03-main-window-layout.md)
+
+**Status:** Partial — Windows UI implemented; reference/Linux validation pending
+
+Classic main/EQ/playlist windows, sprites, transport regions, marquee, shade and 1x/2x scale are implemented and tested on Windows.
+
+**Remaining:** Six-skin visual inspection is recorded, but exact Winamp-reference comparison and Linux rendering validation remain open.
 
 | # | Task | Status |
 |---|---|---|
-| 3.1 | Add `window_manager`, configure fixed 275×116 window | ✅ |
-| 3.2 | Create `WinampCoords` constants file | ✅ |
-| 3.3 | Implement `MainWindow` Stack layout | ✅ |
-| 3.4 | Implement `SkinBackground` widget | ✅ |
-| 3.5 | Implement `TitleBar` (draggable + close) | ✅ |
-| 3.6 | Implement `TimeDisplay` (digit sprites) | ✅ |
-| 3.7 | Implement `TrackTitleMarquee` | ✅ |
-| 3.8 | Pixel accuracy verification vs Winamp 2.x reference | ⬜ |
-
----
+| 3.1 | Fixed logical window dimensions via window_manager | ✅ |
+| 3.2 | Classic coordinates and sprite atlas | ✅ |
+| 3.3 | ClassicMainPanel Stack layout in MainWindowPage | ✅ |
+| 3.4 | Skin background painting | ✅ |
+| 3.5 | Window drag and close controls | ✅ |
+| 3.6 | Sprite digit time display | ✅ |
+| 3.7 | Track title marquee | ✅ |
+| 3.8 | Exact Winamp reference comparison | 🔎 |
+| 3.9 | Linux desktop rendering validation | 🔎 |
 
 ### Story 04 – Basic Audio Playback
-[docs/stories/story04-basic-audio-playback.md](stories/story04-basic-audio-playback.md)  
-**Status:** ⬜ Not started
+
+[Story specification](stories/story04-basic-audio-playback.md)
+
+**Status:** Partial — Windows playback validated; Linux validation pending
+
+Real MP3/FLAC/WAV/OGG playback, file picking, transport, seeking, output volume and time display are implemented; Windows device/E2E and Release evidence is recorded.
+
+**Remaining:** Linux playback and physical input/audio checks there remain unvalidated. Filename-based titles satisfy the filename fallback; ID3 extraction is not implemented.
 
 | # | Task | Status |
 |---|---|---|
-| 4.1 | Add `rodio`, `symphonia`, `id3` to `audio_engine` | ⬜ |
-| 4.2 | Implement `Player` state machine in Rust | ⬜ |
-| 4.3 | Implement bridge API (load/play/pause/stop/seek/volume) | ⬜ |
-| 4.4 | Flutter `PlayerService` singleton | ⬜ |
-| 4.5 | `ControlButtons` widget with sprite extraction | ⬜ |
-| 4.6 | `PositionBar` (seekable slider) | ⬜ |
-| 4.7 | `VolumeBar` (vertical slider) | ⬜ |
-| 4.8 | Integrate `file_picker` for open-file action | ⬜ |
-| 4.9 | Position polling timer → `TimeDisplay` + `PositionBar` | ⬜ |
-| 4.10 | Manual test: MP3 + FLAC on Windows and Linux | ⬜ |
-
----
+| 4.1 | Rodio codecs for supported local formats (no separate ID3 integration) | ✅ |
+| 4.2 | Rust audio-owner playback state | ✅ |
+| 4.3 | Load/play/pause/stop/seek/volume bridge | ✅ |
+| 4.4 | PlayerController + NativeAudioBackend (replaces planned singleton) | ✅ |
+| 4.5 | Sprite transport buttons | ✅ |
+| 4.6 | Seek slider | ✅ |
+| 4.7 | Classic horizontal volume slider | ✅ |
+| 4.8 | Native file picker action | ✅ |
+| 4.9 | 250-ms status polling for time/seek UI | ✅ |
+| 4.10 | Windows device/Release and user-confirmed recovery checks | ✅ |
+| 4.11 | Linux playback validation | 🔎 |
 
 ### Story 05 – Local Library Management
-[docs/stories/story05-local-library-management.md](stories/story05-local-library-management.md)  
-**Status:** ⬜ Not started
+
+[Story specification](stories/story05-local-library-management.md)
+
+**Status:** Partial — local queue implemented; library acceptance gaps remain
+
+Recursive folder/file import, skin playlist, double-click play, drag reorder, previous/next and persisted queue/preferences are implemented.
+
+**Remaining:** Playlist height is fixed; durations are discovered when a track is loaded, not scanned for every entry. The 1000-files/5-seconds criterion is unmeasured. Titles use filenames; tagged metadata is not extracted. The planned Rust scan API was replaced by Dart directory enumeration.
 
 | # | Task | Status |
 |---|---|---|
-| 5.1 | Rust: `walkdir` crate + `scan_folder` implementation | ⬜ |
-| 5.2 | Rust: expose `scan_folder` via bridge | ⬜ |
-| 5.3 | Flutter: `LibraryService` with persistence | ⬜ |
-| 5.4 | Flutter: `PlaylistWindow` widget | ⬜ |
-| 5.5 | Drag-and-drop track reordering | ⬜ |
-| 5.6 | Previous/Next navigation wired to playlist | ⬜ |
-| 5.7 | Persist and restore playlist on startup | ⬜ |
-
----
-
-## Phase 2: Modern Audio & Streaming
+| 5.1 | Original Rust walkdir scanner replaced by Dart addFolder | ↪ |
+| 5.2 | Original scan_folder bridge not needed by current design | ↪ |
+| 5.3 | PlayerController recursive folder import and persistence | ✅ |
+| 5.4 | ClassicPlaylistPanel (fixed height; original variable-height target remains) | 🔄 |
+| 5.5 | Drag-and-drop reorder | ✅ |
+| 5.6 | Previous/next navigation | ✅ |
+| 5.7 | Persist/restore queue without startup autoplay | ✅ |
+| 5.8 | Populate duration for every imported track, before loading | ⬜ |
+| 5.9 | Resizable playlist height | ⬜ |
+| 5.10 | Benchmark 1000-file scan against 5-second target | 🔎 |
 
 ### Story 06 – Gapless Playback & 10-Band Equalizer
-[docs/stories/story06-gapless-playback-equalizer.md](stories/story06-gapless-playback-equalizer.md)  
-**Status:** ⬜ Not started
+
+[Story specification](stories/story06-gapless-playback-equalizer.md)
+
+**Status:** Partial — EQ implemented; gapless and presets missing
+
+Ten real EQ bands, preamp, on/off, skin controls and current-setting persistence work.
+
+**Remaining:** No gapless scheduling/preload or transition test exists: queue advancement currently waits for the 250-ms Flutter status poll after EOF. Named preset save/load is missing; saving current settings is not preset support.
 
 | # | Task | Status |
 |---|---|---|
-| 6.1 | Rust: double-buffer gapless pre-decoding | ⬜ |
-| 6.2 | Rust: 10-band biquad IIR EQ filter chain | ⬜ |
-| 6.3 | Rust: EQ bridge API (set_band, preamp, enabled) | ⬜ |
-| 6.4 | Flutter: `EQWindow` widget (skin-accurate) | ⬜ |
-| 6.5 | Flutter: 10 vertical band sliders + preamp | ⬜ |
-| 6.6 | Flutter: EQ preset save/load | ⬜ |
-| 6.7 | Integration test: gapless transition | ⬜ |
-
----
+| 6.1 | Gapless next-track preparation and native transition | ⬜ |
+| 6.2 | Ten-band biquad EQ | ✅ |
+| 6.3 | EQ/preamp/enabled bridge API | ✅ |
+| 6.4 | Separate skinned EQ panel | ✅ |
+| 6.5 | Ten band sliders and preamp | ✅ |
+| 6.6 | Named EQ preset save/load | ⬜ |
+| 6.7 | Measured gapless transition integration test | ⬜ |
+| 6.8 | EQ on/off and current-setting persistence | ✅ |
 
 ### Story 07 – Spectrum Analyzer Visualizer
-[docs/stories/story07-spectrum-analyzer.md](stories/story07-spectrum-analyzer.md)  
-**Status:** ✅ Done (Windows validated)
+
+[Story specification](stories/story07-spectrum-analyzer.md)
+
+**Status:** Done — Windows validated
+
+PCM spectrum, skin palette, peak hold, lifecycle handling and Windows Release performance checks are complete.
+
+**Remaining:** Scope is Windows; finite FFT bass resolution, host-specific CPU measurement and timeline-versus-physical-latency limits are documented in the spectrum handoff.
 
 | # | Task | Status |
 |---|---|---|
@@ -124,11 +188,15 @@ Current implemented behavior and platform limits: [classic player recovery](clas
 | 7.7 | Flutter: peak-hold decay logic | ✅ |
 | 7.8 | Performance test: CPU delta measurement | ✅ |
 
----
-
 ### Story 08 – Streaming Service Integration
-[docs/stories/story08-streaming-integration.md](stories/story08-streaming-integration.md)  
-**Status:** ⬜ Not started
+
+[Story specification](stories/story08-streaming-integration.md)
+
+**Status:** Not started
+
+No streaming service implementation exists.
+
+**Remaining:** OAuth, provider-specific playback feasibility, queue integration and token storage remain future work. Technical notes below are proposals requiring revalidation before implementation.
 
 | # | Task | Status |
 |---|---|---|
@@ -141,13 +209,15 @@ Current implemented behavior and platform limits: [classic player recovery](clas
 | 8.7 | Show streaming metadata in skin UI | ⬜ |
 | 8.8 | Offline / token-expired error handling | ⬜ |
 
----
-
-## Phase 3: AI & Mobile Port
-
 ### Story 09 – Offline Voice Commands
-[docs/stories/story09-offline-voice-commands.md](stories/story09-offline-voice-commands.md)  
-**Status:** ⬜ Not started
+
+[Story specification](stories/story09-offline-voice-commands.md)
+
+**Status:** Not started
+
+Only the AI workspace crate scaffold exists.
+
+**Remaining:** No microphone capture, recognition model, intent parser or voice-command UI is implemented.
 
 | # | Task | Status |
 |---|---|---|
@@ -160,12 +230,17 @@ Current implemented behavior and platform limits: [classic player recovery](clas
 | 9.7 | Flutter: microphone permission handling | ⬜ |
 | 9.8 | Flutter: command toast notifications | ⬜ |
 | 9.9 | Latency performance test | ⬜ |
-
----
+| 9.10 | End-to-end voice command evaluation | ⬜ |
 
 ### Story 10 – AI Smart Shuffle
-[docs/stories/story10-ai-smart-shuffle.md](stories/story10-ai-smart-shuffle.md)  
-**Status:** ⬜ Not started
+
+[Story specification](stories/story10-ai-smart-shuffle.md)
+
+**Status:** Not started
+
+Ordinary random shuffle exists.
+
+**Remaining:** AI selection, feature extraction, embeddings, mood input and evaluation are not implemented. Random shuffle does not complete this story.
 
 | # | Task | Status |
 |---|---|---|
@@ -177,38 +252,33 @@ Current implemented behavior and platform limits: [classic player recovery](clas
 | 10.6 | Flutter: `SmartShuffleService` | ⬜ |
 | 10.7 | Flutter: Smart Shuffle toggle + mood prompt UI | ⬜ |
 | 10.8 | Flutter: "AI Pick" badge on now-playing | ⬜ |
-
----
+| 10.9 | Subjective evaluation with 50+ tracks | ⬜ |
 
 ### Story 11 – Android Mobile Port
-[docs/stories/story11-android-mobile-port.md](stories/story11-android-mobile-port.md)  
-**Status:** ⬜ Not started
+
+[Story specification](stories/story11-android-mobile-port.md)
+
+**Status:** Partial — Android scaffold only; phone app unvalidated
+
+Flutter Android project and Cargokit/NDK wiring exist.
+
+**Remaining:** No validated phone APK/runtime; mobile navigation must replace desktop auxiliary windows. Touch layout, audio focus/background service/media controls, file access, device tests and APK-size measurement remain open. Android 10/12/14 below are the original test targets, not a current support guarantee.
 
 | # | Task | Status |
 |---|---|---|
-| 11.1 | Add Android platform to Flutter project | ⬜ |
-| 11.2 | Set up `cargo-ndk` for ARM cross-compilation | ⬜ |
-| 11.3 | Adaptive scale logic in `MainWindow` | ⬜ |
-| 11.4 | Integrate `audio_service` for background playback | ⬜ |
-| 11.5 | `AudioHandler` delegating to `PlayerService` | ⬜ |
-| 11.6 | `AndroidManifest.xml` permissions + foreground service | ⬜ |
-| 11.7 | Manual test on Android 10, 12, 14 | ⬜ |
-| 11.8 | APK size measurement and optimization | ⬜ |
+| 11.1 | Android Flutter target scaffold | ✅ |
+| 11.2 | Cargokit/NDK wiring exists; ARM build unvalidated | 🔄 |
+| 11.3 | Phone layout/navigation and touch adaptation | ⬜ |
+| 11.4 | Background audio service | ⬜ |
+| 11.5 | Media-session controls/AudioHandler | ⬜ |
+| 11.6 | Media/file access and foreground-service manifest setup | ⬜ |
+| 11.7 | Android device/version validation | 🔎 |
+| 11.8 | APK size measurement/optimization | 🔎 |
 
----
+## Verification sources
 
-## Summary
+- [Classic recovery handoff](classic-player-recovery.md): Windows native audio/windows, codec tests and shutdown regression.
+- [Spectrum handoff](spectrum-analyzer.md): 27 Flutter / 40 Rust tests and Release spectrum/CPU evidence.
+- [Historical pre-recovery audit](validation-2026-09-14-hu.md): historical findings, not current status.
 
-| Story | Phase | Status | Priority |
-|---|---|---|---|
-| Story 01 – Project Scaffolding | 1 | ✅ Done | Critical |
-| Story 02 – WSZ Skin Parser | 1 | ✅ Done | Critical |
-| Story 03 – Main Window Layout | 1 | ⬜ Not started | Critical |
-| Story 04 – Basic Audio Playback | 1 | ⬜ Not started | Critical |
-| Story 05 – Local Library Management | 1 | ⬜ Not started | High |
-| Story 06 – Gapless Playback & EQ | 2 | ⬜ Not started | High |
-| Story 07 – Spectrum Analyzer | 2 | ✅ Done (Windows) | Medium |
-| Story 08 – Streaming Integration | 2 | ⬜ Not started | Medium |
-| Story 09 – Offline Voice Commands | 3 | ⬜ Not started | Medium |
-| Story 10 – AI Smart Shuffle | 3 | ⬜ Not started | Low |
-| Story 11 – Android Mobile Port | 3 | ⬜ Not started | Medium |
+A documentation reconciliation does not rerun runtime tests or upgrade untested platforms to supported status. Each future story must update its checked tasks, remaining acceptance work and this inventory together.

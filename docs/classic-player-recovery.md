@@ -1,6 +1,6 @@
 # Klasszikus lejátszó helyreállítása
 
-Ág: `codex/classic-player-recovery`. Ez a leírás felülírja a korábbi story-dokumentumok aktuális készültségre vonatkozó állításait. Az audit történeti állapotot rögzít.
+Ág: `codex/classic-player-recovery`. Ez a leírás a helyreállítás megvalósítási és tesztbizonyítékait rögzíti. A 2026-09-19-én egyeztetett aktuális készültség és hátralévő kritériumok: [roadmap](implementation-tasks.md). A korábbi audit történeti állapotot rögzít.
 
 ## Mit javítottunk?
 
