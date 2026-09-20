@@ -1,6 +1,7 @@
 param([switch]$SkipBuild)
 $ErrorActionPreference = 'Stop'
 $repo = Split-Path -Parent $PSScriptRoot
+$process = $null
 Push-Location $repo
 try {
     $output = Join-Path $repo 'build/recovery-validation/radio-mix-release.json'
@@ -50,6 +51,12 @@ try {
     @{samples=$samples; logicalProcessors=[Environment]::ProcessorCount; closingMs=$closingMs; scope='Two sequential runs per mode, spectrum on, output muted; process CPU/private bytes, not DSP-only cost.'} | ConvertTo-Json -Depth 5 | Set-Content -LiteralPath "$output.cpu.json" -Encoding utf8
     Write-Output "Radio mix Windows Release passed: three modes, overlap, source clocks, pause/seek/stop, persistence, EQ/spectrum; shutdown $closingMs ms"
 } finally {
+    # A failed assertion or report read may leave this test instance running.
+    # Release its executable before restoring the ordinary application build.
+    if ($null -ne $process -and -not $process.HasExited) {
+        $process.Kill()
+        $process.WaitForExit(5000) | Out-Null
+    }
     flutter build windows --release --no-pub
     $restoreExit = $LASTEXITCODE
     Pop-Location

@@ -208,3 +208,48 @@ fn radio_explicit_seek_keeps_original_source_clock_and_pcm() {
     actual.extend(pull(&mut stream, None));
     assert_eq!(actual, a.reference()[24_000..]);
 }
+
+#[test]
+fn review_uncommitted_edit_preserves_resampled_current_pcm() {
+    let a = Fixture::new(12_000, 3000);
+    let mut bytes = std::fs::read(&a.path).unwrap();
+    bytes[24..28].copy_from_slice(&44_100_u32.to_le_bytes());
+    bytes[28..32].copy_from_slice(&176_400_u32.to_le_bytes());
+    std::fs::write(&a.path, bytes).unwrap();
+    let stale = Fixture::new(12_000, 6000);
+    let b = Fixture::new(12_000, 9000);
+    let expected = two_track_reference(&a, &b);
+    let (mut stream, control) = start(&[&a, &stale], 0);
+    control.set_queue(queue(&[&a, &b]));
+    let actual = pull(&mut stream, None);
+    assert_eq!(
+        actual.len(),
+        expected.len(),
+        "queue edit changed resampled frame count"
+    );
+    assert!(
+        actual == expected,
+        "queue edit changed current PCM at sample {:?}",
+        actual.iter().zip(&expected).position(|(a, b)| a != b)
+    );
+}
+
+#[test]
+fn review_original_switch_restores_unconsumed_trailing_silence() {
+    let a = Fixture::new(24_000, 3000);
+    let mut bytes = std::fs::read(&a.path).unwrap();
+    bytes[44 + 12_000 * 4..].fill(0);
+    std::fs::write(&a.path, bytes).unwrap();
+    let b = Fixture::new(24_000, 9000);
+    let (mut stream, control) = start(&[&a, &b], 0);
+    control.set_transition(TransitionConfig::validated("original".into(), 1000).unwrap());
+    let actual = pull(&mut stream, None);
+    let mut expected = a.reference();
+    expected.extend(b.reference());
+    assert_eq!(
+        actual.len(),
+        expected.len(),
+        "switching to Original before overlap must preserve remaining source silence"
+    );
+    assert!(actual == expected);
+}

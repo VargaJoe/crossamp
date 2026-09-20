@@ -245,7 +245,7 @@ pub struct RenderedTransition {
 /// Monotone cubic interpolation of the incoming original-source clock. Matched
 /// beat anchors remain exact; harmonic-mean tangents connect neighboring local
 /// tempos continuously, and endpoint rate is unity. WSOLA's local phase search
-/// moves individual grains by <=5 ms; these anchors describe its macro clock.
+/// moves individual grains by <=25 ms; these anchors describe its macro clock.
 pub fn incoming_position(anchors: &[SourceAnchor], output_frame: usize) -> f64 {
     if anchors.is_empty() {
         return output_frame as f64;
@@ -432,7 +432,7 @@ fn beat_map(
 
 /// Waveform-similarity overlap-add: every grain is copied at the original sample
 /// spacing. Only grain placement changes, preserving pitch. Search is bounded to
-/// +/-5 ms, sampled correlation then sample-resolution refinement; no FFT or
+/// +/-25 ms, hierarchical correlation then sample-resolution refinement; no FFT or
 /// third-party DSP/licensing dependency. Scratch including returned PCM is
 /// <4 MiB at ten seconds; caller-owned source PCM is additional.
 fn stretch(
@@ -443,7 +443,10 @@ fn stretch(
 ) -> Result<Vec<f32>, RenderError> {
     const GRAIN: usize = 1_920;
     const HOP: usize = 480;
-    const SEARCH: usize = 240;
+    // Half a 20 Hz period: shorter searches can drop bass cycles instead of
+    // preserving pitch. The 32/4/1-frame hierarchy bounds each grain to at
+    // most 100 correlation evaluations rather than scanning all 2401 offsets.
+    const SEARCH: usize = 1_200;
     let available = input.len() / CHANNELS;
     let mut output = vec![0.0_f32; frames * CHANNELS];
     // Only grains touching the current synthesis position need weights. Keep a
@@ -481,7 +484,9 @@ fn stretch(
                 let mut dot = 0.0_f64;
                 let mut a2 = 0.0_f64;
                 let mut b2 = 0.0_f64;
-                for j in (0..(GRAIN - HOP).min(length)).step_by(16) {
+                // An odd stride avoids sampling only zero crossings of
+                // common 3/6/12 kHz tones on the 48 kHz sample grid.
+                for j in (0..(GRAIN - HOP).min(length)).step_by(17) {
                     let weight = weights[(start + j) % GRAIN];
                     if weight < 0.0001 {
                         continue;
@@ -497,7 +502,7 @@ fn stretch(
                 dot / (a2 * b2).sqrt().max(1e-15)
             };
             let mut best = correlation(predicted);
-            for source in (low..=high).step_by(8) {
+            for source in (low..=high).step_by(32) {
                 let score = correlation(source);
                 if score > best {
                     best = score;
@@ -505,7 +510,16 @@ fn stretch(
                 }
             }
             let coarse = chosen;
-            for source in coarse.saturating_sub(7).max(low)..=(coarse + 7).min(high) {
+            for source in (coarse.saturating_sub(31).max(low)..=(coarse + 31).min(high)).step_by(4)
+            {
+                let score = correlation(source);
+                if score > best {
+                    best = score;
+                    chosen = source;
+                }
+            }
+            let refined = chosen;
+            for source in refined.saturating_sub(3).max(low)..=(refined + 3).min(high) {
                 let score = correlation(source);
                 if score > best {
                     best = score;
@@ -968,6 +982,59 @@ mod tests {
             assert!(output.iter().all(|x| x.is_finite() && x.abs() <= 1.00001));
             let consumed = (frames as f64 * rate).round() as usize;
             assert_eq!(output[(frames - 1) * 2], input[(consumed - 1) * 2]);
+        }
+    }
+
+    #[test]
+    fn stretch_preserves_bass_and_treble_pitch_and_stereo_polarity() {
+        let frames = SAMPLE_RATE * 2;
+        for frequency in [
+            20.0, 30.0, 40.0, 60.0, 187.5, 1500.0, 3000.0, 6000.0, 12000.0,
+        ] {
+            let input: Vec<f32> = (0..SAMPLE_RATE * 3)
+                .flat_map(|frame| {
+                    let value = (std::f64::consts::TAU * frequency * frame as f64
+                        / SAMPLE_RATE as f64)
+                        .sin() as f32;
+                    [value, -value]
+                })
+                .collect();
+            for rate in [0.9, 1.12] {
+                let map = [
+                    SourceAnchor {
+                        output_frame: 0,
+                        incoming_frame: 0.0,
+                    },
+                    SourceAnchor {
+                        output_frame: frames,
+                        incoming_frame: frames as f64 * rate,
+                    },
+                ];
+                let output = stretch(&input, frames, &map, &|| false).unwrap();
+                let middle = SAMPLE_RATE / 2..SAMPLE_RATE * 3 / 2;
+                let crossings = middle
+                    .clone()
+                    .filter(|&frame| output[(frame - 1) * 2] <= 0.0 && output[frame * 2] > 0.0)
+                    .count();
+                let rms = (middle
+                    .clone()
+                    .map(|frame| (output[frame * 2] as f64).powi(2))
+                    .sum::<f64>()
+                    / SAMPLE_RATE as f64)
+                    .sqrt();
+                assert!(
+                    (crossings as f64 - frequency).abs() < 1.5,
+                    "{frequency}Hz at source rate{rate} became{crossings}Hz"
+                );
+                assert!(
+                    rms > 0.60,
+                    "{frequency}Hz at source rate{rate} collapsed to RMS{rms}"
+                );
+                assert!(
+                    output.chunks_exact(2).all(|frame| frame[0] == -frame[1]),
+                    "WSOLA changed stereo polarity"
+                );
+            }
         }
     }
 

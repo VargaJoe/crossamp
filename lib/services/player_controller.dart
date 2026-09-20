@@ -194,7 +194,26 @@ class PlayerController extends ChangeNotifier {
   int _stateRevision = 0;
   bool _polling = false, _disposed = false;
 
-  Future<void> initialize() async {
+  Future<void> initialize() {
+    // Startup participates in the same command order as user actions. No source
+    // may load before restored queue, transition, volume and EQ are applied.
+    _pending++;
+    _commandRevision++;
+    return _commands = _commands.then((_) async {
+      try {
+        await _initialize();
+      } catch (e) {
+        // Keep the command chain usable even if startup fails outside its
+        // storage/backend recovery blocks.
+        error = 'Could not initialize player: $e';
+        _notify();
+      } finally {
+        _pending--;
+      }
+    });
+  }
+
+  Future<void> _initialize() async {
     var restoredMode = TransitionMode.crossfade;
     var restoredDuration = 5000;
     try {

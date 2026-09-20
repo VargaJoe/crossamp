@@ -69,7 +69,7 @@ Algorithm background: [WSOLA, Roelands and Verhelst](https://www.isca-archive.or
 
 ## Implementation checkpoints and remaining acceptance
 
-Checkpoints 1–3 are implemented with the rolling-analysis adjustment above and the later beat-synchronization mode. Current numerical gates pass 43 Flutter and 86 Rust tests, with four Rust tests ignored/opt-in. Checkpoint 4 remains partial: consult [playback transitions](playback-transitions.md) for current Release evidence; physical music listening and the broader performance matrix below remain pending. The sequence records the intended review/evidence separation, not unimplemented product controls.
+Checkpoints 1–3 are implemented with the rolling-analysis adjustment above and the later beat-synchronization mode. Current numerical gate results are recorded in the [playback transitions handoff](playback-transitions.md). Checkpoint 4 remains partial: consult [playback transitions](playback-transitions.md) for current Release evidence; physical music listening and the broader performance matrix below remain pending. The sequence records the intended review/evidence separation, not unimplemented product controls.
 
 1. **Native contract and analysis prototype:** configuration/state types, playback occurrence identity, edge detector with fixtures and cancellable bounded rolling analysis. No full-file analysis cache is used. Keep measured startup/I/O/CPU results separate from broader targets.
 2. **Audible native transition:** bounded two-source PCM mixing, exact source clock handover, all transport/queue invalidation semantics, deterministic rendered-output tests. Preserve the existing Original-mode gapless tests. Commit the working native slice.

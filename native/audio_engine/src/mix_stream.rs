@@ -284,7 +284,17 @@ fn resumed(state: &State) -> (Arc<Track>, u64) {
 
 fn reopen(track: Arc<Track>, position: u64, trim: bool, shared: &Shared) -> Result<Deck> {
     let mut decoder = crate::player::open_decoder(&track.path)?;
-    let millis = position / 96;
+    // Recreate the normalizer at a shared input/output sample boundary. For
+    // example, 44.1 kHz has integral source frames every 10 ms, not every 1 ms;
+    // reopening at an arbitrary millisecond changes interpolation phase and
+    // therefore already-authored PCM after an unrelated queue edit.
+    let mut divisor = decoder.sample_rate().get();
+    let mut remainder = 1000;
+    while remainder != 0 {
+        (divisor, remainder) = (remainder, divisor % remainder);
+    }
+    let quantum_ms = 1000 / u64::from(divisor);
+    let millis = position / 96 / quantum_ms * quantum_ms;
     if millis > 0 {
         decoder
             .try_seek(Duration::from_millis(millis))
@@ -294,8 +304,13 @@ fn reopen(track: Arc<Track>, position: u64, trim: bool, shared: &Shared) -> Resu
     if shared.shutdown.load(Ordering::Acquire) || shared.stopped.load(Ordering::Acquire) {
         bail!("cancelled");
     }
-    let submillis = position % 96;
-    audio.by_ref().take(submillis as usize).for_each(drop);
+    // The discard is bounded below one second even for unusual integer rates;
+    // ordinary 44.1/48/22.05 kHz files need less than 10/1/20 ms respectively.
+    let aligned_remainder = position - millis * 96;
+    audio
+        .by_ref()
+        .take(aligned_remainder as usize)
+        .for_each(drop);
     let skipped = position;
     Ok(Deck::new(track, audio, skipped, trim, false))
 }

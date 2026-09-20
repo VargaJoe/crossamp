@@ -158,7 +158,7 @@ Native background preparation and queue transitions replace Flutter EOF advancem
 
 Original preserves decoded content; Crossfade removes detected edge silence and overlaps tracks; Beat-synced crossfade adds confident beat alignment with ordinary-crossfade fallback. The menu exposes all three modes and Auto or manual 1/2/3/5/8/10-second durations, defaults to Crossfade at 5 seconds, and persists choices without startup autoplay. The title tooltip explains fallback. Rolling bounded analysis reuses the playback decoder without a full-file analysis cache.
 
-**Remaining:** Physical music listening and broader long/short-file, spectrum on/off and 100-transition performance qualification. Current numerical gates pass: 43 Flutter and 86 Rust tests, with four Rust tests ignored/opt-in. Final Release evidence belongs in [playback transitions](playback-transitions.md). Named preset save/load is also missing; saving current settings is not preset support. Other platforms are unvalidated.
+**Remaining:** Physical music listening and broader long/short-file, spectrum on/off and 100-transition performance qualification. Current numerical gates and Release evidence are recorded in [playback transitions](playback-transitions.md). Named preset save/load is also missing; saving current settings is not preset support. Other platforms are unvalidated.
 
 | # | Task | Status |
 |---|---|---|

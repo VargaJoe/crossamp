@@ -176,11 +176,7 @@ impl Engine {
                 self.gapless.take();
                 self.snapshot.position_ms = 0;
                 self.snapshot.status = "stopped".into();
-                self.snapshot.transition_phase = "idle".into();
-                self.snapshot.transition_progress = 0.;
-                self.snapshot.transition_outgoing_path.clear();
-                self.snapshot.transition_incoming_path.clear();
-                self.snapshot.transition_notice = None;
+                self.clear_transition();
             }
             Command::Seek(position_ms) => {
                 self.require_track()?;
@@ -330,6 +326,14 @@ impl Engine {
         Ok(())
     }
 
+    fn clear_transition(&mut self) {
+        self.snapshot.transition_phase = "idle".into();
+        self.snapshot.transition_progress = 0.;
+        self.snapshot.transition_outgoing_path.clear();
+        self.snapshot.transition_incoming_path.clear();
+        self.snapshot.transition_notice = None;
+    }
+
     fn refresh(&mut self) {
         self.refresh_source(false);
     }
@@ -352,6 +356,7 @@ impl Engine {
             self.output.take();
             self.snapshot.status = "stopped".into();
             self.snapshot.position_ms = 0;
+            self.clear_transition();
             self.snapshot.error = Some(error);
             return;
         }
@@ -378,6 +383,7 @@ impl Engine {
                 self.gapless.take();
                 self.snapshot.status = "stopped".into();
                 self.snapshot.position_ms = 0;
+                self.clear_transition();
             } else if view.ended {
                 self.snapshot.status = "ended".into();
                 self.snapshot.error = view.error;
@@ -670,15 +676,69 @@ mod tests {
     }
 
     #[test]
+    fn removing_current_track_during_overlap_clears_transition_telemetry() {
+        let path = format!("{}/tests/fixtures/tone.wav", env!("CARGO_MANIFEST_DIR"));
+        let queue = crate::gapless::Queue {
+            paths: vec![path.clone()],
+            repeat: true,
+            shuffle: false,
+        };
+        let config = crate::gapless::TransitionConfig::validated("crossfade".into(), 1000).unwrap();
+        let (mut source, control) = crate::gapless::Stream::prepare_with_transition(
+            &path,
+            open_decoder(&path).unwrap(),
+            queue,
+            0,
+            config,
+            false,
+        )
+        .unwrap();
+        let mut engine = Engine::default();
+        engine.player = Some(Player::new().0);
+        engine.adopt_prepared_control(control.clone());
+        engine.snapshot.status = "playing".into();
+        for _ in 0..48_000 {
+            source.next().unwrap();
+            if control.view().transition_progress > 0.1 {
+                break;
+            }
+        }
+        assert_eq!(
+            engine.execute(Command::Snapshot).unwrap().transition_phase,
+            "overlapping"
+        );
+        control.set_queue(crate::gapless::Queue::default());
+        let state = engine.execute(Command::Snapshot).unwrap();
+        assert_eq!(state.status, "stopped");
+        assert_eq!(state.transition_phase, "idle");
+        assert_eq!(state.transition_progress, 0.);
+        assert!(state.transition_outgoing_path.is_empty());
+        assert!(state.transition_incoming_path.is_empty());
+        assert!(state.transition_notice.is_none());
+        assert!(engine.player.is_none());
+        assert!(engine.gapless.is_none());
+    }
+
+    #[test]
     fn output_failure_is_visible_and_resets_playback() {
         let mut engine = Engine::default();
         engine.snapshot.status = "playing".into();
         engine.snapshot.position_ms = 42;
+        engine.snapshot.transition_phase = "overlapping".into();
+        engine.snapshot.transition_progress = 0.4;
+        engine.snapshot.transition_outgoing_path = "out.wav".into();
+        engine.snapshot.transition_incoming_path = "in.wav".into();
+        engine.snapshot.transition_notice = Some("fallback".into());
         *engine.stream_error.lock().unwrap() = Some("Output disconnected".into());
         let state = engine.execute(Command::Snapshot).unwrap();
         assert_eq!(state.status, "stopped");
         assert_eq!(state.position_ms, 0);
         assert_eq!(state.error.as_deref(), Some("Output disconnected"));
+        assert_eq!(state.transition_phase, "idle");
+        assert_eq!(state.transition_progress, 0.);
+        assert!(state.transition_outgoing_path.is_empty());
+        assert!(state.transition_incoming_path.is_empty());
+        assert!(state.transition_notice.is_none());
     }
 
     #[test]

@@ -107,6 +107,21 @@ The radio-mix Release test uses actual bridge/device playback with muted output,
 
 Manual listening: compare a fade-plus-silence pair in all three modes; use clearly percussive songs with nearby tempos for beat synchronization, then an ambiguous/ambient pair to verify the explained fallback. Try 1/5/10-second transitions, pause/seek and queue edits around midpoint, and a continuous album in Original. Listen for cut attacks, dead air, doubled drums, pitch changes and loudness dips. Muted automation is not a physical-output listening sign-off.
 
+## PR review and final verification
+
+The full PR review on 2026-09-20 fixed five regression classes: startup and shutdown preference ordering, obsolete skin application after asynchronous resize, 44.1 kHz resampler phase changes after queue edits, stale overlap telemetry after stop/device failure, and bass pitch drift during beat synchronization. Targeted tests reproduce these cases. The smoke harness also closes its own test process before restoring the normal executable after a failure.
+
+The final standard gate passes **51 Flutter tests**, clean full Flutter analysis, and **96 Rust workspace tests** (four opt-in tests ignored). All **12 optimized DSP tests** pass. Independent pulse matching measures median **2.583 ms**, maximum **6.604 ms** error in the accepted synthetic subset. Pitch/RMS/stereo tests cover 20–12,000 Hz at both slower and faster mappings. The bounded WSOLA phase search now spans ±25 ms, using a hierarchical search; the ten-second synthetic transition took **76.487 ms** in this test run. This is fixture-specific wall time, not an isolated real-time performance guarantee. Earlier measurements below retain their identified historical revision.
+
+A new native visualization regression produces nonzero bands at source 530 ms after trimming playback to 480 ms. This rules out the previously suspected half-second capture delay in that native fixture; it does not establish mixing-mode UI startup latency. Physical listening and the broader long-session performance matrix remain release qualification work.
+
+The final actual Windows Release radio probe passes all six mode runs without fallback on the reliable rhythm fixture, overlap pause/seek/stop, repeat fallback, checked menus, auxiliary preferences and EQ/spectrum. Auto follows the two quiet endings at **5,094 / 6,084 ms** while retaining the interior pause; shutdown is **30 ms**. Output is muted; this verifies the device/bridge path, not physical listening.
+
+The final Original-mode WAV/FLAC/MP3/OGG measurement again reports zero player-added samples. The actual gapless Release test passes sequence, queue edits/removal, shuffle/repeat, next/previous, pause/seek/stop and EQ/spectrum. Three EQ/playlist open-hide-reopen runs pass with 17/10/16 ms shutdown. The normal Release executable is restored in the sole checkout, `D:/dev/gitjoe/crossamp`.
+
+Review recommendation: **ready to merge PR #7 into develop**; no blocking code finding remains after the fixes and verification. Joe performs the merge. This is distinct from physical-listening/release qualification and the unfinished named-EQ-preset scope.
+
+Logs: `build/recovery-validation/pr-review-tests.log`, `pr-review-dsp-release.log`, `pr-review-radio-release.log`, `pr-review-gapless-release.log` and `pr-review-panels-release.log`.
 ## Code map
 
 - `native/audio_engine/src/transition_dsp.rs`: edge-analysis reference, beat detector, smooth source mapping, WSOLA and rendered-signal tests.

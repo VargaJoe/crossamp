@@ -421,6 +421,48 @@ mod tests {
         assert_eq!(analyzer.bands(), expected);
     }
     #[test]
+    fn trimmed_twenty_ms_preroll_produces_first_bands_without_old_source_delay() {
+        // Same two-tone signal as tool/visualizer_smoke.dart, after Crossfade
+        // removes 480 ms from its 500 ms authored leading silence.
+        let mut analyzer = Analyzer::default();
+        let pcm: Vec<f32> = (0..4800)
+            .flat_map(|frame| {
+                let source_time = (23_040 + frame) as f32 / 48_000.;
+                let value = if frame < 960 {
+                    0.
+                } else {
+                    ((std::f32::consts::TAU * 187.5 * source_time).sin()
+                        + (std::f32::consts::TAU * 6000. * source_time).sin())
+                        * 0.22
+                };
+                [value, value]
+            })
+            .collect();
+        let source = SamplesBuffer::new(2.try_into().unwrap(), 48_000.try_into().unwrap(), pcm);
+        let mut tap = Analyzed::new(source, analyzer.capture.clone());
+        // Load resets the capture before Play; it must not inherit a full
+        // source-time or a previous decoder's partially accumulated FFT window.
+        analyzer.capture.reset();
+        let mut first_lit_ms = None;
+        for elapsed_ms in 1..=100 {
+            tap.by_ref().take(96).for_each(drop);
+            if elapsed_ms % 10 == 0 && analyzer.bands().iter().any(|level| *level > 0.1) {
+                first_lit_ms = Some(elapsed_ms);
+                break;
+            }
+        }
+        let first_lit_ms = first_lit_ms.expect("trimmed intro never reached capture");
+        assert!(
+            first_lit_ms <= 50,
+            "first native bands delayed {first_lit_ms} ms"
+        );
+        eprintln!(
+            "Trimmed source starts at480ms; first native bands at{}ms source time",
+            480 + first_lit_ms
+        );
+    }
+
+    #[test]
     fn reset_seek_and_expiry_discard_old_audio() {
         let (mut analyzer, mut tap) = tone(1500., false);
         tap.by_ref().take(SIZE).for_each(drop);

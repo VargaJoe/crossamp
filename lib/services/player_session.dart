@@ -142,6 +142,8 @@ class PlayerSession extends ChangeNotifier with WindowListener {
       _appliedScale = scale;
       await resize();
     }
+    // A newer broadcast may arrive while native resizing is pending.
+    if (_disposed || !identical(data, state)) return;
     final path = state['skinPath'] as String?;
     if (path != _loadedPath && path != _requestedPath && path != _failedPath) {
       await loadSkin(path, commit: false);
@@ -664,10 +666,12 @@ class PlayerSession extends ChangeNotifier with WindowListener {
     // Closing a child through its Dart channel can wait forever if that engine
     // never started. The main native event loop owns process shutdown, so it
     // must not depend on acknowledgements from auxiliary engines.
-    await Future.wait([
-      owner!.stop().timeout(const Duration(seconds: 2), onTimeout: () {}),
-      owner!.save().timeout(const Duration(seconds: 2), onTimeout: () {}),
-    ]);
+    // Stop is queued after startup and pending setting changes. Capture the
+    // persisted state only after those commands have committed.
+    await owner!
+        .stop()
+        .then((_) => owner!.save())
+        .timeout(const Duration(seconds: 2), onTimeout: () {});
     trace?.call('savedAndStopped');
     if (desktop && Platform.isWindows) {
       await const MethodChannel('crossamp/lifecycle').invokeMethod('shutdown');
