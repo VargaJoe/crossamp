@@ -5,6 +5,7 @@ import 'dart:typed_data';
 import 'dart:ui' as ui;
 import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
+import 'package:cross_amp/services/player_controller.dart';
 import 'package:cross_amp/services/player_session.dart';
 import 'package:cross_amp/src/rust/api/player.dart' as native;
 import 'package:cross_amp/ui/skin/spectrum_analyzer.dart';
@@ -70,6 +71,9 @@ Future<void> verifyVisualizer(
   void toggle() => descendant<GestureDetector>()!.onTap!();
   final model = session.owner!;
   await model.clear();
+  // This latency probe expects the authored 500 ms silence before its first
+  // tone. Crossfade deliberately trims that marker; test the fixed baseline.
+  await model.setTransition(mode: TransitionMode.original);
   await model.setVolume(0); // Analysis is deliberately before output gain.
   await session.loadSkin(null);
   const rate = 48000, count = rate * 60;

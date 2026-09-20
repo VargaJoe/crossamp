@@ -15,6 +15,12 @@ pub struct PlayerSnapshot {
     /// stopped, playing, paused, or ended.
     pub status: String,
     pub error: Option<String>,
+    pub transition_mode: String,
+    pub transition_phase: String,
+    pub transition_progress: f64,
+    pub transition_outgoing_path: String,
+    pub transition_incoming_path: String,
+    pub transition_notice: Option<String>,
 }
 
 /// Prepare a local file at position zero; call player_play to start playback.
@@ -47,6 +53,23 @@ pub fn player_snapshot() -> Result<PlayerSnapshot> {
     engine::request(engine::Command::Snapshot)
 }
 
+/// Publish the editable queue. Native playback owns automatic progression.
+pub fn player_set_queue(paths: Vec<String>, shuffle: bool, repeat: bool) -> Result<PlayerSnapshot> {
+    engine::request(engine::Command::Queue(crate::gapless::Queue {
+        paths,
+        shuffle,
+        repeat,
+    }))
+}
+
+pub fn player_next() -> Result<PlayerSnapshot> {
+    engine::request(engine::Command::Next)
+}
+
+pub fn player_previous() -> Result<PlayerSnapshot> {
+    engine::request(engine::Command::Previous)
+}
+
 /// Configure the ten classic frequency bands (60, 170, 310, 600, 1000,
 /// 3000, 6000, 12000, 14000, 16000 Hz). Gains must be within -12..12 dB.
 pub fn player_set_equalizer(
@@ -69,4 +92,12 @@ pub fn visualizer_get_bands() -> Vec<f32> {
         return vec![0.; 20];
     }
     result.recv().unwrap_or_else(|_| vec![0.; 20])
+}
+
+/// Configure Original, Crossfade, or beat-synchronised Crossfade. Changes apply
+/// to the next transition which has not started being heard.
+pub fn player_set_transition(mode: String, duration_ms: u32) -> Result<PlayerSnapshot> {
+    engine::request(engine::Command::Transition(
+        crate::gapless::TransitionConfig::validated(mode, duration_ms)?,
+    ))
 }

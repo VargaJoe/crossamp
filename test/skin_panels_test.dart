@@ -12,10 +12,12 @@ ClassicMainPanel mainPanel(
         VoidCallback? play,
         ValueChanged<Duration>? seek,
         ValueChanged<double>? volume,
+        String? transitionStatus,
         bool shaded = false}) =>
     ClassicMainPanel(
       skin: skin,
       title: 'Track',
+      transitionStatus: transitionStatus,
       position: const Duration(minutes: 12, seconds: 34),
       duration: const Duration(minutes: 30),
       playback: 'playing',
@@ -76,6 +78,29 @@ Future<Color> pixel(WidgetTester tester, GlobalKey key, int x, int y) async {
 }
 
 void main() {
+  testWidgets(
+      'transition status is discoverable without changing skin geometry',
+      (tester) async {
+    for (final shaded in [false, true]) {
+      await tester.pumpWidget(host(
+          mainPanel(
+              shaded: shaded,
+              transitionStatus:
+                  'Beat-synced crossfade. Beat timing uncertain; using crossfade.'),
+          size: Size(275, shaded ? 14 : 116)));
+      final tooltip = find.byWidgetPredicate((widget) =>
+          widget is Tooltip &&
+          (widget.message?.contains('Beat timing uncertain') ?? false));
+      expect(tooltip, findsOneWidget);
+      expect((tester.widget(tooltip) as Tooltip).message,
+          contains('Player menu → Transition between tracks'));
+      expect(tester.getSize(find.byType(ClassicMainPanel)),
+          Size(275, shaded ? 14 : 116));
+      expect(tester.takeException(), isNull);
+    }
+    await tester.pumpWidget(const SizedBox());
+  });
+
   test('digits keep canonical 9x13 geometry and colon gap', () {
     expect(ClassicSprites.digit(9), const Rect.fromLTWH(81, 0, 9, 13));
     expect(ClassicSprites.digitPositions, [48, 60, 78, 90]);

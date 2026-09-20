@@ -1,10 +1,34 @@
 import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
-import 'dart:math';
 import 'package:flutter/foundation.dart';
 import 'package:path/path.dart' as p;
 import '../src/rust/api/player.dart' as native;
+
+enum TransitionMode {
+  original('original', 'Original',
+      'Preserves the original audio, including silence between tracks.'),
+  crossfade('crossfade', 'Crossfade',
+      'Skips edge silence and overlaps consecutive tracks.'),
+  beatSync('beatSync', 'Beat-synced crossfade',
+      'Aligns the overlap to detected beats when reliable; otherwise uses crossfade.');
+
+  const TransitionMode(this.wire, this.label, this.description);
+  final String wire, label, description;
+
+  static TransitionMode parse(Object? value) =>
+      values.firstWhere((mode) => mode.wire == value, orElse: () => crossfade);
+}
+
+// Zero selects native automatic timing; fixed durations and the default stay stable.
+const transitionDurationsMs = [0, 1000, 2000, 3000, 5000, 8000, 10000];
+const autoTransitionDescription =
+    'Auto responds to a sustained quiet ending; quiet passages within a track are preserved.';
+
+int restoreTransitionDuration(Object? value) =>
+    value is num && transitionDurationsMs.contains(value)
+        ? value.toInt()
+        : 5000;
 
 class Playback {
   const Playback(
@@ -13,17 +37,36 @@ class Playback {
       this.status = 'stopped',
       this.positionMs = 0,
       this.durationMs = 0,
-      this.volume = 0.7});
+      this.volume = 0.7,
+      this.transitionMode = 'original',
+      this.transitionPhase = 'idle',
+      this.transitionProgress = 0,
+      this.transitionOutgoingPath = '',
+      this.transitionIncomingPath = '',
+      this.transitionNotice,
+      this.error});
   final String path, title, status;
+  final String? error;
   final int positionMs, durationMs;
   final double volume;
+  final String transitionMode, transitionPhase;
+  final double transitionProgress;
+  final String transitionOutgoingPath, transitionIncomingPath;
+  final String? transitionNotice;
   Map<String, dynamic> toJson() => {
         'path': path,
         'title': title,
         'status': status,
         'positionMs': positionMs,
         'durationMs': durationMs,
-        'volume': volume
+        'volume': volume,
+        'error': error,
+        'transitionMode': transitionMode,
+        'transitionPhase': transitionPhase,
+        'transitionProgress': transitionProgress,
+        'transitionOutgoingPath': transitionOutgoingPath,
+        'transitionIncomingPath': transitionIncomingPath,
+        'transitionNotice': transitionNotice,
       };
   factory Playback.fromJson(Map<String, dynamic> data) => Playback(
       path: data['path'] as String? ?? '',
@@ -31,7 +74,14 @@ class Playback {
       status: data['status'] as String? ?? 'stopped',
       positionMs: (data['positionMs'] as num?)?.toInt() ?? 0,
       durationMs: (data['durationMs'] as num?)?.toInt() ?? 0,
-      volume: (data['volume'] as num?)?.toDouble() ?? 0.7);
+      volume: (data['volume'] as num?)?.toDouble() ?? 0.7,
+      error: data['error'] as String?,
+      transitionMode: data['transitionMode'] as String? ?? 'original',
+      transitionPhase: data['transitionPhase'] as String? ?? 'idle',
+      transitionProgress: (data['transitionProgress'] as num?)?.toDouble() ?? 0,
+      transitionOutgoingPath: data['transitionOutgoingPath'] as String? ?? '',
+      transitionIncomingPath: data['transitionIncomingPath'] as String? ?? '',
+      transitionNotice: data['transitionNotice'] as String?);
 }
 
 abstract class AudioBackend {
@@ -42,21 +92,29 @@ abstract class AudioBackend {
   Future<Playback> seek(int ms);
   Future<Playback> volume(double value);
   Future<Playback> snapshot();
+  Future<Playback> queue(List<String> paths, bool shuffle, bool repeat);
+  Future<Playback> next();
+  Future<Playback> previous();
   Future<Playback> equalizer(bool enabled, double preamp, List<double> bands);
+  Future<Playback> transition(TransitionMode mode, int durationMs);
 }
 
 class NativeAudioBackend implements AudioBackend {
   Playback _convert(native.PlayerSnapshot s) {
-    if (s.error != null) {
-      throw StateError(s.error!);
-    }
     return Playback(
         path: s.path,
         title: s.title,
         status: s.status,
         positionMs: s.positionMs.toInt(),
         durationMs: s.durationMs.toInt(),
-        volume: s.volume);
+        volume: s.volume,
+        error: s.error,
+        transitionMode: s.transitionMode,
+        transitionPhase: s.transitionPhase,
+        transitionProgress: s.transitionProgress,
+        transitionOutgoingPath: s.transitionOutgoingPath,
+        transitionIncomingPath: s.transitionIncomingPath,
+        transitionNotice: s.transitionNotice);
   }
 
   @override
@@ -77,6 +135,18 @@ class NativeAudioBackend implements AudioBackend {
   @override
   Future<Playback> snapshot() async => _convert(await native.playerSnapshot());
   @override
+  Future<Playback> queue(List<String> paths, bool shuffle, bool repeat) async =>
+      _convert(await native.playerSetQueue(
+          paths: paths, shuffle: shuffle, repeat: repeat));
+  @override
+  Future<Playback> next() async => _convert(await native.playerNext());
+  @override
+  Future<Playback> previous() async => _convert(await native.playerPrevious());
+  @override
+  Future<Playback> transition(TransitionMode mode, int durationMs) async =>
+      _convert(await native.playerSetTransition(
+          mode: mode.wire, durationMs: durationMs));
+  @override
   Future<Playback> equalizer(
           bool enabled, double preamp, List<double> bands) async =>
       _convert(await native.playerSetEqualizer(
@@ -95,7 +165,8 @@ class TrackItem {
       (data['durationMs'] as num?)?.toInt() ?? 0);
 }
 
-/// Sole playback/queue owner. Auxiliary windows send commands here.
+/// Owns editable playlist metadata and UI commands. Rust owns playback order
+/// and automatic advancement; auxiliary windows only send commands here.
 class PlayerController extends ChangeNotifier {
   PlayerController(
       {required this.backend, required this.storage, this.poll = true});
@@ -113,17 +184,45 @@ class PlayerController extends ChangeNotifier {
       repeat = false,
       eqEnabled = false;
   double scale = 1, preamp = 0;
+  TransitionMode transitionMode = TransitionMode.original;
+  int transitionDurationMs = 5000;
   List<double> bands = List.filled(10, 0);
   Timer? _timer, _saveTimer;
   Future<void> _commands = Future.value(), _writes = Future.value();
   int _pending = 0;
+  int _commandRevision = 0;
+  int _stateRevision = 0;
   bool _polling = false, _disposed = false;
 
-  Future<void> initialize() async {
+  Future<void> initialize() {
+    // Startup participates in the same command order as user actions. No source
+    // may load before restored queue, transition, volume and EQ are applied.
+    _pending++;
+    _commandRevision++;
+    return _commands = _commands.then((_) async {
+      try {
+        await _initialize();
+      } catch (e) {
+        // Keep the command chain usable even if startup fails outside its
+        // storage/backend recovery blocks.
+        error = 'Could not initialize player: $e';
+        _notify();
+      } finally {
+        _pending--;
+      }
+    });
+  }
+
+  Future<void> _initialize() async {
+    var restoredMode = TransitionMode.crossfade;
+    var restoredDuration = 5000;
     try {
       if (await storage.exists()) {
         final data =
             jsonDecode(await storage.readAsString()) as Map<String, dynamic>;
+        restoredMode = TransitionMode.parse(data['transitionMode']);
+        restoredDuration =
+            restoreTransitionDuration(data['transitionDurationMs']);
         tracks = (data['tracks'] as List? ?? [])
             .map((e) => TrackItem.fromJson(Map<String, dynamic>.from(e as Map)))
             .toList();
@@ -149,8 +248,18 @@ class PlayerController extends ChangeNotifier {
               .toList();
         }
       }
-      playback = await backend.volume(playback.volume);
+    } catch (e) {
+      error = 'Could not restore player: $e';
+    }
+    try {
+      // Restore before publishing any sources; startup must remain idle.
+      final restoredVolume = playback.volume;
+      _adopt(await backend.transition(restoredMode, restoredDuration));
+      transitionMode = restoredMode;
+      transitionDurationMs = restoredDuration;
+      playback = await backend.volume(restoredVolume);
       playback = await backend.equalizer(eqEnabled, preamp, bands);
+      await _publishQueue(tracks);
     } catch (e) {
       error = 'Could not restore player: $e';
     }
@@ -162,11 +271,13 @@ class PlayerController extends ChangeNotifier {
   }
 
   void _notify() {
+    _stateRevision++;
     if (!_disposed) notifyListeners();
   }
 
   Future<void> _run(Future<void> Function() operation) {
     _pending++;
+    _commandRevision++;
     return _commands = _commands.then((_) async {
       try {
         error = null;
@@ -184,19 +295,18 @@ class PlayerController extends ChangeNotifier {
   Future<void> pollNow() async {
     if (_pending > 0 || _polling || _disposed) return;
     _polling = true;
+    final revision = _commandRevision;
     try {
       final snapshot = await backend.snapshot();
-      if (_pending > 0 || _disposed) return;
-      final wasEnded = playback.status == 'ended';
-      playback = snapshot;
+      if (_pending > 0 || _disposed || revision != _commandRevision) return;
+      final changedTrack = snapshot.path != playback.path ||
+          snapshot.title != playback.title ||
+          snapshot.durationMs != playback.durationMs;
+      _adopt(snapshot);
       _notify();
-      if (snapshot.status == 'ended' &&
-          !wasEnded &&
-          currentIndex >= 0 &&
-          (currentIndex + 1 < tracks.length || repeat || shuffle)) {
-        await next();
-      }
+      if (changedTrack) scheduleSave();
     } catch (e) {
+      if (_disposed || revision != _commandRevision) return;
       error = e.toString();
       _notify();
     } finally {
@@ -204,61 +314,79 @@ class PlayerController extends ChangeNotifier {
     }
   }
 
+  void _adopt(Playback snapshot) {
+    playback = snapshot;
+    if (snapshot.error != null) error = snapshot.error;
+    if (snapshot.path.isEmpty) return; // Retain the restored, idle selection.
+    currentIndex = tracks.indexWhere((track) => track.path == snapshot.path);
+    if (currentIndex >= 0) {
+      final old = tracks[currentIndex];
+      tracks[currentIndex] = TrackItem(
+          old.path,
+          snapshot.title.isEmpty ? old.title : snapshot.title,
+          snapshot.durationMs);
+    }
+  }
+
+  Future<void> _publishQueue(List<TrackItem> updated,
+      {bool? shuffled, bool? repeated}) async {
+    final selectedPath = currentIndex >= 0 && currentIndex < tracks.length
+        ? tracks[currentIndex].path
+        : null;
+    final nextShuffle = shuffled ?? shuffle;
+    final nextRepeat = repeated ?? repeat;
+    final snapshot = await backend.queue(
+        updated.map((track) => track.path).toList(), nextShuffle, nextRepeat);
+    tracks = updated;
+    shuffle = nextShuffle;
+    repeat = nextRepeat;
+    if (snapshot.path.isEmpty) {
+      currentIndex = tracks.indexWhere((track) => track.path == selectedPath);
+    }
+    _adopt(snapshot);
+  }
+
   Future<void> _loadIndex(int index) async {
     if (index < 0 || index >= tracks.length) return;
     final loaded = await backend.load(tracks[index].path);
-    currentIndex = index;
-    tracks[index] = TrackItem(
-        loaded.path,
-        loaded.title.isEmpty ? p.basename(loaded.path) : loaded.title,
-        loaded.durationMs);
-    playback = loaded;
-    playback = await backend.play();
+    _adopt(loaded);
+    _adopt(await backend.play());
   }
 
   Future<void> playIndex(int index) => _run(() => _loadIndex(index));
   Future<void> play() => _run(() async {
         if (tracks.isEmpty) return;
-        final index = currentIndex < 0 ? 0 : currentIndex;
-        if (playback.path != tracks[index].path || playback.status == 'ended') {
-          await _loadIndex(index);
+        _adopt(await backend.snapshot());
+        if (playback.path.isEmpty || currentIndex < 0) {
+          await _loadIndex(currentIndex < 0 ? 0 : currentIndex);
         } else {
-          playback = await backend.play();
+          _adopt(await backend.play());
         }
       });
   Future<void> pause() => _run(() async {
-        playback = await backend.pause();
+        _adopt(await backend.pause());
       });
   Future<void> stop() => _run(() async {
-        playback = await backend.stop();
+        _adopt(await backend.stop());
       });
   Future<void> seek(Duration value) => _run(() async {
-        playback = await backend
-            .seek(value.inMilliseconds.clamp(0, playback.durationMs));
+        _adopt(await backend
+            .seek(value.inMilliseconds < 0 ? 0 : value.inMilliseconds));
       });
   Future<void> setVolume(double value) => _run(() async {
-        playback = await backend.volume(value.clamp(0.0, 1.0));
+        _adopt(await backend.volume(value.clamp(0.0, 1.0)));
       });
   Future<void> next() => _run(() async {
-        if (tracks.isEmpty) return;
-        var index = currentIndex + 1;
-        if (shuffle && tracks.length > 1) {
-          index = (currentIndex + 1 + Random().nextInt(tracks.length - 1)) %
-              tracks.length;
-        } else if (index >= tracks.length) {
-          if (!repeat) return;
-          index = 0;
-        }
-        await _loadIndex(index);
+        if (tracks.isNotEmpty) _adopt(await backend.next());
       });
   Future<void> previous() => _run(() async {
-        if (tracks.isNotEmpty) {
-          await _loadIndex((currentIndex - 1).clamp(0, tracks.length - 1));
-        }
+        if (tracks.isNotEmpty) _adopt(await backend.previous());
       });
+
   Future<void> addFiles(List<String> paths, {bool autoplay = true}) =>
       _run(() async {
         final start = tracks.length;
+        final updated = List<TrackItem>.of(tracks);
         final existing = tracks.map((t) => t.path).toSet();
         for (final path in paths) {
           final absolute = p.normalize(p.absolute(path));
@@ -267,13 +395,14 @@ class PlayerController extends ChangeNotifier {
             continue;
           }
           if (await File(absolute).exists()) {
-            tracks.add(TrackItem(absolute, p.basename(absolute)));
+            updated.add(TrackItem(absolute, p.basename(absolute)));
           }
         }
-        if (tracks.length == start) {
+        if (updated.length == start) {
           error = 'No new supported audio files were found.';
           return;
         }
+        await _publishQueue(updated);
         if (autoplay) await _loadIndex(start);
       });
   Future<void> addFolder(String path) async {
@@ -296,17 +425,11 @@ class PlayerController extends ChangeNotifier {
 
   Future<void> remove(int index) => _run(() async {
         if (index < 0 || index >= tracks.length) return;
-        if (index == currentIndex) {
-          playback = await backend.stop();
-          currentIndex = -1;
-        } else if (index < currentIndex) {
-          currentIndex--;
-        }
-        tracks.removeAt(index);
+        final updated = List<TrackItem>.of(tracks)..removeAt(index);
+        await _publishQueue(updated);
       });
   Future<void> clear() => _run(() async {
-        playback = await backend.stop();
-        tracks.clear();
+        await _publishQueue([]);
         currentIndex = -1;
       });
   Future<void> reorder(int oldIndex, int newIndex) => _run(() async {
@@ -316,11 +439,10 @@ class PlayerController extends ChangeNotifier {
             newIndex > tracks.length) {
           return;
         }
-        final current = currentIndex >= 0 ? tracks[currentIndex] : null;
+        final updated = List<TrackItem>.of(tracks);
         if (newIndex > oldIndex) newIndex--;
-        final track = tracks.removeAt(oldIndex);
-        tracks.insert(newIndex, track);
-        currentIndex = current == null ? -1 : tracks.indexOf(current);
+        updated.insert(newIndex, updated.removeAt(oldIndex));
+        await _publishQueue(updated);
       });
   void setSkin(String? path) {
     skinPath = path;
@@ -341,17 +463,26 @@ class PlayerController extends ChangeNotifier {
     scheduleSave();
   }
 
-  void toggleShuffle() {
-    shuffle = !shuffle;
-    _notify();
-    scheduleSave();
-  }
+  Future<void> toggleShuffle() =>
+      _run(() => _publishQueue(List<TrackItem>.of(tracks), shuffled: !shuffle));
 
-  void toggleRepeat() {
-    repeat = !repeat;
-    _notify();
-    scheduleSave();
-  }
+  Future<void> toggleRepeat() =>
+      _run(() => _publishQueue(List<TrackItem>.of(tracks), repeated: !repeat));
+
+  Future<void> setTransition({TransitionMode? mode, int? durationMs}) =>
+      _run(() async {
+        final nextMode = mode ?? transitionMode;
+        final nextDuration = durationMs ?? transitionDurationMs;
+        if (!transitionDurationsMs.contains(nextDuration)) {
+          throw ArgumentError(
+              'Choose Auto or a transition length of 1, 2, 3, 5, 8 or 10 seconds.');
+        }
+        final snapshot = await backend.transition(nextMode, nextDuration);
+        // Native errors must not commit a preference that was never applied.
+        _adopt(snapshot);
+        transitionMode = nextMode;
+        transitionDurationMs = nextDuration;
+      });
 
   void dismissError() {
     error = null;
@@ -378,12 +509,13 @@ class PlayerController extends ChangeNotifier {
         final nextPreamp =
             reset ? 0.0 : (preampDb ?? preamp).clamp(-12.0, 12.0);
         final nextEnabled = enabled ?? eqEnabled;
-        playback = await backend.equalizer(nextEnabled, nextPreamp, nextBands);
+        _adopt(await backend.equalizer(nextEnabled, nextPreamp, nextBands));
         bands = nextBands;
         preamp = nextPreamp;
         eqEnabled = nextEnabled;
       });
   Map<String, dynamic> toJson() => {
+        'stateRevision': _stateRevision,
         'tracks': tracks.map((t) => t.toJson()).toList(),
         'currentIndex': currentIndex,
         'playback': playback.toJson(),
@@ -393,6 +525,8 @@ class PlayerController extends ChangeNotifier {
         'playlistVisible': playlistVisible,
         'shuffle': shuffle,
         'repeat': repeat,
+        'transitionMode': transitionMode.wire,
+        'transitionDurationMs': transitionDurationMs,
         'scale': scale,
         'eqEnabled': eqEnabled,
         'preamp': preamp,
@@ -409,6 +543,7 @@ class PlayerController extends ChangeNotifier {
     _saveTimer?.cancel();
     final contents = jsonEncode(toJson()
       ..remove('playback')
+      ..remove('stateRevision')
       ..remove('error'));
     return _writes = _writes.then((_) async {
       try {

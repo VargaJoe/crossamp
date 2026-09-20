@@ -31,6 +31,20 @@ Future<PlayerSnapshot> playerSetVolume({required double volume}) =>
 Future<PlayerSnapshot> playerSnapshot() =>
     RustLib.instance.api.crateApiPlayerPlayerSnapshot();
 
+/// Publish the editable queue. Native playback owns automatic progression.
+Future<PlayerSnapshot> playerSetQueue(
+        {required List<String> paths,
+        required bool shuffle,
+        required bool repeat}) =>
+    RustLib.instance.api.crateApiPlayerPlayerSetQueue(
+        paths: paths, shuffle: shuffle, repeat: repeat);
+
+Future<PlayerSnapshot> playerNext() =>
+    RustLib.instance.api.crateApiPlayerPlayerNext();
+
+Future<PlayerSnapshot> playerPrevious() =>
+    RustLib.instance.api.crateApiPlayerPlayerPrevious();
+
 /// Configure the ten classic frequency bands (60, 170, 310, 600, 1000,
 /// 3000, 6000, 12000, 14000, 16000 Hz). Gains must be within -12..12 dB.
 Future<PlayerSnapshot> playerSetEqualizer(
@@ -44,6 +58,13 @@ Future<PlayerSnapshot> playerSetEqualizer(
 /// Paused, stopped, ended, missing or stale PCM frames return zeroes.
 Future<Float32List> visualizerGetBands() =>
     RustLib.instance.api.crateApiPlayerVisualizerGetBands();
+
+/// Configure Original, Crossfade, or beat-synchronised Crossfade. Changes apply
+/// to the next transition which has not started being heard.
+Future<PlayerSnapshot> playerSetTransition(
+        {required String mode, required int durationMs}) =>
+    RustLib.instance.api
+        .crateApiPlayerPlayerSetTransition(mode: mode, durationMs: durationMs);
 
 class PlayerSnapshot {
   final String path;
@@ -59,6 +80,12 @@ class PlayerSnapshot {
   /// stopped, playing, paused, or ended.
   final String status;
   final String? error;
+  final String transitionMode;
+  final String transitionPhase;
+  final double transitionProgress;
+  final String transitionOutgoingPath;
+  final String transitionIncomingPath;
+  final String? transitionNotice;
 
   const PlayerSnapshot({
     required this.path,
@@ -68,6 +95,12 @@ class PlayerSnapshot {
     required this.volume,
     required this.status,
     this.error,
+    required this.transitionMode,
+    required this.transitionPhase,
+    required this.transitionProgress,
+    required this.transitionOutgoingPath,
+    required this.transitionIncomingPath,
+    this.transitionNotice,
   });
 
   @override
@@ -78,7 +111,13 @@ class PlayerSnapshot {
       positionMs.hashCode ^
       volume.hashCode ^
       status.hashCode ^
-      error.hashCode;
+      error.hashCode ^
+      transitionMode.hashCode ^
+      transitionPhase.hashCode ^
+      transitionProgress.hashCode ^
+      transitionOutgoingPath.hashCode ^
+      transitionIncomingPath.hashCode ^
+      transitionNotice.hashCode;
 
   @override
   bool operator ==(Object other) =>
@@ -91,5 +130,11 @@ class PlayerSnapshot {
           positionMs == other.positionMs &&
           volume == other.volume &&
           status == other.status &&
-          error == other.error;
+          error == other.error &&
+          transitionMode == other.transitionMode &&
+          transitionPhase == other.transitionPhase &&
+          transitionProgress == other.transitionProgress &&
+          transitionOutgoingPath == other.transitionOutgoingPath &&
+          transitionIncomingPath == other.transitionIncomingPath &&
+          transitionNotice == other.transitionNotice;
 }

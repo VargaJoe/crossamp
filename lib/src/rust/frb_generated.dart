@@ -72,7 +72,7 @@ class RustLib extends BaseEntrypoint<RustLibApi, RustLibApiImpl, RustLibWire> {
   String get codegenVersion => '2.12.0';
 
   @override
-  int get rustContentHash => 597198075;
+  int get rustContentHash => 1679439293;
 
   static const kDefaultExternalLibraryLoaderConfig =
       ExternalLibraryLoaderConfig(
@@ -94,9 +94,13 @@ abstract class RustLibApi extends BaseApi {
 
   Future<PlayerSnapshot> crateApiPlayerPlayerLoad({required String path});
 
+  Future<PlayerSnapshot> crateApiPlayerPlayerNext();
+
   Future<PlayerSnapshot> crateApiPlayerPlayerPause();
 
   Future<PlayerSnapshot> crateApiPlayerPlayerPlay();
+
+  Future<PlayerSnapshot> crateApiPlayerPlayerPrevious();
 
   Future<PlayerSnapshot> crateApiPlayerPlayerSeek({required BigInt positionMs});
 
@@ -104,6 +108,14 @@ abstract class RustLibApi extends BaseApi {
       {required bool enabled,
       required double preampDb,
       required List<double> bandsDb});
+
+  Future<PlayerSnapshot> crateApiPlayerPlayerSetQueue(
+      {required List<String> paths,
+      required bool shuffle,
+      required bool repeat});
+
+  Future<PlayerSnapshot> crateApiPlayerPlayerSetTransition(
+      {required String mode, required int durationMs});
 
   Future<PlayerSnapshot> crateApiPlayerPlayerSetVolume(
       {required double volume});
@@ -244,12 +256,35 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
       );
 
   @override
-  Future<PlayerSnapshot> crateApiPlayerPlayerPause() {
+  Future<PlayerSnapshot> crateApiPlayerPlayerNext() {
     return handler.executeNormal(NormalTask(
       callFfi: (port_) {
         final serializer = SseSerializer(generalizedFrbRustBinding);
         pdeCallFfi(generalizedFrbRustBinding, serializer,
             funcId: 6, port: port_);
+      },
+      codec: SseCodec(
+        decodeSuccessData: sse_decode_player_snapshot,
+        decodeErrorData: sse_decode_AnyhowException,
+      ),
+      constMeta: kCrateApiPlayerPlayerNextConstMeta,
+      argValues: [],
+      apiImpl: this,
+    ));
+  }
+
+  TaskConstMeta get kCrateApiPlayerPlayerNextConstMeta => const TaskConstMeta(
+        debugName: "player_next",
+        argNames: [],
+      );
+
+  @override
+  Future<PlayerSnapshot> crateApiPlayerPlayerPause() {
+    return handler.executeNormal(NormalTask(
+      callFfi: (port_) {
+        final serializer = SseSerializer(generalizedFrbRustBinding);
+        pdeCallFfi(generalizedFrbRustBinding, serializer,
+            funcId: 7, port: port_);
       },
       codec: SseCodec(
         decodeSuccessData: sse_decode_player_snapshot,
@@ -272,7 +307,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
       callFfi: (port_) {
         final serializer = SseSerializer(generalizedFrbRustBinding);
         pdeCallFfi(generalizedFrbRustBinding, serializer,
-            funcId: 7, port: port_);
+            funcId: 8, port: port_);
       },
       codec: SseCodec(
         decodeSuccessData: sse_decode_player_snapshot,
@@ -290,6 +325,30 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
       );
 
   @override
+  Future<PlayerSnapshot> crateApiPlayerPlayerPrevious() {
+    return handler.executeNormal(NormalTask(
+      callFfi: (port_) {
+        final serializer = SseSerializer(generalizedFrbRustBinding);
+        pdeCallFfi(generalizedFrbRustBinding, serializer,
+            funcId: 9, port: port_);
+      },
+      codec: SseCodec(
+        decodeSuccessData: sse_decode_player_snapshot,
+        decodeErrorData: sse_decode_AnyhowException,
+      ),
+      constMeta: kCrateApiPlayerPlayerPreviousConstMeta,
+      argValues: [],
+      apiImpl: this,
+    ));
+  }
+
+  TaskConstMeta get kCrateApiPlayerPlayerPreviousConstMeta =>
+      const TaskConstMeta(
+        debugName: "player_previous",
+        argNames: [],
+      );
+
+  @override
   Future<PlayerSnapshot> crateApiPlayerPlayerSeek(
       {required BigInt positionMs}) {
     return handler.executeNormal(NormalTask(
@@ -297,7 +356,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
         final serializer = SseSerializer(generalizedFrbRustBinding);
         sse_encode_u_64(positionMs, serializer);
         pdeCallFfi(generalizedFrbRustBinding, serializer,
-            funcId: 8, port: port_);
+            funcId: 10, port: port_);
       },
       codec: SseCodec(
         decodeSuccessData: sse_decode_player_snapshot,
@@ -326,7 +385,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
         sse_encode_f_64(preampDb, serializer);
         sse_encode_list_prim_f_64_loose(bandsDb, serializer);
         pdeCallFfi(generalizedFrbRustBinding, serializer,
-            funcId: 9, port: port_);
+            funcId: 11, port: port_);
       },
       codec: SseCodec(
         decodeSuccessData: sse_decode_player_snapshot,
@@ -345,6 +404,63 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
       );
 
   @override
+  Future<PlayerSnapshot> crateApiPlayerPlayerSetQueue(
+      {required List<String> paths,
+      required bool shuffle,
+      required bool repeat}) {
+    return handler.executeNormal(NormalTask(
+      callFfi: (port_) {
+        final serializer = SseSerializer(generalizedFrbRustBinding);
+        sse_encode_list_String(paths, serializer);
+        sse_encode_bool(shuffle, serializer);
+        sse_encode_bool(repeat, serializer);
+        pdeCallFfi(generalizedFrbRustBinding, serializer,
+            funcId: 12, port: port_);
+      },
+      codec: SseCodec(
+        decodeSuccessData: sse_decode_player_snapshot,
+        decodeErrorData: sse_decode_AnyhowException,
+      ),
+      constMeta: kCrateApiPlayerPlayerSetQueueConstMeta,
+      argValues: [paths, shuffle, repeat],
+      apiImpl: this,
+    ));
+  }
+
+  TaskConstMeta get kCrateApiPlayerPlayerSetQueueConstMeta =>
+      const TaskConstMeta(
+        debugName: "player_set_queue",
+        argNames: ["paths", "shuffle", "repeat"],
+      );
+
+  @override
+  Future<PlayerSnapshot> crateApiPlayerPlayerSetTransition(
+      {required String mode, required int durationMs}) {
+    return handler.executeNormal(NormalTask(
+      callFfi: (port_) {
+        final serializer = SseSerializer(generalizedFrbRustBinding);
+        sse_encode_String(mode, serializer);
+        sse_encode_u_32(durationMs, serializer);
+        pdeCallFfi(generalizedFrbRustBinding, serializer,
+            funcId: 13, port: port_);
+      },
+      codec: SseCodec(
+        decodeSuccessData: sse_decode_player_snapshot,
+        decodeErrorData: sse_decode_AnyhowException,
+      ),
+      constMeta: kCrateApiPlayerPlayerSetTransitionConstMeta,
+      argValues: [mode, durationMs],
+      apiImpl: this,
+    ));
+  }
+
+  TaskConstMeta get kCrateApiPlayerPlayerSetTransitionConstMeta =>
+      const TaskConstMeta(
+        debugName: "player_set_transition",
+        argNames: ["mode", "durationMs"],
+      );
+
+  @override
   Future<PlayerSnapshot> crateApiPlayerPlayerSetVolume(
       {required double volume}) {
     return handler.executeNormal(NormalTask(
@@ -352,7 +468,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
         final serializer = SseSerializer(generalizedFrbRustBinding);
         sse_encode_f_64(volume, serializer);
         pdeCallFfi(generalizedFrbRustBinding, serializer,
-            funcId: 10, port: port_);
+            funcId: 14, port: port_);
       },
       codec: SseCodec(
         decodeSuccessData: sse_decode_player_snapshot,
@@ -376,7 +492,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
       callFfi: (port_) {
         final serializer = SseSerializer(generalizedFrbRustBinding);
         pdeCallFfi(generalizedFrbRustBinding, serializer,
-            funcId: 11, port: port_);
+            funcId: 15, port: port_);
       },
       codec: SseCodec(
         decodeSuccessData: sse_decode_player_snapshot,
@@ -400,7 +516,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
       callFfi: (port_) {
         final serializer = SseSerializer(generalizedFrbRustBinding);
         pdeCallFfi(generalizedFrbRustBinding, serializer,
-            funcId: 12, port: port_);
+            funcId: 16, port: port_);
       },
       codec: SseCodec(
         decodeSuccessData: sse_decode_player_snapshot,
@@ -423,7 +539,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
       callFfi: (port_) {
         final serializer = SseSerializer(generalizedFrbRustBinding);
         pdeCallFfi(generalizedFrbRustBinding, serializer,
-            funcId: 13, port: port_);
+            funcId: 17, port: port_);
       },
       codec: SseCodec(
         decodeSuccessData: sse_decode_list_prim_f_32_strict,
@@ -485,6 +601,12 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   }
 
   @protected
+  List<String> dco_decode_list_String(dynamic raw) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    return (raw as List<dynamic>).map(dco_decode_String).toList();
+  }
+
+  @protected
   Float32List dco_decode_list_prim_f_32_strict(dynamic raw) {
     // Codec=Dco (DartCObject based), see doc to use other codecs
     return raw as Float32List;
@@ -530,8 +652,8 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   PlayerSnapshot dco_decode_player_snapshot(dynamic raw) {
     // Codec=Dco (DartCObject based), see doc to use other codecs
     final arr = raw as List<dynamic>;
-    if (arr.length != 7)
-      throw Exception('unexpected arr length: expect 7 but see ${arr.length}');
+    if (arr.length != 13)
+      throw Exception('unexpected arr length: expect 13 but see ${arr.length}');
     return PlayerSnapshot(
       path: dco_decode_String(arr[0]),
       title: dco_decode_String(arr[1]),
@@ -540,6 +662,12 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
       volume: dco_decode_f_64(arr[4]),
       status: dco_decode_String(arr[5]),
       error: dco_decode_opt_String(arr[6]),
+      transitionMode: dco_decode_String(arr[7]),
+      transitionPhase: dco_decode_String(arr[8]),
+      transitionProgress: dco_decode_f_64(arr[9]),
+      transitionOutgoingPath: dco_decode_String(arr[10]),
+      transitionIncomingPath: dco_decode_String(arr[11]),
+      transitionNotice: dco_decode_opt_String(arr[12]),
     );
   }
 
@@ -637,6 +765,18 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   }
 
   @protected
+  List<String> sse_decode_list_String(SseDeserializer deserializer) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+
+    var len_ = sse_decode_i_32(deserializer);
+    var ans_ = <String>[];
+    for (var idx_ = 0; idx_ < len_; ++idx_) {
+      ans_.add(sse_decode_String(deserializer));
+    }
+    return ans_;
+  }
+
+  @protected
   Float32List sse_decode_list_prim_f_32_strict(SseDeserializer deserializer) {
     // Codec=Sse (Serialization based), see doc to use other codecs
     var len_ = sse_decode_i_32(deserializer);
@@ -699,6 +839,12 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     var var_volume = sse_decode_f_64(deserializer);
     var var_status = sse_decode_String(deserializer);
     var var_error = sse_decode_opt_String(deserializer);
+    var var_transitionMode = sse_decode_String(deserializer);
+    var var_transitionPhase = sse_decode_String(deserializer);
+    var var_transitionProgress = sse_decode_f_64(deserializer);
+    var var_transitionOutgoingPath = sse_decode_String(deserializer);
+    var var_transitionIncomingPath = sse_decode_String(deserializer);
+    var var_transitionNotice = sse_decode_opt_String(deserializer);
     return PlayerSnapshot(
         path: var_path,
         title: var_title,
@@ -706,7 +852,13 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
         positionMs: var_positionMs,
         volume: var_volume,
         status: var_status,
-        error: var_error);
+        error: var_error,
+        transitionMode: var_transitionMode,
+        transitionPhase: var_transitionPhase,
+        transitionProgress: var_transitionProgress,
+        transitionOutgoingPath: var_transitionOutgoingPath,
+        transitionIncomingPath: var_transitionIncomingPath,
+        transitionNotice: var_transitionNotice);
   }
 
   @protected
@@ -820,6 +972,15 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   }
 
   @protected
+  void sse_encode_list_String(List<String> self, SseSerializer serializer) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    sse_encode_i_32(self.length, serializer);
+    for (final item in self) {
+      sse_encode_String(item, serializer);
+    }
+  }
+
+  @protected
   void sse_encode_list_prim_f_32_strict(
       Float32List self, SseSerializer serializer) {
     // Codec=Sse (Serialization based), see doc to use other codecs
@@ -890,6 +1051,12 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     sse_encode_f_64(self.volume, serializer);
     sse_encode_String(self.status, serializer);
     sse_encode_opt_String(self.error, serializer);
+    sse_encode_String(self.transitionMode, serializer);
+    sse_encode_String(self.transitionPhase, serializer);
+    sse_encode_f_64(self.transitionProgress, serializer);
+    sse_encode_String(self.transitionOutgoingPath, serializer);
+    sse_encode_String(self.transitionIncomingPath, serializer);
+    sse_encode_opt_String(self.transitionNotice, serializer);
   }
 
   @protected

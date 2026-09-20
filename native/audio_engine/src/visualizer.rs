@@ -110,6 +110,15 @@ impl Analyzer {
             }
         }
         for channel in 0..frame.channels {
+            // The gapless output normalizes mono to stereo. Exact duplicate
+            // windows cannot change our per-band maximum, so avoid a second
+            // FFT for duplicated mono. Different/antiphase channels retain
+            // independent analysis instead of being summed or discarded.
+            if (0..channel)
+                .any(|previous| frame.pcm[previous][..samples] == frame.pcm[channel][..samples])
+            {
+                continue;
+            }
             for i in 0..samples {
                 self.buffer[i] = Complex::new(frame.pcm[channel][i] * self.window[i], 0.);
             }
@@ -362,6 +371,97 @@ mod tests {
         b.by_ref().take(SIZE * 2).for_each(drop);
         assert_eq!(mono.bands(), stereo.bands());
     }
+
+    #[test]
+    fn duplicated_mono_matches_mono_across_capture_sizes() {
+        for rate in [8000_u32, 48000] {
+            let count = capture_size(rate);
+            let mono_pcm: Vec<_> = (0..count)
+                .map(|i| (std::f32::consts::TAU * 1500. * i as f32 / rate as f32).sin() * 0.5)
+                .collect();
+            let mut results = Vec::new();
+            for channels in [1_u16, 2] {
+                let mut analyzer = Analyzer::default();
+                let pcm: Vec<_> = mono_pcm
+                    .iter()
+                    .flat_map(|sample| std::iter::repeat_n(*sample, channels as usize))
+                    .collect();
+                let source =
+                    SamplesBuffer::new(channels.try_into().unwrap(), rate.try_into().unwrap(), pcm);
+                let mut tap = Analyzed::new(source, analyzer.capture.clone());
+                tap.by_ref().take(count * channels as usize).for_each(drop);
+                results.push(analyzer.bands());
+            }
+            assert_eq!(results[0], results[1], "duplicated mono at {rate} Hz");
+            assert!(results[1].iter().any(|level| *level > 0.85));
+        }
+    }
+
+    #[test]
+    fn distinct_stereo_channels_each_contribute_their_own_peaks() {
+        let mut expected = vec![0_f32; BANDS];
+        for frequency in [187.5, 6000.] {
+            let (mut analyzer, mut tap) = tone(frequency, false);
+            tap.by_ref().take(SIZE).for_each(drop);
+            for (expected, value) in expected.iter_mut().zip(analyzer.bands()) {
+                *expected = expected.max(value);
+            }
+        }
+        let mut analyzer = Analyzer::default();
+        let samples: Vec<_> = (0..SIZE)
+            .flat_map(|i| {
+                [187.5, 6000.].map(|frequency| {
+                    (std::f32::consts::TAU * frequency * i as f32 / 48000.).sin() * 0.5
+                })
+            })
+            .collect();
+        let source = SamplesBuffer::new(2.try_into().unwrap(), 48000.try_into().unwrap(), samples);
+        let mut tap = Analyzed::new(source, analyzer.capture.clone());
+        tap.by_ref().take(SIZE * 2).for_each(drop);
+        assert_eq!(analyzer.bands(), expected);
+    }
+    #[test]
+    fn trimmed_twenty_ms_preroll_produces_first_bands_without_old_source_delay() {
+        // Same two-tone signal as tool/visualizer_smoke.dart, after Crossfade
+        // removes 480 ms from its 500 ms authored leading silence.
+        let mut analyzer = Analyzer::default();
+        let pcm: Vec<f32> = (0..4800)
+            .flat_map(|frame| {
+                let source_time = (23_040 + frame) as f32 / 48_000.;
+                let value = if frame < 960 {
+                    0.
+                } else {
+                    ((std::f32::consts::TAU * 187.5 * source_time).sin()
+                        + (std::f32::consts::TAU * 6000. * source_time).sin())
+                        * 0.22
+                };
+                [value, value]
+            })
+            .collect();
+        let source = SamplesBuffer::new(2.try_into().unwrap(), 48_000.try_into().unwrap(), pcm);
+        let mut tap = Analyzed::new(source, analyzer.capture.clone());
+        // Load resets the capture before Play; it must not inherit a full
+        // source-time or a previous decoder's partially accumulated FFT window.
+        analyzer.capture.reset();
+        let mut first_lit_ms = None;
+        for elapsed_ms in 1..=100 {
+            tap.by_ref().take(96).for_each(drop);
+            if elapsed_ms % 10 == 0 && analyzer.bands().iter().any(|level| *level > 0.1) {
+                first_lit_ms = Some(elapsed_ms);
+                break;
+            }
+        }
+        let first_lit_ms = first_lit_ms.expect("trimmed intro never reached capture");
+        assert!(
+            first_lit_ms <= 50,
+            "first native bands delayed {first_lit_ms} ms"
+        );
+        eprintln!(
+            "Trimmed source starts at480ms; first native bands at{}ms source time",
+            480 + first_lit_ms
+        );
+    }
+
     #[test]
     fn reset_seek_and_expiry_discard_old_audio() {
         let (mut analyzer, mut tap) = tone(1500., false);

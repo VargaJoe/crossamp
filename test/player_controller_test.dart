@@ -10,9 +10,14 @@ class FakeAudioBackend implements AudioBackend {
   Playback state = const Playback();
   final calls = <String>[];
   String? failingPath;
-  bool failEqualizer = false;
+  bool failEqualizer = false, failQueue = false, failTransition = false;
+  Playback? transitionReply;
+  List<String> queued = [];
+  bool shuffled = false, repeated = false;
+  Playback? queueReply, nextReply, previousReply;
   Completer<void>? loadGate;
   Completer<void>? loadStarted;
+  Completer<Playback>? snapshotGate;
 
   Playback update({
     String? path,
@@ -21,6 +26,7 @@ class FakeAudioBackend implements AudioBackend {
     int? positionMs,
     int? durationMs,
     double? volume,
+    String? transitionMode,
   }) {
     return state = Playback(
       path: path ?? state.path,
@@ -29,7 +35,20 @@ class FakeAudioBackend implements AudioBackend {
       positionMs: positionMs ?? state.positionMs,
       durationMs: durationMs ?? state.durationMs,
       volume: volume ?? state.volume,
+      transitionMode: transitionMode ?? state.transitionMode,
+      transitionPhase: state.transitionPhase,
+      transitionProgress: state.transitionProgress,
+      transitionOutgoingPath: state.transitionOutgoingPath,
+      transitionIncomingPath: state.transitionIncomingPath,
+      transitionNotice: state.transitionNotice,
     );
+  }
+
+  @override
+  Future<Playback> transition(TransitionMode mode, int durationMs) async {
+    calls.add('transition:${mode.wire}:$durationMs');
+    if (failTransition) throw StateError('Transition unavailable');
+    return state = transitionReply ?? update(transitionMode: mode.wire);
   }
 
   @override
@@ -68,7 +87,7 @@ class FakeAudioBackend implements AudioBackend {
   @override
   Future<Playback> seek(int ms) async {
     calls.add('seek:$ms');
-    return update(positionMs: ms);
+    return update(positionMs: ms.clamp(0, state.durationMs));
   }
 
   @override
@@ -80,7 +99,35 @@ class FakeAudioBackend implements AudioBackend {
   @override
   Future<Playback> snapshot() async {
     calls.add('snapshot');
+    if (snapshotGate != null) return snapshotGate!.future;
     return state;
+  }
+
+  @override
+  Future<Playback> queue(List<String> paths, bool shuffle, bool repeat) async {
+    calls.add('queue');
+    if (failQueue) throw StateError('Queue unavailable');
+    if (queueReply != null) state = queueReply!;
+    if (paths.isEmpty ||
+        (queued.contains(state.path) && !paths.contains(state.path))) {
+      update(status: 'stopped', positionMs: 0);
+    }
+    queued = List.of(paths);
+    shuffled = shuffle;
+    repeated = repeat;
+    return state;
+  }
+
+  @override
+  Future<Playback> next() async {
+    calls.add('next');
+    return state = nextReply ?? state;
+  }
+
+  @override
+  Future<Playback> previous() async {
+    calls.add('previous');
+    return state = previousReply ?? state;
   }
 
   @override
@@ -146,7 +193,7 @@ void main() {
     expect(player.tracks.first.title, 'Metadata: one.mp3');
     expect(player.tracks.first.durationMs, 120000);
     expect(player.playback.status, 'playing');
-    expect(backend.calls, ['load:${paths[0]}', 'play']);
+    expect(backend.calls, ['queue', 'load:${paths[0]}', 'play']);
 
     await player.addFiles([paths[1], paths[2]]);
     expect(player.tracks.map((track) => track.path), paths);
@@ -172,7 +219,7 @@ void main() {
     await player.addFolder(p.dirname(extra));
     expect(player.tracks.last.path, extra);
     expect(player.playback.path, first);
-    expect(backend.calls, isEmpty);
+    expect(backend.calls, ['queue']);
   });
 
   test('skin, panel and scale changes retain queue, position and playback',
@@ -215,28 +262,29 @@ void main() {
     await player.remove(0);
     expect(player.currentIndex, 1);
     expect(player.tracks[player.currentIndex].path, paths[1]);
-    expect(backend.calls, isEmpty);
+    expect(backend.calls, ['queue', 'queue']);
 
     await player.remove(player.currentIndex);
     expect(player.currentIndex, -1);
     expect(player.playback.status, 'stopped');
-    expect(backend.calls, ['stop']);
+    expect(backend.calls, ['queue', 'queue', 'queue']);
     await player.play();
     expect(player.playback.path, paths[2]);
     expect(player.currentIndex, 0);
   });
 
-  test('EOF advances once and ends at last track without repeat', () async {
+  test('polling adopts native advancement and never triggers an EOF load',
+      () async {
     await player.addFiles(paths.take(2).toList());
     backend.calls.clear();
-    backend.update(status: 'ended', positionMs: 120000);
-
+    backend.update(path: paths[1], title: 'Second', positionMs: 47);
     await player.pollNow();
     expect(player.currentIndex, 1);
-    expect(backend.calls, ['snapshot', 'load:${paths[1]}', 'play']);
+    expect(player.playback.positionMs, 47);
+    expect(player.tracks[1].title, 'Second');
+    expect(backend.calls, ['snapshot']);
     backend.calls.clear();
     backend.update(status: 'ended', positionMs: 120000);
-
     await player.pollNow();
     await player.pollNow();
     expect(player.currentIndex, 1);
@@ -244,23 +292,85 @@ void main() {
     expect(backend.calls, ['snapshot', 'snapshot']);
   });
 
-  test('repeat wraps EOF and shuffle never immediately repeats current item',
+  test('idle restored selection follows its row through queue edits', () async {
+    await player.addFiles(paths, autoplay: false);
+    player.currentIndex = 1;
+    await player.reorder(1, 3);
+    expect(player.currentIndex, 2);
+    await player.remove(0);
+    expect(player.currentIndex, 1);
+    expect(player.tracks[player.currentIndex].path, paths[1]);
+    expect(player.playback.path, isEmpty);
+  });
+
+  test('modes and manual navigation delegate to the authoritative native queue',
       () async {
     await player.addFiles(paths);
-    await player.playIndex(2);
-    player.toggleRepeat();
-    backend.update(status: 'ended', positionMs: 120000);
-    await player.pollNow();
-    expect(player.currentIndex, 0);
-    expect(player.playback.status, 'playing');
+    await player.toggleRepeat();
+    await player.toggleShuffle();
+    expect(backend.repeated, isTrue);
+    expect(backend.shuffled, isTrue);
+    backend.calls.clear();
+    backend.nextReply =
+        Playback(path: paths[2], status: 'playing', positionMs: 3);
+    await player.next();
+    expect(player.currentIndex, 2);
+    backend.previousReply = Playback(path: paths[1], status: 'playing');
+    await player.previous();
+    expect(player.currentIndex, 1);
+    expect(backend.calls, ['next', 'previous']);
+  });
 
-    player.toggleShuffle();
-    for (var i = 0; i < 12; i++) {
-      final previous = player.currentIndex;
-      await player.next();
-      expect(player.currentIndex, isNot(previous));
-      expect(player.currentIndex, inInclusiveRange(0, 2));
-    }
+  test('queue edit reconciles a transition that beat the UI poll', () async {
+    await player.addFiles(paths);
+    backend.queueReply =
+        Playback(path: paths[1], status: 'playing', positionMs: 19);
+    await player.reorder(2, 0);
+    expect(player.currentIndex, 2);
+    expect(player.playback.positionMs, 19);
+    // Removing the now-audible track is handled atomically by Rust.
+    await player.remove(2);
+    expect(player.currentIndex, -1);
+    expect(player.playback.status, 'stopped');
+    expect(backend.queued, [paths[2], paths[0]]);
+  });
+
+  test('failed queue edits and mode updates preserve committed UI state',
+      () async {
+    await player.addFiles(paths);
+    backend.failQueue = true;
+    await player.remove(1);
+    expect(player.tracks.map((track) => track.path), paths);
+    await player.toggleShuffle();
+    expect(player.shuffle, isFalse);
+    expect(player.error, contains('Queue unavailable'));
+  });
+
+  test('native preparation failure adopts terminal state and exposes error',
+      () async {
+    await player.addFiles(paths);
+    backend.state = Playback(
+        path: paths[0],
+        status: 'ended',
+        positionMs: 120000,
+        error: 'Cannot prepare next track');
+    await player.pollNow();
+    expect(player.playback.status, 'ended');
+    expect(player.currentIndex, 0);
+    expect(player.error, contains('Cannot prepare next track'));
+  });
+
+  test('late snapshot cannot overwrite a completed manual track change',
+      () async {
+    await player.addFiles(paths);
+    final stale = backend.state;
+    backend.snapshotGate = Completer<Playback>();
+    final polling = player.pollNow();
+    await player.playIndex(2);
+    backend.snapshotGate!.complete(stale);
+    await polling;
+    expect(player.currentIndex, 2);
+    expect(player.playback.path, paths[2]);
   });
 
   test('serialized commands wait for load and polling cannot overwrite them',
@@ -295,8 +405,8 @@ void main() {
     player.setPanel('equalizer', true);
     player.setPanel('playlist', false);
     player.setScale(2);
-    player.toggleRepeat();
-    player.toggleShuffle();
+    await player.toggleRepeat();
+    await player.toggleShuffle();
     await player.save();
 
     final saved = jsonDecode(await player.storage.readAsString()) as Map;
@@ -383,6 +493,120 @@ void main() {
     await player.setEqualizer(reset: true);
     expect(player.preamp, 0);
     expect(player.bands, List<double>.filled(10, 0));
+  });
+
+  test(
+      'missing preferences apply crossfade before queue setup without autoplay',
+      () async {
+    await player.initialize();
+    expect(player.transitionMode, TransitionMode.crossfade);
+    expect(player.transitionDurationMs, 5000);
+    expect(backend.calls.first, 'transition:crossfade:5000');
+    expect(backend.calls.last, 'queue');
+    expect(backend.calls, isNot(contains('play')));
+  });
+
+  test('transition choices persist and restore before loading sources',
+      () async {
+    for (final mode in TransitionMode.values) {
+      await player.setTransition(mode: mode, durationMs: 8000);
+      await player.save();
+      final restoredBackend = FakeAudioBackend();
+      final restored = PlayerController(
+          backend: restoredBackend, storage: player.storage, poll: false);
+      try {
+        await restored.initialize();
+        expect(restored.transitionMode, mode);
+        expect(restored.transitionDurationMs, 8000);
+        expect(restoredBackend.calls.first, 'transition:${mode.wire}:8000');
+        expect(restoredBackend.calls.any((call) => call.startsWith('load:')),
+            isFalse);
+      } finally {
+        restored.dispose();
+      }
+    }
+  });
+
+  test('unknown and malformed transition preferences safely use defaults',
+      () async {
+    for (final invalid in [
+      {'transitionMode': 'futureMode', 'transitionDurationMs': 999999},
+      {'transitionMode': 7, 'transitionDurationMs': '5000'},
+      {'transitionMode': {}, 'transitionDurationMs': 1000.5},
+    ]) {
+      await player.storage.parent.create(recursive: true);
+      await player.storage.writeAsString(jsonEncode(invalid));
+      await player.initialize();
+      expect(player.transitionMode, TransitionMode.crossfade);
+      expect(player.transitionDurationMs, 5000);
+      expect(player.error, isNull);
+    }
+    await player.storage.writeAsString('{broken');
+    await player.initialize();
+    expect(player.transitionMode, TransitionMode.crossfade);
+    expect(backend.calls.last, 'queue');
+    expect(player.error, contains('Could not restore player'));
+  });
+
+  test(
+      'failed transition settings preserve committed preference and source state',
+      () async {
+    await player.setTransition(
+        mode: TransitionMode.crossfade, durationMs: 3000);
+    await player.addFiles(paths);
+    final previous = player.playback;
+    backend.failTransition = true;
+    await player.setTransition(
+        mode: TransitionMode.beatSync, durationMs: 10000);
+    expect(player.transitionMode, TransitionMode.crossfade);
+    expect(player.transitionDurationMs, 3000);
+    expect(player.playback, same(previous));
+    expect(player.error, contains('Transition unavailable'));
+    await player.save();
+    final saved = jsonDecode(await player.storage.readAsString()) as Map;
+    expect(saved['transitionMode'], 'crossfade');
+    expect(saved['transitionDurationMs'], 3000);
+    backend.calls.clear();
+    await player.setTransition(durationMs: 4000);
+    expect(backend.calls, isEmpty);
+    expect(player.transitionDurationMs, 3000);
+  });
+
+  test('late poll cannot replace transition command telemetry', () async {
+    await player.addFiles(paths);
+    final stale = backend.state;
+    backend.snapshotGate = Completer<Playback>();
+    final polling = player.pollNow();
+    backend.transitionReply = Playback(
+        path: paths[1],
+        title: 'Incoming',
+        positionMs: 4200,
+        transitionMode: 'beatSync',
+        transitionPhase: 'overlapping',
+        transitionProgress: 0.6,
+        transitionOutgoingPath: paths[0],
+        transitionIncomingPath: paths[1],
+        transitionNotice: 'Beat timing uncertain; using crossfade.');
+    await player.setTransition(mode: TransitionMode.beatSync);
+    backend.snapshotGate!.complete(stale);
+    await polling;
+    expect(player.currentIndex, 1);
+    expect(player.playback.positionMs, 4200);
+    final broadcast = Playback.fromJson(player.playback.toJson());
+    expect(broadcast.transitionPhase, 'overlapping');
+    expect(broadcast.transitionProgress, 0.6);
+    expect(broadcast.transitionOutgoingPath, paths[0]);
+    expect(broadcast.transitionIncomingPath, paths[1]);
+    expect(broadcast.transitionNotice, contains('using crossfade'));
+  });
+
+  test('failed transition restore retains settings without publishing sources',
+      () async {
+    backend.failTransition = true;
+    await player.initialize();
+    expect(player.transitionMode, TransitionMode.crossfade);
+    expect(backend.calls, ['transition:crossfade:5000']);
+    expect(player.error, contains('Transition unavailable'));
   });
 
   test('clear stops playback and discards the current queue', () async {

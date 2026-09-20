@@ -18,6 +18,10 @@ pub(crate) enum Command {
     Stop,
     Seek(u64),
     Volume(f64),
+    Queue(crate::gapless::Queue),
+    Transition(crate::gapless::TransitionConfig),
+    Next,
+    Previous,
     Snapshot,
     Visualizer(mpsc::Sender<Vec<f32>>),
     Equalizer {
@@ -71,6 +75,12 @@ impl Default for PlayerSnapshot {
             volume: 0.75,
             status: "stopped".into(),
             error: None,
+            transition_mode: "original".into(),
+            transition_phase: "idle".into(),
+            transition_progress: 0.,
+            transition_outgoing_path: String::new(),
+            transition_incoming_path: String::new(),
+            transition_notice: None,
         }
     }
 }
@@ -84,6 +94,9 @@ struct Engine {
     snapshot: PlayerSnapshot,
     equalizer: Arc<Mutex<EqSettings>>,
     visualizer: crate::visualizer::Analyzer,
+    queue: crate::gapless::Queue,
+    transition: crate::gapless::TransitionConfig,
+    gapless: Option<crate::gapless::Control>,
 }
 
 impl Engine {
@@ -124,7 +137,7 @@ impl Engine {
                 let decoder = open_decoder(&path)?;
                 let duration_ms = decoder.total_duration().map(millis).unwrap_or(0);
                 self.ensure_output()?;
-                self.replace_source(decoder);
+                self.replace_source(&path, decoder, 0)?;
                 self.snapshot.path = path.clone();
                 self.snapshot.title = track_title(&path);
                 self.snapshot.duration_ms = duration_ms;
@@ -136,6 +149,9 @@ impl Engine {
                 if self.snapshot.status == "ended" || self.player.is_none() {
                     self.reload()?;
                 }
+                if let Some(control) = &self.gapless {
+                    control.set_paused(false);
+                }
                 self.player.as_ref().unwrap().play();
                 self.snapshot.status = "playing".into();
             }
@@ -143,7 +159,13 @@ impl Engine {
                 if let Some(player) = &self.player {
                     player.pause();
                     if self.snapshot.status == "playing" {
-                        self.snapshot.status = "paused".into();
+                        if let Some(control) = &self.gapless {
+                            control.set_paused(true);
+                        }
+                        self.refresh();
+                        if self.snapshot.status == "playing" {
+                            self.snapshot.status = "paused".into();
+                        }
                     }
                 }
             }
@@ -151,20 +173,22 @@ impl Engine {
                 // Clearing is immediate and also succeeds if the original file
                 // has subsequently disappeared. Reopen only on the next play.
                 self.player.take();
+                self.gapless.take();
                 self.snapshot.position_ms = 0;
                 self.snapshot.status = "stopped".into();
+                self.clear_transition();
             }
             Command::Seek(position_ms) => {
                 self.require_track()?;
                 let target = bounded_position(position_ms, self.snapshot.duration_ms);
                 let resume = self.snapshot.status == "playing";
-                if self.player.is_none() || self.snapshot.status == "ended" {
-                    self.reload()?;
-                }
+                // Seek and reopen off the device callback, invalidating all
+                // prepared successors without relying on Rodio's callback seek.
+                let path = self.snapshot.path.clone();
+                let decoder = open_decoder(&path)?;
+                self.ensure_output()?;
+                self.replace_source_at(&path, decoder, target, true)?;
                 let player = self.player.as_ref().unwrap();
-                player
-                    .try_seek(Duration::from_millis(target))
-                    .context("This audio file could not seek to the requested position")?;
                 self.snapshot.position_ms = target;
                 if self.snapshot.duration_ms > 0 && target == self.snapshot.duration_ms {
                     player.pause();
@@ -196,11 +220,48 @@ impl Engine {
                     player.set_volume(volume as f32);
                 }
             }
+            Command::Transition(config) => {
+                self.transition = config.clone();
+                self.snapshot.transition_mode = config.mode.clone();
+                if let Some(control) = &self.gapless {
+                    control.set_transition(config);
+                }
+            }
+            Command::Queue(queue) => {
+                crate::gapless::validate_queue(&queue)?;
+                if let Some(control) = &self.gapless {
+                    control.set_queue(queue.clone());
+                    self.refresh();
+                }
+                self.queue = queue;
+            }
+            Command::Next | Command::Previous => {
+                let previous = matches!(command, Command::Previous);
+                let mut random = std::time::SystemTime::now()
+                    .duration_since(std::time::UNIX_EPOCH)
+                    .unwrap_or_default()
+                    .as_nanos() as u64
+                    | 1;
+                if let Some(path) =
+                    self.queue
+                        .select_manual(&self.snapshot.path, previous, &mut random)
+                {
+                    let decoder = open_decoder(&path)?;
+                    self.ensure_output()?;
+                    self.replace_source(&path, decoder, 0)?;
+                    self.snapshot.path = path.clone();
+                    self.snapshot.title = track_title(&path);
+                    self.snapshot.position_ms = 0;
+                    self.player.as_ref().unwrap().play();
+                    self.snapshot.status = "playing".into();
+                }
+            }
         }
         if self.snapshot.status != "playing" {
             self.visualizer.capture.reset();
         }
         self.snapshot.error = None;
+        self.refresh();
         Ok(self.snapshot.clone())
     }
 
@@ -211,41 +272,126 @@ impl Engine {
         Ok(())
     }
 
-    fn replace_source(&mut self, decoder: Decoder<BufReader<File>>) {
+    fn replace_source(
+        &mut self,
+        path: &str,
+        decoder: Decoder<BufReader<File>>,
+        position_ms: u64,
+    ) -> Result<()> {
+        self.replace_source_at(path, decoder, position_ms, false)
+    }
+
+    fn replace_source_at(
+        &mut self,
+        path: &str,
+        decoder: Decoder<BufReader<File>>,
+        position_ms: u64,
+        explicit_seek: bool,
+    ) -> Result<()> {
+        let (source, control) = crate::gapless::Stream::prepare_with_transition(
+            path,
+            decoder,
+            self.queue.clone(),
+            position_ms,
+            self.transition.clone(),
+            explicit_seek,
+        )?;
         let player = Player::connect_new(self.output.as_ref().unwrap().mixer());
         player.pause();
         player.set_volume(self.snapshot.volume as f32);
         self.visualizer.capture = Arc::default();
         player.append(crate::visualizer::Analyzed::new(
-            Equalized::new(decoder, self.equalizer.clone()),
+            Equalized::new(source, self.equalizer.clone()),
             self.visualizer.capture.clone(),
         ));
         self.player = Some(player);
+        self.adopt_prepared_control(control);
+        Ok(())
+    }
+
+    fn adopt_prepared_control(&mut self, control: crate::gapless::Control) {
+        self.gapless = Some(control);
+        // A seek installs a new source even when playback remains paused. The
+        // paused snapshot belongs to the old source and must not hide this
+        // source's position, identity, or cleared overlap telemetry.
+        self.refresh_source(true);
     }
 
     fn reload(&mut self) -> Result<()> {
         let decoder = open_decoder(&self.snapshot.path)?;
         self.ensure_output()?;
-        self.replace_source(decoder);
+        let path = self.snapshot.path.clone();
+        self.replace_source(&path, decoder, 0)?;
         self.snapshot.position_ms = 0;
         Ok(())
     }
 
+    fn clear_transition(&mut self) {
+        self.snapshot.transition_phase = "idle".into();
+        self.snapshot.transition_progress = 0.;
+        self.snapshot.transition_outgoing_path.clear();
+        self.snapshot.transition_incoming_path.clear();
+        self.snapshot.transition_notice = None;
+    }
+
     fn refresh(&mut self) {
-        let error = self
-            .stream_error
-            .lock()
-            .ok()
-            .and_then(|mut slot| slot.take());
+        self.refresh_source(false);
+    }
+
+    fn refresh_source(&mut self, source_replaced: bool) {
+        // Installation happens inside transport commands which still need the
+        // prepared player. Defer asynchronous device failure teardown until
+        // their ordinary final refresh, after those player operations finish.
+        let error = if source_replaced {
+            None
+        } else {
+            self.stream_error
+                .lock()
+                .ok()
+                .and_then(|mut slot| slot.take())
+        };
         if let Some(error) = error {
             self.player.take();
+            self.gapless.take();
             self.output.take();
             self.snapshot.status = "stopped".into();
             self.snapshot.position_ms = 0;
+            self.clear_transition();
             self.snapshot.error = Some(error);
             return;
         }
-        if let Some(player) = &self.player {
+        if let Some(control) = &self.gapless {
+            let view = control.view();
+            // Rodio observes Player.pause on a later callback. Freeze the
+            // captured paused view; a final in-flight half-frame is inaudible
+            // UI progress. Queue removal must still be observed while paused.
+            if self.snapshot.status == "paused" && !view.stopped && !source_replaced {
+                return;
+            }
+            self.snapshot.transition_mode = view.transition_mode;
+            self.snapshot.transition_phase = view.transition_phase;
+            self.snapshot.transition_progress = view.transition_progress;
+            self.snapshot.transition_outgoing_path = view.transition_outgoing_path;
+            self.snapshot.transition_incoming_path = view.transition_incoming_path;
+            self.snapshot.transition_notice = view.transition_notice;
+            self.snapshot.path = view.path;
+            self.snapshot.title = track_title(&self.snapshot.path);
+            self.snapshot.duration_ms = view.duration_ms;
+            self.snapshot.position_ms = bounded_position(view.position_ms, view.duration_ms);
+            if view.stopped {
+                self.player.take();
+                self.gapless.take();
+                self.snapshot.status = "stopped".into();
+                self.snapshot.position_ms = 0;
+                self.clear_transition();
+            } else if view.ended {
+                self.snapshot.status = "ended".into();
+                self.snapshot.error = view.error;
+                if self.snapshot.duration_ms > 0 && self.transition.original() {
+                    self.snapshot.position_ms = self.snapshot.duration_ms;
+                }
+            }
+        } else if let Some(player) = &self.player {
             if self.snapshot.status == "playing" {
                 if player.empty() {
                     self.snapshot.status = "ended".into();
@@ -281,7 +427,7 @@ fn track_title(path: &str) -> String {
         .into_owned()
 }
 
-fn open_decoder(path: &str) -> Result<Decoder<BufReader<File>>> {
+pub(crate) fn open_decoder(path: &str) -> Result<Decoder<BufReader<File>>> {
     let path = Path::new(path);
     if !path.is_absolute() {
         bail!("Choose an absolute local audio file path");
@@ -295,8 +441,17 @@ fn open_decoder(path: &str) -> Result<Decoder<BufReader<File>>> {
     {
         bail!("Audio path must point to a regular file");
     }
-    Decoder::try_from(file)
-        .context("Cannot decode audio; use a valid MP3, FLAC, WAV, or OGG Vorbis file")
+    let len = file.metadata()?.len();
+    let decoder = Decoder::builder()
+        .with_data(BufReader::new(file))
+        .with_byte_len(len)
+        .with_gapless(true)
+        .build()
+        .context("Cannot decode audio; use a valid MP3, FLAC, WAV, or OGG Vorbis file")?;
+    if decoder.channels().get() > 2 {
+        bail!("Audio with more than two channels is not supported; use a mono or stereo file");
+    }
+    Ok(decoder)
 }
 
 #[cfg(test)]
@@ -384,6 +539,112 @@ mod tests {
     }
 
     #[test]
+    fn paused_seek_replaces_overlap_telemetry_before_snapshot_freezes_again() {
+        let paths: Vec<_> = ["wav", "flac"]
+            .iter()
+            .map(|extension| {
+                format!(
+                    "{}/tests/fixtures/tone.{extension}",
+                    env!("CARGO_MANIFEST_DIR")
+                )
+            })
+            .collect();
+        let queue = crate::gapless::Queue {
+            paths: paths.clone(),
+            ..Default::default()
+        };
+        let config = crate::gapless::TransitionConfig::validated("crossfade".into(), 1000).unwrap();
+        let (mut source, control) = crate::gapless::Stream::prepare_with_transition(
+            &paths[0],
+            open_decoder(&paths[0]).unwrap(),
+            queue.clone(),
+            0,
+            config.clone(),
+            false,
+        )
+        .unwrap();
+        let mut engine = Engine::default();
+        engine.transition = config.clone();
+        engine.player = Some(Player::new().0);
+        engine.adopt_prepared_control(control.clone());
+        engine.snapshot.status = "playing".into();
+        for _ in 0..48_000 {
+            source.next().unwrap();
+            if control.view().transition_progress > 0.1 {
+                break;
+            }
+        }
+        // Finish the current stereo frame before taking the paused view.
+        source.next();
+        let paused = engine.execute(Command::Pause).unwrap();
+        assert_eq!(paused.status, "paused");
+        assert_eq!(paused.transition_phase, "overlapping");
+        assert!(paused.transition_progress > 0.);
+        assert!(!paused.transition_incoming_path.is_empty());
+
+        let (replacement, replacement_control) = crate::gapless::Stream::prepare_with_transition(
+            &paused.path,
+            open_decoder(&paused.path).unwrap(),
+            queue,
+            100,
+            config,
+            true,
+        )
+        .unwrap();
+        drop(source);
+        // This is the same installation path used by replace_source_at after
+        // player_seek prepares its new stream; no audio device is required.
+        engine.adopt_prepared_control(replacement_control);
+        let sought = engine.execute(Command::Snapshot).unwrap();
+        assert_eq!(sought.status, "paused");
+        assert_eq!(sought.position_ms, 100);
+        assert_ne!(sought.transition_phase, "overlapping");
+        assert_eq!(sought.transition_progress, 0.);
+        assert!(sought.transition_outgoing_path.is_empty());
+        assert!(sought.transition_incoming_path.is_empty());
+        assert!(sought.transition_notice.is_none());
+        assert_eq!(engine.execute(Command::Snapshot).unwrap(), sought);
+        drop(replacement);
+    }
+
+    #[test]
+    fn prepared_source_adoption_defers_device_failure_until_transport_finishes() {
+        let path = format!("{}/tests/fixtures/tone.wav", env!("CARGO_MANIFEST_DIR"));
+        let (source, control) = crate::gapless::Stream::prepare(
+            &path,
+            open_decoder(&path).unwrap(),
+            crate::gapless::Queue::default(),
+            100,
+        )
+        .unwrap();
+        let mut engine = Engine::default();
+        engine.player = Some(Player::new().0);
+        engine.snapshot.status = "paused".into();
+        *engine.stream_error.lock().unwrap() = Some("synthetic device failure during seek".into());
+
+        engine.adopt_prepared_control(control);
+        assert!(
+            engine.player.is_some(),
+            "the surrounding seek still needs its prepared player"
+        );
+        assert!(engine.gapless.is_some());
+        assert_eq!(engine.snapshot.position_ms, 100);
+        assert!(engine.stream_error.lock().unwrap().is_some());
+        // Mirror the remaining transport operation before its final refresh.
+        engine.player.as_ref().unwrap().pause();
+        let failed = engine.execute(Command::Snapshot).unwrap();
+        assert_eq!(failed.status, "stopped");
+        assert_eq!(
+            failed.error.as_deref(),
+            Some("synthetic device failure during seek")
+        );
+        assert!(engine.player.is_none());
+        assert!(engine.gapless.is_none());
+        assert!(engine.stream_error.lock().unwrap().is_none());
+        drop(source);
+    }
+
+    #[test]
     fn playback_progress_eof_pause_and_stop_use_the_actual_source() {
         let (player, mut output) = Player::new();
         player.append(Decoder::try_from(Cursor::new(wav())).unwrap());
@@ -415,15 +676,124 @@ mod tests {
     }
 
     #[test]
+    fn removing_current_track_during_overlap_clears_transition_telemetry() {
+        let path = format!("{}/tests/fixtures/tone.wav", env!("CARGO_MANIFEST_DIR"));
+        let queue = crate::gapless::Queue {
+            paths: vec![path.clone()],
+            repeat: true,
+            shuffle: false,
+        };
+        let config = crate::gapless::TransitionConfig::validated("crossfade".into(), 1000).unwrap();
+        let (mut source, control) = crate::gapless::Stream::prepare_with_transition(
+            &path,
+            open_decoder(&path).unwrap(),
+            queue,
+            0,
+            config,
+            false,
+        )
+        .unwrap();
+        let mut engine = Engine::default();
+        engine.player = Some(Player::new().0);
+        engine.adopt_prepared_control(control.clone());
+        engine.snapshot.status = "playing".into();
+        for _ in 0..48_000 {
+            source.next().unwrap();
+            if control.view().transition_progress > 0.1 {
+                break;
+            }
+        }
+        assert_eq!(
+            engine.execute(Command::Snapshot).unwrap().transition_phase,
+            "overlapping"
+        );
+        control.set_queue(crate::gapless::Queue::default());
+        let state = engine.execute(Command::Snapshot).unwrap();
+        assert_eq!(state.status, "stopped");
+        assert_eq!(state.transition_phase, "idle");
+        assert_eq!(state.transition_progress, 0.);
+        assert!(state.transition_outgoing_path.is_empty());
+        assert!(state.transition_incoming_path.is_empty());
+        assert!(state.transition_notice.is_none());
+        assert!(engine.player.is_none());
+        assert!(engine.gapless.is_none());
+    }
+
+    #[test]
     fn output_failure_is_visible_and_resets_playback() {
         let mut engine = Engine::default();
         engine.snapshot.status = "playing".into();
         engine.snapshot.position_ms = 42;
+        engine.snapshot.transition_phase = "overlapping".into();
+        engine.snapshot.transition_progress = 0.4;
+        engine.snapshot.transition_outgoing_path = "out.wav".into();
+        engine.snapshot.transition_incoming_path = "in.wav".into();
+        engine.snapshot.transition_notice = Some("fallback".into());
         *engine.stream_error.lock().unwrap() = Some("Output disconnected".into());
         let state = engine.execute(Command::Snapshot).unwrap();
         assert_eq!(state.status, "stopped");
         assert_eq!(state.position_ms, 0);
         assert_eq!(state.error.as_deref(), Some("Output disconnected"));
+        assert_eq!(state.transition_phase, "idle");
+        assert_eq!(state.transition_progress, 0.);
+        assert!(state.transition_outgoing_path.is_empty());
+        assert!(state.transition_incoming_path.is_empty());
+        assert!(state.transition_notice.is_none());
+    }
+
+    #[test]
+    fn paused_snapshot_stays_fixed_while_rodio_consumes_output() {
+        let path = format!("{}/tests/fixtures/tone.wav", env!("CARGO_MANIFEST_DIR"));
+        let queue = crate::gapless::Queue {
+            paths: vec![path.clone()],
+            repeat: true,
+            shuffle: false,
+        };
+        let (source, control) =
+            crate::gapless::Stream::prepare(&path, open_decoder(&path).unwrap(), queue.clone(), 0)
+                .unwrap();
+        let (player, mut output) = Player::new();
+        player.append(source);
+        let mut engine = Engine::default();
+        engine.player = Some(player);
+        engine.gapless = Some(control);
+        engine.queue = queue;
+        engine.snapshot.status = "playing".into();
+        output.by_ref().take(4000).for_each(drop);
+        let paused = engine.execute(Command::Pause).unwrap();
+        assert!(paused.position_ms > 0);
+        output.by_ref().take(20_000).for_each(drop);
+        assert_eq!(engine.execute(Command::Snapshot).unwrap(), paused);
+        engine.execute(Command::Play).unwrap();
+        output.by_ref().take(4000).for_each(drop);
+        assert!(engine.execute(Command::Snapshot).unwrap().position_ms > paused.position_ms);
+        engine.execute(Command::Stop).unwrap();
+        output.by_ref().take(20_000).for_each(drop);
+        let stopped = engine.execute(Command::Snapshot).unwrap();
+        assert_eq!(stopped.status, "stopped");
+        assert_eq!(stopped.position_ms, 0);
+    }
+
+    #[test]
+    fn pause_at_eof_preserves_ended_state_for_replay() {
+        let path = format!("{}/tests/fixtures/tone.wav", env!("CARGO_MANIFEST_DIR"));
+        let queue = crate::gapless::Queue {
+            paths: vec![path.clone()],
+            ..Default::default()
+        };
+        let (source, control) =
+            crate::gapless::Stream::prepare(&path, open_decoder(&path).unwrap(), queue, 0).unwrap();
+        let (player, mut output) = Player::new();
+        player.append(source);
+        let mut engine = Engine::default();
+        engine.player = Some(player);
+        engine.gapless = Some(control);
+        engine.snapshot.status = "playing".into();
+        // Do not refresh engine snapshots while the callback reaches EOF.
+        output.by_ref().take(30_000).for_each(drop);
+        let state = engine.execute(Command::Pause).unwrap();
+        assert_eq!(state.status, "ended");
+        assert_eq!(state.position_ms, state.duration_ms);
     }
 }
 
@@ -758,6 +1128,85 @@ mod equalizer_tests {
             Biquad::peak(16000., 8000., 12.).process(0.5, &mut delay),
             0.5
         );
+    }
+
+    #[test]
+    fn real_gapless_boundary_preserves_nonflat_equalizer_history() {
+        let paths: Vec<_> = ["wav", "flac"]
+            .iter()
+            .map(|extension| {
+                format!(
+                    "{}/tests/fixtures/tone.{extension}",
+                    env!("CARGO_MANIFEST_DIR")
+                )
+            })
+            .collect();
+        let mut reference_pcm = Vec::new();
+        for path in &paths {
+            let decoder = open_decoder(path).unwrap();
+            let channels = decoder.channels();
+            let rate = decoder.sample_rate();
+            // Tiny fixtures only: decode whole reference files in the test to
+            // eliminate packet spans from the independent resampling reference.
+            let decoded = SamplesBuffer::new(channels, rate, decoder.collect::<Vec<_>>());
+            reference_pcm.extend(rodio::source::UniformSourceIterator::new(
+                decoded,
+                2.try_into().unwrap(),
+                48000.try_into().unwrap(),
+            ));
+        }
+        assert_eq!(reference_pcm.len(), 48_000);
+        let settings = Arc::new(Mutex::new(EqSettings {
+            enabled: true,
+            preamp_db: -3.,
+            bands_db: [6.; 10],
+        }));
+        let expected: Vec<_> = Equalized::new(
+            SamplesBuffer::new(
+                2.try_into().unwrap(),
+                48000.try_into().unwrap(),
+                reference_pcm.clone(),
+            ),
+            settings.clone(),
+        )
+        .collect();
+        // Demonstrate that this signal/settings combination detects a reset.
+        let reset_second: Vec<_> = Equalized::new(
+            SamplesBuffer::new(
+                2.try_into().unwrap(),
+                48000.try_into().unwrap(),
+                reference_pcm[24_000..].to_vec(),
+            ),
+            settings.clone(),
+        )
+        .take(64)
+        .collect();
+        assert_ne!(reset_second, expected[24_000..24_064]);
+        let queue = crate::gapless::Queue {
+            paths: paths.clone(),
+            ..Default::default()
+        };
+        let (source, _) =
+            crate::gapless::Stream::prepare(&paths[0], open_decoder(&paths[0]).unwrap(), queue, 0)
+                .unwrap();
+        let mut equalized = Equalized::new(source, settings);
+        let mut actual = Vec::new();
+        let start = std::time::Instant::now();
+        for buffer in 0..1000 {
+            for _ in 0..96 {
+                let Some(sample) = equalized.next() else {
+                    assert_eq!(actual, expected);
+                    return;
+                };
+                actual.push(sample);
+            }
+            if let Some(wait) = (start + Duration::from_millis(buffer + 1))
+                .checked_duration_since(std::time::Instant::now())
+            {
+                std::thread::sleep(wait);
+            }
+        }
+        panic!("gapless equalizer stream failed to reach EOF");
     }
 }
 

@@ -38,7 +38,7 @@ flutter_rust_bridge::frb_generated_boilerplate!(
     default_rust_auto_opaque = RustAutoOpaqueMoi,
 );
 pub(crate) const FLUTTER_RUST_BRIDGE_CODEGEN_VERSION: &str = "2.12.0";
-pub(crate) const FLUTTER_RUST_BRIDGE_CODEGEN_CONTENT_HASH: i32 = 597198075;
+pub(crate) const FLUTTER_RUST_BRIDGE_CODEGEN_CONTENT_HASH: i32 = 1679439293;
 
 // Section: executor
 
@@ -215,6 +215,40 @@ fn wire__crate__api__player__player_load_impl(
         },
     )
 }
+fn wire__crate__api__player__player_next_impl(
+    port_: flutter_rust_bridge::for_generated::MessagePort,
+    ptr_: flutter_rust_bridge::for_generated::PlatformGeneralizedUint8ListPtr,
+    rust_vec_len_: i32,
+    data_len_: i32,
+) {
+    FLUTTER_RUST_BRIDGE_HANDLER.wrap_normal::<flutter_rust_bridge::for_generated::SseCodec, _, _>(
+        flutter_rust_bridge::for_generated::TaskInfo {
+            debug_name: "player_next",
+            port: Some(port_),
+            mode: flutter_rust_bridge::for_generated::FfiCallMode::Normal,
+        },
+        move || {
+            let message = unsafe {
+                flutter_rust_bridge::for_generated::Dart2RustMessageSse::from_wire(
+                    ptr_,
+                    rust_vec_len_,
+                    data_len_,
+                )
+            };
+            let mut deserializer =
+                flutter_rust_bridge::for_generated::SseDeserializer::new(message);
+            deserializer.end();
+            move |context| {
+                transform_result_sse::<_, flutter_rust_bridge::for_generated::anyhow::Error>(
+                    (move || {
+                        let output_ok = crate::api::player::player_next()?;
+                        Ok(output_ok)
+                    })(),
+                )
+            }
+        },
+    )
+}
 fn wire__crate__api__player__player_pause_impl(
     port_: flutter_rust_bridge::for_generated::MessagePort,
     ptr_: flutter_rust_bridge::for_generated::PlatformGeneralizedUint8ListPtr,
@@ -276,6 +310,40 @@ fn wire__crate__api__player__player_play_impl(
                 transform_result_sse::<_, flutter_rust_bridge::for_generated::anyhow::Error>(
                     (move || {
                         let output_ok = crate::api::player::player_play()?;
+                        Ok(output_ok)
+                    })(),
+                )
+            }
+        },
+    )
+}
+fn wire__crate__api__player__player_previous_impl(
+    port_: flutter_rust_bridge::for_generated::MessagePort,
+    ptr_: flutter_rust_bridge::for_generated::PlatformGeneralizedUint8ListPtr,
+    rust_vec_len_: i32,
+    data_len_: i32,
+) {
+    FLUTTER_RUST_BRIDGE_HANDLER.wrap_normal::<flutter_rust_bridge::for_generated::SseCodec, _, _>(
+        flutter_rust_bridge::for_generated::TaskInfo {
+            debug_name: "player_previous",
+            port: Some(port_),
+            mode: flutter_rust_bridge::for_generated::FfiCallMode::Normal,
+        },
+        move || {
+            let message = unsafe {
+                flutter_rust_bridge::for_generated::Dart2RustMessageSse::from_wire(
+                    ptr_,
+                    rust_vec_len_,
+                    data_len_,
+                )
+            };
+            let mut deserializer =
+                flutter_rust_bridge::for_generated::SseDeserializer::new(message);
+            deserializer.end();
+            move |context| {
+                transform_result_sse::<_, flutter_rust_bridge::for_generated::anyhow::Error>(
+                    (move || {
+                        let output_ok = crate::api::player::player_previous()?;
                         Ok(output_ok)
                     })(),
                 )
@@ -352,6 +420,84 @@ fn wire__crate__api__player__player_set_equalizer_impl(
                             api_preamp_db,
                             api_bands_db,
                         )?;
+                        Ok(output_ok)
+                    })(),
+                )
+            }
+        },
+    )
+}
+fn wire__crate__api__player__player_set_queue_impl(
+    port_: flutter_rust_bridge::for_generated::MessagePort,
+    ptr_: flutter_rust_bridge::for_generated::PlatformGeneralizedUint8ListPtr,
+    rust_vec_len_: i32,
+    data_len_: i32,
+) {
+    FLUTTER_RUST_BRIDGE_HANDLER.wrap_normal::<flutter_rust_bridge::for_generated::SseCodec, _, _>(
+        flutter_rust_bridge::for_generated::TaskInfo {
+            debug_name: "player_set_queue",
+            port: Some(port_),
+            mode: flutter_rust_bridge::for_generated::FfiCallMode::Normal,
+        },
+        move || {
+            let message = unsafe {
+                flutter_rust_bridge::for_generated::Dart2RustMessageSse::from_wire(
+                    ptr_,
+                    rust_vec_len_,
+                    data_len_,
+                )
+            };
+            let mut deserializer =
+                flutter_rust_bridge::for_generated::SseDeserializer::new(message);
+            let api_paths = <Vec<String>>::sse_decode(&mut deserializer);
+            let api_shuffle = <bool>::sse_decode(&mut deserializer);
+            let api_repeat = <bool>::sse_decode(&mut deserializer);
+            deserializer.end();
+            move |context| {
+                transform_result_sse::<_, flutter_rust_bridge::for_generated::anyhow::Error>(
+                    (move || {
+                        let output_ok = crate::api::player::player_set_queue(
+                            api_paths,
+                            api_shuffle,
+                            api_repeat,
+                        )?;
+                        Ok(output_ok)
+                    })(),
+                )
+            }
+        },
+    )
+}
+fn wire__crate__api__player__player_set_transition_impl(
+    port_: flutter_rust_bridge::for_generated::MessagePort,
+    ptr_: flutter_rust_bridge::for_generated::PlatformGeneralizedUint8ListPtr,
+    rust_vec_len_: i32,
+    data_len_: i32,
+) {
+    FLUTTER_RUST_BRIDGE_HANDLER.wrap_normal::<flutter_rust_bridge::for_generated::SseCodec, _, _>(
+        flutter_rust_bridge::for_generated::TaskInfo {
+            debug_name: "player_set_transition",
+            port: Some(port_),
+            mode: flutter_rust_bridge::for_generated::FfiCallMode::Normal,
+        },
+        move || {
+            let message = unsafe {
+                flutter_rust_bridge::for_generated::Dart2RustMessageSse::from_wire(
+                    ptr_,
+                    rust_vec_len_,
+                    data_len_,
+                )
+            };
+            let mut deserializer =
+                flutter_rust_bridge::for_generated::SseDeserializer::new(message);
+            let api_mode = <String>::sse_decode(&mut deserializer);
+            let api_duration_ms = <u32>::sse_decode(&mut deserializer);
+            deserializer.end();
+            move |context| {
+                transform_result_sse::<_, flutter_rust_bridge::for_generated::anyhow::Error>(
+                    (move || {
+                        let output_ok =
+                            crate::api::player::player_set_transition(api_mode, api_duration_ms)?;
                         Ok(output_ok)
                     })(),
                 )
@@ -549,6 +695,18 @@ impl SseDecode for f64 {
     }
 }
 
+impl SseDecode for Vec<String> {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
+        let mut len_ = <i32>::sse_decode(deserializer);
+        let mut ans_ = Vec::with_capacity(len_ as usize);
+        for idx_ in 0..len_ {
+            ans_.push(<String>::sse_decode(deserializer));
+        }
+        return ans_;
+    }
+}
+
 impl SseDecode for Vec<f32> {
     // Codec=Sse (Serialization based), see doc to use other codecs
     fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
@@ -618,6 +776,12 @@ impl SseDecode for crate::api::player::PlayerSnapshot {
         let mut var_volume = <f64>::sse_decode(deserializer);
         let mut var_status = <String>::sse_decode(deserializer);
         let mut var_error = <Option<String>>::sse_decode(deserializer);
+        let mut var_transitionMode = <String>::sse_decode(deserializer);
+        let mut var_transitionPhase = <String>::sse_decode(deserializer);
+        let mut var_transitionProgress = <f64>::sse_decode(deserializer);
+        let mut var_transitionOutgoingPath = <String>::sse_decode(deserializer);
+        let mut var_transitionIncomingPath = <String>::sse_decode(deserializer);
+        let mut var_transitionNotice = <Option<String>>::sse_decode(deserializer);
         return crate::api::player::PlayerSnapshot {
             path: var_path,
             title: var_title,
@@ -626,6 +790,12 @@ impl SseDecode for crate::api::player::PlayerSnapshot {
             volume: var_volume,
             status: var_status,
             error: var_error,
+            transition_mode: var_transitionMode,
+            transition_phase: var_transitionPhase,
+            transition_progress: var_transitionProgress,
+            transition_outgoing_path: var_transitionOutgoingPath,
+            transition_incoming_path: var_transitionIncomingPath,
+            transition_notice: var_transitionNotice,
         };
     }
 }
@@ -720,14 +890,22 @@ fn pde_ffi_dispatcher_primary_impl(
         2 => wire__crate__api__skin__load_skin_from_bytes_impl(port, ptr, rust_vec_len, data_len),
         3 => wire__crate__api__skin__load_skin_from_file_impl(port, ptr, rust_vec_len, data_len),
         5 => wire__crate__api__player__player_load_impl(port, ptr, rust_vec_len, data_len),
-        6 => wire__crate__api__player__player_pause_impl(port, ptr, rust_vec_len, data_len),
-        7 => wire__crate__api__player__player_play_impl(port, ptr, rust_vec_len, data_len),
-        8 => wire__crate__api__player__player_seek_impl(port, ptr, rust_vec_len, data_len),
-        9 => wire__crate__api__player__player_set_equalizer_impl(port, ptr, rust_vec_len, data_len),
-        10 => wire__crate__api__player__player_set_volume_impl(port, ptr, rust_vec_len, data_len),
-        11 => wire__crate__api__player__player_snapshot_impl(port, ptr, rust_vec_len, data_len),
-        12 => wire__crate__api__player__player_stop_impl(port, ptr, rust_vec_len, data_len),
+        6 => wire__crate__api__player__player_next_impl(port, ptr, rust_vec_len, data_len),
+        7 => wire__crate__api__player__player_pause_impl(port, ptr, rust_vec_len, data_len),
+        8 => wire__crate__api__player__player_play_impl(port, ptr, rust_vec_len, data_len),
+        9 => wire__crate__api__player__player_previous_impl(port, ptr, rust_vec_len, data_len),
+        10 => wire__crate__api__player__player_seek_impl(port, ptr, rust_vec_len, data_len),
+        11 => {
+            wire__crate__api__player__player_set_equalizer_impl(port, ptr, rust_vec_len, data_len)
+        }
+        12 => wire__crate__api__player__player_set_queue_impl(port, ptr, rust_vec_len, data_len),
         13 => {
+            wire__crate__api__player__player_set_transition_impl(port, ptr, rust_vec_len, data_len)
+        }
+        14 => wire__crate__api__player__player_set_volume_impl(port, ptr, rust_vec_len, data_len),
+        15 => wire__crate__api__player__player_snapshot_impl(port, ptr, rust_vec_len, data_len),
+        16 => wire__crate__api__player__player_stop_impl(port, ptr, rust_vec_len, data_len),
+        17 => {
             wire__crate__api__player__visualizer_get_bands_impl(port, ptr, rust_vec_len, data_len)
         }
         _ => unreachable!(),
@@ -779,6 +957,12 @@ impl flutter_rust_bridge::IntoDart for crate::api::player::PlayerSnapshot {
             self.volume.into_into_dart().into_dart(),
             self.status.into_into_dart().into_dart(),
             self.error.into_into_dart().into_dart(),
+            self.transition_mode.into_into_dart().into_dart(),
+            self.transition_phase.into_into_dart().into_dart(),
+            self.transition_progress.into_into_dart().into_dart(),
+            self.transition_outgoing_path.into_into_dart().into_dart(),
+            self.transition_incoming_path.into_into_dart().into_dart(),
+            self.transition_notice.into_into_dart().into_dart(),
         ]
         .into_dart()
     }
@@ -875,6 +1059,16 @@ impl SseEncode for f64 {
     }
 }
 
+impl SseEncode for Vec<String> {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
+        <i32>::sse_encode(self.len() as _, serializer);
+        for item in self {
+            <String>::sse_encode(item, serializer);
+        }
+    }
+}
+
 impl SseEncode for Vec<f32> {
     // Codec=Sse (Serialization based), see doc to use other codecs
     fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
@@ -935,6 +1129,12 @@ impl SseEncode for crate::api::player::PlayerSnapshot {
         <f64>::sse_encode(self.volume, serializer);
         <String>::sse_encode(self.status, serializer);
         <Option<String>>::sse_encode(self.error, serializer);
+        <String>::sse_encode(self.transition_mode, serializer);
+        <String>::sse_encode(self.transition_phase, serializer);
+        <f64>::sse_encode(self.transition_progress, serializer);
+        <String>::sse_encode(self.transition_outgoing_path, serializer);
+        <String>::sse_encode(self.transition_incoming_path, serializer);
+        <Option<String>>::sse_encode(self.transition_notice, serializer);
     }
 }
 

@@ -1,6 +1,6 @@
 # CrossAmp — Implementation Roadmap
 
-Reconciled on **2026-09-19** against `develop` at `5a02042` (recovery #4 and visualizer #5 merged). This is the current status inventory; original acceptance targets remain in each story. No new feature was implemented during this audit.
+Updated on **2026-09-20** for Story06's implemented Original, Crossfade and Beat-synced crossfade modes on `feature/story06-gapless`. This is the current status inventory; acceptance targets remain in each story. See [gapless evidence](gapless-playback.md) for the technical baseline and [playback transitions](playback-transitions.md) for the implementation and current validation evidence. The [radio mix plan](radio-mix-playback-plan.md) retains design history and broader acceptance targets.
 
 **Story status:** Partial means an implemented subset exists but the full original acceptance scope is not complete. Done is explicitly platform-scoped. Validation pending is not a failed test.
 
@@ -15,7 +15,7 @@ Reconciled on **2026-09-19** against `develop` at `5a02042` (recovery #4 and vis
 | [Story 03 – Main Window Layout](stories/story03-main-window-layout.md) | Windows UI implemented; validation pending | Exact reference comparison; Linux UI |
 | [Story 04 – Basic Audio Playback](stories/story04-basic-audio-playback.md) | Windows playback validated; Linux pending | Linux playback |
 | [Story 05 – Local Library Management](stories/story05-local-library-management.md) | Partial local library | All-track durations, variable height, scan benchmark |
-| [Story 06 – Gapless Playback & 10-Band Equalizer](stories/story06-gapless-playback-equalizer.md) | Partial: EQ ready | Gapless and named EQ presets |
+| [Story 06 – Gapless Playback & 10-Band Equalizer](stories/story06-gapless-playback-equalizer.md) | Partial: three transition modes and EQ implemented | Physical music listening, broader performance qualification, named EQ presets; other platforms unvalidated |
 | [Story 07 – Spectrum Analyzer Visualizer](stories/story07-spectrum-analyzer.md) | Done — Windows | Other platforms outside validated scope |
 | [Story 08 – Streaming Service Integration](stories/story08-streaming-integration.md) | Not started | Provider feasibility, OAuth and playback integration |
 | [Story 09 – Offline Voice Commands](stories/story09-offline-voice-commands.md) | Not started | Voice recognition and controls |
@@ -26,14 +26,14 @@ Reconciled on **2026-09-19** against `develop` at `5a02042` (recovery #4 and vis
 
 | Platform | Evidence / status |
 |---|---|
-| Windows | Recovery playback/window integration and Release checks; Story07 spectrum validation. See handoffs. |
+| Windows | Recovery playback/window integration, Story07 spectrum and Story06 native gapless Release checks. See handoffs. |
 | Linux | Runner source exists; current runtime/audio validation pending. |
 | macOS | No validated current build/runtime. |
 | Android | Scaffold and Rust build wiring only; mobile app unvalidated. |
 
 ## Planning order
 
-Proposed sequence: Story06 gapless playback, then Android's first usable version, then streaming feasibility. These increments are **not started**. Named EQ presets and Story05 gaps remain visible below rather than being silently folded into gapless.
+Continue Story06 validation on `feature/story06-gapless`: preserve the technical gapless baseline and qualify the implemented [three transition modes](playback-transitions.md). Physical music listening and broader performance acceptance remain open. Android's first usable version and streaming feasibility remain later, **not started** increments. Named EQ presets and Story05 gaps remain separate visible work.
 
 ## Detailed tasks
 
@@ -150,22 +150,31 @@ Recursive folder/file import, skin playlist, double-click play, drag reorder, pr
 
 [Story specification](stories/story06-gapless-playback-equalizer.md)
 
-**Status:** Partial — EQ implemented; gapless and presets missing
+**Status:** Partial — three transition modes and EQ implemented; listening/performance qualification and named presets remain
 
 Ten real EQ bands, preamp, on/off, skin controls and current-setting persistence work.
 
-**Remaining:** No gapless scheduling/preload or transition test exists: queue advancement currently waits for the 250-ms Flutter status poll after EOF. Named preset save/load is missing; saving current settings is not preset support.
+Native background preparation and queue transitions replace Flutter EOF advancement. [Gapless validation](gapless-playback.md) separates player-inserted silence from codec padding and states supported formats.
+
+Original preserves decoded content; Crossfade removes detected edge silence and overlaps tracks; Beat-synced crossfade adds confident beat alignment with ordinary-crossfade fallback. The menu exposes all three modes and Auto or manual 1/2/3/5/8/10-second durations, defaults to Crossfade at 5 seconds, and persists choices without startup autoplay. The title tooltip explains fallback. Rolling bounded analysis reuses the playback decoder without a full-file analysis cache.
+
+**Remaining:** Physical music listening and broader long/short-file, spectrum on/off and 100-transition performance qualification. Current numerical gates and Release evidence are recorded in [playback transitions](playback-transitions.md). Named preset save/load is also missing; saving current settings is not preset support. Other platforms are unvalidated.
 
 | # | Task | Status |
 |---|---|---|
-| 6.1 | Gapless next-track preparation and native transition | ⬜ |
+| 6.1 | Gapless next-track preparation and native transition | ✅ |
 | 6.2 | Ten-band biquad EQ | ✅ |
 | 6.3 | EQ/preamp/enabled bridge API | ✅ |
 | 6.4 | Separate skinned EQ panel | ✅ |
 | 6.5 | Ten band sliders and preamp | ✅ |
 | 6.6 | Named EQ preset save/load | ⬜ |
-| 6.7 | Measured gapless transition integration test | ⬜ |
+| 6.7 | Measured gapless transition integration test | ✅ |
 | 6.8 | EQ on/off and current-setting persistence | ✅ |
+| 6.9 | Rolling source-edge analysis and bounded playback-decoder preparation | ✅ |
+| 6.10 | Native overlap mixer, clocks and queue/transport race handling | ✅ |
+| 6.11 | Three transition modes, bridge, controls and persistence | ✅ |
+| 6.12 | Transition PCM/Release/listening/performance evidence | 🔄 Numerical tests pass; listening and broader performance qualification pending; current Release evidence in handoff |
+| 6.13 | Confident beat alignment, pitch-preserving tempo correction and explained crossfade fallback | ✅ |
 
 ### Story 07 – Spectrum Analyzer Visualizer
 

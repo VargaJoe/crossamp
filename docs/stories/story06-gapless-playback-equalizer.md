@@ -1,7 +1,7 @@
 # Story 06 – Gapless Playback & 10-Band Equalizer
 
 **Phase:** 2 – Modern Audio & Streaming  
-**Status:** Partial — EQ implemented; gapless and presets missing
+**Status:** Partial — three transition modes and EQ implemented; listening/performance qualification and named presets remain
 **Priority:** High  
 **Depends on:** Story 04, Story 05
 
@@ -10,13 +10,15 @@
 ## User Story
 > As a user, I want gapless playback between tracks and a 10-band equalizer so that my listening experience is smooth and customizable.
 
+**Clarified requirement:** Joe means radio-style continuous listening: remove leading/trailing source silence and overlap adjacent songs, including authored fades. The implemented choices are Original, Crossfade and Beat-synced crossfade. Avoiding a player-added buffering gap remains the baseline in each mode. The [playback transitions handoff](../playback-transitions.md) is the canonical implementation and validation record; the [radio mix plan](../radio-mix-playback-plan.md) retains design history and broader acceptance targets.
+
 ---
 
-## Verified state — 2026-09-19
+## Implementation and validation state — 2026-09-20
 
-**Implemented:** Ten real EQ bands, preamp, on/off, skin controls and current-setting persistence work.
+**Implemented:** Native queue progression, bounded rolling source-edge analysis using the playback decoder, overlapping PCM, midpoint source-time handover, queue/transport invalidation and continuous EQ/analyzer output. Beat-synced crossfade aligns reliable local beat estimates with pitch-preserving tempo correction and explains ordinary-crossfade fallback when confidence or preparation is insufficient. **Player menu → Transition between tracks** exposes three checked choices and Auto or manual 1/2/3/5/8/10-second lengths. Auto follows sustained quiet source endings while retaining interior pauses; fixed durations remain available. Missing preferences default to Crossfade at 5 seconds; startup never autoplays. Settings persist and auxiliary windows share the main audio owner. The track-title tooltip shows mode, progress and fallback notices. Ten real EQ bands, preamp, on/off, skin controls and current-setting persistence work.
 
-**Remaining / scope:** No gapless scheduling/preload or transition test exists: queue advancement currently waits for the 250-ms Flutter status poll after EOF. Named preset save/load is missing; saving current settings is not preset support.
+**Remaining / scope:** Physical music listening sign-off and broader long/short-file, spectrum on/off and 100-transition performance qualification remain pending. Current numerical gates and Release results are recorded in the [transition handoff](../playback-transitions.md). Named preset save/load remains a separate task; saving current settings is not preset support. Windows is the validation target; other platforms remain unvalidated. Technical gapless evidence and codec limits are recorded in [gapless playback](../gapless-playback.md). UI polling only observes native transitions.
 
 **Evidence:** `native/audio_engine/src/player.rs` (`Equalized`), `lib/services/player_controller.dart` (`pollNow`, `setEqualizer`), `lib/ui/skin/skin_panels.dart`. See [roadmap](../implementation-tasks.md), [recovery validation](../classic-player-recovery.md) and [spectrum validation](../spectrum-analyzer.md).
 
@@ -31,15 +33,19 @@ Acceptance criteria below retain the original target; a working Windows core doe
 6. EQ can be toggled on/off; off state applies flat (0 dB) response.
 7. EQ presets can be saved and loaded (stored as JSON).
 8. Current EQ settings persist across app restarts.
+9. Radio mix skips detected source-edge silence and overlaps the playable end/start of consecutive songs; a fade-plus-silence fixture proves the audible outcome, not just the absence of added buffering.
+10. Original, Crossfade and Beat-synced crossfade modes and transition length are discoverable and persist; Original retains source content with technical gapless intact. Transport, queue edits, short tracks and transition timing follow the [transition contract](../playback-transitions.md).
+11. Beat synchronization uses reliable local timing with pitch-preserving tempo correction; uncertain transitions fall back to ordinary crossfade with an explanation.
 
 ---
 
 ## Technical Notes
 
 ### Gapless Playback (Rust)
-- Pre-decode the **next track** in a background thread while the current track is playing.
-- Use a **double-buffer** strategy: when the current decoder finishes, the pre-decoded buffer is seamlessly switched in.
-- `rodio` supports `Source::chain()` for basic gapless; consider custom implementation for full control.
+- A background decoder worker prepares a bounded PCM queue, including successor tracks.
+- One continuous 48 kHz stereo source retains EQ/analyzer state across native boundaries.
+- Generation invalidation rejects stale lookahead after queue edits; load/seek/stop replace or discard the stream.
+- See [measurement and codec limits](../gapless-playback.md).
 
 ### Equalizer (Rust)
 - Implement a cascade of **10 biquad IIR bandpass filters** (one per band).
@@ -61,16 +67,21 @@ Acceptance criteria below retain the original target; a working Windows core doe
 
 ## Tasks
 
-- [ ] 6.1: Gapless next-track preparation and native transition
+- [x] 6.1: Gapless next-track preparation and native transition
 - [x] 6.2: Ten-band biquad EQ
 - [x] 6.3: EQ/preamp/enabled bridge API
 - [x] 6.4: Separate skinned EQ panel
 - [x] 6.5: Ten band sliders and preamp
 - [ ] 6.6: Named EQ preset save/load
-- [ ] 6.7: Measured gapless transition integration test
+- [x] 6.7: Measured gapless transition integration test
 - [x] 6.8: EQ on/off and current-setting persistence
+- [x] 6.9: Rolling source-edge analysis and bounded playback-decoder preparation
+- [x] 6.10: Native overlap mixer, source clocks and queue/transport race handling
+- [x] 6.11: Three transition modes, bridge, controls and preference persistence
+- [ ] 6.12: Partial — numerical PCM tests pass; physical music listening and broader performance qualification remain; current Release evidence is in the transition handoff
+- [x] 6.13: Confident beat alignment, pitch-preserving tempo correction and explained crossfade fallback
 
 ---
 
 ## Definition of Done
-Tracks transition without audible gap; EQ window opens with 10 functional bands; adjustments apply in real time; presets persist across restarts.
+Crossfade removes detected edge silence and audibly overlaps consecutive songs; Original retains authored content without player-added gaps. Beat-synced crossfade aligns reliable beats and explains fallback. Mode/length persist and transport remains correct during overlaps. EQ window opens with 10 functional bands; adjustments apply in real time; named presets persist across restarts. Technical gapless evidence alone does not satisfy the continuous-listening requirement; physical listening and broader performance qualification are still required.
