@@ -35,6 +35,7 @@ class _MainWindowPageState extends State<MainWindowPage> {
       s.command(op, args);
   Widget _main() => ClassicMainPanel(
       skin: s.skin,
+      transitionStatus: s.transitionStatus,
       visualizer: SpectrumAnalyzer(
         active: s.playback.status == 'playing' && !s.minimized,
         readBands: native.visualizerGetBands,

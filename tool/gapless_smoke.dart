@@ -3,6 +3,7 @@ import 'dart:io';
 import 'dart:math' as math;
 import 'dart:typed_data';
 import 'package:cross_amp/services/player_session.dart';
+import 'package:cross_amp/services/player_controller.dart';
 import 'package:cross_amp/src/rust/api/player.dart' as native;
 import 'package:path/path.dart' as p;
 
@@ -12,6 +13,7 @@ Future<void> verifyGapless(
     PlayerSession session, String output, Map<String, dynamic> report) async {
   final model = session.owner!;
   await model.clear();
+  await model.setTransition(mode: TransitionMode.original);
   await model.setVolume(0);
   if (model.repeat) await model.toggleRepeat();
   if (model.shuffle) await model.toggleShuffle();

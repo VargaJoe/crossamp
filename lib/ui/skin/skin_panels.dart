@@ -25,6 +25,7 @@ class ClassicMainPanel extends StatelessWidget {
       {super.key,
       this.skin,
       this.visualizer,
+      this.transitionStatus,
       required this.title,
       required this.position,
       required this.duration,
@@ -57,6 +58,7 @@ class ClassicMainPanel extends StatelessWidget {
   final SkinImageCache? skin;
   final Widget? visualizer;
   final String title, playback;
+  final String? transitionStatus;
   final Duration position, duration;
   final double volume;
   final bool eqVisible, playlistVisible, shaded, remaining, shuffle, repeat;
@@ -77,6 +79,15 @@ class ClassicMainPanel extends StatelessWidget {
   final VoidCallback? onToggleShuffle, onToggleRepeat;
   final ValueChanged<double> onVolumeChanged;
   final ValueChanged<Duration> onSeek;
+
+  Widget _trackTitle(SkinImageCache? skin, String text) {
+    final marquee = _Marquee(image: skin?.text, text: text);
+    if (transitionStatus == null) return marquee;
+    return Tooltip(
+        message:
+            '$text\n$transitionStatus\nPlayer menu → Transition between tracks',
+        child: marquee);
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -158,7 +169,7 @@ class ClassicMainPanel extends StatelessWidget {
     ];
     if (shaded) {
       children.addAll([
-        _at(18, 4, 105, 6, _Marquee(image: s?.text, text: title)),
+        _at(18, 4, 105, 6, _trackTitle(s, title)),
         _at(127, 4, 38, 6, _TextPixels(image: s?.text, text: _time(time))),
         for (var i = 0; i < 5; i++)
           _at(
@@ -202,7 +213,7 @@ class ClassicMainPanel extends StatelessWidget {
       children.addAll([
         if (visualizer != null) _at(24, 43, 75, 16, visualizer!),
         _at(111, 27, 154, 6,
-            _Marquee(image: s?.text, text: title.isEmpty ? 'CROSSAMP' : title)),
+            _trackTitle(s, title.isEmpty ? 'CROSSAMP' : title)),
         _at(
             38,
             26,

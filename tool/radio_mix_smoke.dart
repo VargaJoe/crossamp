@@ -1,0 +1,212 @@
+import 'dart:async';
+import 'dart:convert';
+import 'dart:io';
+import 'dart:math' as math;
+import 'dart:typed_data';
+
+import 'package:cross_amp/services/player_controller.dart';
+import 'package:cross_amp/services/player_session.dart';
+import 'package:cross_amp/src/rust/api/player.dart' as native;
+import 'package:path/path.dart' as p;
+
+/// Real bridge/output/window smoke. Native rendered-PCM tests separately prove
+/// what was mixed; polling snapshots is not an audible beat-alignment test.
+Future<void> verifyRadioMix(
+    PlayerSession session, String output, Map<String, dynamic> report) async {
+  final model = session.owner!;
+  await model.clear();
+  await model.setVolume(0);
+  if (model.repeat) await model.toggleRepeat();
+  if (model.shuffle) await model.toggleShuffle();
+  final paths = <String>[];
+  for (var i = 0; i < 2; i++) {
+    final file = File('$output.beat-$i.wav');
+    await file.writeAsBytes(_beatFixture(i == 0 ? 120 : 126, i));
+    paths.add(p.normalize(file.absolute.path));
+  }
+  final modeReports = <Map<String, dynamic>>[];
+  for (var run = 1; run <= 2; run++) {
+    for (final mode in TransitionMode.values) {
+      await model.clear();
+      await session
+          .command('transition', {'mode': mode.wire, 'durationMs': 3000});
+      if (model.error != null) throw StateError(model.error!);
+      final menu = session
+          .buildMenu()
+          .items!
+          .singleWhere((item) => item.label == 'Transition between tracks')
+          .submenu!;
+      final checked = menu.items!
+          .where((item) => item.type == 'checkbox' && item.checked == true);
+      if (checked.length != 1 || checked.single.label != mode.label) {
+        throw StateError('Menu did not select ${mode.label}');
+      }
+      await File('$output.phase')
+          .writeAsString('${mode.wire}$run', flush: true);
+      await model.addFiles(paths);
+      final clock = Stopwatch()..start();
+      final seen = <String>[];
+      var overlapSeen = false;
+      var midpointSeen = false;
+      var spectrumSeen = false;
+      var ended = false;
+      final phases = <String>{};
+      final notices = <String>{};
+      while (clock.elapsedMilliseconds < 30000) {
+        final state = await native.playerSnapshot();
+        if (state.error != null) throw StateError(state.error!);
+        phases.add(state.transitionPhase);
+        if (state.transitionNotice != null) {
+          notices.add(state.transitionNotice!);
+        }
+        if (seen.isEmpty || seen.last != state.path) seen.add(state.path);
+        if (state.transitionPhase == 'overlapping') {
+          overlapSeen = true;
+          if (state.transitionOutgoingPath != paths[0] ||
+              state.transitionIncomingPath != paths[1]) {
+            throw StateError('Wrong overlap participants');
+          }
+          if (state.path == paths[1]) {
+            midpointSeen = true;
+            if (state.positionMs == BigInt.zero) {
+              throw StateError('Incoming overlap position incorrectly reset');
+            }
+          }
+        }
+        if (state.status == 'playing' && !spectrumSeen) {
+          spectrumSeen =
+              (await native.visualizerGetBands()).any((value) => value > 0.02);
+        }
+        if (state.status == 'ended') {
+          ended = true;
+          break;
+        }
+        await Future<void>.delayed(const Duration(milliseconds: 10));
+      }
+      if (!ended || seen.join('|') != paths.join('|') || !spectrumSeen) {
+        throw StateError('${mode.wire}: invalid sequence/end/spectrum: $seen');
+      }
+      if (mode == TransitionMode.original && overlapSeen) {
+        throw StateError('Original mode unexpectedly mixed');
+      }
+      if (mode != TransitionMode.original && (!overlapSeen || !midpointSeen)) {
+        throw StateError(
+            '${mode.wire}: overlap or midpoint not observed: $phases');
+      }
+      if (mode == TransitionMode.beatSync && notices.isNotEmpty) {
+        throw StateError(
+            'Reliable beat fixture unexpectedly fell back: $notices');
+      }
+      await model.pollNow();
+      if (model.currentIndex != 1 || model.playback.path != paths[1]) {
+        throw StateError('Flutter did not adopt the native track');
+      }
+      modeReports.add({
+        'run': run,
+        'mode': mode.wire,
+        'elapsedMs': clock.elapsedMilliseconds,
+        'overlapSeen': overlapSeen,
+        'midpointSeen': midpointSeen,
+        'phases': phases.toList(),
+        'notices': notices.toList(),
+        'spectrumSeen': spectrumSeen,
+      });
+    }
+  }
+  await File('$output.phase').writeAsString('transport', flush: true);
+
+  // Exercise the exact controller commands while the native overlap is audible.
+  await model.clear();
+  await model.setTransition(mode: TransitionMode.crossfade, durationMs: 3000);
+  await model.setEqualizer(enabled: true, preampDb: -3, band: 4, gain: 2);
+  await model.addFiles(paths);
+  final overlapWait = Stopwatch()..start();
+  while ((await native.playerSnapshot()).transitionPhase != 'overlapping') {
+    if (overlapWait.elapsedMilliseconds > 15000) {
+      throw StateError('No overlap for transport checks');
+    }
+    await Future<void>.delayed(const Duration(milliseconds: 10));
+  }
+  await model.pause();
+  final paused = await native.playerSnapshot();
+  await Future<void>.delayed(const Duration(milliseconds: 150));
+  final stillPaused = await native.playerSnapshot();
+  if (paused.positionMs != stillPaused.positionMs ||
+      paused.transitionProgress != stillPaused.transitionProgress) {
+    throw StateError('Pause moved an overlap clock');
+  }
+  await model.seek(const Duration(milliseconds: 1200));
+  final sought = await native.playerSnapshot();
+  if (sought.transitionPhase == 'overlapping' ||
+      sought.positionMs != BigInt.from(1200)) {
+    throw StateError('Seek failed to cancel overlap and honor source time');
+  }
+  await model.play();
+  await model.stop();
+  await Future<void>.delayed(const Duration(milliseconds: 600));
+  if ((await native.playerSnapshot()).status != 'stopped') {
+    throw StateError('Cancelled overlap restarted playback');
+  }
+  await session.panels['playlist']!.invokeMethod('command', {
+    'op': 'transition',
+    'args': {'mode': 'beatSync', 'durationMs': 8000}
+  });
+  if (model.transitionMode != TransitionMode.beatSync ||
+      model.transitionDurationMs != 8000) {
+    throw StateError('Auxiliary window did not route transition to owner');
+  }
+  await model.save();
+  final saved = jsonDecode(await model.storage.readAsString()) as Map;
+  if (saved['transitionMode'] != 'beatSync' ||
+      saved['transitionDurationMs'] != 8000) {
+    throw StateError('Transition preferences did not persist');
+  }
+  await model.setEqualizer(enabled: false, reset: true);
+  await model.clear();
+  report['radioMixPassed'] = true;
+  report['transitionModes'] = modeReports;
+  report['overlapTransportPassed'] = true;
+  report['transitionPersistencePassed'] = true;
+  report['measurementScope'] =
+      'Real bridge/device and UI state, muted; rendered PCM separately proves trim, overlap and beat alignment.';
+}
+
+Uint8List _beatFixture(double bpm, int voice) {
+  const rate = 48000;
+  const frames = rate * 10;
+  final data = ByteData(44 + frames * 2);
+  void text(int at, String value) {
+    for (var i = 0; i < value.length; i++) {
+      data.setUint8(at + i, value.codeUnitAt(i));
+    }
+  }
+
+  text(0, 'RIFF');
+  data.setUint32(4, 36 + frames * 2, Endian.little);
+  text(8, 'WAVEfmt ');
+  data.setUint32(16, 16, Endian.little);
+  data.setUint16(20, 1, Endian.little);
+  data.setUint16(22, 1, Endian.little);
+  data.setUint32(24, rate, Endian.little);
+  data.setUint32(28, rate * 2, Endian.little);
+  data.setUint16(32, 2, Endian.little);
+  data.setUint16(34, 16, Endian.little);
+  text(36, 'data');
+  data.setUint32(40, frames * 2, Endian.little);
+  for (var i = 0; i < frames; i++) {
+    final time = i / rate;
+    var sample = 0.0;
+    if (time >= 0.3 && time < 9.3) {
+      final musicTime = time - 0.3;
+      final beatTime = musicTime % (60 / bpm);
+      final pulse = beatTime < 0.035
+          ? math.exp(-beatTime * 100) * math.sin(2 * math.pi * 1200 * musicTime)
+          : 0.0;
+      final tone = math.sin(2 * math.pi * (220 + voice * 110) * musicTime);
+      final fade = time > 7.3 ? (9.3 - time) / 2 : 1.0;
+      sample = (pulse * 0.7 + tone * 0.06) * fade;
+    }
+    data.setInt16(44 + i * 2, (sample * 30000).round(), Endian.little);
+  }
+  return data.buffer.asUint8List();
+}

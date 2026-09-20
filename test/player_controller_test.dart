@@ -10,7 +10,8 @@ class FakeAudioBackend implements AudioBackend {
   Playback state = const Playback();
   final calls = <String>[];
   String? failingPath;
-  bool failEqualizer = false, failQueue = false;
+  bool failEqualizer = false, failQueue = false, failTransition = false;
+  Playback? transitionReply;
   List<String> queued = [];
   bool shuffled = false, repeated = false;
   Playback? queueReply, nextReply, previousReply;
@@ -25,6 +26,7 @@ class FakeAudioBackend implements AudioBackend {
     int? positionMs,
     int? durationMs,
     double? volume,
+    String? transitionMode,
   }) {
     return state = Playback(
       path: path ?? state.path,
@@ -33,7 +35,20 @@ class FakeAudioBackend implements AudioBackend {
       positionMs: positionMs ?? state.positionMs,
       durationMs: durationMs ?? state.durationMs,
       volume: volume ?? state.volume,
+      transitionMode: transitionMode ?? state.transitionMode,
+      transitionPhase: state.transitionPhase,
+      transitionProgress: state.transitionProgress,
+      transitionOutgoingPath: state.transitionOutgoingPath,
+      transitionIncomingPath: state.transitionIncomingPath,
+      transitionNotice: state.transitionNotice,
     );
+  }
+
+  @override
+  Future<Playback> transition(TransitionMode mode, int durationMs) async {
+    calls.add('transition:${mode.wire}:$durationMs');
+    if (failTransition) throw StateError('Transition unavailable');
+    return state = transitionReply ?? update(transitionMode: mode.wire);
   }
 
   @override
@@ -478,6 +493,120 @@ void main() {
     await player.setEqualizer(reset: true);
     expect(player.preamp, 0);
     expect(player.bands, List<double>.filled(10, 0));
+  });
+
+  test(
+      'missing preferences apply crossfade before queue setup without autoplay',
+      () async {
+    await player.initialize();
+    expect(player.transitionMode, TransitionMode.crossfade);
+    expect(player.transitionDurationMs, 5000);
+    expect(backend.calls.first, 'transition:crossfade:5000');
+    expect(backend.calls.last, 'queue');
+    expect(backend.calls, isNot(contains('play')));
+  });
+
+  test('transition choices persist and restore before loading sources',
+      () async {
+    for (final mode in TransitionMode.values) {
+      await player.setTransition(mode: mode, durationMs: 8000);
+      await player.save();
+      final restoredBackend = FakeAudioBackend();
+      final restored = PlayerController(
+          backend: restoredBackend, storage: player.storage, poll: false);
+      try {
+        await restored.initialize();
+        expect(restored.transitionMode, mode);
+        expect(restored.transitionDurationMs, 8000);
+        expect(restoredBackend.calls.first, 'transition:${mode.wire}:8000');
+        expect(restoredBackend.calls.any((call) => call.startsWith('load:')),
+            isFalse);
+      } finally {
+        restored.dispose();
+      }
+    }
+  });
+
+  test('unknown and malformed transition preferences safely use defaults',
+      () async {
+    for (final invalid in [
+      {'transitionMode': 'futureMode', 'transitionDurationMs': 999999},
+      {'transitionMode': 7, 'transitionDurationMs': '5000'},
+      {'transitionMode': {}, 'transitionDurationMs': 1000.5},
+    ]) {
+      await player.storage.parent.create(recursive: true);
+      await player.storage.writeAsString(jsonEncode(invalid));
+      await player.initialize();
+      expect(player.transitionMode, TransitionMode.crossfade);
+      expect(player.transitionDurationMs, 5000);
+      expect(player.error, isNull);
+    }
+    await player.storage.writeAsString('{broken');
+    await player.initialize();
+    expect(player.transitionMode, TransitionMode.crossfade);
+    expect(backend.calls.last, 'queue');
+    expect(player.error, contains('Could not restore player'));
+  });
+
+  test(
+      'failed transition settings preserve committed preference and source state',
+      () async {
+    await player.setTransition(
+        mode: TransitionMode.crossfade, durationMs: 3000);
+    await player.addFiles(paths);
+    final previous = player.playback;
+    backend.failTransition = true;
+    await player.setTransition(
+        mode: TransitionMode.beatSync, durationMs: 10000);
+    expect(player.transitionMode, TransitionMode.crossfade);
+    expect(player.transitionDurationMs, 3000);
+    expect(player.playback, same(previous));
+    expect(player.error, contains('Transition unavailable'));
+    await player.save();
+    final saved = jsonDecode(await player.storage.readAsString()) as Map;
+    expect(saved['transitionMode'], 'crossfade');
+    expect(saved['transitionDurationMs'], 3000);
+    backend.calls.clear();
+    await player.setTransition(durationMs: 4000);
+    expect(backend.calls, isEmpty);
+    expect(player.transitionDurationMs, 3000);
+  });
+
+  test('late poll cannot replace transition command telemetry', () async {
+    await player.addFiles(paths);
+    final stale = backend.state;
+    backend.snapshotGate = Completer<Playback>();
+    final polling = player.pollNow();
+    backend.transitionReply = Playback(
+        path: paths[1],
+        title: 'Incoming',
+        positionMs: 4200,
+        transitionMode: 'beatSync',
+        transitionPhase: 'overlapping',
+        transitionProgress: 0.6,
+        transitionOutgoingPath: paths[0],
+        transitionIncomingPath: paths[1],
+        transitionNotice: 'Beat timing uncertain; using crossfade.');
+    await player.setTransition(mode: TransitionMode.beatSync);
+    backend.snapshotGate!.complete(stale);
+    await polling;
+    expect(player.currentIndex, 1);
+    expect(player.playback.positionMs, 4200);
+    final broadcast = Playback.fromJson(player.playback.toJson());
+    expect(broadcast.transitionPhase, 'overlapping');
+    expect(broadcast.transitionProgress, 0.6);
+    expect(broadcast.transitionOutgoingPath, paths[0]);
+    expect(broadcast.transitionIncomingPath, paths[1]);
+    expect(broadcast.transitionNotice, contains('using crossfade'));
+  });
+
+  test('failed transition restore retains settings without publishing sources',
+      () async {
+    backend.failTransition = true;
+    await player.initialize();
+    expect(player.transitionMode, TransitionMode.crossfade);
+    expect(backend.calls, ['transition:crossfade:5000']);
+    expect(player.error, contains('Transition unavailable'));
   });
 
   test('clear stops playback and discards the current queue', () async {

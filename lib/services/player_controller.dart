@@ -5,6 +5,28 @@ import 'package:flutter/foundation.dart';
 import 'package:path/path.dart' as p;
 import '../src/rust/api/player.dart' as native;
 
+enum TransitionMode {
+  original('original', 'Original',
+      'Preserves the original audio, including silence between tracks.'),
+  crossfade('crossfade', 'Crossfade',
+      'Skips edge silence and overlaps consecutive tracks.'),
+  beatSync('beatSync', 'Beat-synced crossfade',
+      'Aligns the overlap to detected beats when reliable; otherwise uses crossfade.');
+
+  const TransitionMode(this.wire, this.label, this.description);
+  final String wire, label, description;
+
+  static TransitionMode parse(Object? value) =>
+      values.firstWhere((mode) => mode.wire == value, orElse: () => crossfade);
+}
+
+const transitionDurationsMs = [1000, 2000, 3000, 5000, 8000, 10000];
+
+int restoreTransitionDuration(Object? value) =>
+    value is num && transitionDurationsMs.contains(value)
+        ? value.toInt()
+        : 5000;
+
 class Playback {
   const Playback(
       {this.path = '',
@@ -13,11 +35,21 @@ class Playback {
       this.positionMs = 0,
       this.durationMs = 0,
       this.volume = 0.7,
+      this.transitionMode = 'original',
+      this.transitionPhase = 'idle',
+      this.transitionProgress = 0,
+      this.transitionOutgoingPath = '',
+      this.transitionIncomingPath = '',
+      this.transitionNotice,
       this.error});
   final String path, title, status;
   final String? error;
   final int positionMs, durationMs;
   final double volume;
+  final String transitionMode, transitionPhase;
+  final double transitionProgress;
+  final String transitionOutgoingPath, transitionIncomingPath;
+  final String? transitionNotice;
   Map<String, dynamic> toJson() => {
         'path': path,
         'title': title,
@@ -25,7 +57,13 @@ class Playback {
         'positionMs': positionMs,
         'durationMs': durationMs,
         'volume': volume,
-        'error': error
+        'error': error,
+        'transitionMode': transitionMode,
+        'transitionPhase': transitionPhase,
+        'transitionProgress': transitionProgress,
+        'transitionOutgoingPath': transitionOutgoingPath,
+        'transitionIncomingPath': transitionIncomingPath,
+        'transitionNotice': transitionNotice,
       };
   factory Playback.fromJson(Map<String, dynamic> data) => Playback(
       path: data['path'] as String? ?? '',
@@ -34,7 +72,13 @@ class Playback {
       positionMs: (data['positionMs'] as num?)?.toInt() ?? 0,
       durationMs: (data['durationMs'] as num?)?.toInt() ?? 0,
       volume: (data['volume'] as num?)?.toDouble() ?? 0.7,
-      error: data['error'] as String?);
+      error: data['error'] as String?,
+      transitionMode: data['transitionMode'] as String? ?? 'original',
+      transitionPhase: data['transitionPhase'] as String? ?? 'idle',
+      transitionProgress: (data['transitionProgress'] as num?)?.toDouble() ?? 0,
+      transitionOutgoingPath: data['transitionOutgoingPath'] as String? ?? '',
+      transitionIncomingPath: data['transitionIncomingPath'] as String? ?? '',
+      transitionNotice: data['transitionNotice'] as String?);
 }
 
 abstract class AudioBackend {
@@ -49,6 +93,7 @@ abstract class AudioBackend {
   Future<Playback> next();
   Future<Playback> previous();
   Future<Playback> equalizer(bool enabled, double preamp, List<double> bands);
+  Future<Playback> transition(TransitionMode mode, int durationMs);
 }
 
 class NativeAudioBackend implements AudioBackend {
@@ -60,7 +105,13 @@ class NativeAudioBackend implements AudioBackend {
         positionMs: s.positionMs.toInt(),
         durationMs: s.durationMs.toInt(),
         volume: s.volume,
-        error: s.error);
+        error: s.error,
+        transitionMode: s.transitionMode,
+        transitionPhase: s.transitionPhase,
+        transitionProgress: s.transitionProgress,
+        transitionOutgoingPath: s.transitionOutgoingPath,
+        transitionIncomingPath: s.transitionIncomingPath,
+        transitionNotice: s.transitionNotice);
   }
 
   @override
@@ -88,6 +139,10 @@ class NativeAudioBackend implements AudioBackend {
   Future<Playback> next() async => _convert(await native.playerNext());
   @override
   Future<Playback> previous() async => _convert(await native.playerPrevious());
+  @override
+  Future<Playback> transition(TransitionMode mode, int durationMs) async =>
+      _convert(await native.playerSetTransition(
+          mode: mode.wire, durationMs: durationMs));
   @override
   Future<Playback> equalizer(
           bool enabled, double preamp, List<double> bands) async =>
@@ -126,18 +181,26 @@ class PlayerController extends ChangeNotifier {
       repeat = false,
       eqEnabled = false;
   double scale = 1, preamp = 0;
+  TransitionMode transitionMode = TransitionMode.original;
+  int transitionDurationMs = 5000;
   List<double> bands = List.filled(10, 0);
   Timer? _timer, _saveTimer;
   Future<void> _commands = Future.value(), _writes = Future.value();
   int _pending = 0;
   int _commandRevision = 0;
+  int _stateRevision = 0;
   bool _polling = false, _disposed = false;
 
   Future<void> initialize() async {
+    var restoredMode = TransitionMode.crossfade;
+    var restoredDuration = 5000;
     try {
       if (await storage.exists()) {
         final data =
             jsonDecode(await storage.readAsString()) as Map<String, dynamic>;
+        restoredMode = TransitionMode.parse(data['transitionMode']);
+        restoredDuration =
+            restoreTransitionDuration(data['transitionDurationMs']);
         tracks = (data['tracks'] as List? ?? [])
             .map((e) => TrackItem.fromJson(Map<String, dynamic>.from(e as Map)))
             .toList();
@@ -163,7 +226,16 @@ class PlayerController extends ChangeNotifier {
               .toList();
         }
       }
-      playback = await backend.volume(playback.volume);
+    } catch (e) {
+      error = 'Could not restore player: $e';
+    }
+    try {
+      // Restore before publishing any sources; startup must remain idle.
+      final restoredVolume = playback.volume;
+      _adopt(await backend.transition(restoredMode, restoredDuration));
+      transitionMode = restoredMode;
+      transitionDurationMs = restoredDuration;
+      playback = await backend.volume(restoredVolume);
       playback = await backend.equalizer(eqEnabled, preamp, bands);
       await _publishQueue(tracks);
     } catch (e) {
@@ -177,6 +249,7 @@ class PlayerController extends ChangeNotifier {
   }
 
   void _notify() {
+    _stateRevision++;
     if (!_disposed) notifyListeners();
   }
 
@@ -374,6 +447,21 @@ class PlayerController extends ChangeNotifier {
   Future<void> toggleRepeat() =>
       _run(() => _publishQueue(List<TrackItem>.of(tracks), repeated: !repeat));
 
+  Future<void> setTransition({TransitionMode? mode, int? durationMs}) =>
+      _run(() async {
+        final nextMode = mode ?? transitionMode;
+        final nextDuration = durationMs ?? transitionDurationMs;
+        if (!transitionDurationsMs.contains(nextDuration)) {
+          throw ArgumentError(
+              'Choose a transition length of 1, 2, 3, 5, 8 or 10 seconds.');
+        }
+        final snapshot = await backend.transition(nextMode, nextDuration);
+        // Native errors must not commit a preference that was never applied.
+        _adopt(snapshot);
+        transitionMode = nextMode;
+        transitionDurationMs = nextDuration;
+      });
+
   void dismissError() {
     error = null;
     _notify();
@@ -405,6 +493,7 @@ class PlayerController extends ChangeNotifier {
         eqEnabled = nextEnabled;
       });
   Map<String, dynamic> toJson() => {
+        'stateRevision': _stateRevision,
         'tracks': tracks.map((t) => t.toJson()).toList(),
         'currentIndex': currentIndex,
         'playback': playback.toJson(),
@@ -414,6 +503,8 @@ class PlayerController extends ChangeNotifier {
         'playlistVisible': playlistVisible,
         'shuffle': shuffle,
         'repeat': repeat,
+        'transitionMode': transitionMode.wire,
+        'transitionDurationMs': transitionDurationMs,
         'scale': scale,
         'eqEnabled': eqEnabled,
         'preamp': preamp,
@@ -430,6 +521,7 @@ class PlayerController extends ChangeNotifier {
     _saveTimer?.cancel();
     final contents = jsonEncode(toJson()
       ..remove('playback')
+      ..remove('stateRevision')
       ..remove('error'));
     return _writes = _writes.then((_) async {
       try {

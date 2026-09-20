@@ -19,6 +19,7 @@ pub(crate) enum Command {
     Seek(u64),
     Volume(f64),
     Queue(crate::gapless::Queue),
+    Transition(crate::gapless::TransitionConfig),
     Next,
     Previous,
     Snapshot,
@@ -74,6 +75,12 @@ impl Default for PlayerSnapshot {
             volume: 0.75,
             status: "stopped".into(),
             error: None,
+            transition_mode: "original".into(),
+            transition_phase: "idle".into(),
+            transition_progress: 0.,
+            transition_outgoing_path: String::new(),
+            transition_incoming_path: String::new(),
+            transition_notice: None,
         }
     }
 }
@@ -88,6 +95,7 @@ struct Engine {
     equalizer: Arc<Mutex<EqSettings>>,
     visualizer: crate::visualizer::Analyzer,
     queue: crate::gapless::Queue,
+    transition: crate::gapless::TransitionConfig,
     gapless: Option<crate::gapless::Control>,
 }
 
@@ -168,6 +176,11 @@ impl Engine {
                 self.gapless.take();
                 self.snapshot.position_ms = 0;
                 self.snapshot.status = "stopped".into();
+                self.snapshot.transition_phase = "idle".into();
+                self.snapshot.transition_progress = 0.;
+                self.snapshot.transition_outgoing_path.clear();
+                self.snapshot.transition_incoming_path.clear();
+                self.snapshot.transition_notice = None;
             }
             Command::Seek(position_ms) => {
                 self.require_track()?;
@@ -178,7 +191,7 @@ impl Engine {
                 let path = self.snapshot.path.clone();
                 let decoder = open_decoder(&path)?;
                 self.ensure_output()?;
-                self.replace_source(&path, decoder, target)?;
+                self.replace_source_at(&path, decoder, target, true)?;
                 let player = self.player.as_ref().unwrap();
                 self.snapshot.position_ms = target;
                 if self.snapshot.duration_ms > 0 && target == self.snapshot.duration_ms {
@@ -209,6 +222,13 @@ impl Engine {
                 self.snapshot.volume = volume;
                 if let Some(player) = &self.player {
                     player.set_volume(volume as f32);
+                }
+            }
+            Command::Transition(config) => {
+                self.transition = config.clone();
+                self.snapshot.transition_mode = config.mode.clone();
+                if let Some(control) = &self.gapless {
+                    control.set_transition(config);
                 }
             }
             Command::Queue(queue) => {
@@ -262,8 +282,24 @@ impl Engine {
         decoder: Decoder<BufReader<File>>,
         position_ms: u64,
     ) -> Result<()> {
-        let (source, control) =
-            crate::gapless::Stream::prepare(path, decoder, self.queue.clone(), position_ms)?;
+        self.replace_source_at(path, decoder, position_ms, false)
+    }
+
+    fn replace_source_at(
+        &mut self,
+        path: &str,
+        decoder: Decoder<BufReader<File>>,
+        position_ms: u64,
+        explicit_seek: bool,
+    ) -> Result<()> {
+        let (source, control) = crate::gapless::Stream::prepare_with_transition(
+            path,
+            decoder,
+            self.queue.clone(),
+            position_ms,
+            self.transition.clone(),
+            explicit_seek,
+        )?;
         let player = Player::connect_new(self.output.as_ref().unwrap().mixer());
         player.pause();
         player.set_volume(self.snapshot.volume as f32);
@@ -309,6 +345,12 @@ impl Engine {
             if self.snapshot.status == "paused" && !view.stopped {
                 return;
             }
+            self.snapshot.transition_mode = view.transition_mode;
+            self.snapshot.transition_phase = view.transition_phase;
+            self.snapshot.transition_progress = view.transition_progress;
+            self.snapshot.transition_outgoing_path = view.transition_outgoing_path;
+            self.snapshot.transition_incoming_path = view.transition_incoming_path;
+            self.snapshot.transition_notice = view.transition_notice;
             self.snapshot.path = view.path;
             self.snapshot.title = track_title(&self.snapshot.path);
             self.snapshot.duration_ms = view.duration_ms;
@@ -321,7 +363,7 @@ impl Engine {
             } else if view.ended {
                 self.snapshot.status = "ended".into();
                 self.snapshot.error = view.error;
-                if self.snapshot.duration_ms > 0 {
+                if self.snapshot.duration_ms > 0 && self.transition.original() {
                     self.snapshot.position_ms = self.snapshot.duration_ms;
                 }
             }

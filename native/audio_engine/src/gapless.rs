@@ -13,6 +13,10 @@ use std::{
     time::Duration,
 };
 
+#[path = "mix_stream.rs"]
+mod mix_stream;
+pub(crate) use mix_stream::TransitionConfig;
+
 const RATE: u32 = 48_000;
 const CHANNELS: u16 = 2;
 const CHUNK: usize = 1024;
@@ -106,10 +110,15 @@ pub(crate) struct Track {
     pub path: String,
     pub duration_ms: u64,
     pub position: AtomicU64,
+    reserved_end: AtomicU64,
+    playable_start: AtomicU64,
 }
 struct Chunk {
     track: Arc<Track>,
     pcm: Vec<f32>,
+    start: u64,
+    overlap: Option<Arc<mix_stream::Overlap>>,
+    overlap_offset: usize,
 }
 enum Packet {
     Audio(Chunk),
@@ -123,6 +132,10 @@ struct State {
     generation: u64,
     ended: bool,
     error: Option<String>,
+    transition: TransitionConfig,
+    active: Option<Arc<mix_stream::Overlap>>,
+    notice: Option<String>,
+    preparing: bool,
 }
 struct Shared {
     state: Mutex<State>,
@@ -130,6 +143,8 @@ struct Shared {
     paused: AtomicBool,
     shutdown: AtomicBool,
     underruns: AtomicU64,
+    #[cfg(test)]
+    before_mix: Mutex<Option<(Arc<std::sync::Barrier>, Arc<std::sync::Barrier>)>>,
 }
 #[derive(Clone)]
 pub(crate) struct Control {
@@ -143,6 +158,12 @@ pub(crate) struct View {
     pub ended: bool,
     pub stopped: bool,
     pub error: Option<String>,
+    pub transition_mode: String,
+    pub transition_phase: String,
+    pub transition_progress: f64,
+    pub transition_outgoing_path: String,
+    pub transition_incoming_path: String,
+    pub transition_notice: Option<String>,
 }
 impl Control {
     pub fn set_paused(&self, paused: bool) {
@@ -152,15 +173,59 @@ impl Control {
     }
     pub fn view(&self) -> View {
         let state = self.shared.state.lock().unwrap();
+        let active = state
+            .active
+            .as_ref()
+            .filter(|a| a.progress.load(Ordering::Acquire) < a.samples as u64);
+        let current = state
+            .active
+            .as_ref()
+            .filter(|a| a.progress.load(Ordering::Acquire) >= a.samples as u64 / 2)
+            .map(|a| &a.incoming)
+            .unwrap_or(&state.current);
         View {
-            path: state.current.path.clone(),
-            duration_ms: state.current.duration_ms,
-            position_ms: state.current.position.load(Ordering::Relaxed) * 1000
+            path: current.path.clone(),
+            duration_ms: current.duration_ms,
+            position_ms: current.position.load(Ordering::Relaxed) * 1000
                 / u64::from(RATE * u32::from(CHANNELS)),
             ended: state.ended,
             stopped: self.shared.stopped.load(Ordering::Acquire),
             error: state.error.clone(),
+            transition_mode: state.transition.mode.clone(),
+            transition_phase: if active.is_some() {
+                "overlapping"
+            } else if state.preparing
+                || state
+                    .packets
+                    .iter()
+                    .any(|p| matches!(p,Packet::Audio(c) if c.overlap.is_some()))
+            {
+                "preparing"
+            } else if state.notice.is_some() {
+                "fallback"
+            } else {
+                "idle"
+            }
+            .into(),
+            transition_progress: active
+                .map(|a| a.progress.load(Ordering::Relaxed) as f64 / a.samples as f64)
+                .unwrap_or(0.),
+            transition_outgoing_path: active.map(|a| a.outgoing.path.clone()).unwrap_or_default(),
+            transition_incoming_path: active.map(|a| a.incoming.path.clone()).unwrap_or_default(),
+            transition_notice: active
+                .and_then(|a| a.notice.clone())
+                .or_else(|| state.notice.clone()),
         }
+    }
+    pub fn set_transition(&self, config: TransitionConfig) {
+        let mut state = self.shared.state.lock().unwrap();
+        if state.transition == config {
+            return;
+        }
+        state.transition = config;
+        mix_stream::invalidate(&mut state);
+        drop(state);
+        self.worker.unpark();
     }
     /// Serialized with the callback's track-boundary commit. Current PCM and
     /// its exact sample counter survive edits; future generations are discarded.
@@ -169,26 +234,26 @@ impl Control {
         if state.queue == queue {
             return;
         }
-        let removed = queue.paths.is_empty()
+        if let Some(a) = &state.active {
+            if a.progress.load(Ordering::Acquire) >= a.samples as u64 {
+                state.current = a.incoming.clone();
+                state.active = None;
+            }
+        }
+        let participant_removed = state.active.as_ref().is_some_and(|a| {
+            a.progress.load(Ordering::Acquire) < a.samples as u64
+                && (!queue.paths.contains(&a.outgoing.path)
+                    || !queue.paths.contains(&a.incoming.path))
+        });
+        let removed = participant_removed
+            || queue.paths.is_empty()
             || (state.queue.paths.contains(&state.current.path)
                 && !queue.paths.contains(&state.current.path));
         if removed {
             self.shared.stopped.store(true, Ordering::Release);
         }
-        let current = state.current.clone();
-        state.packets.retain(
-            |packet| matches!(packet, Packet::Audio(chunk) if Arc::ptr_eq(&chunk.track, &current)),
-        );
-        state.samples = state
-            .packets
-            .iter()
-            .map(|packet| match packet {
-                Packet::Audio(chunk) => chunk.pcm.len(),
-                _ => 0,
-            })
-            .sum();
         state.queue = queue;
-        state.generation = state.generation.wrapping_add(1);
+        mix_stream::invalidate(&mut state);
         drop(state);
         self.worker.unpark();
     }
@@ -209,11 +274,29 @@ impl Drop for Stream {
     }
 }
 impl Stream {
+    #[cfg(test)]
     pub fn prepare(
+        path: &str,
+        decoder: Decoder<BufReader<File>>,
+        queue: Queue,
+        position_ms: u64,
+    ) -> Result<(Self, Control)> {
+        Self::prepare_with_transition(
+            path,
+            decoder,
+            queue,
+            position_ms,
+            TransitionConfig::default(),
+            false,
+        )
+    }
+    pub fn prepare_with_transition(
         path: &str,
         mut decoder: Decoder<BufReader<File>>,
         queue: Queue,
         position_ms: u64,
+        transition: TransitionConfig,
+        explicit_seek: bool,
     ) -> Result<(Self, Control)> {
         let duration_ms = decoder
             .total_duration()
@@ -228,6 +311,8 @@ impl Stream {
             path: path.into(),
             duration_ms,
             position: AtomicU64::new(position_ms * u64::from(RATE * u32::from(CHANNELS)) / 1000),
+            reserved_end: AtomicU64::new(position_ms * 96),
+            playable_start: AtomicU64::new(position_ms * 96),
         });
         let shared = Arc::new(Shared {
             state: Mutex::new(State {
@@ -238,17 +323,37 @@ impl Stream {
                 generation: 0,
                 ended: false,
                 error: None,
+                transition,
+                active: None,
+                notice: None,
+                preparing: false,
             }),
             stopped: AtomicBool::new(false),
             paused: AtomicBool::new(false),
             shutdown: AtomicBool::new(false),
             underruns: AtomicU64::new(0),
+            #[cfg(test)]
+            before_mix: Mutex::new(None),
         });
         let (ready_tx, ready_rx) = mpsc::channel();
         let worker_shared = shared.clone();
         let worker = std::thread::Builder::new()
             .name("crossamp-decode".into())
-            .spawn(move || produce(worker_shared, track, uniform(decoder), ready_tx))
+            .spawn(move || {
+                let original = worker_shared.state.lock().unwrap().transition.original();
+                if original {
+                    produce(worker_shared, track, uniform(decoder), ready_tx)
+                } else {
+                    mix_stream::produce(
+                        worker_shared,
+                        track,
+                        uniform(decoder),
+                        Some(ready_tx),
+                        (position_ms * 96) as usize,
+                        explicit_seek,
+                    )
+                }
+            })
             .context("Cannot start audio decoder")?;
         let worker = worker.thread().clone();
         ready_rx
@@ -293,7 +398,7 @@ fn produce(shared: Arc<Shared>, mut track: Arc<Track>, source: Audio, ready: mps
     let mut source = Some(source);
     let mut generation = 0;
     let mut terminal = false;
-    let mut produced = 0;
+    let mut produced = track.position.load(Ordering::Relaxed) as usize;
     let mut ready = Some(ready);
     let mut random = std::time::SystemTime::now()
         .duration_since(std::time::UNIX_EPOCH)
@@ -301,7 +406,7 @@ fn produce(shared: Arc<Shared>, mut track: Arc<Track>, source: Audio, ready: mps
         .unwrap_or(1)
         | 1;
     while !shared.shutdown.load(Ordering::Acquire) {
-        let mut state = shared.state.lock().unwrap();
+        let state = shared.state.lock().unwrap();
         if generation != state.generation {
             generation = state.generation;
             terminal = false;
@@ -323,6 +428,16 @@ fn produce(shared: Arc<Shared>, mut track: Arc<Track>, source: Audio, ready: mps
             std::thread::park();
             continue;
         }
+        if !state.transition.original() {
+            drop(state);
+            if let Some(audio) = source.take() {
+                mix_stream::produce(shared, track, audio, ready, produced, produced > 0);
+                return;
+            }
+        } else {
+            drop(state);
+        }
+        let mut state = shared.state.lock().unwrap();
         if source.is_none() {
             let next = state.queue.select(&track.path, false, &mut random);
             drop(state);
@@ -337,6 +452,8 @@ fn produce(shared: Arc<Shared>, mut track: Arc<Track>, source: Audio, ready: mps
                             path: path.clone(),
                             duration_ms,
                             position: AtomicU64::new(0),
+                            reserved_end: AtomicU64::new(0),
+                            playable_start: AtomicU64::new(0),
                         }),
                         uniform(decoder),
                     )
@@ -394,7 +511,10 @@ fn produce(shared: Arc<Shared>, mut track: Arc<Track>, source: Audio, ready: mps
             state.samples += pcm.len();
             state.packets.push_back(Packet::Audio(Chunk {
                 track: track.clone(),
+                start: (produced - pcm.len()) as u64,
                 pcm,
+                overlap: None,
+                overlap_offset: 0,
             }));
         }
     }
@@ -437,7 +557,27 @@ impl Iterator for Stream {
             match state.packets.pop_front() {
                 Some(Packet::Audio(chunk)) => {
                     state.samples -= chunk.pcm.len();
-                    state.current = chunk.track.clone();
+                    if let Some(overlap) = &chunk.overlap {
+                        state.active = Some(overlap.clone());
+                        state.current = overlap.outgoing.clone();
+                        overlap.outgoing.reserved_end.store(
+                            overlap.outgoing_start
+                                + chunk.overlap_offset as u64
+                                + chunk.pcm.len() as u64,
+                            Ordering::Release,
+                        );
+                        overlap.incoming.reserved_end.store(
+                            overlap.incoming_position(chunk.overlap_offset + chunk.pcm.len()),
+                            Ordering::Release,
+                        );
+                    } else {
+                        state.current = chunk.track.clone();
+                        state.active = None;
+                        chunk
+                            .track
+                            .reserved_end
+                            .store(chunk.start + chunk.pcm.len() as u64, Ordering::Release);
+                    }
                     self.chunk = Some(chunk);
                     self.offset = 0;
                     if state.samples < BUFFER_SAMPLES / 2 {
@@ -461,7 +601,23 @@ impl Iterator for Stream {
         let chunk = self.chunk.as_ref().unwrap();
         let sample = chunk.pcm[self.offset];
         self.offset += 1;
-        chunk.track.position.fetch_add(1, Ordering::Relaxed);
+        if let Some(overlap) = &chunk.overlap {
+            let progress = chunk.overlap_offset + self.offset;
+            overlap
+                .outgoing
+                .position
+                .store(overlap.outgoing_start + progress as u64, Ordering::Relaxed);
+            overlap
+                .incoming
+                .position
+                .store(overlap.incoming_position(progress), Ordering::Relaxed);
+            overlap.progress.store(progress as u64, Ordering::Release);
+        } else {
+            chunk
+                .track
+                .position
+                .store(chunk.start + self.offset as u64, Ordering::Relaxed);
+        }
         Some(sample)
     }
 }
@@ -487,6 +643,10 @@ pub(crate) fn validate_queue(queue: &Queue) -> Result<()> {
         .any(|path| !std::path::Path::new(path).is_absolute())
     {
         bail!("Queue entries must be absolute local audio paths");
+    }
+    let mut paths = std::collections::HashSet::new();
+    if queue.paths.iter().any(|p| !paths.insert(p)) {
+        bail!("Queue entries must have distinct paths");
     }
     Ok(())
 }
@@ -1033,4 +1193,350 @@ mod tests {
         assert_eq!(stream.next(), Some(0.25));
         assert_eq!(control.view().path, next.path);
     }
+
+    fn edged_fixture(channel: usize) -> WavFixture {
+        let fixture = WavFixture::new(RATE, CHANNELS, 57_600);
+        let mut bytes = std::fs::read(&fixture.path).unwrap();
+        for frame in 0..57_600_usize {
+            for side in 0..2 {
+                let value: i16 = if (9_600..38_400).contains(&frame) && side == channel {
+                    8192
+                } else {
+                    0
+                };
+                bytes[44 + frame * 4 + side * 2..46 + frame * 4 + side * 2]
+                    .copy_from_slice(&value.to_le_bytes());
+            }
+        }
+        std::fs::write(&fixture.path, bytes).unwrap();
+        fixture
+    }
+    fn mixing(paths: Vec<String>, mode: &str) -> (Stream, Control) {
+        Stream::prepare_with_transition(
+            &paths[0],
+            crate::player::open_decoder(&paths[0]).unwrap(),
+            queue(paths.clone()),
+            0,
+            TransitionConfig::validated(mode.into(), 1000).unwrap(),
+            false,
+        )
+        .unwrap()
+    }
+    fn trimmed(path: &str) -> Vec<f32> {
+        let pcm = reference(path);
+        let mut detector = crate::transition_dsp::EdgeDetector::new();
+        detector.push(&pcm);
+        let edge = detector.finish();
+        pcm[edge.first_frame * 2..edge.end_frame * 2].to_vec()
+    }
+    fn mixed_reference(first: &str, second: &str) -> Vec<f32> {
+        let a = trimmed(first);
+        let b = trimmed(second);
+        let frames = (a.len() / 4).min(b.len() / 4).min(48_000);
+        let mut expected = a[..a.len() - frames * 2].to_vec();
+        expected.extend(
+            crate::transition_dsp::render_transition(
+                &a[a.len() - frames * 2..],
+                &b,
+                frames,
+                false,
+                || false,
+            )
+            .unwrap()
+            .samples,
+        );
+        expected.extend(&b[frames * 2..]);
+        expected
+    }
+
+    #[test]
+    fn radio_mix_pcm_overlap_trim_and_original_source_clocks() {
+        let a = edged_fixture(0);
+        let b = edged_fixture(1);
+        for mode in ["crossfade", "beatSync"] {
+            let (mut stream, control) = mixing(vec![a.path.clone(), b.path.clone()], mode);
+            assert_eq!(control.view().position_ms, 180);
+            let expected = mixed_reference(&a.path, &b.path);
+            let (actual, inserted) = drain(&mut stream);
+            assert_eq!(
+                actual, expected,
+                "{mode} actual PCM must contain the exact trimmed two-source mix"
+            );
+            assert!(actual.chunks_exact(2).any(|p| p[0] > 0.05 && p[1] > 0.05));
+            assert!(inserted < 480, "{mode} underrun samples {inserted}");
+            assert_eq!(control.view().path, b.path);
+            assert_eq!(control.view().position_ms, 820);
+            assert!(control.view().ended);
+        }
+    }
+
+    #[test]
+    fn radio_mix_pause_midpoint_committed_edit_and_removal() {
+        let a = edged_fixture(0);
+        let b = edged_fixture(1);
+        let c = edged_fixture(0);
+        let (mut stream, control) = mixing(vec![a.path.clone(), b.path.clone()], "crossfade");
+        for _ in 0..100_000 {
+            stream.next().unwrap();
+            if control.view().transition_progress > 0.1 {
+                break;
+            }
+        }
+        let before = control.view();
+        assert_eq!(before.transition_phase, "overlapping");
+        assert_eq!(before.path, a.path);
+        // Complete the stereo frame before taking a frozen snapshot.
+        if stream.offset % 2 != 0 {
+            stream.next();
+        }
+        control.set_paused(true);
+        let frozen = control.view();
+        for _ in 0..2000 {
+            assert_eq!(stream.next(), Some(0.));
+        }
+        assert_eq!(control.view().position_ms, frozen.position_ms);
+        assert_eq!(
+            control.view().transition_progress,
+            frozen.transition_progress
+        );
+        control.set_queue(queue(vec![a.path.clone(), c.path.clone(), b.path.clone()]));
+        control.set_transition(TransitionConfig::validated("original".into(), 1000).unwrap());
+        assert_eq!(
+            control.view().path,
+            a.path,
+            "a committed edit must not hand over before midpoint"
+        );
+        control.set_paused(false);
+        while control.view().transition_progress < 0.5 {
+            stream.next().unwrap();
+        }
+        assert_eq!(control.view().path, b.path);
+        assert!(control.view().position_ms >= 340);
+        control.set_queue(queue(vec![a.path.clone(), c.path.clone()]));
+        assert!(control.view().stopped);
+        assert_eq!(stream.next(), None);
+    }
+
+    #[test]
+    fn radio_mix_uncommitted_queue_edit_discards_old_successor() {
+        let a = edged_fixture(0);
+        let b = edged_fixture(1);
+        let c = edged_fixture(0);
+        let (mut stream, control) = mixing(vec![a.path.clone(), b.path.clone()], "crossfade");
+        control.set_queue(queue(vec![a.path.clone(), c.path.clone()]));
+        let (actual, _) = drain(&mut stream);
+        let expected = mixed_reference(&a.path, &c.path);
+        assert_eq!(actual.len(), expected.len());
+        assert!(
+            actual == expected,
+            "first mismatched sample {:?}",
+            actual.iter().zip(&expected).position(|(a, b)| a != b)
+        );
+        assert_eq!(control.view().path, c.path);
+    }
+
+    #[test]
+    fn radio_mix_cancel_during_render_preserves_outgoing_tail() {
+        let a = WavFixture::new(RATE, CHANNELS, RATE * 3);
+        let b = WavFixture::new(RATE, CHANNELS, RATE);
+        let c = WavFixture::new(RATE, CHANNELS, RATE);
+        let (mut stream, control) = mixing(vec![a.path.clone(), b.path.clone()], "beatSync");
+        let entered = Arc::new(std::sync::Barrier::new(2));
+        let release = Arc::new(std::sync::Barrier::new(2));
+        *control.shared.before_mix.lock().unwrap() = Some((entered.clone(), release.clone()));
+        let edit = control.clone();
+        let edited_queue = queue(vec![a.path.clone(), c.path.clone()]);
+        let transport = std::thread::spawn(move || {
+            entered.wait();
+            edit.set_queue(edited_queue);
+            release.wait();
+        });
+        let (actual, _) = drain(&mut stream);
+        transport.join().unwrap();
+        let expected = mixed_reference(&a.path, &c.path);
+        assert_eq!(
+            actual.len(),
+            expected.len(),
+            "cancellation cannot drop outgoing tail samples"
+        );
+        assert!(
+            actual == expected,
+            "cancellation cannot replay or skip source PCM"
+        );
+        assert_eq!(control.view().path, c.path);
+    }
+
+    #[test]
+    fn radio_mix_explicit_seek_keeps_original_position_in_silence() {
+        let a = edged_fixture(0);
+        let (mut stream, control) = Stream::prepare_with_transition(
+            &a.path,
+            crate::player::open_decoder(&a.path).unwrap(),
+            queue(vec![a.path.clone()]),
+            100,
+            TransitionConfig::validated("crossfade".into(), 1000).unwrap(),
+            true,
+        )
+        .unwrap();
+        assert_eq!(control.view().position_ms, 100);
+        assert_eq!(stream.next(), Some(0.));
+        assert_eq!(stream.next(), Some(0.));
+        assert_eq!(control.view().position_ms, 100);
+        let (remaining, _) = drain(&mut stream);
+        assert_eq!(remaining.len() + 2, (820 - 100) * 96);
+    }
+
+    #[test]
+    fn radio_mix_silent_repeat_terminates_and_duplicate_queue_rejected() {
+        let a = WavFixture::new(RATE, CHANNELS, 24_000);
+        let mut bytes = std::fs::read(&a.path).unwrap();
+        bytes[44..].fill(0);
+        std::fs::write(&a.path, bytes).unwrap();
+        let mut q = queue(vec![a.path.clone()]);
+        q.repeat = true;
+        let (mut stream, control) = Stream::prepare_with_transition(
+            &a.path,
+            crate::player::open_decoder(&a.path).unwrap(),
+            q,
+            0,
+            TransitionConfig::validated("crossfade".into(), 1000).unwrap(),
+            false,
+        )
+        .unwrap();
+        assert_eq!(stream.next(), None);
+        assert!(control.view().transition_notice.unwrap().contains("silent"));
+        assert!(validate_queue(&queue(vec![a.path.clone(), a.path.clone()])).is_err());
+    }
+
+    fn write_pcm_wave(path: &std::path::Path, pcm: &[f32]) {
+        let mut bytes = Vec::with_capacity(44 + pcm.len() * 2);
+        let length = (pcm.len() * 2) as u32;
+        bytes.extend(b"RIFF");
+        bytes.extend((36 + length).to_le_bytes());
+        bytes.extend(b"WAVEfmt ");
+        bytes.extend(16_u32.to_le_bytes());
+        bytes.extend(1_u16.to_le_bytes());
+        bytes.extend(2_u16.to_le_bytes());
+        bytes.extend(RATE.to_le_bytes());
+        bytes.extend((RATE * 4).to_le_bytes());
+        bytes.extend(4_u16.to_le_bytes());
+        bytes.extend(16_u16.to_le_bytes());
+        bytes.extend(b"data");
+        bytes.extend(length.to_le_bytes());
+        // Listening exports use signed 16-bit PCM; assertions use f32 above.
+        for sample in pcm {
+            let value = (sample.clamp(-1., 1.) * 32767.).round() as i16;
+            bytes.extend(value.to_le_bytes());
+        }
+        std::fs::write(path, bytes).unwrap();
+    }
+
+    #[test]
+    #[ignore = "paced rendered evidence; set CROSSAMP_MIX_EVIDENCE_DIR to keep WAV and JSON outputs"]
+    fn radio_mix_render_measurement() {
+        let folder = std::env::var_os("CROSSAMP_MIX_EVIDENCE_DIR")
+            .map(std::path::PathBuf::from)
+            .unwrap_or_else(|| std::env::temp_dir().join("crossamp-radio-mix-evidence"));
+        std::fs::create_dir_all(&folder).unwrap();
+        let mut paths = Vec::new();
+        for (name, bpm, hz) in [("source-a", 120., 440.), ("source-b", 126., 554.37)] {
+            let pcm: Vec<f32> = (0..RATE * 8)
+                .flat_map(|frame| {
+                    let t = frame as f32 / RATE as f32;
+                    let sample = if !(0.3..7.6).contains(&t) {
+                        0.
+                    } else {
+                        let local = t - 0.3;
+                        let pulse = (-((local % (60. / bpm)) / 0.028)).exp();
+                        let fade = if name == "source-a" {
+                            (7.6 - t).min(3.) / 3.
+                        } else {
+                            1.
+                        };
+                        ((std::f32::consts::TAU * hz * local).sin() * 0.11
+                            + (std::f32::consts::TAU * 80. * local).sin() * 0.55 * pulse)
+                            * fade
+                    };
+                    [sample, sample * 0.8]
+                })
+                .collect();
+            let path = folder.join(format!("{name}.wav"));
+            write_pcm_wave(&path, &pcm);
+            paths.push(path.to_string_lossy().into_owned());
+        }
+        let mut rows = Vec::new();
+        for mode in ["original", "crossfade", "beatSync"] {
+            let prepare = Instant::now();
+            let (mut stream, control) = Stream::prepare_with_transition(
+                &paths[0],
+                crate::player::open_decoder(&paths[0]).unwrap(),
+                queue(paths.clone()),
+                0,
+                TransitionConfig::validated(mode.into(), 5000).unwrap(),
+                false,
+            )
+            .unwrap();
+            let prepare_ms = prepare.elapsed().as_secs_f64() * 1000.;
+            let began = Instant::now();
+            let mut pcm = Vec::new();
+            let mut overlaps = 0;
+            let mut notices = 0;
+            let mut finished = false;
+            for buffer in 0..20_000 {
+                for _ in 0..96 {
+                    let before = stream.shared.underruns.load(Ordering::Relaxed);
+                    match stream.next() {
+                        Some(v) => {
+                            if stream.shared.underruns.load(Ordering::Relaxed) == before {
+                                pcm.push(v)
+                            }
+                        }
+                        None => {
+                            finished = true;
+                            break;
+                        }
+                    }
+                }
+                let view = control.view();
+                if view.transition_phase == "overlapping" {
+                    overlaps += 1;
+                }
+                if view.transition_notice.is_some() {
+                    notices += 1;
+                }
+                if finished {
+                    break;
+                }
+                if let Some(wait) = (began + Duration::from_millis(buffer + 1))
+                    .checked_duration_since(Instant::now())
+                {
+                    std::thread::sleep(wait);
+                }
+            }
+            assert!(finished, "{mode} failed to terminate");
+            assert!(control.view().error.is_none());
+            assert!(pcm.iter().all(|v| v.is_finite() && v.abs() <= 1.));
+            if mode != "original" {
+                assert!(overlaps > 0);
+                assert!(pcm.len() < RATE as usize * 2 * 15);
+            }
+            let underruns = stream.shared.underruns.load(Ordering::Relaxed);
+            assert!(
+                underruns < 480,
+                "{mode} inserted silence samples {underruns}"
+            );
+            write_pcm_wave(&folder.join(format!("{mode}.wav")), &pcm);
+            rows.push(format!("{{\"mode\":\"{mode}\",\"prepareWallMs\":{prepare_ms:.3},\"renderWallMs\":{:.3},\"frames\":{},\"insertedSilenceSamples\":{underruns},\"overlapSnapshots\":{overlaps},\"noticeSnapshots\":{notices}}}",began.elapsed().as_secs_f64()*1000.,pcm.len()/2));
+        }
+        let json = format!(
+            "{{\"sampleRate\":48000,\"channels\":2,\"runs\":[{}]}}",
+            rows.join(",")
+        );
+        std::fs::write(folder.join("measurements.json"), &json).unwrap();
+        println!("rendered evidence {}: {json}", folder.display());
+    }
 }
+
+#[cfg(test)]
+#[path = "mix_review_tests.rs"]
+mod mix_review_tests;

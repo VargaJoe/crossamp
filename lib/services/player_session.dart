@@ -36,6 +36,7 @@ class PlayerSession extends ChangeNotifier with WindowListener {
   bool loadingSkin = false, shaded = false, remaining = false;
   String? _loadedPath, _requestedPath, _failedPath;
   int _skinTicket = 0;
+  int _stateRevision = -1;
   double _appliedScale = 0;
   Timer? _moveTimer;
   bool _disposed = false,
@@ -54,6 +55,26 @@ class PlayerSession extends ChangeNotifier with WindowListener {
       .toList();
   bool flag(String key) => data[key] == true;
   int get currentIndex => (data['currentIndex'] as num?)?.toInt() ?? -1;
+  TransitionMode get transitionMode =>
+      TransitionMode.parse(data['transitionMode']);
+  int get transitionDurationMs =>
+      restoreTransitionDuration(data['transitionDurationMs']);
+  String get transitionStatus {
+    final current = playback;
+    final setting = transitionMode == TransitionMode.original
+        ? transitionMode.label
+        : '${transitionMode.label} • ${transitionDurationMs ~/ 1000} s';
+    final notice = current.transitionNotice;
+    if (notice != null && notice.isNotEmpty) return '$setting. $notice';
+    if (current.transitionPhase == 'overlapping') {
+      final progress = current.transitionProgress.isFinite
+          ? (current.transitionProgress.clamp(0.0, 1.0) * 100).round()
+          : 0;
+      return '$setting. Transition $progress%. ${transitionMode.description}';
+    }
+    return '$setting. ${transitionMode.description}';
+  }
+
   Size get logicalSize => Size(
       275,
       shaded
@@ -105,6 +126,11 @@ class PlayerSession extends ChangeNotifier with WindowListener {
   }
 
   Future<void> _applyState(Map<String, dynamic> state) async {
+    final revision = (state['stateRevision'] as num?)?.toInt();
+    if (revision != null) {
+      if (revision < _stateRevision) return;
+      _stateRevision = revision;
+    }
     data = state;
     if (desktop && _appliedScale != scale) {
       _appliedScale = scale;
@@ -468,6 +494,20 @@ class PlayerSession extends ChangeNotifier with WindowListener {
         case 'repeat':
           await owner!.toggleRepeat();
           break;
+        case 'transition':
+          final wire = args['mode'];
+          if (wire != null &&
+              !TransitionMode.values.any((m) => m.wire == wire)) {
+            throw ArgumentError('Unknown transition mode');
+          }
+          final duration = args['durationMs'];
+          if (duration != null && duration is! int) {
+            throw ArgumentError('Invalid transition duration');
+          }
+          await owner!.setTransition(
+              mode: wire == null ? null : TransitionMode.parse(wire),
+              durationMs: duration as int?);
+          break;
         case 'scale':
           owner!.setScale((args['value'] as num).toDouble());
           break;
@@ -523,18 +563,35 @@ class PlayerSession extends ChangeNotifier with WindowListener {
     }
   }
 
-  Future<void> openMenu() async {
-    if (!isMain && desktop) {
-      await WindowController.fromWindowId(rootId)
-          .invokeMethod('command', {'op': 'menu'});
-      return;
-    }
-    if (!desktop) return;
+  /// Menu state comes from the owner broadcast, including auxiliary windows.
+  menus.Menu buildMenu() {
     item(String label, String op, [Map<String, dynamic> args = const {}]) =>
         menus.MenuItem(label: label, onClick: (_) => command(op, args));
-    await menus.popUpContextualMenu(menus.Menu(items: [
+    return menus.Menu(items: [
       item('Open audio files...  Ctrl+O', 'files'),
       item('Add music folder...', 'folder'),
+      menus.MenuItem.separator(),
+      menus.MenuItem.submenu(
+          label: 'Transition between tracks',
+          submenu: menus.Menu(items: [
+            for (final mode in TransitionMode.values)
+              menus.MenuItem.checkbox(
+                  label: mode.label,
+                  toolTip: mode.description,
+                  checked: transitionMode == mode,
+                  onClick: (_) => command('transition', {'mode': mode.wire})),
+            menus.MenuItem.separator(),
+            menus.MenuItem.submenu(
+                label: 'Transition length',
+                submenu: menus.Menu(items: [
+                  for (final duration in transitionDurationsMs)
+                    menus.MenuItem.checkbox(
+                        label: '${duration ~/ 1000} seconds',
+                        checked: transitionDurationMs == duration,
+                        onClick: (_) =>
+                            command('transition', {'durationMs': duration})),
+                ])),
+          ])),
       menus.MenuItem.separator(),
       item('Load Winamp skin...  Ctrl+K', 'skin'),
       item('Use CrossAmp default skin', 'defaultSkin'),
@@ -552,7 +609,17 @@ class PlayerSession extends ChangeNotifier with WindowListener {
           {'value': scale == 1 ? 2 : 1}),
       menus.MenuItem.separator(),
       menus.MenuItem(label: 'Exit CrossAmp', onClick: (_) => closeAll()),
-    ]));
+    ]);
+  }
+
+  Future<void> openMenu() async {
+    if (!isMain && desktop) {
+      await WindowController.fromWindowId(rootId)
+          .invokeMethod('command', {'op': 'menu'});
+      return;
+    }
+    if (!desktop) return;
+    await menus.popUpContextualMenu(buildMenu());
   }
 
   Future<Uint8List> capture() async {
