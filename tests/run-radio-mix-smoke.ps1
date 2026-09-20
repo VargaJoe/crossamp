@@ -12,6 +12,7 @@ try {
     }
     if (Test-Path -LiteralPath $output) { Remove-Item -LiteralPath $output }
     if (Test-Path -LiteralPath "$output.phase") { Remove-Item -LiteralPath "$output.phase" }
+    if (Test-Path -LiteralPath "$output.phase.ack") { Remove-Item -LiteralPath "$output.phase.ack" }
     $clock = [System.Diagnostics.Stopwatch]::StartNew()
     $closingTick = $null
     $process = Start-Process -FilePath 'build/windows/x64/runner/Release/cross_amp.exe' -PassThru -WindowStyle Hidden
@@ -29,6 +30,9 @@ try {
                     $samples.Add([pscustomobject]@{phase=$lastPhase; wallMs=$now-$phaseStart; cpuMs=$cpu-$cpuStart; oneCorePercent=100*($cpu-$cpuStart)/($now-$phaseStart); peakPrivateBytes=$peakPrivate})
                 }
                 $lastPhase=$phase; $phaseStart=$now; $cpuStart=$cpu; $peakPrivate=0
+                # A unique existence marker avoids Windows read/write sharing
+                # conflicts while the app polls for acknowledgment.
+                [System.IO.File]::WriteAllText("$output.phase.ack.$phase", '')
             }
             $peakPrivate = [Math]::Max($peakPrivate, $process.PrivateMemorySize64)
         }
@@ -39,7 +43,7 @@ try {
     if (-not $process.HasExited) { $process.Kill(); throw 'Radio mix smoke timed out' }
     if (-not (Test-Path -LiteralPath $output)) { throw 'No radio mix report' }
     $report = Get-Content -LiteralPath $output -Raw | ConvertFrom-Json
-    if (-not $report.passed -or -not $report.radioMixPassed -or -not $report.overlapTransportPassed -or -not $report.transitionPersistencePassed) { throw "Radio mix failed: $($report.error)" }
+    if (-not $report.passed -or -not $report.radioMixPassed -or -not $report.overlapTransportPassed -or -not $report.transitionPersistencePassed -or -not $report.beatFallbackPassed) { throw "Radio mix failed: $($report.error)" }
     $closingMs = if ($null -eq $closingTick) { 0 } else { $clock.ElapsedMilliseconds - $closingTick }
     if ($closingMs -gt 3000) { throw "Slow shutdown: $closingMs ms" }
     if ($samples.Count -ne 6) { throw "Incomplete transition CPU measurements: $($samples.Count)" }

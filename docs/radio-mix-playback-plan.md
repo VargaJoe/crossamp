@@ -1,6 +1,6 @@
 # Story06 — radio-style continuous playback plan
 
-Status: **implementation in progress**. Continues on `feature/story06-gapless`, PR #7 targeting `develop`. Joe confirmed that the technical gapless fix stays, but it does not satisfy the requested continuous-listening feature. On 2026-09-20 Joe approved three selectable modes, including actual beat synchronization. This document records the design and implementation refinements; validation evidence belongs in the final handoff.
+Status: **implemented in source; acceptance qualification remains partial**. Continues on `feature/story06-gapless`, PR #7 targeting `develop`. On 2026-09-20 Joe approved three selectable modes, including actual beat synchronization. This document retains design history and broader acceptance targets. [Playback transitions](playback-transitions.md) is the canonical implementation and current evidence handoff. Physical music listening and broader performance qualification remain pending; target numbers below are not automatically measured results.
 
 ## User-visible outcome
 
@@ -10,13 +10,13 @@ Technical gapless remains the baseline in every mode. It must never become a pai
 
 | Mode | Behavior |
 |---|---|
-| Original / Album | Preserve decoded source content and authored transitions, using the existing continuous native source. No source-silence removal or crossfade. |
+| Original | Preserve decoded source content and authored transitions, using the existing continuous native source. No source-silence removal or crossfade. |
 | Crossfade | Skip detected leading/trailing silence, then overlap the playable edges with gain ramps. |
 | Beat-synced crossfade | Crossfade plus confident percussive beat alignment, local tempo matching and pitch-preserving time stretching. Fall back visibly to ordinary crossfade when confidence or preparation is insufficient. |
 
 Default: **Crossfade, 5 seconds** when the preference is absent, including an existing installation's first use of the new version. Explicit saved choices always win. Startup still never autoplays. Users listening to continuous live/classical albums can select Original in one menu action. The accepted Hungarian names are Eredeti / Átkeverés / Ütemszinkronos átkeverés; the existing English application uses Original / Crossfade / Beat-synced crossfade.
 
-Use the existing main-window context menu (`PlayerSession.openMenu`): `Transition between tracks` contains three mutually exclusive checked choices and a `Transition length` submenu with 1, 2, 3, 5, 8 and 10 seconds. A title tooltip describes the mode, transition progress and any fallback. Keep WSZ bitmap layouts unchanged. The visible duration and selected mode must agree in every window; preferences persist through restart. No DSP thresholds or decoder terms in this basic UI.
+The existing main-window context menu (`PlayerSession.openMenu`) now exposes `Transition between tracks` with three mutually exclusive checked choices and a `Transition length` submenu with 1, 2, 3, 5, 8 and 10 seconds. A title tooltip describes the mode, transition progress and any fallback. WSZ bitmap layouts remain unchanged. Main-window ownership and broadcast settings keep auxiliary windows consistent; preferences persist through restart. No DSP thresholds or decoder terms appear in this basic UI.
 
 ## Audible behavior and limits
 
@@ -25,21 +25,21 @@ Use the existing main-window context menu (`PlayerSession.openMenu`): `Transitio
 - A fade is not the same as silence. Keep its audible content and overlap it with the successor. Crossfade uses the selected overlap length. Beat-synced crossfade additionally matches reliable local beat intervals using a bounded time warp and waveform-similarity overlap-add (WSOLA). Neither mode promises source separation, loudness normalization, harmonic matching, or semantic recognition of an authored fade, downbeat or phrase boundary.
 - After edge trimming, overlap `min(requested, outgoing playable duration / 2, incoming playable duration / 2)`. This leaves room for successive transitions and guarantees no three-track overlap. At an integer-frame rounding boundary, prefer a shorter overlap. Extremely short clips use a de-clicked join, not a fabricated long fade.
 - Start with complementary linear gains: `out = 1 - t`, `in = t`, `mix = out*A + in*B`. This avoids adding gain above the input peak bound for correlated full-scale sources. It can create a perceived loudness dip for unrelated or already-fading music: validate that explicitly by listening; do not silently switch to equal-power ramps without a clipping/headroom design. Existing EQ clipping behavior is a separate concern.
-- An all-silent track can be skipped only after confirmed complete analysis in Radio mix. Bound traversal to at most one queue cycle, including repeat/shuffle; an all-silent queue ends with an explanatory status instead of spinning. Decode failure is still an error, never classified as silence.
+- An all-silent track can be skipped only when bounded decoding reaches EOF and confirms silence in a mixing mode. Bound traversal to at most one queue cycle, including repeat/shuffle; an all-silent queue ends with an explanatory status instead of spinning. Source silence exceeding retained lookahead reports a limitation rather than requiring unbounded analysis. Decode failure is still an error, never classified as silence.
 - Apply leading trim when starting a track normally and on automatic/manual next/previous. An explicit seek honors the requested source position, even inside quiet material. The last track without a successor ends at its trimmed endpoint; no invented overlap or extra final fade.
-- Position remains the position in the **original source**, and duration remains original duration. Skipping a two-second intro starts at about 0:02. During overlap expose both track identities/positions and transition progress. The main title/current-row changes once at the overlap midpoint; the incoming position is then already nonzero. This is intentional and testable, not a reset to a misleading 0:00.
+- Position remains the position in the **original source**, and duration remains original duration. Skipping a two-second intro starts at about 0:02. During overlap native state tracks both source clocks; the bridge exposes both track identities, transition progress and the displayed track's source position. The main title/current-row changes once at the overlap midpoint; the incoming position is then already nonzero. This is intentional and testable, not a reset to a misleading 0:00.
 
 ## Native design
 
 Keep the existing Rust owner thread, native queue selection, continuous 48 kHz stereo output, generation cancellation and post-mix EQ/analyzer chain. Flutter sends preferences and renders snapshots; it never schedules an audible boundary.
 
-The current `Chunk` belongs to one `Track`, and `set_queue` preserves samples solely by that identity. A mixed chunk cannot be represented safely by just relabeling it: it has two source positions and depends on two queue entries. Extend the model deliberately before adding gain arithmetic.
+The original single-track `Chunk` model has been extended with both transition participants and source-time mappings. Mixed PCM cannot be represented safely by merely relabeling an outgoing chunk: native ownership and queue invalidation account for both audible participants.
 
-1. Add a typed transition configuration and validated bridge setter: mode plus overlap duration. Persist it in `PlayerController`'s existing JSON state, restore before preparing playback, and regenerate FRB bindings. Preferences have a revision separate from source position.
+1. Typed transition configuration and a validated bridge setter expose mode plus overlap duration. `PlayerController` persists settings in its JSON state and restores them before preparing playback; generated FRB bindings carry the contract. Preferences and state revisions remain separate from source position.
 2. Implementation refinement: reuse the playback decoder with bounded rolling outgoing-tail and incoming-head PCM instead of a separate full-file analysis pass/cache. Quiet windows at the source edges are detected while filling lookahead; a trailing run is removed only once decoder EOF proves it is at the edge. Interior quiet PCM is preserved. A quiet tail longer than retained lookahead gets an explicit limitation notice instead of speculative interior trimming. There is no persistent analysis cache to invalidate.
 3. Decode the first audible prefix within a bounded startup preparation budget (initial target 200 ms additional work on local fixtures); if exhausted, start available content and report a degraded state. Blocking filesystem calls themselves are not a hard real-time guarantee. Limit PCM lookahead to 20 seconds, with only enough outgoing tail for the chosen overlap; reuse the same worker and check cancellation between decode blocks and DSP steps. Normalized source clocks remain independent of output time during stretching.
-4. Add an overlap planner and mixer on the worker side. Hold unmixed source buffers until a transition commits, attach both source spans plus generation/revision to mixed packets, and publish prepared PCM only. Cap the extra transition PCM at 16 MiB (two 10-second stereo f32 windows require about 7.68 MB) plus the existing output buffer; release buffers after each transition/cancellation. Bound pending packet count as well as samples. Device callbacks do no analysis, file access, allocation, or blocking waits.
-5. A transition becomes committed when its first mixed frame is consumed, not when prepared. The snapshot includes phase (`idle`, `preparing`, `overlapping`, `fallback`), outgoing/incoming identity and source position, progress, and fallback reason. Halfway title handover and end-of-overlap ownership happen in native sample time. UI polling observes them.
+4. The worker overlap planner retains bounded unmixed source windows, attaches both source spans and generation/revision to prepared mixed packets, and releases transition buffers after cancellation/completion. Buffer and packet caps are independent of file length; no third track is audible. The original 16 MiB extra-PCM target is a qualification target, not a measured process-private-memory claim. Device callbacks consume prepared PCM and perform no file access or analysis. See the canonical handoff and implementation constants for current bounds, including beat-synchronization scratch work.
+5. A transition becomes committed when its first mixed frame is consumed, not when prepared. The snapshot includes phase (`idle`, `preparing`, `overlapping`, `fallback`), outgoing/incoming identity, the displayed track's original-source position, progress and fallback reason. Halfway title handover and end-of-overlap ownership happen in native sample time. UI polling observes them.
 6. If analysis or successor preparation misses the mixing deadline, keep current audio moving and use the existing technical gapless path where data is ready. Do not wait for analysis or replay consumed audio. Report `Radio mix unavailable for this transition` with a concise reason. A preparation/decode error retains existing visible error semantics. Unknown-duration or slow files are not promised a successful mix without evidence; the supported local acceptance fixtures must not fall back.
 
 Measure rolling preparation and DSP against Original mode on the same files; do not assume its I/O/CPU cost is free. Account for all live PCM, including active output and pending transitions, rather than only the DSP scratch space. Do not enlarge buffers without bounds or hide fallback rates to make tests pass.
@@ -67,9 +67,11 @@ Independent tests must measure the rendered incoming pulses against known outgoi
 
 Algorithm background: [WSOLA, Roelands and Verhelst](https://www.isca-archive.org/eurospeech_1993/roelands93_eurospeech.html); [time-scale modification review, Driedger and Müller](https://www.audiolabs-erlangen.com/content/05_fau/professor/00_mueller/06_projects/90_siamus/2016_DriedgerMueller_TSMOverview_AppliedSciences_ePrint.pdf).
 
-## Implementation checkpoints on the same branch
+## Implementation checkpoints and remaining acceptance
 
-1. **Native contract and analysis prototype:** configuration/state types, queue occurrence identity, edge detector with fixtures, cancellable bounded analysis/cache, startup/I/O/CPU measurements. Commit evidence and findings before building the mixer.
+Checkpoints 1–3 are implemented with the rolling-analysis adjustment above and the later beat-synchronization mode. Current numerical gates pass 43 Flutter and 86 Rust tests, with four Rust tests ignored/opt-in. Checkpoint 4 remains partial: consult [playback transitions](playback-transitions.md) for current Release evidence; physical music listening and the broader performance matrix below remain pending. The sequence records the intended review/evidence separation, not unimplemented product controls.
+
+1. **Native contract and analysis prototype:** configuration/state types, playback occurrence identity, edge detector with fixtures and cancellable bounded rolling analysis. No full-file analysis cache is used. Keep measured startup/I/O/CPU results separate from broader targets.
 2. **Audible native transition:** bounded two-source PCM mixing, exact source clock handover, all transport/queue invalidation semantics, deterministic rendered-output tests. Preserve the existing Original-mode gapless tests. Commit the working native slice.
 3. **Product controls:** generated bridge, controller persistence/migration, menu and cross-window state, source-time display and fallback explanation. Test missing/corrupt settings and native errors. Commit the usable Windows feature.
 4. **Release validation and handoff:** real device smoke, rendered-output evidence, listening, six-skin/panel regressions and controlled performance comparison. Update Story06/roadmap, PR scope and merge recommendation only from those results. Commit final evidence; Joe merges manually.
@@ -86,15 +88,15 @@ The previous zero-player-added-samples measurement proves only the technical bas
 | Known decoded frame counts, including mixed sample rates and mono/stereo | Output length equals sum of trimmed playable frame counts minus planned overlap; reference gains/source offsets match rendered samples within float tolerance. |
 | Nonzero low-level tails, music in one stereo channel, quiet intro, interior pause | No trim based on the other silent channel; internal pauses retained; detector decisions documented and listening checked. |
 | Unrelated signals, identical/in-phase and antiphase full-scale signals | Mixer never exceeds the input peak bound before EQ; gain ramps are continuous. Document possible phase cancellation and loudness dips instead of calling the mix perceptually perfect. |
-| Short, silent, one-track-repeat, duplicate-path and 100 tiny-track queues | No negative overlap, three-way mix, busy loop, runaway memory or identity confusion. |
+| Short, silent, one-track-repeat, duplicate-path and 100 tiny-track queues | No negative overlap, three-way mix, busy loop, runaway memory or identity confusion; duplicate queue paths are rejected explicitly. |
 | Queue changes, pause/seek/stop/removal at beginning/midpoint/end of overlap | Exact state/clock rules above, no stale audio revival or late snapshot rollback. |
-| Original / Album mode | Existing PCM reference and zero inserted-gap fixtures unchanged; source silence preserved. |
+| Original mode | Existing PCM reference and zero inserted-gap fixtures unchanged; source silence preserved. |
 | Slow/failed analysis, modified/deleted files, unknown duration | Bounded cancellation/memory, explicit fallback/error, no analysis-induced audio waiting. |
 | WAV/FLAC/MP3/OGG | Exercise real decoded boundaries. Separate decoder padding from authored silence and report codec-specific limitations; no blanket sample-perfect codec claim. |
 
-Add a dedicated radio-mix smoke entry point/script using the existing temporary-Release-and-restore workflow. It must cover the real bridge, menu choice/persistence, native overlap telemetry, exact title handover, pause/seek/stop, queue changes, EQ and post-mix spectrum. Capture reproducible rendered PCM separately for listening and numerical assertions; telemetry alone cannot prove an audible overlap. Keep the test entry point out of the normal executable.
+The dedicated radio-mix smoke entry point/script uses the existing temporary-Release-and-restore workflow. It covers the real bridge, menu choice/persistence, native overlap telemetry, source-time title handover, pause/seek/stop, auxiliary commands and post-mix spectrum. Native numerical tests separately cover PCM, queue/transport behavior and beat synchronization; telemetry alone cannot prove an audible overlap. The test entry point stays outside the normal executable. Passing current Release results are recorded only in the canonical handoff after each run completes.
 
-Run the existing commands plus the planned new smoke:
+Run the regression commands and the implemented transition smoke:
 
 ```powershell
 .\tests\run-tests.ps1 -SkipPubGet
@@ -104,16 +106,17 @@ Run the existing commands plus the planned new smoke:
 .\tests\run-radio-mix-smoke.ps1
 ```
 
-Performance protocol: paired Original/Radio runs of the same long and short local files on the same host, cold and warm analysis cache, with spectrum on and off. Record time to first audio, CPU, private bytes, underruns, fallback count and cancel/shutdown latency. Initial targets: no underruns/fallback in local acceptance fixtures; extra startup work <=200 ms; extra transition PCM <=16 MiB and bounded metadata; no growing memory across 100 transitions; existing Release shutdown/visualizer guards remain satisfied. Report the mix/analysis CPU cost separately. The previous 1.0113% visualizer delta did **not** establish the historical <1% target or CPU non-regression and must not be reused as proof for this feature.
+Broader performance protocol still pending: paired Original/Crossfade/Beat-synced runs of the same long and short local files on the same host, with cold/warm filesystem state and spectrum on/off. There is no analysis cache to warm. Record time to first audio, CPU, private bytes, underruns, fallback count and cancel/shutdown latency. Initial targets: no underruns/unexpected fallback in suitable local acceptance fixtures; extra startup work <=200 ms; extra transition PCM <=16 MiB; no growing memory across 100 transitions; existing Release shutdown/visualizer guards remain satisfied. The current radio Release harness samples per-mode CPU/private bytes on the same short percussive fixtures; those results do not establish this broader matrix. Report the mix/analysis CPU cost separately. The previous 1.0113% visualizer delta did **not** establish the historical <1% target or CPU non-regression and must not be reused as proof for this feature.
 
 Manual sign-off: listen to an authored fade-to-silence pair, a hard-ending pair, a quiet intro and a continuous live album in Original mode. Check for dead air, clipped attacks, abrupt cuts, pumping and excessive dips at 1/5/10 seconds. If the chosen ramps/detector fail this, tune and repeat the content tests before claiming the radio feature complete. No physical-output claim follows from muted automation alone.
 
 ## Code map and related documents
 
-- `native/audio_engine/src/gapless.rs`: existing stream/queue/generation rules; extract new detector/planner/mixer into focused modules rather than growing this file indefinitely.
+- `native/audio_engine/src/gapless.rs`: continuous source, queue/generation rules and overlap clocks.
+- `native/audio_engine/src/mix_stream.rs`, `transition_dsp.rs`: bounded rolling analysis/mixing, beat alignment and pitch-preserving time stretching.
 - `native/audio_engine/src/player.rs`, `native/audio_engine/src/api/player.rs`: native configuration, commands, snapshots and shared output chain.
 - `lib/services/player_controller.dart`: backend facade, commands, JSON persistence and snapshot adoption.
 - `lib/services/player_session.dart`: menu, main-window ownership and auxiliary-window synchronization.
-- `tool/gapless_smoke.dart`, `tests/run-gapless-smoke.ps1`: existing Release harness pattern to reuse.
+- `tool/radio_mix_smoke.dart`, `tests/run-radio-mix-smoke.ps1`: transition Release harness using the established restore workflow.
 
-See [technical gapless evidence](gapless-playback.md), [Story06](stories/story06-gapless-playback-equalizer.md) and [roadmap](implementation-tasks.md). Until the checkpoints above are implemented and evidenced, PR #7 contains a useful baseline plus a plan, **not the completed radio-style feature**.
+See [playback transitions](playback-transitions.md), [technical gapless evidence](gapless-playback.md), [Story06](stories/story06-gapless-playback-equalizer.md) and [roadmap](implementation-tasks.md). PR #7 now contains the implemented transition modes; implementation must remain distinct from pending physical listening and broader performance acceptance. Story06 stays Partial while those and named EQ presets remain open.

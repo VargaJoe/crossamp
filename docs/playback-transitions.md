@@ -1,6 +1,6 @@
 # Playback transitions
 
-Status: implementation complete in source; final Windows validation in progress. This handoff supersedes the original two-mode proposal in [the implementation plan](radio-mix-playback-plan.md). The technical [gapless baseline](gapless-playback.md) remains required in every mode.
+Status: implemented; Windows automated validation recorded below, with physical music listening still awaiting manual sign-off. This handoff supersedes the original two-mode proposal in [the implementation plan](radio-mix-playback-plan.md). The technical [gapless baseline](gapless-playback.md) remains required in every mode.
 
 ## Choose a mode
 
@@ -40,7 +40,37 @@ The importer already deduplicates paths; the native API rejects duplicate queue 
 
 ## Validation and reproduction
 
-Final evidence will be recorded after all integration gates pass. The tests distinguish four claims: technical gapless, source-silence removal, actual overlapping PCM, and audible beat alignment. A UI transition flag alone proves none of the last three.
+The tests distinguish four claims: technical gapless, source-silence removal, actual overlapping PCM, and rendered beat alignment. A UI transition flag alone proves none of the last three.
+
+2026-09-20 source gates: **43 Flutter tests**, clean analysis, **86 Rust workspace tests** passed; four opt-in tests are ignored in the ordinary suite. Existing generated-FRB `frb_expand` warnings remain. Native regressions include committed and completed overlap edits, seek into source silence, paused-seek snapshot replacement, asynchronous device failure during transport, cancellation after consuming a prepared tail, and silent shuffle traversal.
+
+The real Windows Release radio test passed all six runs (two per mode), with no fallback on the reliable faded-percussion fixture. Original took about 20.01 s; Crossfade about 15.03 s; Beat-synced crossfade about 15.14 s. It also verified pause/seek/stop during overlap, one-track repeat with uncertain-rhythm fallback, persisted auxiliary-window commands, checked menus, source clocks and EQ/spectrum. Shutdown was **36 ms**. Output was muted; this is device/bridge verification, not listening sign-off.
+
+Process measurements on the same host, spectrum enabled throughout:
+
+| Mode | Mean CPU, percent of one logical core | Peak private bytes across its two runs |
+|---|---:|---:|
+| Original | 14.70% | 117,538,816 |
+| Crossfade | 15.82% | 119,996,416 |
+| Beat-synced crossfade | 14.88% | 120,164,352 |
+
+This host has 12 logical processors. These are short sequential whole-process measurements, including UI, spectrum and decoder work, not isolated DSP benchmarks or proof that beat synchronization is cheaper than crossfade. They do not establish a long-session memory plateau or CPU non-regression against another release. Rolling PCM caps are independent of file length; maximum lookahead is 20 seconds, and outgoing buffers are reduced before incoming/DSP buffers coexist. The bounded transition working set is approximately 15.6 MB of PCM including the output queue, excluding decoder/device/metadata allocations.
+
+Local machine-readable reports: `build/recovery-validation/radio-mix-release.json` and `.cpu.json`. Generated fixtures and reports are ignored; the scripts recreate them.
+
+Final baseline regressions also passed: WAV/FLAC/MP3/OGG yielded **0 inserted samples / 0.000 ms** in Original; the real gapless transport/queue/EQ/spectrum run shut down in 29 ms. Three panel runs shut down in 16/10/10 ms. The six-skin visualizer run measured 87 ms response, 0.6124% whole-machine CPU delta and 14 ms shutdown; screenshots were inspected. This single Original-mode run passes the existing 3% guard and is below the historical 1% target, but is not a controlled cross-version CPU comparison.
+
+The visualizer latency fixture now explicitly selects Original, because its fixed source-time marker requires preserving the authored 500 ms leading silence. An earlier run with the new default Crossfade observed the first lit UI frame late (534 ms offset); trimming leaves only 20 ms before the first tone, so that run does not establish mixing-mode startup visualization latency. Independent exact-PCM/source-clock tests passed in both mixing modes. Radio-mode tests verify spectrum activity through transitions, not a separate sub-100 ms startup guarantee.
+
+Optimized, paced native rendering of the same two source fixtures produced:
+
+| Mode | Output stereo frames at 48 kHz | Preparation wall time | Inserted silence samples | Fallback notices |
+|---|---:|---:|---:|---:|
+| Original | 768,000 (16 s) | 1.488 ms | 0 | 0 |
+| Crossfade | 528,000 (11 s) | 11.053 ms | 0 | 0 |
+| Beat-synced crossfade | 528,480 (11.01 s) | 11.350 ms | 0 | 0 |
+
+The matching WAVs and `measurements.json` are generated under `build/radio-mix-evidence/`. Exact PCM tests separately compare trimmed source offsets and complementary overlapping gains against the reference signal. Beat stretching can change output duration, as shown above. Eleven optimized DSP tests passed: independently located rendered pulse peaks matched 11 of 12 outgoing beats in the accepted subset with median 4.583 ms and maximum 5.146 ms error on the varying-tempo synthetic fixture. Pitch checks cover a 440 Hz tone at both faster and slower time mappings; stationary/beating tones are rejected as unreliable rhythm. A maximum ten-second synthetic beat transition rendered in 42.93 ms on this host. These fixture-specific results do not guarantee every musical transition.
 
 ```powershell
 .\tests\run-tests.ps1 -SkipPubGet
@@ -48,6 +78,14 @@ Final evidence will be recorded after all integration gates pass. The tests dist
 .\tests\run-radio-mix-smoke.ps1
 .\tests\run-release-smoke.ps1
 .\tests\run-visualizer-smoke.ps1
+```
+
+Render reproducible PCM without an output device:
+
+```powershell
+$env:CROSSAMP_MIX_EVIDENCE_DIR = Join-Path (Get-Location) 'build/radio-mix-evidence'
+cargo test --release --locked --manifest-path native/Cargo.toml -p rust_lib_cross_amp radio_mix_render_measurement -- --ignored --nocapture
+cargo test --release --locked --manifest-path native/Cargo.toml -p rust_lib_cross_amp transition_dsp::tests -- --nocapture
 ```
 
 The radio-mix Release test uses actual bridge/device playback with muted output, runs each mode twice on the same faded percussive fixtures, and checks menu choices, source-time handover, overlap pause/seek/stop, auxiliary commands, preference persistence and spectrum. It records per-mode process CPU/private bytes separately from numerical DSP tests, then restores the normal Release executable.

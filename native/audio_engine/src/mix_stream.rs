@@ -2,6 +2,7 @@
 //! PCM cache, callback I/O, or decoder work is needed for an automatic boundary.
 use super::*;
 use crate::transition_dsp::{render_transition, SourceAnchor};
+use std::collections::HashSet;
 use std::time::Instant;
 
 const WINDOW: usize = crate::transition_dsp::QUIET_WINDOW_FRAMES * 2; // 10 ms stereo
@@ -294,6 +295,29 @@ fn reopen(track: Arc<Track>, position: u64, trim: bool, shared: &Shared) -> Resu
     Ok(Deck::new(track, audio, skipped, trim, false))
 }
 
+fn select_after_silence(
+    queue: &Queue,
+    current: &str,
+    visited: &HashSet<String>,
+    random: &mut u64,
+) -> Option<String> {
+    let selected = queue.select(current, false, random);
+    if queue.shuffle && selected.as_ref().is_some_and(|path| visited.contains(path)) {
+        // Ordinary shuffle can revisit an entry before visiting the whole queue.
+        // During a confirmed-silent run, inspect each remaining entry at most
+        // once before concluding that the entire queue has no audible content.
+        let remaining = queue.paths.iter().filter(|path| !visited.contains(*path));
+        let count = remaining.clone().count();
+        if count == 0 {
+            None
+        } else {
+            remaining.skip(*random as usize % count).next().cloned()
+        }
+    } else {
+        selected
+    }
+}
+
 pub(super) fn produce(
     shared: Arc<Shared>,
     track: Arc<Track>,
@@ -319,7 +343,7 @@ pub(super) fn produce(
         | 1;
     let mut terminal = false;
     let mut end_after_pending: Option<Option<String>> = None;
-    let mut silent_count = 0;
+    let mut silent_visited = HashSet::new();
     let mut force_reopen = false;
     loop {
         if shared.shutdown.load(Ordering::Acquire) {
@@ -328,6 +352,7 @@ pub(super) fn produce(
         let mut state = shared.state.lock().unwrap();
         if generation != state.generation {
             generation = state.generation;
+            silent_visited.clear();
             let (track, position) = resumed(&state);
             let trim = !state.transition.original();
             terminal = false;
@@ -459,25 +484,27 @@ pub(super) fn produce(
             continue;
         }
         deck.pcm.shrink_to_fit();
-        let (next_path, cycle) = {
-            let state = shared.state.lock().unwrap();
-            (
-                state.queue.select(&deck.track.path, false, &mut random),
-                state.queue.paths.len().max(1),
-            )
-        };
         if deck.silent {
-            silent_count += 1;
-            if silent_count >= cycle {
-                let mut state = shared.state.lock().unwrap();
+            silent_visited.insert(deck.track.path.clone());
+            let mut state = shared.state.lock().unwrap();
+            if state
+                .queue
+                .paths
+                .iter()
+                .all(|path| silent_visited.contains(path))
+            {
                 state.notice = Some("Queue contains only silent tracks".into());
                 state.packets.push_back(Packet::End(None));
                 terminal = true;
                 continue;
             }
         } else {
-            silent_count = 0;
+            silent_visited.clear();
         }
+        let next_path = {
+            let state = shared.state.lock().unwrap();
+            select_after_silence(&state.queue, &deck.track.path, &silent_visited, &mut random)
+        };
         let mut incoming = match next_path {
             Some(path) => match open(path, !config.original()) {
                 Ok(deck) => Some(deck),
@@ -631,5 +658,42 @@ fn push_chunks(
             overlap: overlap.clone(),
             overlap_offset: index * CHUNK,
         });
+    }
+}
+
+#[cfg(test)]
+mod selection_tests {
+    use super::*;
+
+    #[test]
+    fn silent_shuffle_visits_remaining_entries_before_declaring_queue_silent() {
+        let queue = Queue {
+            paths: vec!["silent-a".into(), "silent-b".into(), "audible".into()],
+            shuffle: true,
+            repeat: true,
+        };
+        for seed in 1..100 {
+            let mut random = seed;
+            let mut current = "silent-a".to_owned();
+            let mut visited = HashSet::new();
+            for _ in 0..queue.paths.len() {
+                if current == "audible" {
+                    break;
+                }
+                assert!(
+                    visited.insert(current.clone()),
+                    "a silent entry was revisited"
+                );
+                current = select_after_silence(&queue, &current, &visited, &mut random).unwrap();
+            }
+            assert_eq!(
+                current, "audible",
+                "shuffle seed {seed} skipped the audible entry"
+            );
+            visited.insert("audible".into());
+            if visited.len() == queue.paths.len() {
+                assert!(select_after_silence(&queue, &current, &visited, &mut random).is_none());
+            }
+        }
     }
 }

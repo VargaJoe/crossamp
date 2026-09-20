@@ -1408,6 +1408,65 @@ mod tests {
         assert!(validate_queue(&queue(vec![a.path.clone(), a.path.clone()])).is_err());
     }
 
+    #[test]
+    fn radio_mix_shuffled_silence_finds_audible_entry_and_bounds_all_silent_queue() {
+        let silent_a = WavFixture::new(RATE, CHANNELS, RATE / 5);
+        let silent_b = WavFixture::new(RATE, CHANNELS, RATE / 5);
+        let audible = WavFixture::new(RATE, CHANNELS, RATE);
+        for fixture in [&silent_a, &silent_b] {
+            let mut bytes = std::fs::read(&fixture.path).unwrap();
+            bytes[44..].fill(0);
+            std::fs::write(&fixture.path, bytes).unwrap();
+        }
+        for repeat in [false, true] {
+            let config = TransitionConfig::validated("crossfade".into(), 1000).unwrap();
+            let shuffled = Queue {
+                paths: vec![
+                    silent_a.path.clone(),
+                    silent_b.path.clone(),
+                    audible.path.clone(),
+                ],
+                shuffle: true,
+                repeat,
+            };
+            let (mut stream, control) = Stream::prepare_with_transition(
+                &silent_a.path,
+                crate::player::open_decoder(&silent_a.path).unwrap(),
+                shuffled,
+                0,
+                config.clone(),
+                false,
+            )
+            .unwrap();
+            assert_eq!(stream.next(), Some(0.25));
+            assert_eq!(control.view().path, audible.path);
+            assert!(!control.view().ended);
+            assert!(control.view().transition_notice.is_none());
+            drop(stream);
+
+            let all_silent = Queue {
+                paths: vec![silent_a.path.clone(), silent_b.path.clone()],
+                shuffle: true,
+                repeat,
+            };
+            let (mut stream, control) = Stream::prepare_with_transition(
+                &silent_a.path,
+                crate::player::open_decoder(&silent_a.path).unwrap(),
+                all_silent,
+                0,
+                config,
+                false,
+            )
+            .unwrap();
+            assert_eq!(stream.next(), None);
+            assert!(control.view().ended);
+            assert_eq!(
+                control.view().transition_notice.as_deref(),
+                Some("Queue contains only silent tracks")
+            );
+        }
+    }
+
     fn write_pcm_wave(path: &std::path::Path, pcm: &[f32]) {
         let mut bytes = Vec::with_capacity(44 + pcm.len() * 2);
         let length = (pcm.len() * 2) as u32;

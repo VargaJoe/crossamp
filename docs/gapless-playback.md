@@ -1,12 +1,12 @@
 # Story06 — native gapless playback
 
-**Scope correction:** This is the technical baseline only. Joe's requested continuous listening means source-edge silence removal plus radio-style overlapping transitions. That behavior and its controls are not implemented. Keep this fix and continue on the same branch using the [radio mix plan](radio-mix-playback-plan.md); the evidence below does not complete the requested feature.
+**Scope:** This document preserves the technical gapless baseline and its 2026-09-19 evidence. Original, Crossfade and Beat-synced crossfade are now implemented; see [playback transitions](playback-transitions.md) for their behavior and current validation record. The historical measurements below use Original semantics and do not prove source-silence removal, overlapping PCM or beat alignment. Physical music listening and broader transition performance qualification remain open.
 
 ## Behavior and ownership
 
 Rust owns playback progression, next/previous selection, shuffle and repeat. Flutter owns the editable playlist metadata and publishes the complete ordered path list and modes in one command. Its 250 ms poll updates the displayed track and position; it never starts the next file after EOF. Auxiliary windows still route commands through the main Flutter controller.
 
-The decoder worker reads and converts local files into a bounded PCM buffer. The PCM lookahead is bounded to roughly 500 ms plus one decoded chunk, with a separate 256-chunk cap for very short files. A continuous 48 kHz stereo source feeds the existing EQ, PCM analyzer and output player. Automatic transitions retain their filter/capture history and output device. Files are opened and decoded outside the device callback. The callback consumes prepared samples and uses a nonblocking queue handoff; unavailable samples produce counted silence, never a blocking filesystem read.
+In Original mode, the decoder worker reads and converts local files into a bounded PCM buffer. The PCM lookahead is bounded to roughly 500 ms plus one decoded chunk, with a separate 256-chunk cap for very short files. Mixing modes additionally retain bounded rolling transition buffers and reuse the playback decoder for edge analysis, without a full-file analysis cache. A continuous 48 kHz stereo source feeds the existing EQ, PCM analyzer and output player. Automatic transitions retain their filter/capture history and output device. Files are opened and decoded outside the device callback. The callback consumes prepared samples and uses a nonblocking queue handoff; unavailable samples produce counted silence, never a blocking filesystem read.
 
 Queue edits invalidate prepared future audio by generation while preserving the current track's samples and position. The native boundary and queue edit are serialized so removing a track that has just become current stops it even when Flutter's displayed selection is stale. Load, seek and stop discard the previous prepared stream. Pause retains it. Failed next-file preparation reports an error instead of skipping unpredictably or looping forever.
 
@@ -31,9 +31,9 @@ Visualizer regression: six skins and inspected screenshots passed. Final spectru
 
 Two earlier gapless runs measured 1.0673% / 1.2354%; an isolated same-host `27f6e85` develop run measured 0.1954%, with substantially different off-phase CPU costs. These runs pass the existing 3% smoke guard, but **do not establish CPU non-regression or reaffirm Story07's original <1% CPU target**. The known redundant FFT work is fixed; broader process/UI CPU variability remains an explicit validation limitation, not a claim of equivalent performance. Baseline artifacts are retained locally under `build/visualizer-baseline/build/recovery-validation/`.
 
-Final review found no blocking functional issue for the documented Windows technical gapless baseline. The earlier merge recommendation covered only that baseline and must not be read as completion of radio-style continuous listening. Joe chose to keep the fix and continue the remaining feature on this branch. Final feature merge readiness requires the [radio mix acceptance evidence](radio-mix-playback-plan.md); merge and main promotion remain manual.
+The historical review found no blocking functional issue for the documented Windows technical gapless baseline. Its merge recommendation covered only that baseline. Joe chose to keep the fix and implement the transition modes on this branch. Current feature readiness and evidence are tracked in [playback transitions](playback-transitions.md); merge and main promotion remain manual.
 
-The native `gapless_boundary_measurement` compares continuous output with individually decoded and resampled reference PCM. Player-inserted silence is measured separately from samples already present in decoded files. Source silence is retained: this feature does not trim intentional silence, perform crossfades, or infer missing encoder padding metadata.
+The native `gapless_boundary_measurement` compares Original-mode continuous output with individually decoded and resampled reference PCM. Player-inserted silence is measured separately from samples already present in decoded files. Original retains source silence and performs no crossfade; mixing modes have their own numerical and Release tests. No mode infers missing encoder padding metadata.
 
 The Windows Release smoke separately exercises the real Rust bridge and audio device, UI track reconciliation, repeat, pause, seek, stop, EQ and spectrum. UI timestamps cannot prove a sub-5 ms gap. Neither test measures physical speaker/DAC latency or guarantees playback under arbitrary disk stalls or system overload.
 
@@ -56,14 +56,14 @@ cargo test --release --locked --manifest-path native/Cargo.toml -p rust_lib_cros
 
 ## Joe's manual smoke
 
-1. Open consecutive tracks from a gapless album and listen across a boundary; check the title, selection and time restart together.
+1. Select **Player menu → Transition between tracks → Original**, then open consecutive tracks from a gapless album and listen across a boundary; check the title, selection and time restart together. Original must be selected explicitly because a missing preference now defaults to Crossfade at 5 seconds.
 2. Toggle repeat and shuffle; try previous/next. Reorder or remove the upcoming track shortly before a boundary.
 3. Pause/resume, seek near the end, then stop. A prepared track must not restart playback after stop.
 4. Change EQ during playback; keep the spectrum visible across a transition. Open/hide/reopen EQ and playlist, change skin, then exit.
 
 ## Scope and code map
 
-Windows local files are the validation target. The Rust core is reusable on Android; Android builds, lifecycle/audio focus and mobile UI are a separate milestone. Named EQ presets and streaming remain outside this baseline change. Story06 remains partial: both the clarified radio-mix criteria and named preset criteria are still outstanding.
+Windows local files are the validation target. The Rust core is reusable on Android; Android builds, lifecycle/audio focus and mobile UI are a separate milestone. Named EQ presets and streaming remain outside this baseline change. Story06 remains partial: transition modes are implemented, but physical music listening, broader performance qualification and named presets remain outstanding. Current numerical gates pass 43 Flutter and 86 Rust tests, with four Rust tests ignored/opt-in; these counts supersede the historical baseline counts above without rewriting its dated Release measurements.
 
 - `native/audio_engine/src/gapless.rs`: bounded decoder worker, native queue and PCM boundary tests.
 - `native/audio_engine/src/player.rs`: transport, output ownership, continuous EQ/analyzer pipeline.
