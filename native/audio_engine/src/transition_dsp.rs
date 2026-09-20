@@ -99,6 +99,109 @@ pub fn plan_overlap(
         .min(incoming_playable_frames / 2)
 }
 
+/// Auto timing uses source PCM before EQ/volume. A reference must be present
+/// in every 100 ms window of a sustained 500 ms interval; an isolated transient
+/// cannot turn otherwise steady quiet music into an apparent fade.
+#[derive(Default)]
+pub struct AutoLevelReference {
+    energy: [f64; CHANNELS],
+    frames: usize,
+    recent: std::collections::VecDeque<f64>,
+    reference: f64,
+}
+impl AutoLevelReference {
+    pub fn push(&mut self, pcm: &[f32]) {
+        for frame in pcm.chunks_exact(CHANNELS) {
+            for (channel, sample) in frame.iter().enumerate() {
+                self.energy[channel] += f64::from(*sample).powi(2);
+            }
+            self.frames += 1;
+            if self.frames == AUTO_WINDOW_FRAMES {
+                let level = self
+                    .energy
+                    .iter()
+                    .map(|e| (e / self.frames as f64).sqrt())
+                    .fold(0_f64, f64::max);
+                self.recent.push_back(level);
+                if self.recent.len() > AUTO_REFERENCE_WINDOWS {
+                    self.recent.pop_front();
+                }
+                if self.recent.len() == AUTO_REFERENCE_WINDOWS {
+                    self.reference = self
+                        .reference
+                        .max(self.recent.iter().copied().fold(f64::INFINITY, f64::min));
+                }
+                self.energy = [0.; CHANNELS];
+                self.frames = 0;
+            }
+        }
+    }
+    pub fn rms(&self) -> f64 {
+        self.reference
+    }
+}
+
+const AUTO_WINDOW_FRAMES: usize = SAMPLE_RATE / 10;
+const AUTO_REFERENCE_WINDOWS: usize = 5;
+const AUTO_TERMINAL_FRAMES: usize = SAMPLE_RATE / 5; // 200 ms
+const AUTO_ABSOLUTE_RMS: f64 = 0.03162277660168379; // -30 dBFS
+const AUTO_RELATIVE_RATIO: f64 = 0.12589254117941673; // -18 dB
+const AUTO_RELEASE_RATIO: f64 = 1.9952623149688795; // +6 dB hysteresis
+pub const AUTO_JOIN_FRAMES: usize = SAMPLE_RATE / 50; // 20 ms
+
+/// Call only for a confirmed EOF tail AFTER source-edge silence trimming.
+/// Inspect at most ten seconds; quiet passages followed by a loud return are
+/// outside the terminal suffix and cannot trigger an early transition. A fade
+/// or near-silent ending must stay below the entry level for >=200 ms, then
+/// never exceed the higher release level. Otherwise use a short de-click join.
+/// Returned frames remain subject to both tracks' existing half-length caps.
+pub fn auto_overlap_frames(tail: &[f32], reference_rms: f64) -> usize {
+    if !reference_rms.is_finite() || reference_rms <= 0. {
+        return AUTO_JOIN_FRAMES;
+    }
+    let frames = (tail.len() / CHANNELS).min(MAX_OVERLAP_FRAMES);
+    let tail = &tail[tail.len() - frames * CHANNELS..];
+    let entry = AUTO_ABSOLUTE_RMS.min(reference_rms * AUTO_RELATIVE_RATIO);
+    let release = entry * AUTO_RELEASE_RATIO;
+    let mut levels = Vec::with_capacity(frames.div_ceil(AUTO_WINDOW_FRAMES));
+    for block in tail.chunks(AUTO_WINDOW_FRAMES * CHANNELS) {
+        let count = block.len() / CHANNELS;
+        let mut energy = [0_f64; CHANNELS];
+        for frame in block.chunks_exact(CHANNELS) {
+            for (channel, sample) in frame.iter().enumerate() {
+                energy[channel] += f64::from(*sample).powi(2);
+            }
+        }
+        let level = energy
+            .iter()
+            .map(|e| (e / count as f64).sqrt())
+            .fold(0_f64, f64::max);
+        levels.push((level, count));
+    }
+    let suffix = levels
+        .iter()
+        .rposition(|(level, _)| !level.is_finite() || *level > release)
+        .map_or(0, |i| i + 1);
+    let mut quiet_frames = 0;
+    let mut quiet_start = suffix;
+    for (index, (level, count)) in levels.iter().enumerate().skip(suffix) {
+        if *level <= entry {
+            if quiet_frames == 0 {
+                quiet_start = index;
+            }
+            quiet_frames += count;
+            if quiet_frames >= AUTO_TERMINAL_FRAMES {
+                return frames
+                    .saturating_sub(quiet_start * AUTO_WINDOW_FRAMES)
+                    .max(AUTO_JOIN_FRAMES);
+            }
+        } else {
+            quiet_frames = 0;
+        }
+    }
+    AUTO_JOIN_FRAMES
+}
+
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct SourceAnchor {
     pub output_frame: usize,

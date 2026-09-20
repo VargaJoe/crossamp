@@ -16,7 +16,7 @@ Technical gapless remains the baseline in every mode. It must never become a pai
 
 Default: **Crossfade, 5 seconds** when the preference is absent, including an existing installation's first use of the new version. Explicit saved choices always win. Startup still never autoplays. Users listening to continuous live/classical albums can select Original in one menu action. The accepted Hungarian names are Eredeti / Átkeverés / Ütemszinkronos átkeverés; the existing English application uses Original / Crossfade / Beat-synced crossfade.
 
-The existing main-window context menu (`PlayerSession.openMenu`) now exposes `Transition between tracks` with three mutually exclusive checked choices and a `Transition length` submenu with 1, 2, 3, 5, 8 and 10 seconds. A title tooltip describes the mode, transition progress and any fallback. WSZ bitmap layouts remain unchanged. Main-window ownership and broadcast settings keep auxiliary windows consistent; preferences persist through restart. No DSP thresholds or decoder terms appear in this basic UI.
+The existing main-window context menu (`PlayerSession.openMenu`) now exposes `Transition between tracks` with three mutually exclusive checked choices and a `Transition length` submenu with Auto (sustained quiet ending) or manual 1, 2, 3, 5, 8 and 10 seconds. The [Auto contract](playback-transitions.md#auto-transition-timing) defines terminal-only level detection and its bounds. A title tooltip describes the mode, transition progress and any fallback. WSZ bitmap layouts remain unchanged. Main-window ownership and broadcast settings keep auxiliary windows consistent; preferences persist through restart. No DSP thresholds or decoder terms appear in this basic UI.
 
 ## Audible behavior and limits
 

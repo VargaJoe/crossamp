@@ -63,16 +63,22 @@ class PlayerSession extends ChangeNotifier with WindowListener {
     final current = playback;
     final setting = transitionMode == TransitionMode.original
         ? transitionMode.label
-        : '${transitionMode.label} • ${transitionDurationMs ~/ 1000} s';
+        : '${transitionMode.label} • ${transitionDurationMs == 0 ? 'Auto' : '${transitionDurationMs ~/ 1000} s'}';
+    final description =
+        transitionDurationMs == 0 && transitionMode != TransitionMode.original
+            ? '${transitionMode.description} $autoTransitionDescription'
+            : transitionMode.description;
     final notice = current.transitionNotice;
-    if (notice != null && notice.isNotEmpty) return '$setting. $notice';
+    if (notice != null && notice.isNotEmpty) {
+      return '$setting. $notice $description';
+    }
     if (current.transitionPhase == 'overlapping') {
       final progress = current.transitionProgress.isFinite
           ? (current.transitionProgress.clamp(0.0, 1.0) * 100).round()
           : 0;
-      return '$setting. Transition $progress%. ${transitionMode.description}';
+      return '$setting. Transition $progress%. $description';
     }
-    return '$setting. ${transitionMode.description}';
+    return '$setting. $description';
   }
 
   Size get logicalSize => Size(
@@ -586,7 +592,11 @@ class PlayerSession extends ChangeNotifier with WindowListener {
                 submenu: menus.Menu(items: [
                   for (final duration in transitionDurationsMs)
                     menus.MenuItem.checkbox(
-                        label: '${duration ~/ 1000} seconds',
+                        label: duration == 0
+                            ? 'Auto'
+                            : '${duration ~/ 1000} seconds',
+                        toolTip:
+                            duration == 0 ? autoTransitionDescription : null,
                         checked: transitionDurationMs == duration,
                         onClick: (_) =>
                             command('transition', {'durationMs': duration})),

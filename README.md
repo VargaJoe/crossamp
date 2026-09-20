@@ -12,7 +12,7 @@ Current feature status and open acceptance work: [Implementation roadmap](docs/i
 - Local MP3, FLAC, WAV and OGG Vorbis playback through rodio, with pause, seek, stop, volume and a real 10-band equalizer.
 - Real PCM spectrum: 20 bars with peak hold, skin `viscolor.txt` colors, click to toggle, clearing on pause/stop.
 - File/folder import, queue reorder/remove, shuffle/repeat and saved queue/preferences. Startup never autoplays.
-- Original, Crossfade and Beat-synced crossfade modes in **Player menu → Transition between tracks**. Crossfade at 5 seconds is the default; 1/2/3/5/8/10-second settings persist, and the track-title tooltip explains uncertain-beat fallback.
+- Original, Crossfade and Beat-synced crossfade modes in **Player menu → Transition between tracks**. Crossfade at 5 seconds is the default; Auto (sustained quiet ending) and manual 1/2/3/5/8/10-second settings persist, and the track-title tooltip explains uncertain-beat fallback.
 
 Windows is the validation target for this milestone. Linux runner support is implemented but not validated on Linux. Android and macOS are not validated. Technical gapless playback and radio-style transitions are implemented; [gapless evidence and codec limits](docs/gapless-playback.md) distinguish inserted silence from source padding. See the [playback transitions handoff](docs/playback-transitions.md) for silence removal, overlap, beat synchronization and current validation evidence. Physical music listening and broader performance qualification remain pending. Modern Winamp skins (`.wal`), named EQ presets, streaming services and AI features remain future work. Compatibility is checked against six local classic skins; arbitrary skin compatibility is not guaranteed.
 

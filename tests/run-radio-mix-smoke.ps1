@@ -43,7 +43,7 @@ try {
     if (-not $process.HasExited) { $process.Kill(); throw 'Radio mix smoke timed out' }
     if (-not (Test-Path -LiteralPath $output)) { throw 'No radio mix report' }
     $report = Get-Content -LiteralPath $output -Raw | ConvertFrom-Json
-    if (-not $report.passed -or -not $report.radioMixPassed -or -not $report.overlapTransportPassed -or -not $report.transitionPersistencePassed -or -not $report.beatFallbackPassed) { throw "Radio mix failed: $($report.error)" }
+    if (-not $report.passed -or -not $report.radioMixPassed -or -not $report.overlapTransportPassed -or -not $report.transitionPersistencePassed -or -not $report.beatFallbackPassed -or -not $report.autoTimingPassed) { throw "Radio mix failed: $($report.error)" }
     $closingMs = if ($null -eq $closingTick) { 0 } else { $clock.ElapsedMilliseconds - $closingTick }
     if ($closingMs -gt 3000) { throw "Slow shutdown: $closingMs ms" }
     if ($samples.Count -ne 6) { throw "Incomplete transition CPU measurements: $($samples.Count)" }

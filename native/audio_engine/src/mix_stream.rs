@@ -28,8 +28,8 @@ impl TransitionConfig {
         if !matches!(mode.as_str(), "original" | "crossfade" | "beatSync") {
             bail!("Unknown playback transition mode");
         }
-        if ![1000, 2000, 3000, 5000, 8000, 10000].contains(&duration_ms) {
-            bail!("Transition length must be 1, 2, 3, 5, 8, or 10 seconds");
+        if ![0, 1000, 2000, 3000, 5000, 8000, 10000].contains(&duration_ms) {
+            bail!("Transition length must be Auto (0), 1, 2, 3, 5, 8, or 10 seconds");
         }
         Ok(Self { mode, duration_ms })
     }
@@ -39,6 +39,8 @@ impl TransitionConfig {
     fn samples(&self) -> usize {
         if self.original() {
             0
+        } else if self.duration_ms == 0 {
+            crate::transition_dsp::MAX_OVERLAP_FRAMES * 2
         } else {
             self.duration_ms as usize * 96
         }
@@ -114,6 +116,7 @@ struct Deck {
     silent: bool,
     degraded: bool,
     notice: Option<String>,
+    auto_reference: crate::transition_dsp::AutoLevelReference,
 }
 impl Deck {
     fn new(track: Arc<Track>, audio: Audio, position: u64, trim: bool, leading: bool) -> Self {
@@ -132,6 +135,7 @@ impl Deck {
             silent: false,
             degraded: false,
             notice: None,
+            auto_reference: Default::default(),
         }
     }
     fn fill(&mut self, target: usize, shared: &Shared, generation: u64, hold_tail: bool) -> bool {
@@ -185,6 +189,7 @@ impl Deck {
                 self.pcm.shrink_to_fit();
                 break;
             }
+            self.auto_reference.push(&block);
             let quiet = block
                 .iter()
                 .all(|v| v.abs() < crate::transition_dsp::QUIET_THRESHOLD);
@@ -540,8 +545,14 @@ pub(super) fn produce(
                 end_after_pending = Some(Some(error));
                 continue;
             }
+            let requested_frames = if config.duration_ms == 0 && !config.original() {
+                let reference = deck.auto_reference.rms();
+                crate::transition_dsp::auto_overlap_frames(deck.pcm.make_contiguous(), reference)
+            } else {
+                config.samples() / 2
+            };
             let overlap = crate::transition_dsp::plan_overlap(
-                config.samples() / 2,
+                requested_frames,
                 deck.playable() / 2,
                 next.playable() / 2,
             )
@@ -695,5 +706,300 @@ mod selection_tests {
                 assert!(select_after_silence(&queue, &current, &visited, &mut random).is_none());
             }
         }
+    }
+}
+
+#[cfg(test)]
+mod auto_tests {
+    use super::*;
+    use std::path::PathBuf;
+
+    // These integration cases retain the real 200 ms preparation deadline.
+    // Avoid running their long debug-build fixture decoders against one another;
+    // transport/concurrency regressions elsewhere keep their normal parallelism.
+    static AUTO_RENDER_TEST: Mutex<()> = Mutex::new(());
+
+    struct Fixture {
+        directory: PathBuf,
+        path: String,
+        pcm: Vec<f32>,
+    }
+    impl Fixture {
+        fn new(seconds: usize, value: impl Fn(f64) -> [f32; 2]) -> Self {
+            static NEXT: AtomicU64 = AtomicU64::new(0);
+            let directory = std::env::temp_dir().join(format!(
+                "crossamp-auto-{}-{}",
+                std::process::id(),
+                NEXT.fetch_add(1, Ordering::Relaxed)
+            ));
+            std::fs::create_dir_all(&directory).unwrap();
+            let path = directory.join("fixture.wav").to_string_lossy().into_owned();
+            let frames = seconds * RATE as usize;
+            let mut bytes = Vec::with_capacity(44 + frames * 4);
+            bytes.extend(b"RIFF");
+            bytes.extend((36 + frames as u32 * 4).to_le_bytes());
+            bytes.extend(b"WAVEfmt ");
+            bytes.extend(16_u32.to_le_bytes());
+            bytes.extend(1_u16.to_le_bytes());
+            bytes.extend(2_u16.to_le_bytes());
+            bytes.extend(RATE.to_le_bytes());
+            bytes.extend((RATE * 4).to_le_bytes());
+            bytes.extend(4_u16.to_le_bytes());
+            bytes.extend(16_u16.to_le_bytes());
+            bytes.extend(b"data");
+            bytes.extend((frames as u32 * 4).to_le_bytes());
+            for i in 0..frames {
+                for sample in value(i as f64 / RATE as f64) {
+                    bytes.extend(((sample * 32767.).round() as i16).to_le_bytes());
+                }
+            }
+            std::fs::write(&path, bytes).unwrap();
+            let pcm = uniform(crate::player::open_decoder(&path).unwrap()).collect();
+            Self {
+                directory,
+                path,
+                pcm,
+            }
+        }
+    }
+    impl Drop for Fixture {
+        fn drop(&mut self) {
+            let _ = std::fs::remove_dir_all(&self.directory);
+        }
+    }
+
+    struct Render {
+        pcm: Vec<f32>,
+        overlap_frames: usize,
+        overlap_source_ms: u64,
+        handover_ms: u64,
+        notice: Option<String>,
+    }
+    fn render(outgoing: &Fixture, incoming: &Fixture) -> Render {
+        let queue = Queue {
+            paths: vec![outgoing.path.clone(), incoming.path.clone()],
+            ..Default::default()
+        };
+        let config = TransitionConfig::validated("crossfade".into(), 0).unwrap();
+        let (mut stream, control) = Stream::prepare_with_transition(
+            &outgoing.path,
+            crate::player::open_decoder(&outgoing.path).unwrap(),
+            queue,
+            0,
+            config,
+            false,
+        )
+        .unwrap();
+        let mut pcm = Vec::new();
+        let mut overlap_frames = 0;
+        let mut overlap_source_ms = 0;
+        let mut handover_ms = 0;
+        let deadline = Instant::now() + Duration::from_secs(10);
+        loop {
+            assert!(Instant::now() < deadline, "Auto stream stalled");
+            let before = stream.shared.underruns.load(Ordering::Relaxed);
+            let Some(sample) = stream.next() else {
+                break;
+            };
+            if stream.shared.underruns.load(Ordering::Relaxed) != before {
+                std::thread::sleep(Duration::from_millis(1));
+                continue;
+            }
+            pcm.push(sample);
+            if pcm.len() % 96 == 0 {
+                let view = control.view();
+                if view.transition_phase == "overlapping" && overlap_frames == 0 {
+                    let state = control.shared.state.lock().unwrap();
+                    let active = state.active.as_ref().unwrap();
+                    overlap_frames = active.samples / 2;
+                    overlap_source_ms = active.outgoing_start / 96;
+                    assert_eq!(view.path, outgoing.path);
+                }
+                if view.path == incoming.path && handover_ms == 0 {
+                    handover_ms = view.position_ms;
+                }
+            }
+        }
+        assert!(control.view().ended);
+        assert!(control.view().error.is_none());
+        assert_eq!(control.view().path, incoming.path);
+        assert_eq!(control.view().position_ms, (incoming.pcm.len() / 96) as u64);
+        Render {
+            pcm,
+            overlap_frames,
+            overlap_source_ms,
+            handover_ms,
+            notice: control.view().transition_notice,
+        }
+    }
+    fn assert_pcm(outgoing: &Fixture, incoming: &Fixture, rendered: &Render, frames: usize) {
+        assert_eq!(
+            rendered.overlap_frames, frames,
+            "Auto transition notice: {:?}",
+            rendered.notice
+        );
+        assert_eq!(
+            rendered.pcm.len(),
+            outgoing.pcm.len() + incoming.pcm.len() - frames * 2
+        );
+        let prefix = outgoing.pcm.len() - frames * 2;
+        assert!(
+            rendered.pcm[..prefix] == outgoing.pcm[..prefix],
+            "Auto changed PCM before its terminal transition"
+        );
+        let expected = render_transition(
+            &outgoing.pcm[prefix..],
+            &incoming.pcm,
+            frames,
+            false,
+            || false,
+        )
+        .unwrap()
+        .samples;
+        assert!(
+            rendered.pcm[prefix..prefix + frames * 2] == expected,
+            "Auto overlap did not contain the exact two-source gains"
+        );
+        assert!(
+            rendered.pcm[prefix + frames * 2..] == incoming.pcm[frames * 2..],
+            "Auto lost or repeated incoming source samples"
+        );
+        assert_eq!(rendered.overlap_source_ms, (prefix / 96) as u64);
+        assert!(
+            (rendered.handover_ms as i64 - frames as i64 / 96).abs() <= 1,
+            "handover must use incoming original-source midpoint"
+        );
+    }
+
+    #[test]
+    fn auto_distinct_terminal_fades_drive_real_pcm_and_source_clock_handover() {
+        let _test = AUTO_RENDER_TEST
+            .lock()
+            .unwrap_or_else(|error| error.into_inner());
+        let incoming = Fixture::new(2, |_| [0., 0.2]);
+        for fade_seconds in [1, 2] {
+            let outgoing = Fixture::new(1 + fade_seconds, |t| {
+                let gain = if t < 1. {
+                    0.3
+                } else {
+                    0.3 * 10_f64.powf(-2. * (t - 1.) / fade_seconds as f64)
+                };
+                [gain as f32, 0.]
+            });
+            let rendered = render(&outgoing, &incoming);
+            // Both linear-in-dB fades cross -30 dBFS half way through; the
+            // 100 ms confirmation windows choose 500 ms and 1 s tails respectively.
+            assert_pcm(
+                &outgoing,
+                &incoming,
+                &rendered,
+                fade_seconds * RATE as usize / 2,
+            );
+        }
+    }
+
+    #[test]
+    fn auto_keeps_interior_quiet_steady_quiet_loud_channel_and_hard_ending() {
+        let _test = AUTO_RENDER_TEST
+            .lock()
+            .unwrap_or_else(|error| error.into_inner());
+        let incoming = Fixture::new(1, |_| [0., 0.2]);
+        for variant in 0..5 {
+            let outgoing = Fixture::new(2, |t| match variant {
+                0 => {
+                    if (0.7..1.1).contains(&t) {
+                        [0., 0.]
+                    } else {
+                        [0.3, 0.]
+                    }
+                }
+                1 => [0.005, 0.005],
+                2 => [if t < 1. { 0.3 } else { 0.005 }, 0.25],
+                4 => [if (0.8..0.9).contains(&t) { 0.3 } else { 0.005 }, 0.],
+                _ => [0.3, 0.],
+            });
+            let rendered = render(&outgoing, &incoming);
+            assert_pcm(
+                &outgoing,
+                &incoming,
+                &rendered,
+                crate::transition_dsp::AUTO_JOIN_FRAMES,
+            );
+        }
+    }
+
+    #[test]
+    fn auto_short_linear_amplitude_fade_uses_its_confirmed_quiet_tail() {
+        let _test = AUTO_RENDER_TEST
+            .lock()
+            .unwrap_or_else(|error| error.into_inner());
+        let incoming = Fixture::new(1, |_| [0., 0.2]);
+        let outgoing = Fixture::new(3, |t| {
+            [
+                if t < 1. {
+                    0.3
+                } else {
+                    (0.3 * (3. - t) / 2.) as f32
+                },
+                0.,
+            ]
+        });
+        let rendered = render(&outgoing, &incoming);
+        // A conventional two-second linear fade spends only its final 200 ms
+        // below -30 dBFS; Auto must not require a half-second quiet ending.
+        assert_pcm(&outgoing, &incoming, &rendered, RATE as usize / 5);
+    }
+
+    #[test]
+    fn auto_hysteresis_allows_small_terminal_rise_but_rejects_loud_return() {
+        let _test = AUTO_RENDER_TEST
+            .lock()
+            .unwrap_or_else(|error| error.into_inner());
+        let incoming = Fixture::new(2, |_| [0., 0.2]);
+        for rebound in [0.045, 0.08] {
+            let outgoing = Fixture::new(3, |t| {
+                [
+                    if t < 2. {
+                        0.3
+                    } else if (2.6..2.9).contains(&t) {
+                        rebound
+                    } else {
+                        0.01
+                    },
+                    0.,
+                ]
+            });
+            let rendered = render(&outgoing, &incoming);
+            let expected = if rebound < 0.05 {
+                RATE as usize
+            } else {
+                crate::transition_dsp::AUTO_JOIN_FRAMES
+            };
+            assert_pcm(&outgoing, &incoming, &rendered, expected);
+        }
+    }
+
+    #[test]
+    fn auto_wire_value_reserves_bounded_tail_without_changing_default_or_manual_modes() {
+        assert_eq!(TransitionConfig::default().duration_ms, 5000);
+        assert_eq!(
+            TransitionConfig::validated("crossfade".into(), 0)
+                .unwrap()
+                .samples(),
+            960_000
+        );
+        assert_eq!(
+            TransitionConfig::validated("original".into(), 0)
+                .unwrap()
+                .samples(),
+            0
+        );
+        assert_eq!(
+            TransitionConfig::validated("beatSync".into(), 3000)
+                .unwrap()
+                .samples(),
+            288_000
+        );
+        assert!(TransitionConfig::validated("crossfade".into(), 500).is_err());
     }
 }

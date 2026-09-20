@@ -104,6 +104,8 @@ Future<void> verifyRadioMix(
   await model.toggleRepeat();
   await model.clear();
 
+  await _verifyAutomaticTiming(session, output, report);
+
   final modeReports = <Map<String, dynamic>>[];
   for (var run = 1; run <= 2; run++) {
     for (final mode in TransitionMode.values) {
@@ -200,6 +202,113 @@ Future<void> verifyRadioMix(
   report['beatFallbackPassed'] = true;
   report['measurementScope'] =
       'Real bridge/device and UI state, muted; rendered PCM separately proves trim, overlap and beat alignment.';
+}
+
+// Identical manual settings must start at different source positions when the
+// terminal quiet region moves. An earlier quiet passage must not end the song.
+Future<void> _verifyAutomaticTiming(
+    PlayerSession session, String output, Map<String, dynamic> report) async {
+  final model = session.owner!;
+  await session.panels['playlist']!.invokeMethod('command', {
+    'op': 'transition',
+    'args': {'mode': 'crossfade', 'durationMs': 0}
+  });
+  if (model.error != null || model.transitionDurationMs != 0) {
+    throw StateError('Auto did not reach the native owner: ${model.error}');
+  }
+  await model.save();
+  final saved = jsonDecode(await model.storage.readAsString()) as Map;
+  if (saved['transitionDurationMs'] != 0) {
+    throw StateError('Auto timing preference did not persist');
+  }
+  final durationMenu = session
+      .buildMenu()
+      .items!
+      .singleWhere((item) => item.label == 'Transition between tracks')
+      .submenu!
+      .items!
+      .singleWhere((item) => item.label == 'Transition length')
+      .submenu!
+      .items!;
+  if (durationMenu.where((item) => item.checked == true).single.label !=
+          'Auto' ||
+      !session.transitionStatus.contains('Auto')) {
+    throw StateError('Auto menu/tooltip selection is missing');
+  }
+  final starts = <int>[];
+  for (final quietTailSeconds in [2, 1]) {
+    await model.clear();
+    final outgoing = File('$output.auto-$quietTailSeconds.wav');
+    final incoming = File('$output.auto-incoming.wav');
+    await outgoing.writeAsBytes(_autoFixture(quietTailSeconds));
+    await incoming.writeAsBytes(_autoFixture(0));
+    final outPath = p.normalize(outgoing.absolute.path);
+    final inPath = p.normalize(incoming.absolute.path);
+    await model.addFiles([outPath, inPath]);
+    final clock = Stopwatch()..start();
+    var observed = false;
+    while (clock.elapsedMilliseconds < 12000) {
+      final state = await native.playerSnapshot();
+      if (state.error != null) throw StateError(state.error!);
+      if (state.transitionPhase == 'overlapping') {
+        final position = state.positionMs.toInt();
+        final expected = (7 - quietTailSeconds) * 1000;
+        if (state.path != outPath ||
+            state.transitionIncomingPath != inPath ||
+            position < expected - 100 ||
+            position > expected + 300) {
+          throw StateError(
+              'Auto chose source $position ms, expected near $expected ms');
+        }
+        starts.add(position);
+        observed = true;
+        break;
+      }
+      if (state.status == 'ended') break;
+      await Future<void>.delayed(const Duration(milliseconds: 10));
+    }
+    if (!observed) throw StateError('Auto overlap was not observed');
+    await model.stop();
+  }
+  if (starts[1] - starts[0] < 700) {
+    throw StateError('Auto behaved like a fixed overlap duration: $starts');
+  }
+  await model.clear();
+  report['autoTimingPassed'] = true;
+  report['autoOverlapSourceStartsMs'] = starts;
+}
+
+Uint8List _autoFixture(int quietTailSeconds) {
+  const rate = 48000, frames = rate * 8;
+  final data = ByteData(44 + frames * 2);
+  void text(int at, String value) {
+    for (var i = 0; i < value.length; i++) {
+      data.setUint8(at + i, value.codeUnitAt(i));
+    }
+  }
+
+  text(0, 'RIFF');
+  data.setUint32(4, 36 + frames * 2, Endian.little);
+  text(8, 'WAVEfmt ');
+  data.setUint32(16, 16, Endian.little);
+  data.setUint16(20, 1, Endian.little);
+  data.setUint16(22, 1, Endian.little);
+  data.setUint32(24, rate, Endian.little);
+  data.setUint32(28, rate * 2, Endian.little);
+  data.setUint16(32, 2, Endian.little);
+  data.setUint16(34, 16, Endian.little);
+  text(36, 'data');
+  data.setUint32(40, frames * 2, Endian.little);
+  for (var i = 0; i < frames; i++) {
+    final time = i / rate;
+    final quiet = (time >= 2 && time < 3) || time >= 7 - quietTailSeconds;
+    final amplitude = time < 0.3 || time >= 7 ? 0.0 : (quiet ? 0.015 : 0.6);
+    data.setInt16(
+        44 + i * 2,
+        (amplitude * math.sin(2 * math.pi * 440 * time) * 32767).round(),
+        Endian.little);
+  }
+  return data.buffer.asUint8List();
 }
 
 // The host must consume the final CPU interval before this short-lived app

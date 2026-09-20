@@ -20,7 +20,10 @@ enum TransitionMode {
       values.firstWhere((mode) => mode.wire == value, orElse: () => crossfade);
 }
 
-const transitionDurationsMs = [1000, 2000, 3000, 5000, 8000, 10000];
+// Zero selects native automatic timing; fixed durations and the default stay stable.
+const transitionDurationsMs = [0, 1000, 2000, 3000, 5000, 8000, 10000];
+const autoTransitionDescription =
+    'Auto responds to a sustained quiet ending; quiet passages within a track are preserved.';
 
 int restoreTransitionDuration(Object? value) =>
     value is num && transitionDurationsMs.contains(value)
@@ -453,7 +456,7 @@ class PlayerController extends ChangeNotifier {
         final nextDuration = durationMs ?? transitionDurationMs;
         if (!transitionDurationsMs.contains(nextDuration)) {
           throw ArgumentError(
-              'Choose a transition length of 1, 2, 3, 5, 8 or 10 seconds.');
+              'Choose Auto or a transition length of 1, 2, 3, 5, 8 or 10 seconds.');
         }
         final snapshot = await backend.transition(nextMode, nextDuration);
         // Native errors must not commit a preference that was never applied.

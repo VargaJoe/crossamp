@@ -35,7 +35,7 @@ void main() {
             .singleWhere((item) => item.label == 'Transition length')
             .submenu!
             .items!;
-        expect(durations.length, 6);
+        expect(durations.length, 7);
         expect(durations.where((item) => item.checked == true).single.label,
             '8 seconds');
         session.dispose();
