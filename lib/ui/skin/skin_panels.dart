@@ -433,7 +433,12 @@ class ClassicEqualizerPanel extends StatelessWidget {
       required this.onReset,
       required this.onEnabledChanged,
       required this.onPreampChanged,
-      required this.onBandChanged});
+      required this.onBandChanged,
+      this.presets = const [],
+      this.activePreset = 'Custom',
+      this.onApplyPreset,
+      this.onSavePreset,
+      this.onDeletePreset});
   final SkinImageCache? skin;
   final List<double> bands;
   final double preamp;
@@ -442,6 +447,11 @@ class ClassicEqualizerPanel extends StatelessWidget {
   final ValueChanged<bool> onEnabledChanged;
   final ValueChanged<double> onPreampChanged;
   final void Function(int, double) onBandChanged;
+  final List<String> presets;
+  final String activePreset;
+  final Future<void> Function(String)? onApplyPreset;
+  final Future<void> Function(String, bool)? onSavePreset;
+  final Future<void> Function(String)? onDeletePreset;
   static const frequencies = [
     '60',
     '170',
@@ -454,6 +464,159 @@ class ClassicEqualizerPanel extends StatelessWidget {
     '14K',
     '16K'
   ];
+
+  Future<void> _savePreset(BuildContext context) async {
+    var entered =
+        presets.any((name) => name == activePreset) ? activePreset : '';
+    final name = await showDialog<String>(
+        context: context,
+        builder: (context) => Dialog(
+            insetPadding: const EdgeInsets.all(4),
+            child: Padding(
+                padding: const EdgeInsets.all(4),
+                child: Column(mainAxisSize: MainAxisSize.min, children: [
+                  const Align(
+                      alignment: Alignment.centerLeft,
+                      child: Text('Save EQ preset',
+                          style: TextStyle(
+                              fontSize: 11, fontWeight: FontWeight.bold))),
+                  const SizedBox(height: 2),
+                  SizedBox(
+                      height: 32,
+                      child: TextFormField(
+                          key: const Key('eq-preset-name'),
+                          initialValue: entered,
+                          autofocus: true,
+                          maxLength: 64,
+                          style: const TextStyle(fontSize: 11),
+                          decoration: const InputDecoration(
+                              isDense: true,
+                              counterText: '',
+                              contentPadding: EdgeInsets.symmetric(
+                                  horizontal: 6, vertical: 7),
+                              hintText: 'Preset name'),
+                          onChanged: (value) => entered = value,
+                          onFieldSubmitted: (value) =>
+                              Navigator.pop(context, value.trim()))),
+                  Row(mainAxisAlignment: MainAxisAlignment.end, children: [
+                    TextButton(
+                        style: _compactDialogButtonStyle(),
+                        onPressed: () => Navigator.pop(context),
+                        child: const Text('Cancel')),
+                    FilledButton(
+                        style: _compactDialogButtonStyle(),
+                        onPressed: () => Navigator.pop(context, entered.trim()),
+                        child: const Text('Save'))
+                  ])
+                ]))));
+    if (name == null || name.isEmpty || !context.mounted) return;
+    final existing =
+        presets.any((preset) => preset.toLowerCase() == name.toLowerCase());
+    if (existing) {
+      final overwrite = await showDialog<bool>(
+              context: context,
+              builder: (context) => _compactConfirmDialog(
+                  context,
+                  'Replace EQ preset?',
+                  'A preset named "$name" already exists.',
+                  'Replace')) ??
+          false;
+      if (!overwrite) return;
+    }
+    await onSavePreset?.call(name, existing);
+  }
+
+  Future<void> _deletePreset(BuildContext context) async {
+    if (!presets.contains(activePreset)) return;
+    final remove = await showDialog<bool>(
+            context: context,
+            builder: (context) => _compactConfirmDialog(context,
+                'Delete EQ preset?', 'Delete "$activePreset"?', 'Delete')) ??
+        false;
+    if (remove) await onDeletePreset?.call(activePreset);
+  }
+
+  Widget _presetMenu(BuildContext context) => PopupMenuButton<String>(
+      key: const Key('eq-preset-menu'),
+      tooltip: 'EQ presets: $activePreset',
+      padding: EdgeInsets.zero,
+      menuPadding: EdgeInsets.zero,
+      onSelected: (value) async {
+        if (value == '_save') {
+          await _savePreset(context);
+        } else if (value == '_delete') {
+          await _deletePreset(context);
+        } else {
+          await onApplyPreset?.call(value);
+        }
+      },
+      itemBuilder: (context) => [
+            PopupMenuItem<String>(
+                value: 'Flat',
+                height: 22,
+                padding: const EdgeInsets.symmetric(horizontal: 6),
+                child: Text('${activePreset == 'Flat' ? '✓ ' : '  '}Flat',
+                    style: const TextStyle(fontSize: 10))),
+            for (final name in presets)
+              PopupMenuItem<String>(
+                  value: name,
+                  height: 22,
+                  padding: const EdgeInsets.symmetric(horizontal: 6),
+                  child: Text('${activePreset == name ? '✓ ' : '  '}$name',
+                      style: const TextStyle(fontSize: 10))),
+            const PopupMenuDivider(height: 2),
+            const PopupMenuItem<String>(
+                value: '_save',
+                height: 22,
+                padding: EdgeInsets.symmetric(horizontal: 6),
+                child: Text('Save current…', style: TextStyle(fontSize: 10))),
+            if (presets.contains(activePreset))
+              PopupMenuItem<String>(
+                  value: '_delete',
+                  height: 22,
+                  padding: const EdgeInsets.symmetric(horizontal: 6),
+                  child: Text('Delete $activePreset…',
+                      style: const TextStyle(fontSize: 10))),
+          ],
+      child: const SizedBox.expand(
+          child: Center(
+              child: Text('PRESETS',
+                  maxLines: 1,
+                  style: TextStyle(fontSize: 6, color: Color(0xffc8d7bd))))));
+
+  ButtonStyle _compactDialogButtonStyle() => TextButton.styleFrom(
+      minimumSize: const Size(0, 24),
+      padding: const EdgeInsets.symmetric(horizontal: 8),
+      visualDensity: VisualDensity.compact,
+      textStyle: const TextStyle(fontSize: 10));
+
+  Widget _compactConfirmDialog(
+          BuildContext context, String title, String message, String action) =>
+      Dialog(
+          insetPadding: const EdgeInsets.all(4),
+          child: Padding(
+              padding: const EdgeInsets.all(5),
+              child: Column(mainAxisSize: MainAxisSize.min, children: [
+                Align(
+                    alignment: Alignment.centerLeft,
+                    child: Text(title,
+                        style: const TextStyle(
+                            fontSize: 11, fontWeight: FontWeight.bold))),
+                Align(
+                    alignment: Alignment.centerLeft,
+                    child: Text(message, style: const TextStyle(fontSize: 10))),
+                Row(mainAxisAlignment: MainAxisAlignment.end, children: [
+                  TextButton(
+                      style: _compactDialogButtonStyle(),
+                      onPressed: () => Navigator.pop(context, false),
+                      child: const Text('Cancel')),
+                  FilledButton(
+                      style: _compactDialogButtonStyle(),
+                      onPressed: () => Navigator.pop(context, true),
+                      child: Text(action))
+                ])
+              ])));
+
   @override
   Widget build(BuildContext context) {
     final s = skin;
@@ -535,6 +698,8 @@ class ClassicEqualizerPanel extends StatelessWidget {
                     pressed: _r(224, 176, 44, 12),
                     text: 'RESET',
                     onPressed: onReset)),
+            if (onApplyPreset != null && onSavePreset != null)
+              _at(40, 18, 44, 12, _presetMenu(context)),
             _at(21, 38, 14, 63, band('Preamp', preamp, onPreampChanged)),
             for (var i = 0; i < 10; i++)
               _at(

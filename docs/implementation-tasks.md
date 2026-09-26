@@ -1,6 +1,6 @@
 # CrossAmp — Implementation Roadmap
 
-Updated on **2026-09-20** for Story06's implemented Original, Crossfade and Beat-synced crossfade modes on `feature/story06-gapless`. This is the current status inventory; acceptance targets remain in each story. See [gapless evidence](gapless-playback.md) for the technical baseline and [playback transitions](playback-transitions.md) for the implementation and current validation evidence. The [radio mix plan](radio-mix-playback-plan.md) retains design history and broader acceptance targets.
+Updated on **2026-09-26** for the completed Windows local-library foundation and named EQ presets. This is the current status inventory; acceptance targets remain in each story. See [gapless evidence](gapless-playback.md) for the technical baseline and [playback transitions](playback-transitions.md) for the implementation and current validation evidence. The [radio mix plan](radio-mix-playback-plan.md) retains design history and broader acceptance targets.
 
 **Story status:** Partial means an implemented subset exists but the full original acceptance scope is not complete. Done is explicitly platform-scoped. Validation pending is not a failed test.
 
@@ -14,8 +14,8 @@ Updated on **2026-09-20** for Story06's implemented Original, Crossfade and Beat
 | [Story 02 – WSZ Skin Parser](stories/story02-wsz-skin-parser.md) | Parser implemented; acceptance checks pending | Parser timing, warning-log criterion; bounded compatibility |
 | [Story 03 – Main Window Layout](stories/story03-main-window-layout.md) | Windows UI implemented; validation pending | Exact reference comparison; Linux UI |
 | [Story 04 – Basic Audio Playback](stories/story04-basic-audio-playback.md) | Windows playback validated; Linux pending | Linux playback |
-| [Story 05 – Local Library Management](stories/story05-local-library-management.md) | Partial local library | All-track durations, variable height, scan benchmark |
-| [Story 06 – Gapless Playback & 10-Band Equalizer](stories/story06-gapless-playback-equalizer.md) | Partial: three transition modes and EQ implemented | Physical music listening, broader performance qualification, named EQ presets; other platforms unvalidated |
+| [Story 05 – Local Library Management](stories/story05-local-library-management.md) | Done — Windows | Other platforms unvalidated |
+| [Story 06 – Gapless Playback & 10-Band Equalizer](stories/story06-gapless-playback-equalizer.md) | Partial: three transition modes, EQ and named presets implemented | Physical music listening and broader performance qualification; other platforms unvalidated |
 | [Story 07 – Spectrum Analyzer Visualizer](stories/story07-spectrum-analyzer.md) | Done — Windows | Other platforms outside validated scope |
 | [Story 08 – Streaming Service Integration](stories/story08-streaming-integration.md) | Not started | Provider feasibility, OAuth and playback integration |
 | [Story 09 – Offline Voice Commands](stories/story09-offline-voice-commands.md) | Not started | Voice recognition and controls |
@@ -33,7 +33,7 @@ Updated on **2026-09-20** for Story06's implemented Original, Crossfade and Beat
 
 ## Planning order
 
-Continue Story06 validation on `feature/story06-gapless`: preserve the technical gapless baseline and qualify the implemented [three transition modes](playback-transitions.md). Physical music listening and broader performance acceptance remain open. Android's first usable version and streaming feasibility remain later, **not started** increments. Named EQ presets and Story05 gaps remain separate visible work.
+The next product increment is playlist creation/save/load plus a typed source model for mixed local files and streams. Preserve the current Windows local-library and transition baselines while that larger playlist scope is designed. Physical music listening and broader Story06 performance acceptance remain open; Android and streaming-provider integration remain later increments.
 
 ## Detailed tasks
 
@@ -127,38 +127,38 @@ Real MP3/FLAC/WAV/OGG playback, file picking, transport, seeking, output volume 
 
 [Story specification](stories/story05-local-library-management.md)
 
-**Status:** Partial — local queue implemented; library acceptance gaps remain
+**Status:** Done — Windows
 
-Recursive folder/file import, skin playlist, double-click play, drag reorder, previous/next and persisted queue/preferences are implemented.
+Recursive folder/file import, pre-load tag metadata and durations, variable playlist height, double-click play, drag reorder, previous/next and persisted queue/preferences are implemented.
 
-**Remaining:** Playlist height is fixed; durations are discovered when a track is loaded, not scanned for every entry. The 1000-files/5-seconds criterion is unmeasured. Titles use filenames; tagged metadata is not extracted. The planned Rust scan API was replaced by Dart directory enumeration.
+**Validation:** The Windows Release smoke imported 1000 distinct files in 389 ms, restored a 275×348 playlist window, and exercised the real Rust bridge. Other platforms remain unvalidated.
 
 | # | Task | Status |
 |---|---|---|
 | 5.1 | Original Rust walkdir scanner replaced by Dart addFolder | ↪ |
 | 5.2 | Original scan_folder bridge not needed by current design | ↪ |
 | 5.3 | PlayerController recursive folder import and persistence | ✅ |
-| 5.4 | ClassicPlaylistPanel (fixed height; original variable-height target remains) | 🔄 |
+| 5.4 | ClassicPlaylistPanel with variable-height viewport | ✅ |
 | 5.5 | Drag-and-drop reorder | ✅ |
 | 5.6 | Previous/next navigation | ✅ |
 | 5.7 | Persist/restore queue without startup autoplay | ✅ |
-| 5.8 | Populate duration for every imported track, before loading | ⬜ |
-| 5.9 | Resizable playlist height | ⬜ |
-| 5.10 | Benchmark 1000-file scan against 5-second target | 🔎 |
+| 5.8 | Populate duration and tag metadata for every imported track, before loading | ✅ |
+| 5.9 | Resizable playlist height | ✅ |
+| 5.10 | Benchmark 1000-file scan against 5-second target | ✅ 389 ms Windows Release smoke |
 
 ### Story 06 – Gapless Playback & 10-Band Equalizer
 
 [Story specification](stories/story06-gapless-playback-equalizer.md)
 
-**Status:** Partial — three transition modes and EQ implemented; listening/performance qualification and named presets remain
+**Status:** Partial — three transition modes, EQ and named presets implemented; listening/performance qualification remains
 
-Ten real EQ bands, preamp, on/off, skin controls and current-setting persistence work.
+Ten real EQ bands, preamp, on/off, skin controls, current-setting persistence and named JSON presets work.
 
 Native background preparation and queue transitions replace Flutter EOF advancement. [Gapless validation](gapless-playback.md) separates player-inserted silence from codec padding and states supported formats.
 
 Original preserves decoded content; Crossfade removes detected edge silence and overlaps tracks; Beat-synced crossfade adds confident beat alignment with ordinary-crossfade fallback. The menu exposes all three modes and Auto or manual 1/2/3/5/8/10-second durations, defaults to Crossfade at 5 seconds, and persists choices without startup autoplay. The title tooltip explains fallback. Rolling bounded analysis reuses the playback decoder without a full-file analysis cache.
 
-**Remaining:** Physical music listening and broader long/short-file, spectrum on/off and 100-transition performance qualification. Current numerical gates and Release evidence are recorded in [playback transitions](playback-transitions.md). Named preset save/load is also missing; saving current settings is not preset support. Other platforms are unvalidated.
+**Remaining:** Physical music listening and broader long/short-file, spectrum on/off and 100-transition performance qualification. Current numerical gates and Release evidence are recorded in [playback transitions](playback-transitions.md). Other platforms are unvalidated.
 
 | # | Task | Status |
 |---|---|---|
@@ -167,7 +167,7 @@ Original preserves decoded content; Crossfade removes detected edge silence and 
 | 6.3 | EQ/preamp/enabled bridge API | ✅ |
 | 6.4 | Separate skinned EQ panel | ✅ |
 | 6.5 | Ten band sliders and preamp | ✅ |
-| 6.6 | Named EQ preset save/load | ⬜ |
+| 6.6 | Named EQ preset save/load | ✅ |
 | 6.7 | Measured gapless transition integration test | ✅ |
 | 6.8 | EQ on/off and current-setting persistence | ✅ |
 | 6.9 | Rolling source-edge analysis and bounded playback-decoder preparation | ✅ |

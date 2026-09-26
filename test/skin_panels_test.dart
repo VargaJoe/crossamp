@@ -210,6 +210,56 @@ void main() {
     expect(gain, -12);
     expect(tester.takeException(), isNull);
   });
+  testWidgets('EQ preset menu applies and saves named presets', (tester) async {
+    tester.view.physicalSize = const Size(275, 116);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    String? applied;
+    String? saved;
+    bool? overwrite;
+    await tester.pumpWidget(host(ClassicEqualizerPanel(
+        bands: List.filled(10, 0),
+        preamp: 0,
+        enabled: false,
+        presets: const ['Night'],
+        activePreset: 'Custom',
+        shaded: false,
+        onDrag: noop,
+        onClose: noop,
+        onToggleShade: noop,
+        onReset: noop,
+        onEnabledChanged: (_) {},
+        onPreampChanged: (_) {},
+        onBandChanged: (_, __) {},
+        onApplyPreset: (name) async => applied = name,
+        onSavePreset: (name, replace) async {
+          saved = name;
+          overwrite = replace;
+        },
+        onDeletePreset: (_) async {})));
+
+    await tester.tap(find.byTooltip('EQ presets: Custom'));
+    await tester.pumpAndSettle();
+    expect(find.text('  Flat'), findsOneWidget);
+    expect(find.text('  Night'), findsOneWidget);
+    await tester.tap(find.text('  Flat'));
+    await tester.pumpAndSettle();
+    expect(applied, 'Flat');
+
+    await tester.tap(find.byTooltip('EQ presets: Custom'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Save current…'));
+    await tester.pumpAndSettle();
+    await tester.enterText(find.byKey(const Key('eq-preset-name')), 'Night');
+    await tester.tap(find.text('Save'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Replace'));
+    await tester.pumpAndSettle();
+    expect(saved, 'Night');
+    expect(overwrite, isTrue);
+    expect(tester.takeException(), isNull);
+  });
   testWidgets('playlist scroll, double click play, add menu and removal',
       (tester) async {
     int? played;
@@ -253,6 +303,31 @@ void main() {
     expect(folders, 1);
     await tester.drag(find.byType(ReorderableListView), const Offset(0, -160));
     await tester.pump(const Duration(milliseconds: 400));
+    expect(tester.takeException(), isNull);
+  });
+  testWidgets('playlist list expands with the available vertical space',
+      (tester) async {
+    final panel = ClassicPlaylistPanel(
+        entries: [
+          for (var i = 0; i < 30; i++) PlaylistEntryView(title: 'Track $i')
+        ],
+        currentIndex: -1,
+        shaded: false,
+        onDrag: noop,
+        onClose: noop,
+        onToggleShade: noop,
+        onAddFiles: noop,
+        onAddFolder: noop,
+        onClear: noop,
+        onPlayIndex: (_) {},
+        onRemoveIndex: (_) {},
+        onReorder: (_, __) {});
+
+    await tester.pumpWidget(host(panel, size: const Size(275, 116)));
+    expect(tester.getSize(find.byType(ReorderableListView)).height, 58);
+
+    await tester.pumpWidget(host(panel, size: const Size(275, 348)));
+    expect(tester.getSize(find.byType(ReorderableListView)).height, 290);
     expect(tester.takeException(), isNull);
   });
   testWidgets('all three shade views fit fourteen logical pixels',

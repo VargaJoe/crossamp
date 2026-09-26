@@ -1,7 +1,7 @@
 # Story 05 – Local Library Management
 
 **Phase:** 1 – Classic Foundation (MVP)  
-**Status:** Partial — local queue implemented; library acceptance gaps remain
+**Status:** Done — Windows
 **Priority:** High  
 **Depends on:** Story 04
 
@@ -12,13 +12,13 @@
 
 ---
 
-## Verified state — 2026-09-19
+## Verified state — 2026-09-26
 
-**Implemented:** Recursive folder/file import, skin playlist, double-click play, drag reorder, previous/next and persisted queue/preferences are implemented.
+**Implemented:** Recursive folder/file import, skin playlist, double-click play, drag reorder, previous/next, persisted queue/preferences and a vertically resizable playlist window are implemented. The playlist keeps its 275-pixel logical width, enforces the documented 116-pixel minimum height, and restores the chosen logical height at both 1x and 2x skin scale. A native batch probe reads title, artist, album and duration before rows are displayed; missing tags fall back to the filename and one bad file does not discard other results.
 
-**Remaining / scope:** Playlist height is fixed; durations are discovered when a track is loaded, not scanned for every entry. The 1000-files/5-seconds criterion is unmeasured. Titles use filenames; tagged metadata is not extracted. The planned Rust scan API was replaced by Dart directory enumeration.
+**Validation:** The Windows Release smoke imported 1000 distinct WAV files through the complete `addFolder` path in 389 ms, below the 5-second criterion. It also verified a 275×348 native playlist window and pre-load duration extraction. The opt-in optimized Rust probe gate processed 1000 distinct files in a 1.10-second test run. Other platforms remain unvalidated.
 
-**Evidence:** `lib/services/player_controller.dart` (`addFolder`, `_loadIndex`, `reorder`, `save`), `lib/ui/skin/skin_panels.dart`, `test/player_controller_test.dart`. See [roadmap](../implementation-tasks.md), [recovery validation](../classic-player-recovery.md) and [spectrum validation](../spectrum-analyzer.md).
+**Evidence:** `native/audio_engine/src/metadata.rs`, `lib/services/player_controller.dart` (`addFolder`, `addFiles`, `reorder`, `save`), `lib/ui/skin/skin_panels.dart`, `test/player_controller_test.dart`, and `tool/release_smoke.dart`. See [roadmap](../implementation-tasks.md), [recovery validation](../classic-player-recovery.md) and [spectrum validation](../spectrum-analyzer.md).
 
 Acceptance criteria below retain the original target; a working Windows core does not imply every criterion/platform is complete. Technical notes are the original proposal where the current implementation above differs.
 
@@ -71,13 +71,13 @@ Acceptance criteria below retain the original target; a working Windows core doe
 - [x] 5.1: Original Rust walkdir scanner replaced by Dart addFolder (superseded; no duplicate implementation required)
 - [x] 5.2: Original scan_folder bridge not needed by current design (superseded; no duplicate implementation required)
 - [x] 5.3: PlayerController recursive folder import and persistence
-- [ ] 5.4: ClassicPlaylistPanel (fixed height; original variable-height target remains) (partial)
+- [x] 5.4: ClassicPlaylistPanel with variable-height list viewport
 - [x] 5.5: Drag-and-drop reorder
 - [x] 5.6: Previous/next navigation
 - [x] 5.7: Persist/restore queue without startup autoplay
-- [ ] 5.8: Populate duration for every imported track, before loading
-- [ ] 5.9: Resizable playlist height
-- [ ] 5.10: Benchmark 1000-file scan against 5-second target (validation pending)
+- [x] 5.8: Populate duration and tag metadata for every imported track, before loading
+- [x] 5.9: Resizable playlist height (fixed 275 px width, 116 px minimum, persisted logical height)
+- [x] 5.10: Benchmark 1000-file scan against 5-second target (389 ms Windows Release smoke)
 
 ---
 

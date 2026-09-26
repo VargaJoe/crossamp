@@ -76,7 +76,7 @@ Checkpoints 1–3 are implemented with the rolling-analysis adjustment above and
 3. **Product controls:** generated bridge, controller persistence/migration, menu and cross-window state, source-time display and fallback explanation. Test missing/corrupt settings and native errors. Commit the usable Windows feature.
 4. **Release validation and handoff:** real device smoke, rendered-output evidence, listening, six-skin/panel regressions and controlled performance comparison. Update Story06/roadmap, PR scope and merge recommendation only from those results. Commit final evidence; Joe merges manually.
 
-Named EQ presets remain a separate unfinished Story06 requirement. Android, streaming and other platform validation are outside this Windows feature slice.
+Named EQ presets remained separate from this transition slice and were completed in the later foundation-completion change. Android, streaming and other platform validation are outside this Windows feature slice.
 
 ## Acceptance evidence
 
@@ -119,4 +119,4 @@ Manual sign-off: listen to an authored fade-to-silence pair, a hard-ending pair,
 - `lib/services/player_session.dart`: menu, main-window ownership and auxiliary-window synchronization.
 - `tool/radio_mix_smoke.dart`, `tests/run-radio-mix-smoke.ps1`: transition Release harness using the established restore workflow.
 
-See [playback transitions](playback-transitions.md), [technical gapless evidence](gapless-playback.md), [Story06](stories/story06-gapless-playback-equalizer.md) and [roadmap](implementation-tasks.md). PR #7 now contains the implemented transition modes; implementation must remain distinct from pending physical listening and broader performance acceptance. Story06 stays Partial while those and named EQ presets remain open.
+See [playback transitions](playback-transitions.md), [technical gapless evidence](gapless-playback.md), [Story06](stories/story06-gapless-playback-equalizer.md) and [roadmap](implementation-tasks.md). PR #7 contains the implemented transition modes; implementation remains distinct from pending physical listening and broader performance acceptance. Story06 stays Partial for those validation items; named EQ presets were completed later.

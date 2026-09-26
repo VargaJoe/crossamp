@@ -18,6 +18,21 @@ class FakeAudioBackend implements AudioBackend {
   Completer<void>? loadGate;
   Completer<void>? loadStarted;
   Completer<Playback>? snapshotGate;
+  int probeCalls = 0;
+  Map<String, TrackMetadataProbe> metadata = {};
+
+  @override
+  Future<List<TrackMetadataProbe>> probe(List<String> paths) async {
+    probeCalls++;
+    return [
+      for (final path in paths)
+        metadata[path] ??
+            TrackMetadataProbe(
+                path: path,
+                title: 'Metadata: ${p.basename(path)}',
+                durationMs: 120000)
+    ];
+  }
 
   Playback update({
     String? path,
@@ -234,6 +249,7 @@ void main() {
     player.setPanel('equalizer', true);
     player.setPanel('playlist', false);
     player.setScale(2);
+    player.setPlaylistHeight(348);
     player.setSkin(null);
     player.setPanel('equalizer', false);
 
@@ -281,7 +297,8 @@ void main() {
     await player.pollNow();
     expect(player.currentIndex, 1);
     expect(player.playback.positionMs, 47);
-    expect(player.tracks[1].title, 'Second');
+    expect(player.tracks[1].title, 'Metadata: two.FLAC');
+    expect(player.playback.title, 'Metadata: two.FLAC');
     expect(backend.calls, ['snapshot']);
     backend.calls.clear();
     backend.update(status: 'ended', positionMs: 120000);
@@ -405,6 +422,7 @@ void main() {
     player.setPanel('equalizer', true);
     player.setPanel('playlist', false);
     player.setScale(2);
+    player.setPlaylistHeight(348);
     await player.toggleRepeat();
     await player.toggleShuffle();
     await player.save();
@@ -426,6 +444,7 @@ void main() {
       expect(restored.eqVisible, isTrue);
       expect(restored.playlistVisible, isFalse);
       expect(restored.scale, 2);
+      expect(restored.playlistHeight, 348);
       expect(restored.repeat, isTrue);
       expect(restored.shuffle, isTrue);
       expect(restored.eqEnabled, isTrue);
@@ -493,6 +512,164 @@ void main() {
     await player.setEqualizer(reset: true);
     expect(player.preamp, 0);
     expect(player.bands, List<double>.filled(10, 0));
+  });
+
+  test('file import probes metadata once and persists it compatibly', () async {
+    backend.metadata[paths[0]] = TrackMetadataProbe(
+        path: paths[0],
+        title: 'Song title',
+        artist: 'Artist',
+        album: 'Album',
+        durationMs: 123456);
+
+    await player.addFiles(paths.take(2).toList(), autoplay: false);
+    expect(backend.probeCalls, 1);
+    expect(player.tracks[0].title, 'Song title');
+    expect(player.tracks[0].displayTitle, 'Artist – Song title');
+    expect(player.tracks[0].album, 'Album');
+    expect(player.tracks[0].durationMs, 123456);
+    expect(player.tracks[1].title, 'Metadata: two.FLAC');
+
+    await player.save();
+    final restored = PlayerController(
+        backend: FakeAudioBackend(), storage: player.storage, poll: false);
+    try {
+      await restored.initialize();
+      expect(restored.tracks[0].displayTitle, 'Artist – Song title');
+      expect(restored.tracks[0].album, 'Album');
+      expect(restored.tracks[0].durationMs, 123456);
+    } finally {
+      restored.dispose();
+    }
+  });
+
+  test('legacy persisted rows are metadata-migrated without autoplay',
+      () async {
+    await player.storage.parent.create(recursive: true);
+    await player.storage.writeAsString(jsonEncode({
+      'tracks': [
+        {'path': paths[0], 'title': 'one.mp3'}
+      ],
+      'currentIndex': 0,
+    }));
+    final migrationBackend = FakeAudioBackend()
+      ..metadata[paths[0]] = TrackMetadataProbe(
+          path: paths[0],
+          title: 'Migrated title',
+          artist: 'Migrated artist',
+          durationMs: 65432);
+    final migrated = PlayerController(
+        backend: migrationBackend, storage: player.storage, poll: false);
+    try {
+      await migrated.initialize();
+      expect(migrationBackend.probeCalls, 1);
+      expect(migrated.tracks.single.displayTitle,
+          'Migrated artist – Migrated title');
+      expect(migrated.tracks.single.durationMs, 65432);
+      expect(migrated.tracks.single.metadataProbed, isTrue);
+      expect(migrationBackend.calls, isNot(contains('play')));
+      expect(migrationBackend.calls.any((call) => call.startsWith('load:')),
+          isFalse);
+      await migrated.save();
+      final saved = jsonDecode(await player.storage.readAsString()) as Map;
+      expect((saved['tracks'] as List).single['metadataProbed'], isTrue);
+    } finally {
+      migrated.dispose();
+    }
+  });
+
+  test('named EQ presets save, apply, overwrite, delete and persist', () async {
+    await player.setEqualizer(enabled: true, preampDb: 3, band: 4, gain: -5);
+    await player.saveEqualizerPreset('Night');
+    expect(player.activeEqPreset, 'Night');
+    expect(player.eqPresets.single.toJson(), {
+      'name': 'Night',
+      'enabled': true,
+      'preamp': 3.0,
+      'bands': [0.0, 0.0, 0.0, 0.0, -5.0, 0.0, 0.0, 0.0, 0.0, 0.0],
+    });
+
+    await player.setEqualizer(enabled: false, preampDb: -2, band: 4, gain: 1);
+    expect(player.activeEqPreset, isNull);
+    backend.calls.clear();
+    await player.applyEqualizerPreset('night');
+    expect(player.eqEnabled, isTrue);
+    expect(player.preamp, 3);
+    expect(player.bands[4], -5);
+    expect(player.activeEqPreset, 'Night');
+    expect(backend.calls.single, startsWith('equalizer:true:3.0:'));
+
+    await player.setEqualizer(preampDb: 6);
+    await player.saveEqualizerPreset('NIGHT');
+    expect(player.error, contains('already exists'));
+    expect(player.eqPresets.single.preamp, 3);
+    await player.saveEqualizerPreset('NIGHT', overwrite: true);
+    expect(player.error, isNull);
+    expect(player.eqPresets.single.name, 'NIGHT');
+    expect(player.eqPresets.single.preamp, 6);
+    await player.save();
+
+    final restoredBackend = FakeAudioBackend();
+    final restored = PlayerController(
+        backend: restoredBackend, storage: player.storage, poll: false);
+    try {
+      await restored.initialize();
+      expect(restored.eqPresets.single.name, 'NIGHT');
+      expect(restored.activeEqPreset, 'NIGHT');
+      expect(restoredBackend.calls, isNot(contains('play')));
+      await restored.deleteEqualizerPreset('night');
+      expect(restored.eqPresets, isEmpty);
+      expect(restored.activeEqPreset, isNull);
+      expect(restored.preamp, 6,
+          reason: 'deleting a preset must not alter the live EQ');
+    } finally {
+      restored.dispose();
+    }
+  });
+
+  test('Flat is built in and invalid preset records are ignored safely',
+      () async {
+    await player.storage.parent.create(recursive: true);
+    await player.storage.writeAsString(jsonEncode({
+      'eqEnabled': true,
+      'preamp': 2,
+      'bands': [1, 2, 3, 4, 5, 6, 7, 8, 9, 10],
+      'eqPresets': [
+        null,
+        {'name': 'Missing fields'},
+        {
+          'name': 'Too few bands',
+          'enabled': true,
+          'preamp': 0,
+          'bands': [0]
+        },
+        {
+          'name': 'Valid',
+          'enabled': true,
+          'preamp': 99,
+          'bands': [-99, 0, 0, 0, 0, 0, 0, 0, 0, 99]
+        },
+      ],
+      'activeEqPreset': 'Missing fields',
+    }));
+    await player.initialize();
+    expect(player.error, isNull);
+    expect(player.eqEnabled, isTrue);
+    expect(player.preamp, 2);
+    expect(player.bands.first, 1);
+    expect(player.eqPresets.single.name, 'Valid');
+    expect(player.eqPresets.single.preamp, 12);
+    expect(player.eqPresets.single.bands.first, -12);
+    expect(player.activeEqPreset, isNull);
+
+    await player.applyEqualizerPreset(EqualizerPreset.flatName);
+    expect(player.eqEnabled, isFalse);
+    expect(player.preamp, 0);
+    expect(player.bands, List<double>.filled(10, 0));
+    expect(player.activeEqPreset, EqualizerPreset.flatName);
+    await player.saveEqualizerPreset('Flat');
+    expect(player.error, contains('reserved'));
+    expect(player.eqPresets.single.name, 'Valid');
   });
 
   test(
