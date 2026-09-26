@@ -83,6 +83,8 @@ class _MainWindowPageState extends State<MainWindowPage> {
           .toList(),
       preamp: (s.data['preamp'] as num?)?.toDouble() ?? 0,
       enabled: s.flag('eqEnabled'),
+      presets: s.eqPresetNames,
+      activePreset: s.activeEqPreset,
       shaded: s.shaded,
       onDrag: s.drag,
       onClose: () => _command('hide', {'panel': 'equalizer'}),
@@ -90,12 +92,16 @@ class _MainWindowPageState extends State<MainWindowPage> {
       onReset: () => _command('eq', {'reset': true}),
       onEnabledChanged: (v) => _command('eq', {'enabled': v}),
       onPreampChanged: (v) => _command('eq', {'preamp': v}),
-      onBandChanged: (i, v) => _command('eq', {'band': i, 'gain': v}));
+      onBandChanged: (i, v) => _command('eq', {'band': i, 'gain': v}),
+      onApplyPreset: (name) => _command('eqPresetApply', {'name': name}),
+      onSavePreset: (name, overwrite) =>
+          _command('eqPresetSave', {'name': name, 'overwrite': overwrite}),
+      onDeletePreset: (name) => _command('eqPresetDelete', {'name': name}));
   Widget _playlist() => ClassicPlaylistPanel(
       skin: s.skin,
       entries: s.tracks
           .map((t) => PlaylistEntryView(
-              title: t.title,
+              title: t.displayTitle,
               duration: t.durationMs > 0
                   ? Duration(milliseconds: t.durationMs)
                   : null))
@@ -126,12 +132,17 @@ class _MainWindowPageState extends State<MainWindowPage> {
               child: RepaintBoundary(
                   key: s.captureKey,
                   child: SizedBox.expand(
-                      child: FittedBox(
-                          fit: BoxFit.fill,
-                          child: SizedBox(
-                              width: s.logicalSize.width,
-                              height: s.logicalSize.height,
-                              child: panel))))),
+                      child: LayoutBuilder(builder: (context, constraints) {
+                    final logicalHeight = s.kind == 'playlist' && !s.shaded
+                        ? constraints.maxHeight / s.scale
+                        : s.logicalSize.height;
+                    return FittedBox(
+                        fit: BoxFit.fill,
+                        child: SizedBox(
+                            width: s.logicalSize.width,
+                            height: logicalHeight,
+                            child: panel));
+                  })))),
           if (s.loadingSkin)
             const Positioned(
                 left: 3,

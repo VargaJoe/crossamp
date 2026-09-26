@@ -1,7 +1,7 @@
 # Story 06 – Gapless Playback & 10-Band Equalizer
 
 **Phase:** 2 – Modern Audio & Streaming  
-**Status:** Partial — three transition modes and EQ implemented; listening/performance qualification and named presets remain
+**Status:** Partial — three transition modes and EQ implemented; listening/performance qualification remains
 **Priority:** High  
 **Depends on:** Story 04, Story 05
 
@@ -14,11 +14,11 @@
 
 ---
 
-## Implementation and validation state — 2026-09-20
+## Implementation and validation state — 2026-09-26
 
-**Implemented:** Native queue progression, bounded rolling source-edge analysis using the playback decoder, overlapping PCM, midpoint source-time handover, queue/transport invalidation and continuous EQ/analyzer output. Beat-synced crossfade aligns reliable local beat estimates with pitch-preserving tempo correction and explains ordinary-crossfade fallback when confidence or preparation is insufficient. **Player menu → Transition between tracks** exposes three checked choices and Auto or manual 1/2/3/5/8/10-second lengths. Auto follows sustained quiet source endings while retaining interior pauses; fixed durations remain available. Missing preferences default to Crossfade at 5 seconds; startup never autoplays. Settings persist and auxiliary windows share the main audio owner. The track-title tooltip shows mode, progress and fallback notices. Ten real EQ bands, preamp, on/off, skin controls and current-setting persistence work.
+**Implemented:** Native queue progression, bounded rolling source-edge analysis using the playback decoder, overlapping PCM, midpoint source-time handover, queue/transport invalidation and continuous EQ/analyzer output. Beat-synced crossfade aligns reliable local beat estimates with pitch-preserving tempo correction and explains ordinary-crossfade fallback when confidence or preparation is insufficient. **Player menu → Transition between tracks** exposes three checked choices and Auto or manual 1/2/3/5/8/10-second lengths. Auto follows sustained quiet source endings while retaining interior pauses; fixed durations remain available. Missing preferences default to Crossfade at 5 seconds; startup never autoplays. Settings persist and auxiliary windows share the main audio owner. The track-title tooltip shows mode, progress and fallback notices. Ten real EQ bands, preamp, on/off and skin controls work. The EQ window's **PRESETS** menu applies built-in Flat, saves/replaces/deletes named presets, and restores them from JSON.
 
-**Remaining / scope:** Physical music listening sign-off and broader long/short-file, spectrum on/off and 100-transition performance qualification remain pending. Current numerical gates and Release results are recorded in the [transition handoff](../playback-transitions.md). Named preset save/load remains a separate task; saving current settings is not preset support. Windows is the validation target; other platforms remain unvalidated. Technical gapless evidence and codec limits are recorded in [gapless playback](../gapless-playback.md). UI polling only observes native transitions.
+**Remaining / scope:** Physical music listening sign-off and broader long/short-file, spectrum on/off and 100-transition performance qualification remain pending. Current numerical gates and Release results are recorded in the [transition handoff](../playback-transitions.md). Windows is the validation target; other platforms remain unvalidated. Technical gapless evidence and codec limits are recorded in [gapless playback](../gapless-playback.md). UI polling only observes native transitions.
 
 **Evidence:** `native/audio_engine/src/player.rs` (`Equalized`), `lib/services/player_controller.dart` (`pollNow`, `setEqualizer`), `lib/ui/skin/skin_panels.dart`. See [roadmap](../implementation-tasks.md), [recovery validation](../classic-player-recovery.md) and [spectrum validation](../spectrum-analyzer.md).
 
@@ -72,7 +72,7 @@ Acceptance criteria below retain the original target; a working Windows core doe
 - [x] 6.3: EQ/preamp/enabled bridge API
 - [x] 6.4: Separate skinned EQ panel
 - [x] 6.5: Ten band sliders and preamp
-- [ ] 6.6: Named EQ preset save/load
+- [x] 6.6: Named EQ preset save/load
 - [x] 6.7: Measured gapless transition integration test
 - [x] 6.8: EQ on/off and current-setting persistence
 - [x] 6.9: Rolling source-edge analysis and bounded playback-decoder preparation

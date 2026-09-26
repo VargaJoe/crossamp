@@ -11,6 +11,7 @@ import 'dart:convert';
 import 'frb_generated.dart';
 import 'frb_generated.io.dart'
     if (dart.library.js_interop) 'frb_generated.web.dart';
+import 'metadata.dart';
 import 'package:flutter_rust_bridge/flutter_rust_bridge_for_generated.dart';
 
 /// Main entrypoint of the Rust API
@@ -72,7 +73,7 @@ class RustLib extends BaseEntrypoint<RustLibApi, RustLibApiImpl, RustLibWire> {
   String get codegenVersion => '2.12.0';
 
   @override
-  int get rustContentHash => 1679439293;
+  int get rustContentHash => -1312959203;
 
   static const kDefaultExternalLibraryLoaderConfig =
       ExternalLibraryLoaderConfig(
@@ -123,6 +124,9 @@ abstract class RustLibApi extends BaseApi {
   Future<PlayerSnapshot> crateApiPlayerPlayerSnapshot();
 
   Future<PlayerSnapshot> crateApiPlayerPlayerStop();
+
+  Future<List<TrackMetadata>> crateApiPlayerTrackProbe(
+      {required List<String> paths});
 
   Future<Float32List> crateApiPlayerVisualizerGetBands();
 }
@@ -534,12 +538,37 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
       );
 
   @override
+  Future<List<TrackMetadata>> crateApiPlayerTrackProbe(
+      {required List<String> paths}) {
+    return handler.executeNormal(NormalTask(
+      callFfi: (port_) {
+        final serializer = SseSerializer(generalizedFrbRustBinding);
+        sse_encode_list_String(paths, serializer);
+        pdeCallFfi(generalizedFrbRustBinding, serializer,
+            funcId: 17, port: port_);
+      },
+      codec: SseCodec(
+        decodeSuccessData: sse_decode_list_track_metadata,
+        decodeErrorData: null,
+      ),
+      constMeta: kCrateApiPlayerTrackProbeConstMeta,
+      argValues: [paths],
+      apiImpl: this,
+    ));
+  }
+
+  TaskConstMeta get kCrateApiPlayerTrackProbeConstMeta => const TaskConstMeta(
+        debugName: "track_probe",
+        argNames: ["paths"],
+      );
+
+  @override
   Future<Float32List> crateApiPlayerVisualizerGetBands() {
     return handler.executeNormal(NormalTask(
       callFfi: (port_) {
         final serializer = SseSerializer(generalizedFrbRustBinding);
         pdeCallFfi(generalizedFrbRustBinding, serializer,
-            funcId: 17, port: port_);
+            funcId: 18, port: port_);
       },
       codec: SseCodec(
         decodeSuccessData: sse_decode_list_prim_f_32_strict,
@@ -643,6 +672,12 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   }
 
   @protected
+  List<TrackMetadata> dco_decode_list_track_metadata(dynamic raw) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    return (raw as List<dynamic>).map(dco_decode_track_metadata).toList();
+  }
+
+  @protected
   String? dco_decode_opt_String(dynamic raw) {
     // Codec=Dco (DartCObject based), see doc to use other codecs
     return raw == null ? null : dco_decode_String(raw);
@@ -696,6 +731,22 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
       pledit: dco_decode_bitmap_dto(arr[15]),
       monoster: dco_decode_bitmap_dto(arr[16]),
       text: dco_decode_bitmap_dto(arr[17]),
+    );
+  }
+
+  @protected
+  TrackMetadata dco_decode_track_metadata(dynamic raw) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    final arr = raw as List<dynamic>;
+    if (arr.length != 6)
+      throw Exception('unexpected arr length: expect 6 but see ${arr.length}');
+    return TrackMetadata(
+      path: dco_decode_String(arr[0]),
+      title: dco_decode_String(arr[1]),
+      artist: dco_decode_String(arr[2]),
+      album: dco_decode_String(arr[3]),
+      durationMs: dco_decode_u_64(arr[4]),
+      error: dco_decode_opt_String(arr[5]),
     );
   }
 
@@ -819,6 +870,19 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   }
 
   @protected
+  List<TrackMetadata> sse_decode_list_track_metadata(
+      SseDeserializer deserializer) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+
+    var len_ = sse_decode_i_32(deserializer);
+    var ans_ = <TrackMetadata>[];
+    for (var idx_ = 0; idx_ < len_; ++idx_) {
+      ans_.add(sse_decode_track_metadata(deserializer));
+    }
+    return ans_;
+  }
+
+  @protected
   String? sse_decode_opt_String(SseDeserializer deserializer) {
     // Codec=Sse (Serialization based), see doc to use other codecs
 
@@ -901,6 +965,24 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
         pledit: var_pledit,
         monoster: var_monoster,
         text: var_text);
+  }
+
+  @protected
+  TrackMetadata sse_decode_track_metadata(SseDeserializer deserializer) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    var var_path = sse_decode_String(deserializer);
+    var var_title = sse_decode_String(deserializer);
+    var var_artist = sse_decode_String(deserializer);
+    var var_album = sse_decode_String(deserializer);
+    var var_durationMs = sse_decode_u_64(deserializer);
+    var var_error = sse_decode_opt_String(deserializer);
+    return TrackMetadata(
+        path: var_path,
+        title: var_title,
+        artist: var_artist,
+        album: var_album,
+        durationMs: var_durationMs,
+        error: var_error);
   }
 
   @protected
@@ -1031,6 +1113,16 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   }
 
   @protected
+  void sse_encode_list_track_metadata(
+      List<TrackMetadata> self, SseSerializer serializer) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    sse_encode_i_32(self.length, serializer);
+    for (final item in self) {
+      sse_encode_track_metadata(item, serializer);
+    }
+  }
+
+  @protected
   void sse_encode_opt_String(String? self, SseSerializer serializer) {
     // Codec=Sse (Serialization based), see doc to use other codecs
 
@@ -1080,6 +1172,17 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     sse_encode_bitmap_dto(self.pledit, serializer);
     sse_encode_bitmap_dto(self.monoster, serializer);
     sse_encode_bitmap_dto(self.text, serializer);
+  }
+
+  @protected
+  void sse_encode_track_metadata(TrackMetadata self, SseSerializer serializer) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    sse_encode_String(self.path, serializer);
+    sse_encode_String(self.title, serializer);
+    sse_encode_String(self.artist, serializer);
+    sse_encode_String(self.album, serializer);
+    sse_encode_u_64(self.durationMs, serializer);
+    sse_encode_opt_String(self.error, serializer);
   }
 
   @protected

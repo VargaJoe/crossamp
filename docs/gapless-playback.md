@@ -63,7 +63,7 @@ cargo test --release --locked --manifest-path native/Cargo.toml -p rust_lib_cros
 
 ## Scope and code map
 
-Windows local files are the validation target. The Rust core is reusable on Android; Android builds, lifecycle/audio focus and mobile UI are a separate milestone. Named EQ presets and streaming remain outside this baseline change. Story06 remains partial: transition modes are implemented, but physical music listening, broader performance qualification and named presets remain outstanding. Current numerical gates pass 43 Flutter and 86 Rust tests, with four Rust tests ignored/opt-in; these counts supersede the historical baseline counts above without rewriting its dated Release measurements.
+Windows local files are the validation target. The Rust core is reusable on Android; Android builds, lifecycle/audio focus and mobile UI are a separate milestone. Named EQ presets were added in the later foundation-completion change; streaming remains outside this baseline. Story06 remains partial because physical music listening and broader performance qualification are outstanding. The dated numerical counts above remain historical evidence rather than a live inventory.
 
 - `native/audio_engine/src/gapless.rs`: bounded decoder worker, native queue and PCM boundary tests.
 - `native/audio_engine/src/player.rs`: transport, output ownership, continuous EQ/analyzer pipeline.

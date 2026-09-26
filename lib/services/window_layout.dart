@@ -1,5 +1,21 @@
 import 'dart:ui';
 
+const double classicPanelWidth = 275;
+const double classicPanelHeight = 116;
+const double defaultPlaylistHeight = 232;
+const double maximumPlaylistHeight = 8192;
+
+/// Playlist height is persisted in logical pixels so 1x/2x skin scaling can
+/// change without changing the user's chosen number of visible rows.
+double normalizePlaylistHeight(Object? value) {
+  if (value is! num) return defaultPlaylistHeight;
+  final height = value.toDouble();
+  if (!height.isFinite) return defaultPlaylistHeight;
+  return height
+      .clamp(classicPanelHeight, maximumPlaylistHeight)
+      .roundToDouble();
+}
+
 /// Snap only nearby edges with overlapping spans; keep unrelated windows free.
 Rect snapPanel(Rect moving, Iterable<Rect> others, {double distance = 12}) {
   var x = moving.left, y = moving.top;

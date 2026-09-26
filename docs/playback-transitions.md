@@ -132,4 +132,4 @@ Logs: `build/recovery-validation/pr-review-tests.log`, `pr-review-dsp-release.lo
 - `lib/services/player_controller.dart`, `player_session.dart`: persistence, native commands, checked menu and window synchronization.
 - `tool/radio_mix_smoke.dart`, `tests/run-radio-mix-smoke.ps1`: Windows Release verification.
 
-See [Story06](stories/story06-gapless-playback-equalizer.md) and [roadmap](implementation-tasks.md). Named EQ presets remain separate unfinished Story06 work.
+See [Story06](stories/story06-gapless-playback-equalizer.md) and [roadmap](implementation-tasks.md). Named EQ presets were completed in the later foundation-completion change.

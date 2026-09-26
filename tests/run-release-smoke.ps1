@@ -34,7 +34,7 @@ try {
         # clock and PowerShell UTC can have a fixed offset on Windows.
         $elapsed = if ($null -eq $closingTick) { 10 } else { $exitTick - $closingTick }
         if ($elapsed -gt 3000) { throw "Slow shutdown: $elapsed ms" }
-        Write-Output "Release run $run passed: EQ/playlist open, hide, reopen; shutdown $([Math]::Round($elapsed)) ms"
+        Write-Output "Release run $run passed: panels, 348 px playlist, metadata, EQ preset, 1000-file import $($report.libraryImportMs) ms; shutdown $([Math]::Round($elapsed)) ms"
     }
 } finally {
     # Never leave the test entry point in the distributable Release directory.

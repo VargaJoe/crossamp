@@ -23,6 +23,13 @@ pub struct PlayerSnapshot {
     pub transition_notice: Option<String>,
 }
 
+/// Read display metadata without loading a source into the audio queue. The
+/// bridge runs this synchronous probe on its worker pool, so large imports do
+/// not block Flutter's UI isolate or create another audio-device owner.
+pub fn track_probe(paths: Vec<String>) -> Vec<crate::metadata::TrackMetadata> {
+    crate::metadata::probe_tracks(paths)
+}
+
 /// Prepare a local file at position zero; call player_play to start playback.
 pub fn player_load(path: String) -> Result<PlayerSnapshot> {
     engine::request(engine::Command::Load(path))

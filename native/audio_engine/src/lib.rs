@@ -2,6 +2,7 @@
 pub mod api;
 mod frb_generated;
 mod gapless;
+mod metadata;
 mod player;
 mod visualizer;
 

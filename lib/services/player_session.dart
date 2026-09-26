@@ -38,7 +38,7 @@ class PlayerSession extends ChangeNotifier with WindowListener {
   int _skinTicket = 0;
   int _stateRevision = -1;
   double _appliedScale = 0;
-  Timer? _moveTimer;
+  Timer? _moveTimer, _resizeTimer;
   bool _disposed = false,
       _started = false,
       _closing = false,
@@ -48,11 +48,24 @@ class PlayerSession extends ChangeNotifier with WindowListener {
   bool get desktop => window != null;
   bool get isMain => kind == 'main';
   double get scale => (data['scale'] as num?)?.toDouble() ?? 1;
+  double get playlistHeight => normalizePlaylistHeight(data['playlistHeight']);
   Playback get playback => Playback.fromJson(
       Map<String, dynamic>.from(data['playback'] as Map? ?? {}));
   List<TrackItem> get tracks => (data['tracks'] as List? ?? [])
       .map((e) => TrackItem.fromJson(Map<String, dynamic>.from(e as Map)))
       .toList();
+  List<String> get eqPresetNames {
+    final names = <String>[];
+    for (final value in data['eqPresets'] as List? ?? const []) {
+      if (value is Map && value['name'] is String) {
+        names.add(value['name'] as String);
+      }
+    }
+    return names;
+  }
+
+  String get activeEqPreset =>
+      data['activeEqPreset'] as String? ?? EqualizerPreset.customName;
   bool flag(String key) => data[key] == true;
   int get currentIndex => (data['currentIndex'] as num?)?.toInt() ?? -1;
   TransitionMode get transitionMode =>
@@ -82,12 +95,12 @@ class PlayerSession extends ChangeNotifier with WindowListener {
   }
 
   Size get logicalSize => Size(
-      275,
+      classicPanelWidth,
       shaded
           ? 14
           : kind == 'playlist'
-              ? 232
-              : 116);
+              ? playlistHeight
+              : classicPanelHeight);
 
   Future<void> start() async {
     if (desktop) {
@@ -187,12 +200,25 @@ class PlayerSession extends ChangeNotifier with WindowListener {
   Future<void> resize() async {
     if (!desktop) return;
     final size = logicalSize * scale;
-    await windowManager.setMinimumSize(size);
-    await windowManager.setMaximumSize(const Size(10000, 10000));
-    await windowManager.setSize(size);
-    await windowManager.setMinimumSize(size);
-    await windowManager.setMaximumSize(size);
+    final canResizeVertically = kind == 'playlist' && !shaded;
+    final minimum = Size(
+        classicPanelWidth * scale,
+        (canResizeVertically ? classicPanelHeight : logicalSize.height) *
+            scale);
+    final maximum = Size(
+        classicPanelWidth * scale,
+        (canResizeVertically ? maximumPlaylistHeight : logicalSize.height) *
+            scale);
+    // Release the previous fixed bounds first; otherwise switching from 2x to
+    // 1x can leave the old minimum larger than the new maximum.
     await windowManager.setResizable(false);
+    await windowManager.setMinimumSize(const Size(1, 1));
+    await windowManager.setMaximumSize(
+        const Size(maximumPlaylistHeight * 2, maximumPlaylistHeight * 2));
+    await windowManager.setSize(size);
+    await windowManager.setMinimumSize(minimum);
+    await windowManager.setMaximumSize(maximum);
+    await windowManager.setResizable(canResizeVertically);
     if (isMain) frames['main'] = await windowManager.getBounds();
   }
 
@@ -272,8 +298,12 @@ class PlayerSession extends ChangeNotifier with WindowListener {
         final top = panel == 'equalizer'
             ? main.bottom
             : main.bottom + (flag('eqVisible') ? 116 * scale : 0);
-        frames[panel] = Rect.fromLTWH(main.left, top, 275 * scale,
-            (panel == 'playlist' ? 232 : 116) * scale);
+        frames[panel] = Rect.fromLTWH(
+            main.left,
+            top,
+            classicPanelWidth * scale,
+            (panel == 'playlist' ? playlistHeight : classicPanelHeight) *
+                scale);
         return {'state': owner!.toJson(), 'x': main.left, 'y': top};
       case 'command':
         await command(args['op'] as String,
@@ -385,6 +415,22 @@ class PlayerSession extends ChangeNotifier with WindowListener {
   void onWindowMoved() {
     _moveTimer?.cancel();
     unawaited(_reportMoved(snap: true));
+  }
+
+  @override
+  void onWindowResized() {
+    if (kind == 'playlist' && !shaded) {
+      _resizeTimer?.cancel();
+      _resizeTimer = Timer(const Duration(milliseconds: 120),
+          () => unawaited(_persistPlaylistHeight()));
+    }
+  }
+
+  Future<void> _persistPlaylistHeight() async {
+    if (!desktop || !_started || _closing) return;
+    final bounds = await windowManager.getBounds();
+    await command('playlistHeight', {'value': bounds.height / scale});
+    await _reportMoved(snap: false);
   }
 
   @override
@@ -519,6 +565,9 @@ class PlayerSession extends ChangeNotifier with WindowListener {
         case 'scale':
           owner!.setScale((args['value'] as num).toDouble());
           break;
+        case 'playlistHeight':
+          owner!.setPlaylistHeight((args['value'] as num).toDouble());
+          break;
         case 'eq':
           await owner!.setEqualizer(
               enabled: args['enabled'] as bool?,
@@ -526,6 +575,16 @@ class PlayerSession extends ChangeNotifier with WindowListener {
               band: (args['band'] as num?)?.toInt(),
               preampDb: (args['preamp'] as num?)?.toDouble(),
               reset: args['reset'] == true);
+          break;
+        case 'eqPresetApply':
+          await owner!.applyEqualizerPreset(args['name'] as String);
+          break;
+        case 'eqPresetSave':
+          await owner!.saveEqualizerPreset(args['name'] as String,
+              overwrite: args['overwrite'] == true);
+          break;
+        case 'eqPresetDelete':
+          await owner!.deleteEqualizerPreset(args['name'] as String);
           break;
         case 'dismiss':
           owner!.dismissError();
@@ -685,6 +744,7 @@ class PlayerSession extends ChangeNotifier with WindowListener {
   void dispose() {
     _disposed = true;
     _moveTimer?.cancel();
+    _resizeTimer?.cancel();
     owner?.removeListener(_ownerChanged);
     if (desktop) windowManager.removeListener(this);
     super.dispose();

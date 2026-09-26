@@ -4,6 +4,7 @@ import 'dart:io';
 import 'package:flutter/foundation.dart';
 import 'package:path/path.dart' as p;
 import '../src/rust/api/player.dart' as native;
+import 'window_layout.dart';
 
 enum TransitionMode {
   original('original', 'Original',
@@ -53,6 +54,20 @@ class Playback {
   final double transitionProgress;
   final String transitionOutgoingPath, transitionIncomingPath;
   final String? transitionNotice;
+  Playback copyWith({String? title, int? durationMs}) => Playback(
+      path: path,
+      title: title ?? this.title,
+      status: status,
+      positionMs: positionMs,
+      durationMs: durationMs ?? this.durationMs,
+      volume: volume,
+      transitionMode: transitionMode,
+      transitionPhase: transitionPhase,
+      transitionProgress: transitionProgress,
+      transitionOutgoingPath: transitionOutgoingPath,
+      transitionIncomingPath: transitionIncomingPath,
+      transitionNotice: transitionNotice,
+      error: error);
   Map<String, dynamic> toJson() => {
         'path': path,
         'title': title,
@@ -97,6 +112,20 @@ abstract class AudioBackend {
   Future<Playback> previous();
   Future<Playback> equalizer(bool enabled, double preamp, List<double> bands);
   Future<Playback> transition(TransitionMode mode, int durationMs);
+  Future<List<TrackMetadataProbe>> probe(List<String> paths);
+}
+
+class TrackMetadataProbe {
+  const TrackMetadataProbe(
+      {required this.path,
+      this.title = '',
+      this.artist = '',
+      this.album = '',
+      this.durationMs = 0,
+      this.error});
+  final String path, title, artist, album;
+  final int durationMs;
+  final String? error;
 }
 
 class NativeAudioBackend implements AudioBackend {
@@ -151,18 +180,117 @@ class NativeAudioBackend implements AudioBackend {
           bool enabled, double preamp, List<double> bands) async =>
       _convert(await native.playerSetEqualizer(
           enabled: enabled, preampDb: preamp, bandsDb: bands));
+  @override
+  Future<List<TrackMetadataProbe>> probe(List<String> paths) async =>
+      (await native.trackProbe(paths: paths))
+          .map((item) => TrackMetadataProbe(
+              path: item.path,
+              title: item.title,
+              artist: item.artist,
+              album: item.album,
+              durationMs: item.durationMs.toInt(),
+              error: item.error))
+          .toList(growable: false);
 }
 
 class TrackItem {
-  const TrackItem(this.path, this.title, [this.durationMs = 0]);
-  final String path, title;
+  const TrackItem(this.path, this.title,
+      [this.durationMs = 0,
+      this.artist = '',
+      this.album = '',
+      this.metadataProbed = false]);
+  final String path, title, artist, album;
   final int durationMs;
-  Map<String, dynamic> toJson() =>
-      {'path': path, 'title': title, 'durationMs': durationMs};
+  final bool metadataProbed;
+  String get displayTitle => artist.isEmpty ? title : '$artist – $title';
+  Map<String, dynamic> toJson() => {
+        'path': path,
+        'title': title,
+        'artist': artist,
+        'album': album,
+        'durationMs': durationMs,
+        'metadataProbed': metadataProbed
+      };
   factory TrackItem.fromJson(Map<String, dynamic> data) => TrackItem(
       data['path'] as String,
       data['title'] as String,
-      (data['durationMs'] as num?)?.toInt() ?? 0);
+      (data['durationMs'] as num?)?.toInt() ?? 0,
+      data['artist'] as String? ?? '',
+      data['album'] as String? ?? '',
+      data['metadataProbed'] == true);
+}
+
+class EqualizerPreset {
+  const EqualizerPreset(
+      {required this.name,
+      required this.enabled,
+      required this.preamp,
+      required this.bands});
+
+  static const flatName = 'Flat';
+  static const customName = 'Custom';
+  static const flat = EqualizerPreset(
+      name: flatName,
+      enabled: false,
+      preamp: 0,
+      bands: [0, 0, 0, 0, 0, 0, 0, 0, 0, 0]);
+
+  final String name;
+  final bool enabled;
+  final double preamp;
+  final List<double> bands;
+
+  static bool isValidName(String value) {
+    final name = value.trim();
+    if (name.isEmpty ||
+        name.length > 64 ||
+        name.contains(RegExp(r'[\x00-\x1f\x7f]'))) {
+      return false;
+    }
+    final lower = name.toLowerCase();
+    return lower != flatName.toLowerCase() && lower != customName.toLowerCase();
+  }
+
+  Map<String, dynamic> toJson() => {
+        'name': name,
+        'enabled': enabled,
+        'preamp': preamp,
+        'bands': bands,
+      };
+
+  static EqualizerPreset? tryFromJson(Object? value) {
+    if (value is! Map) return null;
+    final data = <String, dynamic>{};
+    for (final entry in value.entries) {
+      if (entry.key is! String) return null;
+      data[entry.key as String] = entry.value;
+    }
+    final rawName = data['name'];
+    final rawEnabled = data['enabled'];
+    final rawPreamp = data['preamp'];
+    final rawBands = data['bands'];
+    if (rawName is! String ||
+        rawEnabled is! bool ||
+        rawPreamp is! num ||
+        rawBands is! List ||
+        rawBands.length != 10) {
+      return null;
+    }
+    final name = rawName.trim();
+    if (!isValidName(name)) return null;
+    final values = <double>[];
+    for (final value in rawBands) {
+      if (value is! num || !value.toDouble().isFinite) return null;
+      values.add(value.toDouble().clamp(-12.0, 12.0));
+    }
+    final preamp = rawPreamp.toDouble();
+    if (!preamp.isFinite) return null;
+    return EqualizerPreset(
+        name: name,
+        enabled: rawEnabled,
+        preamp: preamp.clamp(-12.0, 12.0),
+        bands: List.unmodifiable(values));
+  }
 }
 
 /// Owns editable playlist metadata and UI commands. Rust owns playback order
@@ -183,10 +311,12 @@ class PlayerController extends ChangeNotifier {
       shuffle = false,
       repeat = false,
       eqEnabled = false;
-  double scale = 1, preamp = 0;
+  double scale = 1, playlistHeight = defaultPlaylistHeight, preamp = 0;
   TransitionMode transitionMode = TransitionMode.original;
   int transitionDurationMs = 5000;
   List<double> bands = List.filled(10, 0);
+  List<EqualizerPreset> eqPresets = [];
+  String? activeEqPreset = EqualizerPreset.flatName;
   Timer? _timer, _saveTimer;
   Future<void> _commands = Future.value(), _writes = Future.value();
   int _pending = 0;
@@ -216,6 +346,7 @@ class PlayerController extends ChangeNotifier {
   Future<void> _initialize() async {
     var restoredMode = TransitionMode.crossfade;
     var restoredDuration = 5000;
+    var metadataMigration = false;
     try {
       if (await storage.exists()) {
         final data =
@@ -236,6 +367,7 @@ class PlayerController extends ChangeNotifier {
         shuffle = data['shuffle'] == true;
         repeat = data['repeat'] == true;
         scale = data['scale'] == 2 ? 2 : 1;
+        playlistHeight = normalizePlaylistHeight(data['playlistHeight']);
         playback = Playback(
             volume:
                 ((data['volume'] as num?)?.toDouble() ?? 0.7).clamp(0.0, 1.0));
@@ -243,10 +375,22 @@ class PlayerController extends ChangeNotifier {
         preamp = ((data['preamp'] as num?)?.toDouble() ?? 0).clamp(-12.0, 12.0);
         final saved = data['bands'];
         if (saved is List && saved.length == 10) {
-          bands = saved
-              .map((e) => (e as num).toDouble().clamp(-12.0, 12.0))
-              .toList();
+          final restoredBands = <double>[];
+          for (final value in saved) {
+            if (value is! num || !value.toDouble().isFinite) {
+              restoredBands.clear();
+              break;
+            }
+            restoredBands.add(value.toDouble().clamp(-12.0, 12.0));
+          }
+          if (restoredBands.length == 10) bands = restoredBands;
         }
+        _restoreEqualizerPresets(data['eqPresets']);
+        final savedActive = data['activeEqPreset'];
+        activeEqPreset = savedActive is String &&
+                _presetMatches(savedActive, eqEnabled, preamp, bands)
+            ? _canonicalPresetName(savedActive)
+            : _matchingPresetName(eqEnabled, preamp, bands);
       }
     } catch (e) {
       error = 'Could not restore player: $e';
@@ -259,6 +403,8 @@ class PlayerController extends ChangeNotifier {
       transitionDurationMs = restoredDuration;
       playback = await backend.volume(restoredVolume);
       playback = await backend.equalizer(eqEnabled, preamp, bands);
+      metadataMigration = tracks.any((track) => !track.metadataProbed);
+      if (metadataMigration) tracks = await _probeMetadata(tracks);
       await _publishQueue(tracks);
     } catch (e) {
       error = 'Could not restore player: $e';
@@ -268,6 +414,7 @@ class PlayerController extends ChangeNotifier {
           Timer.periodic(const Duration(milliseconds: 250), (_) => pollNow());
     }
     _notify();
+    if (metadataMigration) scheduleSave();
   }
 
   void _notify() {
@@ -321,10 +468,16 @@ class PlayerController extends ChangeNotifier {
     currentIndex = tracks.indexWhere((track) => track.path == snapshot.path);
     if (currentIndex >= 0) {
       final old = tracks[currentIndex];
-      tracks[currentIndex] = TrackItem(
+      final updated = TrackItem(
           old.path,
-          snapshot.title.isEmpty ? old.title : snapshot.title,
-          snapshot.durationMs);
+          old.title.isEmpty ? snapshot.title : old.title,
+          snapshot.durationMs > 0 ? snapshot.durationMs : old.durationMs,
+          old.artist,
+          old.album,
+          old.metadataProbed);
+      tracks[currentIndex] = updated;
+      playback = snapshot.copyWith(
+          title: updated.displayTitle, durationMs: updated.durationMs);
     }
   }
 
@@ -388,6 +541,7 @@ class PlayerController extends ChangeNotifier {
         final start = tracks.length;
         final updated = List<TrackItem>.of(tracks);
         final existing = tracks.map((t) => t.path).toSet();
+        final candidates = <String>[];
         for (final path in paths) {
           final absolute = p.normalize(p.absolute(path));
           if (!extensions.contains(p.extension(absolute).toLowerCase()) ||
@@ -395,16 +549,52 @@ class PlayerController extends ChangeNotifier {
             continue;
           }
           if (await File(absolute).exists()) {
-            updated.add(TrackItem(absolute, p.basename(absolute)));
+            candidates.add(absolute);
           }
         }
-        if (updated.length == start) {
+        if (candidates.isEmpty) {
           error = 'No new supported audio files were found.';
           return;
         }
+        final imported = await _probeMetadata([
+          for (final path in candidates)
+            TrackItem(path, p.basenameWithoutExtension(path))
+        ]);
+        updated.addAll(imported);
         await _publishQueue(updated);
         if (autoplay) await _loadIndex(start);
       });
+
+  Future<List<TrackItem>> _probeMetadata(List<TrackItem> items) async {
+    final paths = [
+      for (final item in items)
+        if (!item.metadataProbed) item.path
+    ];
+    if (paths.isEmpty) return items;
+    final probed = await backend.probe(paths);
+    final byPath = {for (final item in probed) p.normalize(item.path): item};
+    return [
+      for (final existing in items)
+        if (existing.metadataProbed)
+          existing
+        else
+          _withMetadata(existing, byPath[p.normalize(existing.path)])
+    ];
+  }
+
+  TrackItem _withMetadata(TrackItem existing, TrackMetadataProbe? item) {
+    final taggedTitle = item?.title.trim() ?? '';
+    final taggedArtist = item?.artist.trim() ?? '';
+    final taggedAlbum = item?.album.trim() ?? '';
+    return TrackItem(
+        existing.path,
+        taggedTitle.isEmpty ? existing.title : taggedTitle,
+        (item?.durationMs ?? 0) > 0 ? item!.durationMs : existing.durationMs,
+        taggedArtist.isEmpty ? existing.artist : taggedArtist,
+        taggedAlbum.isEmpty ? existing.album : taggedAlbum,
+        item != null && item.error == null);
+  }
+
   Future<void> addFolder(String path) async {
     try {
       final files = <String>[];
@@ -463,6 +653,14 @@ class PlayerController extends ChangeNotifier {
     scheduleSave();
   }
 
+  void setPlaylistHeight(double value) {
+    final next = normalizePlaylistHeight(value);
+    if (next == playlistHeight) return;
+    playlistHeight = next;
+    _notify();
+    scheduleSave();
+  }
+
   Future<void> toggleShuffle() =>
       _run(() => _publishQueue(List<TrackItem>.of(tracks), shuffled: !shuffle));
 
@@ -513,7 +711,124 @@ class PlayerController extends ChangeNotifier {
         bands = nextBands;
         preamp = nextPreamp;
         eqEnabled = nextEnabled;
+        activeEqPreset =
+            _matchingPresetName(nextEnabled, nextPreamp, nextBands);
       });
+
+  Future<void> applyEqualizerPreset(String name) => _run(() async {
+        final preset = _presetNamed(name);
+        if (preset == null) throw ArgumentError('Unknown EQ preset: $name');
+        final nextBands = List<double>.from(preset.bands);
+        _adopt(
+            await backend.equalizer(preset.enabled, preset.preamp, nextBands));
+        eqEnabled = preset.enabled;
+        preamp = preset.preamp;
+        bands = nextBands;
+        activeEqPreset = preset.name;
+      });
+
+  Future<void> saveEqualizerPreset(String name, {bool overwrite = false}) =>
+      _run(() async {
+        final normalized = name.trim();
+        if (!EqualizerPreset.isValidName(normalized)) {
+          final reserved = normalized.toLowerCase() ==
+                  EqualizerPreset.flatName.toLowerCase() ||
+              normalized.toLowerCase() ==
+                  EqualizerPreset.customName.toLowerCase();
+          if (reserved) {
+            throw ArgumentError('$normalized is a reserved preset name.');
+          }
+          throw ArgumentError('Preset names must contain 1 to 64 characters.');
+        }
+        final reserved = normalized.toLowerCase();
+        final existing = eqPresets
+            .indexWhere((preset) => preset.name.toLowerCase() == reserved);
+        if (existing >= 0 && !overwrite) {
+          throw StateError('EQ preset "$normalized" already exists.');
+        }
+        final preset = EqualizerPreset(
+            name: normalized,
+            enabled: eqEnabled,
+            preamp: preamp,
+            bands: List.unmodifiable(List<double>.from(bands)));
+        if (existing >= 0) {
+          eqPresets[existing] = preset;
+        } else {
+          eqPresets.add(preset);
+          eqPresets.sort(
+              (a, b) => a.name.toLowerCase().compareTo(b.name.toLowerCase()));
+        }
+        activeEqPreset = preset.name;
+      });
+
+  Future<void> deleteEqualizerPreset(String name) => _run(() async {
+        final normalized = name.trim().toLowerCase();
+        final before = eqPresets.length;
+        eqPresets
+            .removeWhere((preset) => preset.name.toLowerCase() == normalized);
+        if (eqPresets.length == before) {
+          throw ArgumentError('Unknown EQ preset: $name');
+        }
+        activeEqPreset = _matchingPresetName(eqEnabled, preamp, bands);
+      });
+
+  void _restoreEqualizerPresets(Object? value) {
+    eqPresets = [];
+    if (value is! List) return;
+    for (final raw in value) {
+      final preset = EqualizerPreset.tryFromJson(raw);
+      if (preset == null) continue;
+      final duplicate = eqPresets.indexWhere((candidate) =>
+          candidate.name.toLowerCase() == preset.name.toLowerCase());
+      if (duplicate >= 0) {
+        eqPresets[duplicate] = preset;
+      } else {
+        eqPresets.add(preset);
+      }
+    }
+    eqPresets
+        .sort((a, b) => a.name.toLowerCase().compareTo(b.name.toLowerCase()));
+  }
+
+  EqualizerPreset? _presetNamed(String name) {
+    if (name.toLowerCase() == EqualizerPreset.flatName.toLowerCase()) {
+      return EqualizerPreset.flat;
+    }
+    for (final preset in eqPresets) {
+      if (preset.name.toLowerCase() == name.toLowerCase()) return preset;
+    }
+    return null;
+  }
+
+  String? _canonicalPresetName(String name) => _presetNamed(name)?.name;
+
+  bool _presetMatches(
+      String name, bool enabled, double preamp, List<double> bands) {
+    final preset = _presetNamed(name);
+    if (preset == null ||
+        preset.enabled != enabled ||
+        preset.preamp != preamp) {
+      return false;
+    }
+    if (preset.bands.length != bands.length) return false;
+    for (var i = 0; i < bands.length; i++) {
+      if (preset.bands[i] != bands[i]) return false;
+    }
+    return true;
+  }
+
+  String? _matchingPresetName(bool enabled, double preamp, List<double> bands) {
+    if (_presetMatches(EqualizerPreset.flatName, enabled, preamp, bands)) {
+      return EqualizerPreset.flatName;
+    }
+    for (final preset in eqPresets) {
+      if (_presetMatches(preset.name, enabled, preamp, bands)) {
+        return preset.name;
+      }
+    }
+    return null;
+  }
+
   Map<String, dynamic> toJson() => {
         'stateRevision': _stateRevision,
         'tracks': tracks.map((t) => t.toJson()).toList(),
@@ -528,9 +843,12 @@ class PlayerController extends ChangeNotifier {
         'transitionMode': transitionMode.wire,
         'transitionDurationMs': transitionDurationMs,
         'scale': scale,
+        'playlistHeight': playlistHeight,
         'eqEnabled': eqEnabled,
         'preamp': preamp,
         'bands': bands,
+        'eqPresets': eqPresets.map((preset) => preset.toJson()).toList(),
+        'activeEqPreset': activeEqPreset,
         'volume': playback.volume,
       };
   void scheduleSave() {
