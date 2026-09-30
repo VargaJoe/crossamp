@@ -12,9 +12,9 @@
 
 ---
 
-## Verified state — 2026-09-19
+## Verified state — 2026-09-30
 
-**Implemented:** No streaming service implementation exists.
+**Implemented:** No account-based streaming service implementation exists. The separate [remote media source increment](../remote-media-sources.md) supplies typed mixed queues and actual HTTP/HTTPS, ICY and HLS playback. It does not implement the OAuth/provider criteria below.
 
 **Remaining / scope:** OAuth, provider-specific playback feasibility, queue integration and token storage remain future work. Technical notes below are proposals requiring revalidation before implementation.
 

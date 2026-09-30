@@ -59,6 +59,18 @@ include(flutter/generated_plugins.cmake)
 
 
 # === Installation ===
+# Remote playback is a complete runtime feature; fail instead of shipping UI
+# without its decoder. setup-remote-backend.ps1 validates the pinned binary.
+set(CROSSAMP_FFMPEG_DIR "${CMAKE_CURRENT_SOURCE_DIR}/../vendor/ffmpeg")
+foreach(REMOTE_FILE ffmpeg.exe LICENSE.txt README.txt)
+  if(NOT EXISTS "${CROSSAMP_FFMPEG_DIR}/${REMOTE_FILE}")
+    message(FATAL_ERROR "Missing audited remote audio runtime ${REMOTE_FILE}. Run powershell -File tests/setup-remote-backend.ps1")
+  endif()
+endforeach()
+file(SHA256 "${CROSSAMP_FFMPEG_DIR}/ffmpeg.exe" CROSSAMP_FFMPEG_SHA)
+if(NOT CROSSAMP_FFMPEG_SHA STREQUAL "b90225987bdd042cca09a1efb5e34e9848f2d1dbf5fbcd388753a44145522997")
+  message(FATAL_ERROR "FFmpeg runtime does not match the qualified build")
+endif()
 # Support files are copied into place next to the executable, so that it can
 # run in place. This is done instead of making a separate bundle (as on Linux)
 # so that building and running from within Visual Studio will work.
@@ -80,6 +92,9 @@ install(FILES "${FLUTTER_ICU_DATA_FILE}" DESTINATION "${INSTALL_BUNDLE_DATA_DIR}
 
 install(FILES "${FLUTTER_LIBRARY}" DESTINATION "${INSTALL_BUNDLE_LIB_DIR}"
   COMPONENT Runtime)
+install(FILES "${CROSSAMP_FFMPEG_DIR}/ffmpeg.exe" DESTINATION "${INSTALL_BUNDLE_LIB_DIR}" COMPONENT Runtime)
+install(FILES "${CROSSAMP_FFMPEG_DIR}/LICENSE.txt" "${CROSSAMP_FFMPEG_DIR}/README.txt"
+  DESTINATION "${INSTALL_BUNDLE_DATA_DIR}/ffmpeg" COMPONENT Runtime)
 
 if(PLUGIN_BUNDLED_LIBRARIES)
   install(FILES "${PLUGIN_BUNDLED_LIBRARIES}"

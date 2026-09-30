@@ -1,6 +1,7 @@
 //! Local streaming audio. CPAL's device handle and rodio's player are created,
 //! used, and dropped on the owner thread, never in a Flutter bridge worker.
 use crate::api::player::PlayerSnapshot;
+use crate::media_source::{AudioDecoder, MediaSource};
 use anyhow::{anyhow, bail, Context, Result};
 use rodio::{Decoder, DeviceSinkBuilder, MixerDeviceSink, Player, Source};
 use std::{
@@ -180,6 +181,9 @@ impl Engine {
             }
             Command::Seek(position_ms) => {
                 self.require_track()?;
+                if self.snapshot.duration_ms == 0 {
+                    bail!("Seek is unavailable for live or unknown-length audio");
+                }
                 let target = bounded_position(position_ms, self.snapshot.duration_ms);
                 let resume = self.snapshot.status == "playing";
                 // Seek and reopen off the device callback, invalidating all
@@ -275,7 +279,7 @@ impl Engine {
     fn replace_source(
         &mut self,
         path: &str,
-        decoder: Decoder<BufReader<File>>,
+        decoder: AudioDecoder,
         position_ms: u64,
     ) -> Result<()> {
         self.replace_source_at(path, decoder, position_ms, false)
@@ -284,7 +288,7 @@ impl Engine {
     fn replace_source_at(
         &mut self,
         path: &str,
-        decoder: Decoder<BufReader<File>>,
+        decoder: AudioDecoder,
         position_ms: u64,
         explicit_seek: bool,
     ) -> Result<()> {
@@ -420,6 +424,12 @@ fn bounded_position(position: u64, duration: u64) -> u64 {
 }
 
 fn track_title(path: &str) -> String {
+    if let Ok(MediaSource::HttpMedia(url) | MediaSource::LiveStream(url)) = MediaSource::parse(path)
+    {
+        if let Ok(url) = url::Url::parse(&url) {
+            return url.host_str().unwrap_or("Remote audio").into();
+        }
+    }
     Path::new(path)
         .file_stem()
         .unwrap_or_default()
@@ -427,7 +437,26 @@ fn track_title(path: &str) -> String {
         .into_owned()
 }
 
-pub(crate) fn open_decoder(path: &str) -> Result<Decoder<BufReader<File>>> {
+pub(crate) fn open_decoder(path: &str) -> Result<AudioDecoder> {
+    open_decoder_with_remote(path, None)
+}
+pub(crate) fn open_decoder_with_remote(
+    path: &str,
+    remote: Option<Arc<crate::remote::RemoteState>>,
+) -> Result<AudioDecoder> {
+    match MediaSource::parse(path)? {
+        MediaSource::HttpMedia(url) => {
+            return Ok(AudioDecoder::Remote(
+                crate::remote::RemoteDecoder::open_with_state(url, false, remote)?,
+            ))
+        }
+        MediaSource::LiveStream(url) => {
+            return Ok(AudioDecoder::Remote(
+                crate::remote::RemoteDecoder::open_with_state(url, true, remote)?,
+            ))
+        }
+        MediaSource::LocalFile(_) => {}
+    }
     let path = Path::new(path);
     if !path.is_absolute() {
         bail!("Choose an absolute local audio file path");
@@ -451,7 +480,7 @@ pub(crate) fn open_decoder(path: &str) -> Result<Decoder<BufReader<File>>> {
     if decoder.channels().get() > 2 {
         bail!("Audio with more than two channels is not supported; use a mono or stereo file");
     }
-    Ok(decoder)
+    Ok(AudioDecoder::Local(decoder))
 }
 
 #[cfg(test)]

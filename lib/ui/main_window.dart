@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:window_manager/window_manager.dart';
 import '../services/player_session.dart';
+import '../services/player_controller.dart';
 import 'skin/skin_panels.dart';
 import 'skin/spectrum_analyzer.dart';
 import '../src/rust/api/player.dart' as native;
@@ -19,6 +20,7 @@ class _MainWindowPageState extends State<MainWindowPage> {
   @override
   void initState() {
     super.initState();
+    s.onAddStream = _addStream;
     WidgetsBinding.instance.addPostFrameCallback((_) async {
       try {
         await s.start();
@@ -33,6 +35,35 @@ class _MainWindowPageState extends State<MainWindowPage> {
 
   Future<void> _command(String op, [Map<String, dynamic> args = const {}]) =>
       s.command(op, args);
+  @override
+  void dispose() {
+    s.onAddStream = null;
+    super.dispose();
+  }
+
+  Future<void> _addStream(bool autoplay) async {
+    final restoreShade = s.shaded;
+    MediaSource? source;
+    try {
+      if (restoreShade) await s.toggleShade();
+      if (!mounted) return;
+      final route = DialogRoute<MediaSource>(
+          context: context, builder: (_) => const AddStreamDialog());
+      source = await Navigator.of(context).push(route);
+      // The pop result arrives before the closing animation finishes. Keep the
+      // full window until the dialog route is gone, then restore its shade.
+      await route.completed;
+    } finally {
+      if (restoreShade && mounted && !s.shaded) await s.toggleShade();
+    }
+    if (!mounted || source == null) return;
+    await _command('addStream', {
+      'url': source.locator,
+      'kind': source.kind.name,
+      'autoplay': autoplay,
+    });
+  }
+
   Widget _main() => ClassicMainPanel(
       skin: s.skin,
       transitionStatus: s.transitionStatus,
@@ -41,11 +72,14 @@ class _MainWindowPageState extends State<MainWindowPage> {
         readBands: native.visualizerGetBands,
         colors: s.skin?.visualizerColors ?? const [],
       ),
-      title: s.playback.title.isEmpty
-          ? 'CrossAmp - Open local audio'
-          : s.playback.title,
+      title: s.shaded && s.playback.transitionNotice?.isNotEmpty == true
+          ? '${s.playback.transitionNotice} • ${s.playback.title}'
+          : s.playback.title.isEmpty
+              ? 'CrossAmp - Open audio or add a stream'
+              : s.playback.title,
       position: Duration(milliseconds: s.playback.positionMs),
       duration: Duration(milliseconds: s.playback.durationMs),
+      live: s.currentTrack?.source.isLive ?? false,
       playback: s.playback.status,
       volume: s.playback.volume,
       eqVisible: s.flag('eqVisible'),
@@ -101,7 +135,8 @@ class _MainWindowPageState extends State<MainWindowPage> {
       skin: s.skin,
       entries: s.tracks
           .map((t) => PlaylistEntryView(
-              title: t.displayTitle,
+              title:
+                  t.source.isLive ? '${t.displayTitle} • LIVE' : t.displayTitle,
               duration: t.durationMs > 0
                   ? Duration(milliseconds: t.durationMs)
                   : null))
@@ -113,6 +148,7 @@ class _MainWindowPageState extends State<MainWindowPage> {
       onToggleShade: s.toggleShade,
       onAddFiles: () => _command('files', {'autoplay': false}),
       onAddFolder: () => _command('folder'),
+      onAddStream: () => _command('stream', {'autoplay': false}),
       onClear: () => _command('clear'),
       onPlayIndex: (i) => _command('playIndex', {'index': i}),
       onRemoveIndex: (i) => _command('remove', {'index': i}),
@@ -149,6 +185,22 @@ class _MainWindowPageState extends State<MainWindowPage> {
                 right: 3,
                 bottom: 0,
                 child: LinearProgressIndicator(minHeight: 2)),
+          if (error == null &&
+              !s.shaded &&
+              s.playback.transitionNotice?.isNotEmpty == true)
+            Positioned(
+                left: 2,
+                right: 2,
+                bottom: 0,
+                child: Tooltip(
+                    message: s.transitionStatus,
+                    child: Material(
+                        color: const Color(0xff343414),
+                        child: Text(s.playback.transitionNotice!,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: const TextStyle(
+                                fontSize: 9, color: Colors.amber))))),
           if (error != null)
             Positioned(
                 left: 2,
@@ -203,6 +255,14 @@ class _MainWindowPageState extends State<MainWindowPage> {
                                     TextButton(
                                         onPressed: () => _command('skin'),
                                         child: const Text('Load skin')),
+                                    TextButton(
+                                        onPressed: () => _command('stream'),
+                                        child: const Text(
+                                            'Stream hozzáadása / Add stream...')),
+                                    if (s.playback.transitionNotice
+                                            ?.isNotEmpty ==
+                                        true)
+                                      Text(s.playback.transitionNotice!),
                                     if (s.flag('eqVisible'))
                                       SizedBox(
                                           width: 275,
@@ -235,4 +295,118 @@ class _MainWindowPageState extends State<MainWindowPage> {
       setState(() {});
     }
   }
+}
+
+class AddStreamDialog extends StatefulWidget {
+  const AddStreamDialog({super.key});
+  @override
+  State<AddStreamDialog> createState() => _AddStreamDialogState();
+}
+
+class _AddStreamDialogState extends State<AddStreamDialog> {
+  final _url = TextEditingController();
+  SourceKind _kind = SourceKind.liveStream;
+  String? _error;
+  @override
+  void dispose() {
+    _url.dispose();
+    super.dispose();
+  }
+
+  void _submit() {
+    try {
+      final source = MediaSource.remote(_url.text, kind: _kind);
+      Navigator.of(context).pop(source);
+    } on FormatException catch (error) {
+      setState(() => _error = error.message);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) => Dialog(
+      insetPadding: const EdgeInsets.all(4),
+      child: SizedBox(
+          width: 267,
+          child: Padding(
+              padding: const EdgeInsets.all(4),
+              child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    const Text('Stream hozzáadása / Add stream...',
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: TextStyle(fontSize: 11, height: 1.1)),
+                    SizedBox(
+                        height: 27,
+                        child: TextField(
+                            controller: _url,
+                            autofocus: true,
+                            style: const TextStyle(fontSize: 11),
+                            decoration: const InputDecoration(
+                                isDense: true,
+                                contentPadding: EdgeInsets.symmetric(
+                                    horizontal: 4, vertical: 5),
+                                hintText: 'HTTP(S) or icy:// URL'),
+                            onSubmitted: (_) => _submit())),
+                    SizedBox(
+                        height: 12,
+                        child: Tooltip(
+                            message: _error ?? '',
+                            child: Text(_error ?? '',
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: const TextStyle(
+                                    fontSize: 9,
+                                    height: 1.1,
+                                    color: Colors.red)))),
+                    SizedBox(
+                        height: 24,
+                        width: double.infinity,
+                        child: FittedBox(
+                            fit: BoxFit.scaleDown,
+                            alignment: Alignment.centerLeft,
+                            child: ToggleButtons(
+                                constraints: const BoxConstraints(
+                                    minHeight: 20, minWidth: 110),
+                                textStyle: const TextStyle(fontSize: 11),
+                                isSelected: [
+                                  _kind == SourceKind.liveStream,
+                                  _kind == SourceKind.httpMedia
+                                ],
+                                onPressed: (index) => setState(() => _kind =
+                                    index == 0
+                                        ? SourceKind.liveStream
+                                        : SourceKind.httpMedia),
+                                children: const [
+                                  Text('Live radio / HLS'),
+                                  Text('HTTP media file')
+                                ]))),
+                    SizedBox(
+                        height: 24,
+                        child: Row(
+                            mainAxisAlignment: MainAxisAlignment.end,
+                            children: [
+                              TextButton(
+                                  style: TextButton.styleFrom(
+                                      minimumSize: const Size(0, 24),
+                                      padding: const EdgeInsets.symmetric(
+                                          horizontal: 6),
+                                      tapTargetSize:
+                                          MaterialTapTargetSize.shrinkWrap,
+                                      textStyle: const TextStyle(fontSize: 11)),
+                                  onPressed: () => Navigator.pop(context),
+                                  child: const Text('Cancel')),
+                              TextButton(
+                                  style: TextButton.styleFrom(
+                                      minimumSize: const Size(0, 24),
+                                      padding: const EdgeInsets.symmetric(
+                                          horizontal: 6),
+                                      tapTargetSize:
+                                          MaterialTapTargetSize.shrinkWrap,
+                                      textStyle: const TextStyle(fontSize: 11)),
+                                  onPressed: _submit,
+                                  child: const Text('Add stream')),
+                            ])),
+                  ]))));
 }

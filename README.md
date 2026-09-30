@@ -10,6 +10,7 @@ Current feature status and open acceptance work: [Implementation roadmap](docs/i
 - Skin bitmap controls, `numbers.bmp` / `nums_ex.bmp`, playlist colors and safe fallbacks for missing optional sprites.
 - Toggle and move auxiliary windows, edge snapping, attached group movement, windowshade, 1x / 2x scale.
 - Local MP3, FLAC, WAV and OGG Vorbis playback through rodio, with pause, seek, stop, volume and a real 10-band equalizer.
+- Typed mixed local/HTTP media/live queues, a separate Add stream dialog, and actual HTTP/HTTPS, ICY and HLS audio playback. See the [qualified support matrix and setup](docs/remote-media-sources.md).
 - Real PCM spectrum: 20 bars with peak hold, skin `viscolor.txt` colors, click to toggle, clearing on pause/stop.
 - File/folder import, queue reorder/remove, shuffle/repeat and saved queue/preferences. Startup never autoplays.
 - Pre-load title, artist, album and duration extraction with filename fallback; the playlist window keeps a fixed logical width and can be resized vertically.
@@ -24,6 +25,7 @@ Validated toolchain: Flutter 3.32.1 / Dart 3.8.1, Rust 1.96.0, Visual Studio C++
 
 ```powershell
 flutter pub get
+powershell -File tests/setup-remote-backend.ps1
 flutter run -d windows
 # Distributable output includes the entire Release directory, not just the EXE:
 flutter build windows --release

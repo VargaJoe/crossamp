@@ -1,11 +1,10 @@
 //! One continuous PCM source. Disk I/O, decode, resampling and lookahead run
 //! on a worker; the device callback consumes bounded, already prepared chunks.
+use crate::media_source::AudioDecoder;
 use anyhow::{bail, Context, Result};
-use rodio::{source::UniformSourceIterator, Decoder, Source};
+use rodio::{source::UniformSourceIterator, Source};
 use std::{
     collections::VecDeque,
-    fs::File,
-    io::BufReader,
     sync::{
         atomic::{AtomicBool, AtomicU64, Ordering},
         mpsc, Arc, Mutex,
@@ -23,7 +22,7 @@ const CHUNK: usize = 1024;
 const BUFFER_SAMPLES: usize = 48_000; // 500 ms stereo, about 192 KiB.
 const MAX_CHUNKS: usize = 256; // Also bounds metadata for extremely short files.
 struct Audio {
-    samples: UniformSourceIterator<Decoded<Decoder<BufReader<File>>>>,
+    samples: UniformSourceIterator<Decoded<AudioDecoder>>,
     format_error: Arc<AtomicBool>,
 }
 impl Iterator for Audio {
@@ -79,6 +78,20 @@ pub(crate) struct Queue {
     pub repeat: bool,
 }
 impl Queue {
+    pub fn next_is_remote(&self, current: &str, random: u64) -> bool {
+        let mut probe = random;
+        self.select(current, false, &mut probe)
+            .is_some_and(|p| p.starts_with("crossamp-http:") || p.starts_with("crossamp-live:"))
+    }
+    pub fn next_is_live(&self, current: &str, random: u64) -> bool {
+        let mut probe = random;
+        self.select(current, false, &mut probe).is_some_and(|key| {
+            matches!(
+                crate::media_source::MediaSource::parse(&key),
+                Ok(crate::media_source::MediaSource::LiveStream(_))
+            )
+        })
+    }
     pub fn select_manual(&self, current: &str, previous: bool, random: &mut u64) -> Option<String> {
         if !self.paths.iter().any(|path| path == current) {
             return self.paths.first().cloned();
@@ -109,6 +122,7 @@ impl Queue {
 pub(crate) struct Track {
     pub path: String,
     pub duration_ms: u64,
+    pub remote: Option<Arc<crate::remote::RemoteState>>,
     pub position: AtomicU64,
     reserved_end: AtomicU64,
     playable_start: AtomicU64,
@@ -132,6 +146,7 @@ struct State {
     generation: u64,
     ended: bool,
     error: Option<String>,
+    failed_path: Option<String>,
     transition: TransitionConfig,
     active: Option<Arc<mix_stream::Overlap>>,
     notice: Option<String>,
@@ -141,7 +156,7 @@ struct Shared {
     state: Mutex<State>,
     stopped: AtomicBool,
     paused: AtomicBool,
-    shutdown: AtomicBool,
+    shutdown: Arc<AtomicBool>,
     underruns: AtomicU64,
     #[cfg(test)]
     before_mix: Mutex<Option<(Arc<std::sync::Barrier>, Arc<std::sync::Barrier>)>>,
@@ -183,16 +198,31 @@ impl Control {
             .filter(|a| a.progress.load(Ordering::Acquire) >= a.samples as u64 / 2)
             .map(|a| &a.incoming)
             .unwrap_or(&state.current);
+        let failed = if state.ended && state.error.is_some() {
+            state.failed_path.as_ref()
+        } else {
+            None
+        };
         View {
-            path: current.path.clone(),
-            duration_ms: current.duration_ms,
-            position_ms: current.position.load(Ordering::Relaxed) * 1000
-                / u64::from(RATE * u32::from(CHANNELS)),
+            path: failed.cloned().unwrap_or_else(|| current.path.clone()),
+            duration_ms: if failed.is_some() {
+                0
+            } else {
+                current.duration()
+            },
+            position_ms: if failed.is_some() {
+                0
+            } else {
+                current.position.load(Ordering::Relaxed) * 1000
+                    / u64::from(RATE * u32::from(CHANNELS))
+            },
             ended: state.ended,
             stopped: self.shared.stopped.load(Ordering::Acquire),
             error: state.error.clone(),
             transition_mode: state.transition.mode.clone(),
-            transition_phase: if active.is_some() {
+            transition_phase: if current.is_live() {
+                "fallback"
+            } else if active.is_some() {
                 "overlapping"
             } else if state.preparing
                 || state
@@ -212,9 +242,14 @@ impl Control {
                 .unwrap_or(0.),
             transition_outgoing_path: active.map(|a| a.outgoing.path.clone()).unwrap_or_default(),
             transition_incoming_path: active.map(|a| a.incoming.path.clone()).unwrap_or_default(),
-            transition_notice: active
-                .and_then(|a| a.notice.clone())
-                .or_else(|| state.notice.clone()),
+            transition_notice: current
+                .is_live()
+                .then(|| crate::remote::LIVE_NOTICE.into())
+                .or_else(|| {
+                    active
+                        .and_then(|a| a.notice.clone())
+                        .or_else(|| state.notice.clone())
+                }),
         }
     }
     pub fn set_transition(&self, config: TransitionConfig) {
@@ -267,6 +302,23 @@ pub(crate) struct Stream {
     silence_is_underrun: bool,
     worker: std::thread::Thread,
 }
+impl Track {
+    pub fn duration(&self) -> u64 {
+        self.remote
+            .as_ref()
+            .map(|r| {
+                if r.live {
+                    0
+                } else {
+                    r.duration_ms.load(Ordering::Acquire)
+                }
+            })
+            .unwrap_or(self.duration_ms)
+    }
+    pub fn is_live(&self) -> bool {
+        self.remote.as_ref().is_some_and(|r| r.is_live())
+    }
+}
 impl Drop for Stream {
     fn drop(&mut self) {
         self.shared.shutdown.store(true, Ordering::Release);
@@ -277,7 +329,7 @@ impl Stream {
     #[cfg(test)]
     pub fn prepare(
         path: &str,
-        decoder: Decoder<BufReader<File>>,
+        decoder: AudioDecoder,
         queue: Queue,
         position_ms: u64,
     ) -> Result<(Self, Control)> {
@@ -292,7 +344,7 @@ impl Stream {
     }
     pub fn prepare_with_transition(
         path: &str,
-        mut decoder: Decoder<BufReader<File>>,
+        mut decoder: AudioDecoder,
         queue: Queue,
         position_ms: u64,
         transition: TransitionConfig,
@@ -307,9 +359,11 @@ impl Stream {
                 .try_seek(Duration::from_millis(position_ms))
                 .context("This audio file could not seek to the requested position")?;
         }
+        let remote = decoder.remote_state();
         let track = Arc::new(Track {
             path: path.into(),
             duration_ms,
+            remote: remote.clone(),
             position: AtomicU64::new(position_ms * u64::from(RATE * u32::from(CHANNELS)) / 1000),
             reserved_end: AtomicU64::new(position_ms * 96),
             playable_start: AtomicU64::new(position_ms * 96),
@@ -323,6 +377,7 @@ impl Stream {
                 generation: 0,
                 ended: false,
                 error: None,
+                failed_path: None,
                 transition,
                 active: None,
                 notice: None,
@@ -330,11 +385,21 @@ impl Stream {
             }),
             stopped: AtomicBool::new(false),
             paused: AtomicBool::new(false),
-            shutdown: AtomicBool::new(false),
+            shutdown: Arc::new(AtomicBool::new(false)),
             underruns: AtomicU64::new(0),
             #[cfg(test)]
             before_mix: Mutex::new(None),
         });
+        let remote_preparation = remote.is_some()
+            || shared
+                .state
+                .lock()
+                .unwrap()
+                .queue
+                .paths
+                .iter()
+                .any(|p| p.starts_with("crossamp-http:") || p.starts_with("crossamp-live:"));
+        decoder.cancel_on(shared.shutdown.clone());
         let (ready_tx, ready_rx) = mpsc::channel();
         let worker_shared = shared.clone();
         let worker = std::thread::Builder::new()
@@ -356,9 +421,11 @@ impl Stream {
             })
             .context("Cannot start audio decoder")?;
         let worker = worker.thread().clone();
-        ready_rx
-            .recv()
-            .context("Audio decoder stopped during preparation")?;
+        if !remote_preparation {
+            ready_rx
+                .recv()
+                .context("Audio decoder stopped during preparation")?;
+        }
         Ok((
             Self {
                 shared: shared.clone(),
@@ -372,7 +439,7 @@ impl Stream {
         ))
     }
 }
-fn uniform(mut decoder: Decoder<BufReader<File>>) -> Audio {
+fn uniform(mut decoder: AudioDecoder) -> Audio {
     let first = decoder.next();
     let format_error = Arc::new(AtomicBool::new(false));
     let channels = decoder.channels();
@@ -428,7 +495,7 @@ fn produce(shared: Arc<Shared>, mut track: Arc<Track>, source: Audio, ready: mps
             std::thread::park();
             continue;
         }
-        if !state.transition.original() {
+        if !state.transition.original() && !track.is_live() {
             drop(state);
             if let Some(audio) = source.take() {
                 mix_stream::produce(shared, track, audio, ready, produced, produced > 0);
@@ -442,7 +509,9 @@ fn produce(shared: Arc<Shared>, mut track: Arc<Track>, source: Audio, ready: mps
             let next = state.queue.select(&track.path, false, &mut random);
             drop(state);
             let prepared = next.as_ref().map(|path| {
-                crate::player::open_decoder(path).map(|decoder| {
+                crate::player::open_decoder(path).map(|mut decoder| {
+                    let remote = decoder.remote_state();
+                    decoder.cancel_on(shared.shutdown.clone());
                     let duration_ms = decoder
                         .total_duration()
                         .map(|d| d.as_millis() as u64)
@@ -451,6 +520,7 @@ fn produce(shared: Arc<Shared>, mut track: Arc<Track>, source: Audio, ready: mps
                         Arc::new(Track {
                             path: path.clone(),
                             duration_ms,
+                            remote,
                             position: AtomicU64::new(0),
                             reserved_end: AtomicU64::new(0),
                             playable_start: AtomicU64::new(0),
@@ -474,6 +544,9 @@ fn produce(shared: Arc<Shared>, mut track: Arc<Track>, source: Audio, ready: mps
                         Some(Err(error)) => Some(format!("Cannot prepare next track: {error:#}")),
                         _ => None,
                     };
+                    if error.is_some() {
+                        state.failed_path = next.clone();
+                    }
                     state.packets.push_back(Packet::End(error));
                     terminal = true;
                 }
@@ -496,10 +569,16 @@ fn produce(shared: Arc<Shared>, mut track: Arc<Track>, source: Audio, ready: mps
                 .format_error
                 .load(Ordering::Relaxed);
             source = None;
-            if format_error {
+            if let Some(error) = track.remote.as_ref().and_then(|r| r.error()) {
+                state.failed_path = Some(track.path.clone());
+                state.packets.push_back(Packet::End(Some(error)));
+                terminal = true;
+            } else if format_error {
+                state.failed_path = Some(track.path.clone());
                 state.packets.push_back(Packet::End(Some(format!("Audio changes channel count or sample rate inside the file; use a constant-format mono/stereo file: {}", track.path))));
                 terminal = true;
             } else if produced == 0 {
+                state.failed_path = Some(track.path.clone());
                 state.packets.push_back(Packet::End(Some(format!(
                     "Audio file contains no playable samples: {}",
                     track.path
@@ -640,9 +719,9 @@ pub(crate) fn validate_queue(queue: &Queue) -> Result<()> {
     if queue
         .paths
         .iter()
-        .any(|path| !std::path::Path::new(path).is_absolute())
+        .any(|path| crate::media_source::MediaSource::parse(path).is_err())
     {
-        bail!("Queue entries must be absolute local audio paths");
+        bail!("Queue entries must be valid typed media sources");
     }
     let mut paths = std::collections::HashSet::new();
     if queue.paths.iter().any(|p| !paths.insert(p)) {

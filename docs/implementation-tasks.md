@@ -1,6 +1,6 @@
 # CrossAmp — Implementation Roadmap
 
-Updated on **2026-09-26** for the completed Windows local-library foundation and named EQ presets. This is the current status inventory; acceptance targets remain in each story. See [gapless evidence](gapless-playback.md) for the technical baseline and [playback transitions](playback-transitions.md) for the implementation and current validation evidence. The [radio mix plan](radio-mix-playback-plan.md) retains design history and broader acceptance targets.
+Updated on **2026-09-30** for the completed Windows local-library foundation, named EQ presets and [direct remote media playback](remote-media-sources.md). This is the current status inventory; acceptance targets remain in each story. See [gapless evidence](gapless-playback.md) for the technical baseline and [playback transitions](playback-transitions.md) for the implementation and current validation evidence. The [radio mix plan](radio-mix-playback-plan.md) retains design history and broader acceptance targets.
 
 **Story status:** Partial means an implemented subset exists but the full original acceptance scope is not complete. Done is explicitly platform-scoped. Validation pending is not a failed test.
 
@@ -33,7 +33,7 @@ Updated on **2026-09-26** for the completed Windows local-library foundation and
 
 ## Planning order
 
-The next product increment is playlist creation/save/load plus a typed source model for mixed local files and streams. Preserve the current Windows local-library and transition baselines while that larger playlist scope is designed. Physical music listening and broader Story06 performance acceptance remain open; Android and streaming-provider integration remain later increments.
+Typed mixed local/HTTP/live playback and actual remote decoding are implemented as a separate increment; see [remote media sources and the support matrix](remote-media-sources.md). Playlist creation/save/load/import/export remain a later increment. Physical music listening and broader Story06 performance acceptance remain open; Android and streaming-provider integration remain later increments.
 
 ## Detailed tasks
 
@@ -203,7 +203,7 @@ PCM spectrum, skin palette, peak hold, lifecycle handling and Windows Release pe
 
 **Status:** Not started
 
-No streaming service implementation exists.
+No account-based streaming service implementation exists. Direct HTTP/HTTPS media, ICY radio and HLS playback are separately implemented; see [remote media sources](remote-media-sources.md).
 
 **Remaining:** OAuth, provider-specific playback feasibility, queue integration and token storage remain future work. Technical notes below are proposals requiring revalidation before implementation.
 

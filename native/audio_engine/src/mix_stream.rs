@@ -241,8 +241,10 @@ impl Deck {
     }
 }
 
-fn open(path: String, trim: bool) -> Result<Deck> {
-    let decoder = crate::player::open_decoder(&path)?;
+fn open(path: String, trim: bool, shared: &Shared) -> Result<Deck> {
+    let mut decoder = crate::player::open_decoder(&path)?;
+    let remote = decoder.remote_state();
+    decoder.cancel_on(shared.shutdown.clone());
     let duration_ms = decoder
         .total_duration()
         .map(|d| d.as_millis() as u64)
@@ -250,6 +252,7 @@ fn open(path: String, trim: bool) -> Result<Deck> {
     let track = Arc::new(Track {
         path,
         duration_ms,
+        remote,
         position: AtomicU64::new(0),
         reserved_end: AtomicU64::new(0),
         playable_start: AtomicU64::new(0),
@@ -283,7 +286,8 @@ fn resumed(state: &State) -> (Arc<Track>, u64) {
 }
 
 fn reopen(track: Arc<Track>, position: u64, trim: bool, shared: &Shared) -> Result<Deck> {
-    let mut decoder = crate::player::open_decoder(&track.path)?;
+    let mut decoder = crate::player::open_decoder_with_remote(&track.path, track.remote.clone())?;
+    decoder.cancel_on(shared.shutdown.clone());
     // Recreate the normalizer at a shared input/output sample boundary. For
     // example, 44.1 kHz has integral source frames every 10 ms, not every 1 ms;
     // reopening at an arbitrary millisecond changes interpolation phase and
@@ -346,21 +350,37 @@ pub(super) fn produce(
     position: usize,
     explicit_seek: bool,
 ) {
-    let config = shared.state.lock().unwrap().transition.clone();
-    let mut deck = Deck::new(
-        track,
-        source,
-        position as u64,
-        !config.original(),
-        !explicit_seek,
-    );
-    let mut generation = shared.state.lock().unwrap().generation;
-    let mut pending: VecDeque<Chunk> = VecDeque::new();
     let mut random = std::time::SystemTime::now()
         .duration_since(std::time::UNIX_EPOCH)
         .map(|d| d.as_nanos() as u64)
         .unwrap_or(1)
         | 1;
+    let mut config = shared.state.lock().unwrap().transition.clone();
+    if track.is_live()
+        || shared
+            .state
+            .lock()
+            .unwrap()
+            .queue
+            .next_is_live(&track.path, random)
+    {
+        config.mode = "original".into();
+    }
+    let can_trim = !shared
+        .state
+        .lock()
+        .unwrap()
+        .queue
+        .next_is_remote(&track.path, random);
+    let mut deck = Deck::new(
+        track,
+        source,
+        position as u64,
+        !config.original() && can_trim,
+        !explicit_seek,
+    );
+    let mut generation = shared.state.lock().unwrap().generation;
+    let mut pending: VecDeque<Chunk> = VecDeque::new();
     let mut terminal = false;
     let mut end_after_pending: Option<Option<String>> = None;
     let mut silent_visited = HashSet::new();
@@ -374,7 +394,9 @@ pub(super) fn produce(
             generation = state.generation;
             silent_visited.clear();
             let (track, position) = resumed(&state);
-            let trim = !state.transition.original();
+            let trim = !state.transition.original()
+                && !track.is_live()
+                && !state.queue.next_is_remote(&track.path, random);
             terminal = false;
             end_after_pending = None;
             let can_preserve = !force_reopen
@@ -427,7 +449,19 @@ pub(super) fn produce(
             terminal = true;
             continue;
         }
-        let config = state.transition.clone();
+        let mut config = state.transition.clone();
+        if deck.track.is_live() || state.queue.next_is_live(&deck.track.path, random) {
+            config.mode = "original".into();
+            deck.trim = false;
+            deck.leading = false;
+            state.notice = Some(crate::remote::LIVE_NOTICE.into());
+        }
+        if state.queue.next_is_remote(&deck.track.path, random) {
+            // Preserve authored PCM until the remote successor proves finite.
+            // An HTTP media URL may actually be an unknown-length radio mount.
+            deck.trim = false;
+            deck.leading = false;
+        }
         drop(state);
         let target = if config.original() || deck.degraded {
             CHUNK
@@ -445,8 +479,15 @@ pub(super) fn produce(
         if let Some(notice) = &deck.notice {
             shared.state.lock().unwrap().notice = Some(notice.clone());
         }
-        if deck.audio.format_error.load(Ordering::Relaxed) || deck.eof && deck.decoded == 0 {
-            let error = if deck.decoded == 0 {
+        if deck.audio.format_error.load(Ordering::Relaxed)
+            || deck.eof
+                && (deck.decoded == 0
+                    || deck.track.remote.as_ref().and_then(|r| r.error()).is_some())
+        {
+            shared.state.lock().unwrap().failed_path = Some(deck.track.path.clone());
+            let error = if let Some(error) = deck.track.remote.as_ref().and_then(|r| r.error()) {
+                Some(error)
+            } else if deck.decoded == 0 {
                 Some(format!(
                     "Audio file contains no playable samples: {}",
                     deck.track.path
@@ -526,9 +567,10 @@ pub(super) fn produce(
             select_after_silence(&state.queue, &deck.track.path, &silent_visited, &mut random)
         };
         let mut incoming = match next_path {
-            Some(path) => match open(path, !config.original()) {
+            Some(path) => match open(path.clone(), !config.original(), &shared) {
                 Ok(deck) => Some(deck),
                 Err(error) => {
+                    shared.state.lock().unwrap().failed_path = Some(path);
                     let (start, pcm) = deck.take(deck.pcm.len());
                     push_chunks(&mut pending, deck.track.clone(), start, pcm, None);
                     end_after_pending = Some(Some(format!("Cannot prepare next track: {error:#}")));
@@ -538,6 +580,12 @@ pub(super) fn produce(
             None => None,
         };
         if let Some(next) = incoming.as_mut() {
+            if deck.track.is_live() || next.track.is_live() {
+                config.mode = "original".into();
+                next.trim = false;
+                next.leading = false;
+                shared.state.lock().unwrap().notice = Some(crate::remote::LIVE_NOTICE.into());
+            }
             if !next.fill(
                 (config.samples() * 2 + GUARD).max(CHUNK),
                 &shared,
@@ -547,7 +595,11 @@ pub(super) fn produce(
                 continue;
             }
             if next.audio.format_error.load(Ordering::Relaxed) || next.eof && next.decoded == 0 {
-                let error = if next.decoded == 0 {
+                shared.state.lock().unwrap().failed_path = Some(next.track.path.clone());
+                let error = if let Some(error) = next.track.remote.as_ref().and_then(|r| r.error())
+                {
+                    error
+                } else if next.decoded == 0 {
                     format!(
                         "Audio file contains no playable samples: {}",
                         next.track.path

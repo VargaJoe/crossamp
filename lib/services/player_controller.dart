@@ -193,26 +193,120 @@ class NativeAudioBackend implements AudioBackend {
           .toList(growable: false);
 }
 
+enum SourceKind { localFile, httpMedia, liveStream }
+
+/// The native bridge keeps string identities; remote identities carry a type prefix.
+class MediaSource {
+  const MediaSource.localFile(this.locator) : kind = SourceKind.localFile;
+  const MediaSource._(this.kind, this.locator);
+  final SourceKind kind;
+  final String locator;
+  bool get isRemote => kind != SourceKind.localFile;
+  bool get isLive => kind == SourceKind.liveStream;
+  String get wire => switch (kind) {
+        SourceKind.localFile => locator,
+        SourceKind.httpMedia => 'crossamp-http:$locator',
+        SourceKind.liveStream => 'crossamp-live:$locator',
+      };
+
+  factory MediaSource.remote(String input,
+      {SourceKind kind = SourceKind.liveStream}) {
+    if (kind == SourceKind.localFile) {
+      throw const FormatException('Choose HTTP media or a live stream.');
+    }
+    if (input.length > 4096) {
+      throw const FormatException('The URL must be at most 4096 characters.');
+    }
+    if (RegExp(r'[\x00-\x1f\x7f]').hasMatch(input)) {
+      throw const FormatException('The URL contains control characters.');
+    }
+    var value = input.trim();
+    if (value.toLowerCase().startsWith('icy://')) {
+      value = 'http://${value.substring(6)}';
+    }
+    final uri = Uri.tryParse(value);
+    if (uri == null ||
+        !['http', 'https'].contains(uri.scheme.toLowerCase()) ||
+        uri.host.isEmpty ||
+        uri.userInfo.isNotEmpty ||
+        uri.authority.contains('@') ||
+        RegExp(r'^[^:]+://[^/?#]*@').hasMatch(value) ||
+        uri.hasFragment ||
+        RegExp(r'\s|\\|%(?:0[0-9a-f]|1[0-9a-f]|7f)', caseSensitive: false)
+            .hasMatch(value)) {
+      throw const FormatException(
+          'Enter an HTTP(S) URL without credentials, fragments or whitespace.');
+    }
+    try {
+      if (uri.port < 1 || uri.port > 65535) {
+        throw const FormatException('Invalid URL port.');
+      }
+    } on FormatException {
+      throw const FormatException('Invalid URL port.');
+    }
+    return MediaSource._(
+        kind, uri.replace(scheme: uri.scheme.toLowerCase()).toString());
+  }
+
+  factory MediaSource.fromWire(String path) {
+    if (path.startsWith('crossamp-http:')) {
+      return MediaSource.remote(path.substring(14), kind: SourceKind.httpMedia);
+    }
+    if (path.startsWith('crossamp-live:')) {
+      return MediaSource.remote(path.substring(14));
+    }
+    return MediaSource.localFile(path);
+  }
+
+  Map<String, dynamic> toJson() => {'kind': kind.name, 'locator': locator};
+  factory MediaSource.fromJson(Map<String, dynamic> data) {
+    final kind = SourceKind.values.firstWhere(
+        (kind) => kind.name == data['kind'],
+        orElse: () =>
+            throw const FormatException('Unknown media source kind.'));
+    final locator = data['locator'] as String;
+    return kind == SourceKind.localFile
+        ? MediaSource.localFile(locator)
+        : MediaSource.remote(locator, kind: kind);
+  }
+}
+
 class TrackItem {
-  const TrackItem(this.path, this.title,
+  const TrackItem(this._path, this.title,
       [this.durationMs = 0,
       this.artist = '',
       this.album = '',
-      this.metadataProbed = false]);
-  final String path, title, artist, album;
+      this.metadataProbed = false])
+      : _source = null;
+  const TrackItem.fromSource(MediaSource source, this.title,
+      [this.durationMs = 0,
+      this.artist = '',
+      this.album = '',
+      this.metadataProbed = false])
+      : _source = source,
+        _path = '';
+  final MediaSource? _source;
+  final String _path, title, artist, album;
+  MediaSource get source => _source ?? MediaSource.fromWire(_path);
+  String get path => _source?.wire ?? _path;
+  String get locator => source.locator;
   final int durationMs;
   final bool metadataProbed;
   String get displayTitle => artist.isEmpty ? title : '$artist – $title';
   Map<String, dynamic> toJson() => {
         'path': path,
+        'source': source.toJson(),
         'title': title,
         'artist': artist,
         'album': album,
         'durationMs': durationMs,
         'metadataProbed': metadataProbed
       };
-  factory TrackItem.fromJson(Map<String, dynamic> data) => TrackItem(
-      data['path'] as String,
+  factory TrackItem.fromJson(Map<String, dynamic> data) => TrackItem.fromSource(
+      data['source'] is Map
+          ? MediaSource.fromJson(
+              Map<String, dynamic>.from(data['source'] as Map))
+          : MediaSource.fromWire(data['path'] as String),
       data['title'] as String,
       (data['durationMs'] as num?)?.toInt() ?? 0,
       data['artist'] as String? ?? '',
@@ -403,7 +497,8 @@ class PlayerController extends ChangeNotifier {
       transitionDurationMs = restoredDuration;
       playback = await backend.volume(restoredVolume);
       playback = await backend.equalizer(eqEnabled, preamp, bands);
-      metadataMigration = tracks.any((track) => !track.metadataProbed);
+      metadataMigration = tracks
+          .any((track) => !track.source.isRemote && !track.metadataProbed);
       if (metadataMigration) tracks = await _probeMetadata(tracks);
       await _publishQueue(tracks);
     } catch (e) {
@@ -468,10 +563,23 @@ class PlayerController extends ChangeNotifier {
     currentIndex = tracks.indexWhere((track) => track.path == snapshot.path);
     if (currentIndex >= 0) {
       final old = tracks[currentIndex];
-      final updated = TrackItem(
-          old.path,
-          old.title.isEmpty ? snapshot.title : old.title,
-          snapshot.durationMs > 0 ? snapshot.durationMs : old.durationMs,
+      final nativeTitle = old.source.isRemote &&
+              (snapshot.title.contains('crossamp-http:') ||
+                  snapshot.title.contains('crossamp-live:'))
+          ? old.locator
+          : snapshot.title;
+      final updated = TrackItem.fromSource(
+          old.source,
+          (old.source.isRemote || old.title.isEmpty) && nativeTitle.isNotEmpty
+              ? nativeTitle
+              : old.title,
+          old.source.isLive
+              ? 0
+              : old.source.isRemote
+                  ? snapshot.durationMs
+                  : snapshot.durationMs > 0
+                      ? snapshot.durationMs
+                      : old.durationMs,
           old.artist,
           old.album,
           old.metadataProbed);
@@ -523,6 +631,13 @@ class PlayerController extends ChangeNotifier {
         _adopt(await backend.stop());
       });
   Future<void> seek(Duration value) => _run(() async {
+        if (currentIndex >= 0 &&
+            currentIndex < tracks.length &&
+            (tracks[currentIndex].source.isLive ||
+                (tracks[currentIndex].source.isRemote &&
+                    playback.durationMs <= 0))) {
+          return;
+        }
         _adopt(await backend
             .seek(value.inMilliseconds < 0 ? 0 : value.inMilliseconds));
       });
@@ -565,17 +680,36 @@ class PlayerController extends ChangeNotifier {
         if (autoplay) await _loadIndex(start);
       });
 
+  Future<void> addSource(MediaSource source, {bool autoplay = true}) =>
+      _run(() async {
+        if (!source.isRemote) {
+          throw ArgumentError('Use Open files for local audio.');
+        }
+        final existing =
+            tracks.indexWhere((track) => track.path == source.wire);
+        if (existing >= 0) {
+          if (autoplay) await _loadIndex(existing);
+          return;
+        }
+        final index = tracks.length;
+        await _publishQueue([
+          ...tracks,
+          TrackItem.fromSource(source, source.locator),
+        ]);
+        if (autoplay) await _loadIndex(index);
+      });
+
   Future<List<TrackItem>> _probeMetadata(List<TrackItem> items) async {
     final paths = [
       for (final item in items)
-        if (!item.metadataProbed) item.path
+        if (!item.source.isRemote && !item.metadataProbed) item.path
     ];
     if (paths.isEmpty) return items;
     final probed = await backend.probe(paths);
     final byPath = {for (final item in probed) p.normalize(item.path): item};
     return [
       for (final existing in items)
-        if (existing.metadataProbed)
+        if (existing.source.isRemote || existing.metadataProbed)
           existing
         else
           _withMetadata(existing, byPath[p.normalize(existing.path)])

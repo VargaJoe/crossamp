@@ -24,6 +24,7 @@ class PlayerSession extends ChangeNotifier with WindowListener {
   final String kind, rootId;
   final WindowController? window;
   final PlayerController? owner;
+  Future<void> Function(bool autoplay)? onAddStream;
   final Map<String, WindowController> panels = {};
   final Map<String, Rect> frames = {};
   final Set<String> _ready = {}, _creating = {};
@@ -68,6 +69,12 @@ class PlayerSession extends ChangeNotifier with WindowListener {
       data['activeEqPreset'] as String? ?? EqualizerPreset.customName;
   bool flag(String key) => data[key] == true;
   int get currentIndex => (data['currentIndex'] as num?)?.toInt() ?? -1;
+  TrackItem? get currentTrack {
+    final items = tracks;
+    final index = currentIndex;
+    return index >= 0 && index < items.length ? items[index] : null;
+  }
+
   TransitionMode get transitionMode =>
       TransitionMode.parse(data['transitionMode']);
   int get transitionDurationMs =>
@@ -461,6 +468,10 @@ class PlayerSession extends ChangeNotifier with WindowListener {
 
   Future<void> command(String op,
       [Map<String, dynamic> args = const {}]) async {
+    if (isMain && op == 'stream' && onAddStream != null) {
+      await onAddStream!(args['autoplay'] != false);
+      return;
+    }
     if (!isMain) {
       await WindowController.fromWindowId(rootId)
           .invokeMethod('command', {'op': op, 'args': args});
@@ -502,6 +513,21 @@ class PlayerSession extends ChangeNotifier with WindowListener {
           break;
         case 'files':
           await _pickFiles(autoplay: args['autoplay'] != false);
+          break;
+        case 'stream':
+          throw StateError('The Add stream dialog is not available yet.');
+        case 'addStream':
+          final kind = args['kind'];
+          if (kind != SourceKind.httpMedia.name &&
+              kind != SourceKind.liveStream.name) {
+            throw const FormatException('Unknown remote source kind.');
+          }
+          await owner!.addSource(
+              MediaSource.remote(args['url'] as String,
+                  kind: kind == SourceKind.httpMedia.name
+                      ? SourceKind.httpMedia
+                      : SourceKind.liveStream),
+              autoplay: args['autoplay'] != false);
           break;
         case 'folder':
           final path = await FilePicker.platform
@@ -636,6 +662,7 @@ class PlayerSession extends ChangeNotifier with WindowListener {
         menus.MenuItem(label: label, onClick: (_) => command(op, args));
     return menus.Menu(items: [
       item('Open audio files...  Ctrl+O', 'files'),
+      item('Stream hozzáadása / Add stream...', 'stream'),
       item('Add music folder...', 'folder'),
       menus.MenuItem.separator(),
       menus.MenuItem.submenu(

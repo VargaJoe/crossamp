@@ -26,6 +26,7 @@ class ClassicMainPanel extends StatelessWidget {
       this.skin,
       this.visualizer,
       this.transitionStatus,
+      this.live = false,
       required this.title,
       required this.position,
       required this.duration,
@@ -59,6 +60,7 @@ class ClassicMainPanel extends StatelessWidget {
   final Widget? visualizer;
   final String title, playback;
   final String? transitionStatus;
+  final bool live;
   final Duration position, duration;
   final double volume;
   final bool eqVisible, playlistVisible, shaded, remaining, shuffle, repeat;
@@ -92,7 +94,9 @@ class ClassicMainPanel extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final s = skin;
-    final time = remaining ? duration - position : position;
+    final time = remaining && duration > Duration.zero && !live
+        ? duration - position
+        : position;
     final progress = duration.inMilliseconds > 0
         ? (position.inMilliseconds / duration.inMilliseconds).clamp(0.0, 1.0)
         : 0.0;
@@ -108,7 +112,8 @@ class ClassicMainPanel extends StatelessWidget {
     final children = <Widget>[
       Positioned.fill(
           child: CustomPaint(
-              painter: _MainPainter(s, shaded, playback, time, remaining))),
+              painter: _MainPainter(s, shaded, playback, time,
+                  remaining && duration > Duration.zero && !live))),
       _at(
           0,
           0,
@@ -170,7 +175,8 @@ class ClassicMainPanel extends StatelessWidget {
     if (shaded) {
       children.addAll([
         _at(18, 4, 105, 6, _trackTitle(s, title)),
-        _at(127, 4, 38, 6, _TextPixels(image: s?.text, text: _time(time))),
+        _at(127, 4, 38, 6,
+            _TextPixels(image: s?.text, text: live ? 'LIVE' : _time(time))),
         for (var i = 0; i < 5; i++)
           _at(
               169 + i * 9.0,
@@ -199,13 +205,18 @@ class ClassicMainPanel extends StatelessWidget {
             7,
             _PixelSlider(
                 label: 'Seek',
+                semanticValue: live
+                    ? 'Live stream; seeking unavailable'
+                    : duration <= Duration.zero
+                        ? 'Duration unknown; seeking unavailable'
+                        : null,
                 value: progress,
                 image: s?.titleBar,
                 background: _r(0, 36, 17, 7),
                 thumb: _r(20, 36, 3, 7),
                 activeThumb: _r(20, 36, 3, 7),
                 thumbSize: const Size(3, 7),
-                enabled: duration > Duration.zero,
+                enabled: !live && duration > Duration.zero,
                 onChanged: (v) => onSeek(Duration(
                     milliseconds: (duration.inMilliseconds * v).round())))),
       ]);
@@ -214,14 +225,25 @@ class ClassicMainPanel extends StatelessWidget {
         if (visualizer != null) _at(24, 43, 75, 16, visualizer!),
         _at(111, 27, 154, 6,
             _trackTitle(s, title.isEmpty ? 'CROSSAMP' : title)),
+        if (live)
+          _at(
+              38,
+              26,
+              62,
+              13,
+              ColoredBox(
+                  color: _black,
+                  child: Center(
+                      child: _TextPixels(image: s?.text, text: 'LIVE')))),
         _at(
             38,
             26,
             62,
             13,
             _SkinButton(
-                label:
-                    '${remaining ? 'Remaining' : 'Elapsed'} time ${_time(time)}',
+                label: live
+                    ? 'Live stream'
+                    : '${remaining && duration > Duration.zero ? 'Remaining' : 'Elapsed'} time ${_time(time)}',
                 transparent: true,
                 onPressed: onToggleTime)),
         _at(
@@ -272,13 +294,18 @@ class ClassicMainPanel extends StatelessWidget {
             10,
             _PixelSlider(
                 label: 'Seek',
+                semanticValue: live
+                    ? 'Live stream; seeking unavailable'
+                    : duration <= Duration.zero
+                        ? 'Duration unknown; seeking unavailable'
+                        : null,
                 value: progress,
                 image: s?.posBar,
                 background: _r(0, 0, 248, 10),
                 thumb: _r(248, 0, 29, 10),
                 activeThumb: _r(278, 0, 29, 10),
                 thumbSize: const Size(29, 10),
-                enabled: duration > Duration.zero,
+                enabled: !live && duration > Duration.zero,
                 onChanged: (v) => onSeek(Duration(
                     milliseconds: (duration.inMilliseconds * v).round())))),
         for (var i = 0; i < 5; i++)
@@ -791,6 +818,7 @@ class ClassicPlaylistPanel extends StatefulWidget {
       required this.onToggleShade,
       required this.onAddFiles,
       required this.onAddFolder,
+      this.onAddStream,
       required this.onClear,
       required this.onPlayIndex,
       required this.onRemoveIndex,
@@ -806,6 +834,7 @@ class ClassicPlaylistPanel extends StatefulWidget {
       onAddFolder,
       onClear;
   final ValueChanged<int> onPlayIndex, onRemoveIndex;
+  final VoidCallback? onAddStream;
   final void Function(int, int) onReorder;
   @override
   State<ClassicPlaylistPanel> createState() => _ClassicPlaylistPanelState();
@@ -1114,7 +1143,9 @@ class _ClassicPlaylistPanelState extends State<ClassicPlaylistPanel> {
                     'Add to playlist',
                     [
                       ('Add files', widget.onAddFiles),
-                      ('Add folder', widget.onAddFolder)
+                      ('Add folder', widget.onAddFolder),
+                      if (widget.onAddStream != null)
+                        ('Add stream...', widget.onAddStream!),
                     ],
                     'ADD'),
                 menuButton(

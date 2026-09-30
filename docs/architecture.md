@@ -58,3 +58,7 @@ crossamp/
 - **Skin pixel accuracy**: Main window is exactly 275×116 px; sprite coordinates must match original Winamp 2.x layout.
 - **Portability**: No platform-specific hacks — Flutter + Rust cross-platform crates only.
 - **Local-first AI**: All AI features (voice, recommendations) work fully offline.
+
+## Implemented remote source architecture — 2026-09-30
+
+Local audio retains Rodio/Symphonia. Remote audio uses a Rust certificate-verifying HTTP ingress, a cancellable FFmpeg subprocess and the existing bounded PCM/EQ/spectrum/transition chain. The typed queue distinguishes local files, finite HTTP media and live streams. Live/unknown boundaries use Original; provider account integration remains future work. See [the architectural decision, qualified runtime and support matrix](remote-media-sources.md).
