@@ -21,6 +21,7 @@ class _MainWindowPageState extends State<MainWindowPage> {
   void initState() {
     super.initState();
     s.onAddStream = _addStream;
+    s.onChooseSource = _chooseSource;
     WidgetsBinding.instance.addPostFrameCallback((_) async {
       try {
         await s.start();
@@ -38,7 +39,24 @@ class _MainWindowPageState extends State<MainWindowPage> {
   @override
   void dispose() {
     s.onAddStream = null;
+    s.onChooseSource = null;
     super.dispose();
+  }
+
+  Future<void> _chooseSource() async {
+    final actions = s.buildSourceMenu().items!;
+    final selected = await showDialog<int>(
+        context: context,
+        builder: (context) =>
+            SimpleDialog(title: const Text('Open media'), children: [
+              for (var i = 0; i < actions.length; i++)
+                SimpleDialogOption(
+                    onPressed: () => Navigator.pop(context, i),
+                    child: Text(actions[i].label!)),
+            ]));
+    if (!mounted || selected == null) return;
+    final action = actions[selected];
+    action.onClick!(action);
   }
 
   Future<void> _addStream(bool autoplay) async {
@@ -93,7 +111,7 @@ class _MainWindowPageState extends State<MainWindowPage> {
       onStop: () => _command('stop'),
       onPrevious: () => _command('previous'),
       onNext: () => _command('next'),
-      onOpenFiles: () => _command('files'),
+      onOpenSources: () => _command('sources'),
       onToggleEq: () => _command('equalizer'),
       onTogglePlaylist: () => _command('playlist'),
       onToggleShuffle: () => _command('shuffle'),

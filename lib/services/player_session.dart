@@ -25,6 +25,7 @@ class PlayerSession extends ChangeNotifier with WindowListener {
   final WindowController? window;
   final PlayerController? owner;
   Future<void> Function(bool autoplay)? onAddStream;
+  Future<void> Function()? onChooseSource;
   final Map<String, WindowController> panels = {};
   final Map<String, Rect> frames = {};
   final Set<String> _ready = {}, _creating = {};
@@ -482,12 +483,15 @@ class PlayerSession extends ChangeNotifier with WindowListener {
         case 'menu':
           await openMenu();
           break;
+        case 'sources':
+          await openSourceMenu();
+          break;
         case 'exit':
           await closeAll();
           break;
         case 'play':
           if (owner!.tracks.isEmpty) {
-            await _pickFiles();
+            await openSourceMenu();
           } else {
             await owner!.play();
           }
@@ -656,14 +660,36 @@ class PlayerSession extends ChangeNotifier with WindowListener {
     }
   }
 
+  /// Shared source actions keep the Open button and player menu consistent.
+  menus.Menu buildSourceMenu() => menus.Menu(items: [
+        menus.MenuItem(
+            label: 'Open audio files...  Ctrl+O',
+            onClick: (_) => command('files')),
+        menus.MenuItem(
+            label: 'Add music folder...', onClick: (_) => command('folder')),
+        menus.MenuItem(
+            label: 'Stream hozzáadása / Add stream...',
+            onClick: (_) => command('stream')),
+      ]);
+
+  Future<void> openSourceMenu() async {
+    if (!isMain) {
+      await command('sources');
+      return;
+    }
+    if (!desktop) {
+      await onChooseSource?.call();
+      return;
+    }
+    await menus.popUpContextualMenu(buildSourceMenu());
+  }
+
   /// Menu state comes from the owner broadcast, including auxiliary windows.
   menus.Menu buildMenu() {
     item(String label, String op, [Map<String, dynamic> args = const {}]) =>
         menus.MenuItem(label: label, onClick: (_) => command(op, args));
     return menus.Menu(items: [
-      item('Open audio files...  Ctrl+O', 'files'),
-      item('Stream hozzáadása / Add stream...', 'stream'),
-      item('Add music folder...', 'folder'),
+      ...buildSourceMenu().items!,
       menus.MenuItem.separator(),
       menus.MenuItem.submenu(
           label: 'Transition between tracks',

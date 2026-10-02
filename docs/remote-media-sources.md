@@ -1,6 +1,6 @@
 # Remote media sources
 
-Windows source playback adds `LocalFile`, `HttpMedia` and `LiveStream` to one editable playback queue. Use **Stream hozzáadása / Add stream…** from the player menu or the queue's ADD menu. Choose HTTP media for finite files and Live radio / HLS for a station or live playlist. `icy://` input is normalized to HTTP; ICY metadata is removed by the decoder, not played as audio. Existing queue session restoration understands both typed sources and legacy local paths; no playlist document creation, save/load, M3U import/export or account/provider integration was added.
+Windows source playback adds `LocalFile`, `HttpMedia` and `LiveStream` to one editable playback queue. The player's **Open media** button first offers **Open audio files**, **Add music folder**, or **Stream hozzáadása / Add stream…**; the player menu provides the same actions. An empty queue's Play button also offers this source chooser. The queue's ADD menu provides the stream action too. Choose HTTP media for finite files and Live radio / HLS for a station or live playlist. The Windows file dialog's `Files (*.mp3, *.flac, *.wav, *.ogg)` dropdown filters local formats; enter URLs in CrossAmp's Add stream dialog. `icy://` input is normalized to HTTP; ICY metadata is removed by the decoder, not played as audio. Existing queue session restoration understands both typed sources and legacy local paths; no playlist document creation, save/load, M3U import/export or account/provider integration was added.
 
 ## Architecture decision
 
@@ -49,6 +49,8 @@ Other codecs/containers, adaptive multi-rendition HLS, encrypted HLS, DRM, authe
 
 Validation on 2026-09-30: Flutter analysis found no issues and all 66 Flutter tests passed. The Rust workspace passed 103 tests (87 audio, 15 skin, 1 AI); opt-in tests are qualified separately. The network runner passed 10 tests on HTTP and 10 on trusted HTTPS, including untrusted-certificate rejection. Clippy completed with existing bridge/style/test warnings. The Windows Release AOT smoke passed the real bridge/device/EQ path and measured stalled Stop at 0 ms with millisecond resolution; the normal Release application was restored. Rust formatting and fixture/script syntax checks passed. A strict diff and source-secret review found no remaining blockers.
 
+Source-chooser follow-up on 2026-10-02: analysis remained clean and all 69 Flutter tests passed, including Open-button/native-menu dispatch for all three sources in full and shaded views, empty-queue Play and the Flutter fallback. The normal Windows Release build passed; a real window check confirmed Open offers all three actions and Stream opens the URL dialog. The native decoder is unchanged by this UI correction.
+
 ```powershell
 ./tests/setup-remote-backend.ps1
 flutter analyze --no-pub
@@ -75,4 +77,4 @@ python tests/remote_fixture_server.py --ffmpeg vendor/ffmpeg/ffmpeg.exe
 2. Seek within the HTTP file. Choose Radio or DJ, then play the live item: verify LIVE, disabled seek and the visible Original/Eredeti explanation. Exercise Pause, Play, Previous, Next and Stop.
 3. Add `http://127.0.0.1:18765/live.m3u8` as live. Listen through playlist reloads.
 4. Add `http://127.0.0.1:18765/missing`, then a valid item. Confirm the error is understandable and Next works. Add `http://127.0.0.1:18765/stall` and confirm Stop returns immediately. Restore the local file and verify its playback/EQ still work.
-5. Open Add stream from both the player and queue windows; repeat with the main window shaded. Confirm the dialog fits and the shaded size is restored after cancel/add.
+5. Click the player's Open media button, then choose files, folder and stream in turn. Repeat with the main window shaded: the chooser should offer all three sources and Stream should open CrossAmp's URL dialog. With an empty queue, Play should offer the same choices. Open Add stream from the queue's ADD menu too. Confirm the dialog fits and the shaded size is restored after cancel/add.

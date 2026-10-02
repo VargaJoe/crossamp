@@ -35,7 +35,7 @@ ClassicMainPanel mainPanel(
       onStop: noop,
       onPrevious: noop,
       onNext: noop,
-      onOpenFiles: noop,
+      onOpenSources: noop,
       onToggleEq: noop,
       onTogglePlaylist: noop,
       onOpenMenu: noop,
