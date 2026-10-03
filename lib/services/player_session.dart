@@ -13,6 +13,7 @@ import 'package:window_manager/window_manager.dart';
 import 'player_controller.dart';
 import 'skin_service.dart';
 import 'window_layout.dart';
+import 'playlist_codec.dart';
 
 /// Every native window has its own engine. Only main owns the audio queue.
 class PlayerSession extends ChangeNotifier with WindowListener {
@@ -27,20 +28,37 @@ class PlayerSession extends ChangeNotifier with WindowListener {
   Future<void> Function(SourceAddMode mode)? onAddStream;
   Future<void> Function()? onChooseSource;
   Future<SourceAddMode?> Function()? onChooseAddMode;
+  Future<void> Function(String message)? onShowMessage;
   final Map<String, WindowController> panels = {};
   final Map<String, Rect> frames = {};
   final Set<String> _ready = {}, _creating = {};
+  final Set<String> _presentable = {};
   final Map<String, bool> _visibility = {};
   bool _minimized = false;
   Map<String, dynamic> data = {};
   final GlobalKey captureKey = GlobalKey();
   SkinImageCache? skin;
-  String? skinError;
+  String? _skinError;
+  Timer? _skinErrorTimer;
+  String? get skinError => _skinError;
+  set skinError(String? value) {
+    _skinErrorTimer?.cancel();
+    _skinError = value;
+    if (value != null) {
+      _skinErrorTimer = Timer(const Duration(seconds: 12), () {
+        _skinError = null;
+        _notify();
+      });
+    }
+  }
+
   bool loadingSkin = false, shaded = false, remaining = false;
   String? _loadedPath, _requestedPath, _failedPath;
   int _skinTicket = 0;
   int _stateRevision = -1;
   double _appliedScale = 0;
+  Size? _appliedPlaylistSize;
+  int _dialogDepth = 0;
   Timer? _moveTimer, _resizeTimer;
   bool _disposed = false,
       _started = false,
@@ -52,6 +70,7 @@ class PlayerSession extends ChangeNotifier with WindowListener {
   bool get isMain => kind == 'main';
   double get scale => (data['scale'] as num?)?.toDouble() ?? 1;
   double get playlistHeight => normalizePlaylistHeight(data['playlistHeight']);
+  double get playlistWidth => normalizePlaylistWidth(data['playlistWidth']);
   Playback get playback => Playback.fromJson(
       Map<String, dynamic>.from(data['playback'] as Map? ?? {}));
   List<TrackItem> get tracks => (data['tracks'] as List? ?? [])
@@ -104,7 +123,7 @@ class PlayerSession extends ChangeNotifier with WindowListener {
   }
 
   Size get logicalSize => Size(
-      classicPanelWidth,
+      kind == 'playlist' ? playlistWidth : classicPanelWidth,
       shaded
           ? 14
           : kind == 'playlist'
@@ -133,7 +152,9 @@ class PlayerSession extends ChangeNotifier with WindowListener {
             (reply['x'] as num).toDouble(), (reply['y'] as num).toDouble()));
       }
       _started = true;
-      await window!.show();
+      // Main serializes initial visibility with dialogs/minimize/preferences.
+      await WindowController.fromWindowId(rootId)
+          .invokeMethod('presentable', {'kind': kind});
     }
     _notify();
   }
@@ -160,9 +181,15 @@ class PlayerSession extends ChangeNotifier with WindowListener {
       _stateRevision = revision;
     }
     data = state;
-    if (desktop && _appliedScale != scale) {
+    final playlistSize = Size(playlistWidth, playlistHeight);
+    if (desktop &&
+        (_appliedScale != scale ||
+            (kind == 'playlist' && _appliedPlaylistSize != playlistSize))) {
       _appliedScale = scale;
-      await resize();
+      _appliedPlaylistSize = playlistSize;
+      if (_dialogDepth == 0) {
+        await resize();
+      }
     }
     // A newer broadcast may arrive while native resizing is pending.
     if (_disposed || !identical(data, state)) return;
@@ -211,11 +238,12 @@ class PlayerSession extends ChangeNotifier with WindowListener {
     final size = logicalSize * scale;
     final canResizeVertically = kind == 'playlist' && !shaded;
     final minimum = Size(
-        classicPanelWidth * scale,
+        (canResizeVertically ? classicPanelWidth : logicalSize.width) * scale,
         (canResizeVertically ? classicPanelHeight : logicalSize.height) *
             scale);
     final maximum = Size(
-        classicPanelWidth * scale,
+        (canResizeVertically ? maximumPlaylistWidth : logicalSize.width) *
+            scale,
         (canResizeVertically ? maximumPlaylistHeight : logicalSize.height) *
             scale);
     // Release the previous fixed bounds first; otherwise switching from 2x to
@@ -229,6 +257,44 @@ class PlayerSession extends ChangeNotifier with WindowListener {
     await windowManager.setMaximumSize(maximum);
     await windowManager.setResizable(canResizeVertically);
     if (isMain) frames['main'] = await windowManager.getBounds();
+  }
+
+  /// Native classic windows are tiny. Give message details a readable surface,
+  /// then restore the user's panel geometry without persisting dialog dimensions.
+  Future<T> withReadableDialog<T>(Future<T> Function() show) async {
+    if (!desktop || _dialogDepth > 0) return show();
+    _resizeTimer?.cancel();
+    final bounds = await windowManager.getBounds();
+    _dialogDepth++;
+    try {
+      if (isMain) {
+        for (final entry in panels.entries.toList()) {
+          await entry.value.hide();
+          _visibility[entry.key] = false;
+        }
+      }
+      await windowManager.setResizable(false);
+      await windowManager.setMinimumSize(const Size(1, 1));
+      await windowManager.setMaximumSize(const Size(8192, 8192));
+      await windowManager.setSize(const Size(560, 360));
+      await windowManager.center();
+      return await show();
+    } finally {
+      _ignoreMovesUntil = DateTime.now().add(const Duration(milliseconds: 300));
+      await windowManager.setBounds(bounds);
+      _dialogDepth--;
+      if (!_disposed && !_closing) await resize();
+      if (isMain && !_disposed && !_closing) {
+        await _syncPanels();
+        await windowManager.focus();
+      }
+    }
+  }
+
+  Future<void> startPlaylistResize() async {
+    if (desktop && kind == 'playlist' && !shaded) {
+      await windowManager.startResizing(ResizeEdge.bottomRight);
+    }
   }
 
   Future<void> toggleShade() async {
@@ -248,15 +314,31 @@ class PlayerSession extends ChangeNotifier with WindowListener {
   }
 
   Future<void> _syncPanels() async {
-    if (!desktop || !isMain || !_started || _closing || _minimized) return;
+    if (!desktop ||
+        !isMain ||
+        !_started ||
+        _closing ||
+        _minimized ||
+        _dialogDepth > 0) {
+      return;
+    }
     for (final panel in ['equalizer', 'playlist']) {
+      // Creating/showing another engine yields. A dialog or minimize may have
+      // started since this synchronization pass entered.
+      if (_closing || _minimized || _dialogDepth > 0) return;
       final visible =
           flag(panel == 'equalizer' ? 'eqVisible' : 'playlistVisible');
       final existing = panels[panel];
-      if (existing != null && _visibility[panel] != visible) {
+      if (existing != null &&
+          _presentable.contains(panel) &&
+          _visibility[panel] != visible) {
         _visibility[panel] = visible;
         if (visible) {
           await existing.show();
+          if (_closing || _minimized || _dialogDepth > 0) {
+            await existing.hide();
+            _visibility[panel] = false;
+          }
         } else {
           await existing.hide();
         }
@@ -266,8 +348,8 @@ class PlayerSession extends ChangeNotifier with WindowListener {
               hiddenAtLaunch: true,
               arguments:
                   jsonEncode({'kind': panel, 'rootId': window!.windowId})));
-          panels[panel] = child;
-          _visibility[panel] = true;
+          panels.putIfAbsent(panel, () => child);
+          _visibility.putIfAbsent(panel, () => false);
         } catch (e) {
           owner!.reportError('Could not open $panel: $e');
         } finally {
@@ -283,6 +365,7 @@ class PlayerSession extends ChangeNotifier with WindowListener {
       unawaited(entry.value.invokeMethod('state', data).catchError((Object e) {
         // An auxiliary engine may be closing; the main player remains usable.
         _ready.remove(entry.key);
+        _presentable.remove(entry.key);
         return null;
       }));
     }
@@ -303,17 +386,27 @@ class PlayerSession extends ChangeNotifier with WindowListener {
         final panel = args['kind'] as String;
         panels[panel] = WindowController.fromWindowId(args['id'] as String);
         _ready.add(panel);
-        final main = await windowManager.getBounds();
+        _visibility.putIfAbsent(panel, () => false);
+        final main = frames['main'] ?? await windowManager.getBounds();
         final top = panel == 'equalizer'
             ? main.bottom
             : main.bottom + (flag('eqVisible') ? 116 * scale : 0);
         frames[panel] = Rect.fromLTWH(
             main.left,
             top,
-            classicPanelWidth * scale,
+            (panel == 'playlist' ? playlistWidth : classicPanelWidth) * scale,
             (panel == 'playlist' ? playlistHeight : classicPanelHeight) *
                 scale);
         return {'state': owner!.toJson(), 'x': main.left, 'y': top};
+      case 'presentable':
+        final panel = args['kind'] as String;
+        _presentable.add(panel);
+        if (_closing || _minimized || _dialogDepth > 0) {
+          await panels[panel]?.hide();
+          _visibility[panel] = false;
+        }
+        await _syncPanels();
+        return true;
       case 'command':
         await command(args['op'] as String,
             Map<String, dynamic>.from(args['args'] as Map? ?? {}));
@@ -341,6 +434,9 @@ class PlayerSession extends ChangeNotifier with WindowListener {
       case 'shade':
         await toggleShade();
         return true;
+      case 'message':
+        await onShowMessage?.call(args['text'] as String);
+        return true;
       case 'shutdown':
         await windowManager.destroy();
         return true;
@@ -355,7 +451,10 @@ class PlayerSession extends ChangeNotifier with WindowListener {
       (args['w'] as num).toDouble(),
       (args['h'] as num).toDouble());
   Future<void> _reportMoved({required bool snap}) async {
-    if (!desktop || !_started || DateTime.now().isBefore(_ignoreMovesUntil)) {
+    if (!desktop ||
+        !_started ||
+        _dialogDepth > 0 ||
+        DateTime.now().isBefore(_ignoreMovesUntil)) {
       return;
     }
     final bounds = await windowManager.getBounds();
@@ -428,7 +527,7 @@ class PlayerSession extends ChangeNotifier with WindowListener {
 
   @override
   void onWindowResized() {
-    if (kind == 'playlist' && !shaded) {
+    if (kind == 'playlist' && !shaded && _dialogDepth == 0) {
       _resizeTimer?.cancel();
       _resizeTimer = Timer(const Duration(milliseconds: 120),
           () => unawaited(_persistPlaylistHeight()));
@@ -436,9 +535,11 @@ class PlayerSession extends ChangeNotifier with WindowListener {
   }
 
   Future<void> _persistPlaylistHeight() async {
-    if (!desktop || !_started || _closing) return;
+    if (!desktop || !_started || _closing || _dialogDepth > 0) return;
     final bounds = await windowManager.getBounds();
-    await command('playlistHeight', {'value': bounds.height / scale});
+    if (_dialogDepth > 0 || _closing || _disposed) return;
+    await command('playlistSize',
+        {'width': bounds.width / scale, 'height': bounds.height / scale});
     await _reportMoved(snap: false);
   }
 
@@ -468,6 +569,19 @@ class PlayerSession extends ChangeNotifier with WindowListener {
     }
   }
 
+  @override
+  void onWindowFocus() {
+    if (isMain &&
+        desktop &&
+        Platform.isWindows &&
+        _started &&
+        !_closing &&
+        !_minimized) {
+      unawaited(const MethodChannel('crossamp/lifecycle')
+          .invokeMethod('raiseOwnedWindows'));
+    }
+  }
+
   Future<void> command(String op,
       [Map<String, dynamic> args = const {}]) async {
     if (!isMain) {
@@ -476,7 +590,10 @@ class PlayerSession extends ChangeNotifier with WindowListener {
       return;
     }
     try {
-      if ((op == 'files' || op == 'folder' || op == 'stream') &&
+      if ((op == 'files' ||
+              op == 'folder' ||
+              op == 'stream' ||
+              op == 'loadPlaylist') &&
           !args.containsKey('addMode') &&
           !args.containsKey('autoplay')) {
         await _chooseAddMode(op);
@@ -517,6 +634,64 @@ class PlayerSession extends ChangeNotifier with WindowListener {
           break;
         case 'volume':
           await owner!.setVolume((args['value'] as num).toDouble());
+          break;
+        case 'balance':
+          await owner!.setBalance((args['value'] as num).toDouble());
+          break;
+        case 'loadPlaylist':
+          final picked = await FilePicker.platform.pickFiles(
+              type: FileType.custom,
+              allowedExtensions: ['m3u', 'm3u8', 'pls'],
+              dialogTitle: 'Open Winamp playlist');
+          final path = picked?.files.single.path;
+          if (path != null) {
+            final imported = await const PlaylistCodec().read(File(path));
+            await owner!.importTracks(imported,
+                mode: SourceAddMode.fromArguments(args));
+          }
+          break;
+        case 'savePlaylist':
+          final format = args['format'] as String?;
+          if (format == null && desktop) {
+            await menus.popUpContextualMenu(menus.Menu(items: [
+              for (final extension in ['m3u8', 'm3u', 'pls'])
+                menus.MenuItem(
+                    label: extension == 'm3u8'
+                        ? 'M3U8 · Unicode'
+                        : '${extension.toUpperCase()} · Windows-1250',
+                    onClick: (_) =>
+                        command('savePlaylist', {'format': extension}))
+            ]));
+            break;
+          }
+          final extension = format ?? 'm3u8';
+          if (!['m3u8', 'm3u', 'pls'].contains(extension)) {
+            throw const FormatException('Unknown playlist format.');
+          }
+          final path = await FilePicker.platform.saveFile(
+              dialogTitle: 'Save Winamp playlist',
+              fileName: 'playlist.$extension',
+              type: FileType.custom,
+              allowedExtensions: [extension]);
+          if (path != null) {
+            final destination =
+                RegExp(r'\.(m3u8|m3u|pls)$', caseSensitive: false)
+                        .hasMatch(path)
+                    ? path
+                    : '$path.$extension';
+            final bytes = const PlaylistCodec().encode(
+                List<TrackItem>.of(owner!.tracks),
+                destinationPath: destination);
+            final temporary = File(
+                '$destination.crossamp-${DateTime.now().microsecondsSinceEpoch}.tmp');
+            try {
+              await temporary.writeAsBytes(bytes, flush: true);
+              await temporary.rename(destination);
+            } catch (_) {
+              if (await temporary.exists()) await temporary.delete();
+              rethrow;
+            }
+          }
           break;
         case 'files':
           await _pickFiles(mode: SourceAddMode.fromArguments(args));
@@ -573,6 +748,10 @@ class PlayerSession extends ChangeNotifier with WindowListener {
         case 'remove':
           await owner!.remove((args['index'] as num).toInt());
           break;
+        case 'removeIndices':
+          await owner!.removeIndices((args['indices'] as List).cast<int>(),
+              expectedPaths: (args['paths'] as List?)?.cast<String>());
+          break;
         case 'reorder':
           await owner!.reorder(
               (args['old'] as num).toInt(), (args['new'] as num).toInt());
@@ -606,6 +785,10 @@ class PlayerSession extends ChangeNotifier with WindowListener {
         case 'playlistHeight':
           owner!.setPlaylistHeight((args['value'] as num).toDouble());
           break;
+        case 'playlistSize':
+          owner!.setPlaylistSize((args['width'] as num).toDouble(),
+              (args['height'] as num).toDouble());
+          break;
         case 'eq':
           await owner!.setEqualizer(
               enabled: args['enabled'] as bool?,
@@ -626,6 +809,10 @@ class PlayerSession extends ChangeNotifier with WindowListener {
           break;
         case 'dismiss':
           owner!.dismissError();
+          break;
+        case 'lastError':
+          final message = owner!.latestError;
+          if (message != null) await onShowMessage?.call(message);
           break;
         case 'attach':
           await attachPanels();
@@ -696,6 +883,9 @@ class PlayerSession extends ChangeNotifier with WindowListener {
         menus.MenuItem(
             label: 'Stream hozzáadása / Add stream...',
             onClick: (_) => command('stream')),
+        menus.MenuItem(
+            label: 'Open playlist (M3U / M3U8 / PLS)...',
+            onClick: (_) => command('loadPlaylist')),
       ]);
 
   Future<void> openSourceMenu() async {
@@ -716,6 +906,9 @@ class PlayerSession extends ChangeNotifier with WindowListener {
         menus.MenuItem(label: label, onClick: (_) => command(op, args));
     return menus.Menu(items: [
       ...buildSourceMenu().items!,
+      item('Save playlist (M3U8 / M3U / PLS)...', 'savePlaylist'),
+      if (data['latestError'] != null)
+        item('Last error details...', 'lastError'),
       menus.MenuItem.separator(),
       menus.MenuItem.submenu(
           label: 'Transition between tracks',
@@ -824,6 +1017,7 @@ class PlayerSession extends ChangeNotifier with WindowListener {
     _disposed = true;
     _moveTimer?.cancel();
     _resizeTimer?.cancel();
+    _skinErrorTimer?.cancel();
     owner?.removeListener(_ownerChanged);
     if (desktop) windowManager.removeListener(this);
     super.dispose();

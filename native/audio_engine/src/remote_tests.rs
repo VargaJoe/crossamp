@@ -280,6 +280,11 @@ fn remote_fixture_failed_successor_identity_allows_next() {
         assert!(view.error.is_some());
         assert_eq!(view.path, bad, "failure belongs to actual successor {mode}");
         assert_eq!(
+            view.input_format,
+            Default::default(),
+            "failed successor cannot retain the preceding input format"
+        );
+        assert_eq!(
             queue.select_manual(&view.path, false, &mut 1),
             Some(good.clone())
         );

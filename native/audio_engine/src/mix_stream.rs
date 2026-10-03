@@ -244,6 +244,7 @@ impl Deck {
 fn open(path: String, trim: bool, shared: &Shared) -> Result<Deck> {
     let mut decoder = crate::player::open_decoder(&path)?;
     let remote = decoder.remote_state();
+    let input_format = decoder.input_format();
     decoder.cancel_on(shared.shutdown.clone());
     let duration_ms = decoder
         .total_duration()
@@ -253,6 +254,7 @@ fn open(path: String, trim: bool, shared: &Shared) -> Result<Deck> {
         path,
         duration_ms,
         remote,
+        input_format,
         position: AtomicU64::new(0),
         reserved_end: AtomicU64::new(0),
         playable_start: AtomicU64::new(0),

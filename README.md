@@ -14,11 +14,13 @@ Current feature status and open acceptance work: [Implementation roadmap](docs/i
 - Real PCM spectrum: 20 bars with peak hold, skin `viscolor.txt` colors, click to toggle, clearing on pause/stop.
 - File/folder import, queue reorder/remove, shuffle/repeat and saved queue/preferences. Startup never autoplays.
 - Choose replacement and play, append and play, or append while keeping playback for files, folders and streams; see [source addition modes](docs/source-addition-modes.md).
-- Pre-load title, artist, album and duration extraction with filename fallback; the playlist window keeps a fixed logical width and can be resized vertically.
+- Keyboard/range/multiple playlist selection and batch deletion; resize the playlist width and height from its bottom-right grip.
+- Winamp M3U/M3U8/PLS import/export preserving repeated entries, real stereo balance and input bitrate/sample-rate/channel indicators. See [classic workflow](docs/classic-workflow.md) and [playlist format rules](docs/playlist-formats.md).
+- Pre-load title, artist, album and duration extraction with filename fallback.
 - Named EQ presets through the EQ window's **PRESETS** menu, including built-in Flat plus save, replace and delete.
 - Original, Crossfade and Beat-synced crossfade modes in **Player menu → Transition between tracks**. Crossfade at 5 seconds is the default; Auto (sustained quiet ending) and manual 1/2/3/5/8/10-second settings persist, and the track-title tooltip explains uncertain-beat fallback.
 
-Windows is the validation target for this milestone. Linux runner support is implemented but not validated on Linux. Android and macOS are not validated. Technical gapless playback and radio-style transitions are implemented; [gapless evidence and codec limits](docs/gapless-playback.md) distinguish inserted silence from source padding. See the [playback transitions handoff](docs/playback-transitions.md) for silence removal, overlap, beat synchronization and current validation evidence. Physical music listening and broader performance qualification remain pending. Modern Winamp skins (`.wal`), saved playlist documents, streaming services and AI features remain future work. Compatibility is checked against six local classic skins; arbitrary skin compatibility is not guaranteed.
+Windows is the validation target for this milestone. Linux runner support is implemented but not validated on Linux. Android and macOS are not validated. Technical gapless playback and radio-style transitions are implemented; [gapless evidence and codec limits](docs/gapless-playback.md) distinguish inserted silence from source padding. See the [playback transitions handoff](docs/playback-transitions.md) for silence removal, overlap, beat synchronization and current validation evidence. Physical music listening and broader performance qualification remain pending. Modern Winamp skins (`.wal`), account-based streaming services and AI features remain future work. Compatibility is checked against six local classic skins; arbitrary skin compatibility is not guaranteed.
 
 ## Build
 

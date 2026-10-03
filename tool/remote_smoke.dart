@@ -5,6 +5,8 @@ import 'package:cross_amp/main.dart' as app;
 import 'package:cross_amp/services/player_controller.dart';
 import 'package:cross_amp/src/rust/api/player.dart' as native;
 import 'package:path/path.dart' as p;
+import 'package:flutter/services.dart';
+import 'package:cross_amp/services/playlist_codec.dart';
 
 /// Muted production Windows AOT/bridge/device smoke, with a fixture server.
 Future<void> main(List<String> arguments) async {
@@ -156,6 +158,13 @@ Future<void> main(List<String> arguments) async {
     if (model.tracks.length != 1 || model.playback.path != local) {
       throw StateError('Replace-and-play retained old queue items');
     }
+    report['localSourceInfo'] = {
+      'sampleRate': model.playback.sampleRate,
+      'channels': model.playback.channels
+    };
+    if (model.playback.sampleRate != 44100 || model.playback.channels != 2) {
+      throw StateError('Local source information reports the mixer format');
+    }
     await model.stop();
     await model.clear();
     await model.addSource(MediaSource.remote('$base/radio'),
@@ -163,6 +172,102 @@ Future<void> main(List<String> arguments) async {
     if (model.playback.status != 'stopped' || model.currentIndex != -1) {
       throw StateError('Appending to an empty queue started playback');
     }
+    // Winamp documents contain locators; only our runtime queue wraps each
+    // occurrence with a stable identity so repeated songs navigate separately.
+    const codec = PlaylistCodec();
+    final entries = [
+      for (var i = 0; i < 2; i++)
+        TrackItem.fromSource(
+            MediaSource.remote('$base/tone.mp3', kind: SourceKind.httpMedia),
+            'Árvíztűrő $i',
+            6000),
+      TrackItem.fromSource(MediaSource.remote('$base/radio'), 'Rádió'),
+    ];
+    for (final extension in ['m3u', 'm3u8', 'pls']) {
+      final path = p.join(importFolder.path, 'winamp.$extension');
+      await File(path)
+          .writeAsBytes(codec.encode(entries, destinationPath: path));
+      final read = await codec.read(File(path));
+      if (read.length != 3 ||
+          read[0].locator != read[1].locator ||
+          !read[2].source.isLive ||
+          read[0].title != entries[0].title) {
+        throw StateError(
+            'Winamp $extension roundtrip lost entries or metadata');
+      }
+    }
+    await model.setTransition(mode: TransitionMode.original);
+    await model.importTracks(entries, mode: SourceAddMode.replaceAndPlay);
+    await waitFor((s) => s.positionMs > 300 && s.sampleRate != null);
+    report['sourceInfo'] = {
+      'sampleRate': model.playback.sampleRate,
+      'channels': model.playback.channels,
+      'bitrateKbps': model.playback.bitrateKbps
+    };
+    if (model.playback.sampleRate != 48000 ||
+        model.playback.channels != 2 ||
+        model.playback.bitrateKbps == null) {
+      throw StateError(
+          'Remote input source information missing or mixer format reported');
+    }
+    await model.setBalance(-1);
+    await model.setEqualizer(enabled: true, preampDb: -3);
+    if (model.playback.balance != -1) {
+      throw StateError('Balance lost on EQ update');
+    }
+    await model.setBalance(1);
+    if (model.playback.balance != 1) {
+      throw StateError('Balance did not reach native bridge');
+    }
+    await model.setBalance(0);
+    final firstOccurrence = model.playback.path;
+    await model.next();
+    await waitFor((s) => model.currentIndex == 1 && s.positionMs > 200);
+    if (model.playback.path == firstOccurrence) {
+      throw StateError('Duplicate occurrence did not navigate');
+    }
+    final retained = model.playback;
+    await model.removeIndices([0, 2]);
+    if (model.tracks.length != 1 ||
+        model.playback.path != retained.path ||
+        model.playback.status != 'playing') {
+      throw StateError('Batch deletion interrupted retained source');
+    }
+    await model.stop();
+    model.setPlaylistSize(420, 320);
+    await Future<void>.delayed(const Duration(milliseconds: 350));
+    final panel = session.panels['playlist'];
+    final bounds = await panel?.invokeMethod<Map>('bounds');
+    if (bounds == null || bounds['w'] != 420 || bounds['h'] != 320) {
+      throw StateError('Playlist dimensions did not reach native window');
+    }
+    final ownership = await const MethodChannel('crossamp/lifecycle')
+        .invokeMapMethod<String, dynamic>('ownedWindowInfo');
+    if (ownership == null || (ownership['visible'] as int) < 1) {
+      throw StateError('Auxiliary window is not owned by main');
+    }
+    report['ownedWindows'] = ownership;
+    // Create EQ while a dialog is opening: late child startup must stay hidden
+    // and use the retained main frame, rather than the expanded dialog bounds.
+    model.setPanel('equalizer', true);
+    await session.withReadableDialog(() async {
+      await Future<void>.delayed(const Duration(seconds: 1));
+      final hidden = await const MethodChannel('crossamp/lifecycle')
+          .invokeMapMethod<String, dynamic>('ownedWindowInfo');
+      report['ownedWindowsDuringDialog'] = hidden;
+      if (hidden?['visible'] != 0) {
+        throw StateError('Owned panels cover readable dialog');
+      }
+    });
+    final restored = await const MethodChannel('crossamp/lifecycle')
+        .invokeMapMethod<String, dynamic>('ownedWindowInfo');
+    report['ownedWindowsAfterDialog'] = restored;
+    if (restored == null ||
+        restored['visible'] != restored['total'] ||
+        (restored['visible'] as int) < 2) {
+      throw StateError('Readable dialog lost auxiliary windows');
+    }
+    model.setPanel('equalizer', false);
     report['passed'] = true;
     report['checks'] = [
       'mixed local/HTTP/live queue',
@@ -175,7 +280,12 @@ Future<void> main(List<String> arguments) async {
       'append preserves playing, paused, stopped and empty queue',
       'folder append preserves paused live playback',
       'append-and-play selects the new source',
-      'replace-and-play replaces the queue'
+      'replace-and-play replaces the queue',
+      'Winamp M3U/M3U8/PLS Unicode roundtrip',
+      'duplicate occurrence playback and next',
+      'native balance and genuine input source information',
+      'batch deletion preserves active source',
+      'native playlist width/height and owned window group'
     ];
   } catch (error, stack) {
     report['error'] = '$error';

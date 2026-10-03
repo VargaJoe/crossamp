@@ -143,8 +143,10 @@ Recursive folder/file import, pre-load tag metadata and durations, variable play
 | 5.6 | Previous/next navigation | ✅ |
 | 5.7 | Persist/restore queue without startup autoplay | ✅ |
 | 5.8 | Populate duration and tag metadata for every imported track, before loading | ✅ |
-| 5.9 | Resizable playlist height | ✅ |
+| 5.9 | Resizable playlist width and height | ✅ |
 | 5.10 | Benchmark 1000-file scan against 5-second target | ✅ 389 ms Windows Release smoke |
+
+October 3 follow-up: keyboard/multiple selection, atomic batch removal, M3U/M3U8/PLS document import/export with repeated occurrences, real balance/input indicators, readable expiring errors and Windows owned-panel restoration are implemented. See [classic workflow and Winamp research](classic-workflow.md) and [playlist format compatibility](playlist-formats.md).
 
 ### Story 06 – Gapless Playback & 10-Band Equalizer
 

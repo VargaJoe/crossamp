@@ -80,8 +80,13 @@ pub(crate) struct Queue {
 impl Queue {
     pub fn next_is_remote(&self, current: &str, random: u64) -> bool {
         let mut probe = random;
-        self.select(current, false, &mut probe)
-            .is_some_and(|p| p.starts_with("crossamp-http:") || p.starts_with("crossamp-live:"))
+        self.select(current, false, &mut probe).is_some_and(|p| {
+            matches!(
+                crate::media_source::MediaSource::parse(&p),
+                Ok(crate::media_source::MediaSource::HttpMedia(_)
+                    | crate::media_source::MediaSource::LiveStream(_))
+            )
+        })
     }
     pub fn next_is_live(&self, current: &str, random: u64) -> bool {
         let mut probe = random;
@@ -123,6 +128,7 @@ pub(crate) struct Track {
     pub path: String,
     pub duration_ms: u64,
     pub remote: Option<Arc<crate::remote::RemoteState>>,
+    pub input_format: crate::metadata::InputFormat,
     pub position: AtomicU64,
     reserved_end: AtomicU64,
     playable_start: AtomicU64,
@@ -179,6 +185,7 @@ pub(crate) struct View {
     pub transition_outgoing_path: String,
     pub transition_incoming_path: String,
     pub transition_notice: Option<String>,
+    pub input_format: crate::metadata::InputFormat,
 }
 impl Control {
     pub fn set_paused(&self, paused: bool) {
@@ -204,6 +211,11 @@ impl Control {
             None
         };
         View {
+            input_format: if failed.is_some() {
+                Default::default()
+            } else {
+                current.input_format()
+            },
             path: failed.cloned().unwrap_or_else(|| current.path.clone()),
             duration_ms: if failed.is_some() {
                 0
@@ -303,6 +315,12 @@ pub(crate) struct Stream {
     worker: std::thread::Thread,
 }
 impl Track {
+    pub fn input_format(&self) -> crate::metadata::InputFormat {
+        self.remote
+            .as_ref()
+            .map(|remote| remote.input_format())
+            .unwrap_or(self.input_format)
+    }
     pub fn duration(&self) -> u64 {
         self.remote
             .as_ref()
@@ -360,10 +378,12 @@ impl Stream {
                 .context("This audio file could not seek to the requested position")?;
         }
         let remote = decoder.remote_state();
+        let input_format = decoder.input_format();
         let track = Arc::new(Track {
             path: path.into(),
             duration_ms,
             remote: remote.clone(),
+            input_format,
             position: AtomicU64::new(position_ms * u64::from(RATE * u32::from(CHANNELS)) / 1000),
             reserved_end: AtomicU64::new(position_ms * 96),
             playable_start: AtomicU64::new(position_ms * 96),
@@ -391,14 +411,13 @@ impl Stream {
             before_mix: Mutex::new(None),
         });
         let remote_preparation = remote.is_some()
-            || shared
-                .state
-                .lock()
-                .unwrap()
-                .queue
-                .paths
-                .iter()
-                .any(|p| p.starts_with("crossamp-http:") || p.starts_with("crossamp-live:"));
+            || shared.state.lock().unwrap().queue.paths.iter().any(|p| {
+                matches!(
+                    crate::media_source::MediaSource::parse(p),
+                    Ok(crate::media_source::MediaSource::HttpMedia(_)
+                        | crate::media_source::MediaSource::LiveStream(_))
+                )
+            });
         decoder.cancel_on(shared.shutdown.clone());
         let (ready_tx, ready_rx) = mpsc::channel();
         let worker_shared = shared.clone();
@@ -511,6 +530,7 @@ fn produce(shared: Arc<Shared>, mut track: Arc<Track>, source: Audio, ready: mps
             let prepared = next.as_ref().map(|path| {
                 crate::player::open_decoder(path).map(|mut decoder| {
                     let remote = decoder.remote_state();
+                    let input_format = decoder.input_format();
                     decoder.cancel_on(shared.shutdown.clone());
                     let duration_ms = decoder
                         .total_duration()
@@ -521,6 +541,7 @@ fn produce(shared: Arc<Shared>, mut track: Arc<Track>, source: Audio, ready: mps
                             path: path.clone(),
                             duration_ms,
                             remote,
+                            input_format,
                             position: AtomicU64::new(0),
                             reserved_end: AtomicU64::new(0),
                             playable_start: AtomicU64::new(0),

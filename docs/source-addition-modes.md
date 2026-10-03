@@ -75,3 +75,5 @@ layers. Strict diff review caught and fixed the per-item probe-error case above.
 
 The HTTP/ICY/HLS URLs and reproducible fixture server are documented in
 [remote media sources](remote-media-sources.md).
+
+Winamp playlist document import now offers the same three modes. Documents preserve repeated entries via unique runtime occurrence IDs; direct file/folder/URL additions retain source deduplication. See [classic workflow](classic-workflow.md) and [playlist formats](playlist-formats.md).

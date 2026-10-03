@@ -39,7 +39,8 @@ void main() {
   const labels = [
     'Open audio files...  Ctrl+O',
     'Add music folder...',
-    'Stream hozzáadása / Add stream...'
+    'Stream hozzáadása / Add stream...',
+    'Open playlist (M3U / M3U8 / PLS)...'
   ];
 
   testWidgets('full and shaded Open offer all sources before any file picker',
@@ -59,10 +60,10 @@ void main() {
         await tester
             .pumpWidget(MaterialApp(home: MainWindowPage(session: session)));
         await tester.pump();
-        for (final choice in [0, 1, 2]) {
+        for (final choice in [0, 1, 2, 3]) {
           opened = null;
           await tester
-              .tap(find.byTooltip('Open media: files, folder or stream'));
+              .tap(find.byTooltip('Open media: files, folder, stream or playlist'));
           await tester.pump();
           expect(session.selected, isEmpty);
           final items = (opened!['menu'] as Map)['items'] as List;
@@ -75,14 +76,14 @@ void main() {
               (_) {});
           await tester.pump();
           expect(
-              session.selected.single, ['files', 'folder', 'stream'][choice]);
+              session.selected.single, ['files', 'folder', 'stream', 'loadPlaylist'][choice]);
           session.selected.clear();
         }
         expect(tester.takeException(), isNull);
         await tester.pumpWidget(const SizedBox());
       }
       expect(
-          session.buildMenu().items!.take(3).map((item) => item.label), labels);
+          session.buildMenu().items!.take(4).map((item) => item.label), labels);
     } finally {
       messenger.setMockMethodCallHandler(channel, null);
       session.dispose();
@@ -122,7 +123,7 @@ void main() {
       await tester
           .pumpWidget(MaterialApp(home: MainWindowPage(session: session)));
       await tester.pump();
-      await tester.tap(find.byTooltip('Open media: files, folder or stream'));
+      await tester.tap(find.byTooltip('Open media: files, folder, stream or playlist'));
       await tester.pump();
       await tester.pump(const Duration(milliseconds: 300));
       expect(find.byType(SimpleDialog), findsOneWidget);
@@ -137,7 +138,7 @@ void main() {
           of: find.byType(SimpleDialog), matching: find.text(labels.last)));
       await tester.pump();
       await tester.pump(const Duration(milliseconds: 300));
-      expect(session.selected, ['stream']);
+      expect(session.selected, ['loadPlaylist']);
       await tester.pumpWidget(const SizedBox());
       expect(session.onChooseSource, isNull);
     } finally {

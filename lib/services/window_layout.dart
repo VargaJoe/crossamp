@@ -4,6 +4,15 @@ const double classicPanelWidth = 275;
 const double classicPanelHeight = 116;
 const double defaultPlaylistHeight = 232;
 const double maximumPlaylistHeight = 8192;
+const double maximumPlaylistWidth = 8192;
+
+double normalizePlaylistWidth(Object? value) {
+  if (value is! num || !value.toDouble().isFinite) return classicPanelWidth;
+  return value
+      .toDouble()
+      .clamp(classicPanelWidth, maximumPlaylistWidth)
+      .roundToDouble();
+}
 
 /// Playlist height is persisted in logical pixels so 1x/2x skin scaling can
 /// change without changing the user's chosen number of visible rows.

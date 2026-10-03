@@ -1,6 +1,6 @@
 # Remote media sources
 
-Windows source playback adds `LocalFile`, `HttpMedia` and `LiveStream` to one editable playback queue. The player's **Open media** button first offers **Open audio files**, **Add music folder**, or **Stream hozzáadása / Add stream…**; the player menu provides the same actions. An empty queue's Play button also offers this source chooser. The queue's ADD menu provides the stream action too. Choose HTTP media for finite files and Live radio / HLS for a station or live playlist. The Windows file dialog's `Files (*.mp3, *.flac, *.wav, *.ogg)` dropdown filters local formats; enter URLs in CrossAmp's Add stream dialog. `icy://` input is normalized to HTTP; ICY metadata is removed by the decoder, not played as audio. Existing queue session restoration understands both typed sources and legacy local paths; no playlist document creation, save/load, M3U import/export or account/provider integration was added.
+Windows source playback adds `LocalFile`, `HttpMedia` and `LiveStream` to one editable playback queue. The player's **Open media** button first offers **Open audio files**, **Add music folder**, **Open playlist**, or **Stream hozzáadása / Add stream…**; the player menu provides the same actions. An empty queue's Play button also offers this source chooser. The queue's ADD menu provides the stream action too. Choose HTTP media for finite files and Live radio / HLS for a station or live playlist. The Windows file dialog's `Files (*.mp3, *.flac, *.wav, *.ogg)` dropdown filters local formats; enter URLs in CrossAmp's Add stream dialog. `icy://` input is normalized to HTTP; ICY metadata is removed by the decoder, not played as audio. Existing queue session restoration understands both typed sources and legacy local paths; the initial remote slice excluded playlist documents. Joe explicitly added Winamp M3U/M3U8/PLS import/export on October 3; see [classic workflow](classic-workflow.md) and [playlist formats](playlist-formats.md). Account/provider integration remains deferred.
 
 ## Architecture decision
 
@@ -51,6 +51,13 @@ These rows describe actual fixture decoding and source control, not a claim abou
 Other codecs/containers, adaptive multi-rendition HLS, encrypted HLS, DRM, authenticated services and long-duration public-station reliability are not qualified by this matrix. Public music listening remains Joe's acceptance check; automated device runs are muted. ICY station-title display is not added; the UI uses a safe source title.
 
 ## Reproduce validation
+
+Classic workflow and playlist interoperability follow-up on 2026-10-03:
+190 Flutter tests, clean analysis, 112 Rust workspace tests and 12 HTTP + 12
+HTTPS fixture tests passed. The Windows Release AOT smoke also verifies native
+balance/input information, repeated imported occurrences, batch removal, two-axis
+playlist size and dialog/owned-panel lifecycle. See
+[the final validation and manual acceptance checklist](classic-workflow.md).
 
 Validation on 2026-09-30: Flutter analysis found no issues and all 66 Flutter tests passed. The Rust workspace passed 103 tests (87 audio, 15 skin, 1 AI); opt-in tests are qualified separately. The network runner passed 10 tests on HTTP and 10 on trusted HTTPS, including untrusted-certificate rejection. Clippy completed with existing bridge/style/test warnings. The Windows Release AOT smoke passed the real bridge/device/EQ path and measured stalled Stop at 0 ms with millisecond resolution; the normal Release application was restored. Rust formatting and fixture/script syntax checks passed. A strict diff and source-secret review found no remaining blockers.
 

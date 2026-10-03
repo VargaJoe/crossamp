@@ -12,6 +12,13 @@ pub struct PlayerSnapshot {
     pub position_ms: u64,
     /// Linear gain from 0 (mute) to 1 (full volume).
     pub volume: f64,
+    /// Stereo attenuation: -1 is left, 0 preserves both channels, 1 is right.
+    pub balance: f64,
+    /// Original input format, before resampling/downmixing; unknown is None.
+    pub sample_rate: Option<u32>,
+    pub channels: Option<u32>,
+    /// Input stream bitrate, or the local file's average encoded bitrate.
+    pub bitrate_kbps: Option<u32>,
     /// stopped, playing, paused, or ended.
     pub status: String,
     pub error: Option<String>,
@@ -54,6 +61,10 @@ pub fn player_seek(position_ms: u64) -> Result<PlayerSnapshot> {
 
 pub fn player_set_volume(volume: f64) -> Result<PlayerSnapshot> {
     engine::request(engine::Command::Volume(volume))
+}
+
+pub fn player_set_balance(balance: f64) -> Result<PlayerSnapshot> {
+    engine::request(engine::Command::Balance(balance))
 }
 
 pub fn player_snapshot() -> Result<PlayerSnapshot> {

@@ -4,7 +4,7 @@ use anyhow::{Context, Result};
 use rodio::{source::SeekError, Source};
 use std::{
     collections::VecDeque,
-    io::{BufRead, BufReader, Read},
+    io::Read,
     path::PathBuf,
     process::{Child, Command, Stdio},
     sync::{
@@ -22,6 +22,8 @@ pub(crate) struct RemoteState {
     pub duration_ms: AtomicU64,
     pub live: bool,
     pub error: Mutex<Option<String>>,
+    format: Mutex<crate::metadata::InputFormat>,
+    generation: AtomicU64,
 }
 impl RemoteState {
     pub fn is_live(&self) -> bool {
@@ -29,6 +31,9 @@ impl RemoteState {
     }
     pub fn error(&self) -> Option<String> {
         self.error.lock().ok().and_then(|e| e.clone())
+    }
+    pub fn input_format(&self) -> crate::metadata::InputFormat {
+        self.format.lock().map(|format| *format).unwrap_or_default()
     }
 }
 
@@ -121,6 +126,135 @@ fn duration(line: &str) -> Option<u64> {
     (seconds.is_finite() && seconds > 0.).then_some((seconds * 1000.) as u64)
 }
 
+#[derive(Default)]
+struct InputTelemetry {
+    in_input: bool,
+    audio_stream: Option<String>,
+}
+impl InputTelemetry {
+    fn consume(&mut self, line: &str, state: &RemoteState, generation: u64) {
+        let mut format_slot = state.format.lock().unwrap();
+        if state.generation.load(Ordering::Acquire) != generation {
+            return;
+        }
+        let line = line.trim();
+        if line.starts_with("Input #0,") {
+            self.in_input = true;
+            self.audio_stream = None;
+        } else if line.starts_with("Output #") || line.starts_with("Input #") {
+            self.in_input = false;
+        }
+        if !self.in_input {
+            return;
+        }
+        if !state.live {
+            if let Some(ms) = duration(line) {
+                state.duration_ms.store(ms, Ordering::Release);
+            }
+        }
+        let Some((stream, audio)) = line
+            .strip_prefix("Stream #0:")
+            .and_then(|line| line.split_once(": Audio: "))
+        else {
+            return;
+        };
+        // -map 0:a:0 selects the first input audio stream, not stream index 0
+        // (which can be video). Ignore all output/resampled PCM descriptions.
+        if self
+            .audio_stream
+            .as_ref()
+            .is_some_and(|selected| selected != stream)
+        {
+            return;
+        }
+        self.audio_stream.get_or_insert_with(|| stream.into());
+        let mut format = crate::metadata::InputFormat::default();
+        for field in audio.split(',').map(str::trim) {
+            if let Some(rate) = field
+                .strip_suffix(" Hz")
+                .and_then(|rate| rate.parse::<u32>().ok())
+                .filter(|rate| *rate > 0)
+            {
+                format.sample_rate = Some(rate);
+            } else if let Some(bitrate) = field
+                .strip_suffix(" kb/s")
+                .and_then(|rate| rate.parse::<f64>().ok())
+                .filter(|rate| rate.is_finite() && *rate > 0. && *rate <= u32::MAX as f64)
+            {
+                format.bitrate_kbps = Some(bitrate.round() as u32).filter(|rate| *rate > 0);
+            } else if let Some(channels) = input_channels(field) {
+                format.channels = Some(channels);
+            }
+        }
+        *format_slot = format;
+    }
+}
+fn input_channels(field: &str) -> Option<u32> {
+    match field {
+        "mono" => Some(1),
+        "stereo" | "downmix" => Some(2),
+        "quad" | "quad(side)" => Some(4),
+        "hexagonal" => Some(6),
+        "octagonal" => Some(8),
+        _ => {
+            let count = field
+                .split_once(" channels")
+                .and_then(|(number, _)| number.parse::<u32>().ok())
+                .or_else(|| {
+                    let layout = field.split('(').next()?;
+                    let (main, lfe) = layout.split_once('.')?;
+                    main.parse::<u32>()
+                        .ok()?
+                        .checked_add(lfe.parse::<u32>().ok()?)
+                });
+            count.filter(|count| (1..=64).contains(count))
+        }
+    }
+}
+
+fn read_input_telemetry(
+    mut stderr: impl Read,
+    state: &RemoteState,
+    generation: u64,
+    cancelled: &AtomicBool,
+) {
+    const MAX_LINE: usize = 8192;
+    let mut parser = InputTelemetry::default();
+    let mut bytes = [0u8; 2048];
+    let mut line = Vec::new();
+    let mut oversized = false;
+    while let Ok(count) = stderr.read(&mut bytes) {
+        if count == 0
+            || cancelled.load(Ordering::Acquire)
+            || state.generation.load(Ordering::Acquire) != generation
+        {
+            break;
+        }
+        for byte in &bytes[..count] {
+            if *byte == b'\n' || *byte == b'\r' {
+                if !oversized {
+                    // Raw stderr can contain signed URLs and proxy capabilities.
+                    // Consume only numeric input telemetry; never retain/log it.
+                    parser.consume(&String::from_utf8_lossy(&line), state, generation);
+                }
+                line.clear();
+                oversized = false;
+            } else if line.len() < MAX_LINE && !oversized {
+                line.push(*byte);
+            } else {
+                oversized = true;
+                line.clear();
+            }
+        }
+    }
+    if !oversized
+        && !cancelled.load(Ordering::Acquire)
+        && state.generation.load(Ordering::Acquire) == generation
+    {
+        parser.consume(&String::from_utf8_lossy(&line), state, generation);
+    }
+}
+
 impl RemoteDecoder {
     pub fn open_with_state(
         url: String,
@@ -140,6 +274,11 @@ impl RemoteDecoder {
     }
     fn start(url: String, state: Arc<RemoteState>, position: Duration) -> Result<Self> {
         *state.error.lock().unwrap() = None;
+        let generation = state
+            .generation
+            .fetch_add(1, Ordering::AcqRel)
+            .wrapping_add(1);
+        *state.format.lock().unwrap() = Default::default();
         let cancelled = Arc::new(AtomicBool::new(false));
         let transport = crate::media_transport::Transport::start(&url, cancelled.clone())?;
         let mut child = command(transport.url(), position).spawn()
@@ -149,17 +288,9 @@ impl RemoteDecoder {
         let child = Arc::new(Mutex::new(child));
         let (sender, receiver) = mpsc::sync_channel(4); // <= 64 KiB PCM, plus decoder block.
         let telemetry = state.clone();
+        let telemetry_cancelled = cancelled.clone();
         std::thread::spawn(move || {
-            for line in BufReader::new(stderr)
-                .lines()
-                .map_while(std::result::Result::ok)
-            {
-                if !telemetry.live {
-                    if let Some(ms) = duration(&line) {
-                        telemetry.duration_ms.store(ms, Ordering::Release);
-                    }
-                }
-            }
+            read_input_telemetry(stderr, &telemetry, generation, &telemetry_cancelled);
         });
         let process_cancelled = cancelled.clone();
         let process = child.clone();
@@ -340,6 +471,81 @@ mod tests {
             Some(3723450)
         );
         assert_eq!(duration("  Duration: N/A, start: 0"), None);
+    }
+    #[test]
+    fn input_telemetry_ignores_output_normalization_and_unselected_streams() {
+        let state = RemoteState::default();
+        let log = b"Input #0, matroska, from 'http://localhost/private?token=secret':\n  Duration: 00:00:06.00, start: 0.000, bitrate: 800 kb/s\n  Stream #0:0: Video: h264, 1920x1080\n  Stream #0:1(eng): Audio: mp3 (mp3float), 44100 Hz, mono, fltp, 128 kb/s\n  Stream #0:2: Audio: aac, 96000 Hz, 5.1, fltp, 320 kb/s\nOutput #0, f32le, to 'pipe:1':\n  Stream #0:0: Audio: pcm_f32le, 48000 Hz, stereo, flt, 3072 kb/s\n";
+        read_input_telemetry(&log[..], &state, 0, &AtomicBool::new(false));
+        assert_eq!(
+            state.input_format(),
+            crate::metadata::InputFormat {
+                sample_rate: Some(44_100),
+                channels: Some(1),
+                bitrate_kbps: Some(128)
+            }
+        );
+        assert_eq!(state.duration_ms.load(Ordering::Acquire), 6000);
+        assert_eq!(state.error(), None);
+    }
+    #[test]
+    fn telemetry_updates_input_and_keeps_unknown_fields_unknown() {
+        let state = RemoteState {
+            live: true,
+            ..Default::default()
+        };
+        let mut parser = InputTelemetry::default();
+        parser.consume("Input #0, hls, from 'private':", &state, 0);
+        parser.consume(
+            "Stream #0:0: Audio: aac, 32000 Hz, 5.1(side), fltp, 192 kb/s",
+            &state,
+            0,
+        );
+        assert_eq!(state.input_format().channels, Some(6));
+        parser.consume("Stream #0:0: Audio: aac, 44100 Hz, stereo, fltp", &state, 0);
+        assert_eq!(
+            state.input_format(),
+            crate::metadata::InputFormat {
+                sample_rate: Some(44_100),
+                channels: Some(2),
+                bitrate_kbps: None
+            }
+        );
+        parser.consume("Duration: 00:00:06.00, start: 0", &state, 0);
+        assert_eq!(state.duration_ms.load(Ordering::Acquire), 0);
+        state.generation.store(1, Ordering::Release);
+        parser.consume(
+            "Stream #0:0: Audio: aac, 96000 Hz, 7.1, fltp, 512 kb/s",
+            &state,
+            0,
+        );
+        assert_eq!(
+            state.input_format().sample_rate,
+            Some(44_100),
+            "obsolete stderr cannot overwrite a restarted decoder"
+        );
+    }
+    #[test]
+    fn telemetry_bounds_lines_and_cancels_without_storing_raw_errors() {
+        let state = RemoteState::default();
+        let mut log = b"Input #0, mp3, from 'private':\n".to_vec();
+        log.extend(vec![b'x'; 20_000]);
+        log.extend(b"\nStream #0:0: Audio: mp3, 22050 Hz, mono, fltp, 64 kb/s\n");
+        read_input_telemetry(&log[..], &state, 0, &AtomicBool::new(false));
+        assert_eq!(state.input_format().sample_rate, Some(22_050));
+        let cancelled = RemoteState::default();
+        read_input_telemetry(&log[..], &cancelled, 0, &AtomicBool::new(true));
+        assert_eq!(cancelled.input_format(), Default::default());
+        assert_eq!(cancelled.error(), None);
+        for field in [
+            "0 channels",
+            "128 channels",
+            "unknown",
+            "NaN Hz",
+            "inf kb/s",
+        ] {
+            assert_eq!(input_channels(field), None);
+        }
     }
     #[test]
     #[ignore = "requires loopback fixture server and qualified FFmpeg"]

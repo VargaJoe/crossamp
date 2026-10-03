@@ -2,6 +2,7 @@
 
 #include <dwmapi.h>
 #include <optional>
+#include <string>
 #include <flutter/standard_method_codec.h>
 
 #include "flutter/generated_plugin_registrant.h"
@@ -18,6 +19,23 @@
 
 namespace {
 constexpr UINT kShutdownWindows = WM_APP + 51;
+HWND classicOwner = nullptr;
+struct OwnedWindowCounts { HWND owner; int total = 0; int visible = 0; };
+bool IsClassicPanel(HWND window, HWND owner) {
+  if (GetWindow(window, GW_OWNER) != owner) return false;
+  wchar_t class_name[128]{};
+  GetClassNameW(window, class_name, 128);
+  // Native menus/IME can also own hidden HWNDs; they are not classic panels.
+  return std::wstring(class_name) == L"FLUTTER_MULTI_WINDOW_WIN32_WINDOW";
+}
+BOOL CALLBACK CountOwnedWindow(HWND window, LPARAM context) {
+  auto* counts = reinterpret_cast<OwnedWindowCounts*>(context);
+  if (IsClassicPanel(window, counts->owner)) {
+    ++counts->total;
+    if (IsWindowVisible(window)) ++counts->visible;
+  }
+  return TRUE;
+}
 void ConfigureClassicWindow(HWND window) {
   // A hidden caption still imposes the system minimum caption height. Remove
   // the native frame so a classic 14-pixel windowshade can have its real size.
@@ -25,6 +43,14 @@ void ConfigureClassicWindow(HWND window) {
   SetWindowLongPtr(window, GWL_STYLE, style & ~(WS_CAPTION | WS_THICKFRAME));
   SetWindowPos(window, nullptr, 0, 0, 0, 0,
                SWP_NOMOVE | SWP_NOSIZE | SWP_NOZORDER | SWP_FRAMECHANGED);
+}
+BOOL CALLBACK RaiseOwnedWindow(HWND window, LPARAM owner) {
+  if (IsClassicPanel(window, reinterpret_cast<HWND>(owner)) && IsWindowVisible(window)) {
+    SetWindowPos(window, HWND_TOP, 0, 0, 0, 0,
+                 SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE);
+    RedrawWindow(window, nullptr, nullptr, RDW_INVALIDATE | RDW_ALLCHILDREN);
+  }
+  return TRUE;
 }
 }  // namespace
 
@@ -57,10 +83,20 @@ bool FlutterWindow::OnCreate() {
     if (call.method_name() == "shutdown") {
       result->Success();
       PostMessage(GetHandle(), kShutdownWindows, 0, 0);
+    } else if (call.method_name() == "raiseOwnedWindows") {
+      EnumWindows(RaiseOwnedWindow, reinterpret_cast<LPARAM>(GetHandle()));
+      result->Success();
+    } else if (call.method_name() == "ownedWindowInfo") {
+      OwnedWindowCounts counts{GetHandle()};
+      EnumWindows(CountOwnedWindow, reinterpret_cast<LPARAM>(&counts));
+      result->Success(flutter::EncodableMap{
+          {flutter::EncodableValue("total"), flutter::EncodableValue(counts.total)},
+          {flutter::EncodableValue("visible"), flutter::EncodableValue(counts.visible)}});
     } else {
       result->NotImplemented();
     }
   });
+  classicOwner = GetHandle();
   DesktopMultiWindowSetWindowCreatedCallback([](void* controller) {
     auto* view = reinterpret_cast<flutter::FlutterViewController*>(controller);
     // Register only services used by auxiliary engines. Native menus are
@@ -71,6 +107,9 @@ bool FlutterWindow::OnCreate() {
     DWORD squareCorners = DWMWCP_DONOTROUND;
     HWND window = GetAncestor(view->view()->GetNativeWindow(), GA_ROOT);
     ConfigureClassicWindow(window);
+    // Owned top-level windows follow the player through Alt+Tab/minimize and
+    // stay in its z-order group without becoming globally always-on-top.
+    SetWindowLongPtr(window, GWLP_HWNDPARENT, reinterpret_cast<LONG_PTR>(classicOwner));
     DwmSetWindowAttribute(window, DWMWA_WINDOW_CORNER_PREFERENCE,
                          &squareCorners, sizeof(squareCorners));
   });

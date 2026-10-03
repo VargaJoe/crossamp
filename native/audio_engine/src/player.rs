@@ -19,6 +19,7 @@ pub(crate) enum Command {
     Stop,
     Seek(u64),
     Volume(f64),
+    Balance(f64),
     Queue(crate::gapless::Queue),
     Transition(crate::gapless::TransitionConfig),
     Next,
@@ -74,6 +75,10 @@ impl Default for PlayerSnapshot {
             duration_ms: 0,
             position_ms: 0,
             volume: 0.75,
+            balance: 0.,
+            sample_rate: None,
+            channels: None,
+            bitrate_kbps: None,
             status: "stopped".into(),
             error: None,
             transition_mode: "original".into(),
@@ -210,10 +215,14 @@ impl Engine {
                 bands_db,
             } => {
                 let settings = EqSettings::validated(enabled, preamp_db, bands_db)?;
-                *self
+                let mut slot = self
                     .equalizer
                     .lock()
-                    .map_err(|_| anyhow!("Equalizer state is unavailable"))? = settings;
+                    .map_err(|_| anyhow!("Equalizer state is unavailable"))?;
+                *slot = EqSettings {
+                    balance: slot.balance,
+                    ..settings
+                };
             }
             Command::Volume(volume) => {
                 if !volume.is_finite() || !(0.0..=1.0).contains(&volume) {
@@ -223,6 +232,16 @@ impl Engine {
                 if let Some(player) = &self.player {
                     player.set_volume(volume as f32);
                 }
+            }
+            Command::Balance(balance) => {
+                if !balance.is_finite() || !(-1.0..=1.0).contains(&balance) {
+                    bail!("Balance must be a finite number between -1 and 1");
+                }
+                self.equalizer
+                    .lock()
+                    .map_err(|_| anyhow!("Audio settings are unavailable"))?
+                    .balance = balance;
+                self.snapshot.balance = balance;
             }
             Command::Transition(config) => {
                 self.transition = config.clone();
@@ -370,8 +389,19 @@ impl Engine {
             // captured paused view; a final in-flight half-frame is inaudible
             // UI progress. Queue removal must still be observed while paused.
             if self.snapshot.status == "paused" && !view.stopped && !source_replaced {
+                // Remote input telemetry can arrive while paused. Keep it tied
+                // to the frozen snapshot's source even if a final callback
+                // half-frame crossed the overlap midpoint after Pause.
+                if view.path == self.snapshot.path {
+                    self.snapshot.sample_rate = view.input_format.sample_rate;
+                    self.snapshot.channels = view.input_format.channels;
+                    self.snapshot.bitrate_kbps = view.input_format.bitrate_kbps;
+                }
                 return;
             }
+            self.snapshot.sample_rate = view.input_format.sample_rate;
+            self.snapshot.channels = view.input_format.channels;
+            self.snapshot.bitrate_kbps = view.input_format.bitrate_kbps;
             self.snapshot.transition_mode = view.transition_mode;
             self.snapshot.transition_phase = view.transition_phase;
             self.snapshot.transition_progress = view.transition_progress;
@@ -424,13 +454,17 @@ fn bounded_position(position: u64, duration: u64) -> u64 {
 }
 
 fn track_title(path: &str) -> String {
-    if let Ok(MediaSource::HttpMedia(url) | MediaSource::LiveStream(url)) = MediaSource::parse(path)
-    {
-        if let Ok(url) = url::Url::parse(&url) {
-            return url.host_str().unwrap_or("Remote audio").into();
+    let local = match MediaSource::parse(path) {
+        Ok(MediaSource::HttpMedia(url) | MediaSource::LiveStream(url)) => {
+            if let Ok(url) = url::Url::parse(&url) {
+                return url.host_str().unwrap_or("Remote audio").into();
+            }
+            return "Remote audio".into();
         }
-    }
-    Path::new(path)
+        Ok(MediaSource::LocalFile(local)) => local,
+        Err(_) => path.into(),
+    };
+    Path::new(&local)
         .file_stem()
         .unwrap_or_default()
         .to_string_lossy()
@@ -444,7 +478,7 @@ pub(crate) fn open_decoder_with_remote(
     path: &str,
     remote: Option<Arc<crate::remote::RemoteState>>,
 ) -> Result<AudioDecoder> {
-    match MediaSource::parse(path)? {
+    let local = match MediaSource::parse(path)? {
         MediaSource::HttpMedia(url) => {
             return Ok(AudioDecoder::Remote(
                 crate::remote::RemoteDecoder::open_with_state(url, false, remote)?,
@@ -455,9 +489,9 @@ pub(crate) fn open_decoder_with_remote(
                 crate::remote::RemoteDecoder::open_with_state(url, true, remote)?,
             ))
         }
-        MediaSource::LocalFile(_) => {}
-    }
-    let path = Path::new(path);
+        MediaSource::LocalFile(local) => local,
+    };
+    let path = Path::new(&local);
     if !path.is_absolute() {
         bail!("Choose an absolute local audio file path");
     }
@@ -480,7 +514,15 @@ pub(crate) fn open_decoder_with_remote(
     if decoder.channels().get() > 2 {
         bail!("Audio with more than two channels is not supported; use a mono or stereo file");
     }
-    Ok(AudioDecoder::Local(decoder))
+    let mut format = crate::metadata::input_format(&local);
+    // Decoder values are still the original local input, before UniformSourceIterator.
+    format
+        .sample_rate
+        .get_or_insert(decoder.sample_rate().get());
+    format
+        .channels
+        .get_or_insert(u32::from(decoder.channels().get()));
+    Ok(AudioDecoder::Local(decoder, format))
 }
 
 #[cfg(test)]
@@ -553,6 +595,171 @@ mod tests {
         assert_eq!(engine.execute(Command::Pause).unwrap().status, "stopped");
         assert_eq!(engine.execute(Command::Stop).unwrap().position_ms, 0);
         assert_eq!(engine.execute(Command::Volume(0.0)).unwrap().volume, 0.0);
+    }
+
+    #[test]
+    fn balance_validates_without_changing_transport_or_equalizer_state() {
+        let mut engine = Engine::default();
+        for balance in [f64::NAN, f64::INFINITY, -1.1, 1.1] {
+            let before = engine.snapshot.clone();
+            assert!(engine.execute(Command::Balance(balance)).is_err());
+            assert_eq!(engine.snapshot, before);
+            assert_eq!(engine.equalizer.lock().unwrap().balance, 0.);
+        }
+        assert_eq!(
+            engine.execute(Command::Balance(-0.5)).unwrap().balance,
+            -0.5
+        );
+        engine
+            .execute(Command::Equalizer {
+                enabled: true,
+                preamp_db: -6.,
+                bands_db: vec![0.; 10],
+            })
+            .unwrap();
+        assert_eq!(engine.equalizer.lock().unwrap().balance, -0.5);
+        assert_eq!(engine.execute(Command::Snapshot).unwrap().status, "stopped");
+    }
+
+    #[test]
+    fn occurrence_wrapped_local_decoder_reports_original_mono_format() {
+        let path = std::env::temp_dir().join(format!(
+            "crossamp-input-metadata-{}.wav",
+            std::process::id()
+        ));
+        std::fs::write(&path, wav()).unwrap();
+        {
+            let first = format!("crossamp-entry:occurrence-1:{}", path.display());
+            let second = format!("crossamp-entry:occurrence-2:{}", path.display());
+            let reference: Vec<_> = rodio::source::UniformSourceIterator::new(
+                open_decoder(&first).unwrap(),
+                2.try_into().unwrap(),
+                48_000.try_into().unwrap(),
+            )
+            .collect();
+            let decoder = open_decoder(&first).unwrap();
+            assert_eq!(
+                decoder.input_format(),
+                crate::metadata::InputFormat {
+                    sample_rate: Some(8000),
+                    channels: Some(1),
+                    bitrate_kbps: Some(128)
+                }
+            );
+            assert_eq!(
+                track_title(&first),
+                path.file_stem().unwrap().to_string_lossy()
+            );
+            let (source, control) = crate::gapless::Stream::prepare(
+                &first,
+                decoder,
+                crate::gapless::Queue {
+                    paths: vec![first.clone(), second.clone()],
+                    ..Default::default()
+                },
+                0,
+            )
+            .unwrap();
+            assert_eq!(source.sample_rate().get(), 48_000);
+            assert_eq!(source.channels().get(), 2);
+            assert_eq!(control.view().input_format.channels, Some(1));
+            let pcm: Vec<_> = Equalized::new(
+                source,
+                Arc::new(Mutex::new(EqSettings {
+                    balance: -1.,
+                    ..Default::default()
+                })),
+            )
+            .collect();
+            let expected: Vec<_> = reference
+                .iter()
+                .chain(&reference)
+                .enumerate()
+                .map(|(index, sample)| if index.is_multiple_of(2) { *sample } else { 0. })
+                .collect();
+            assert_eq!(
+                pcm, expected,
+                "both occurrences must produce the full independently resampled reference PCM"
+            );
+            assert!(pcm.iter().step_by(2).any(|sample| sample.abs() > 0.005));
+            assert!(pcm.iter().skip(1).step_by(2).all(|sample| *sample == 0.));
+            assert_eq!(control.view().error, None);
+            assert_eq!(
+                control.view().path,
+                second,
+                "same file occurrences must remain independently playable"
+            );
+            assert_eq!(control.view().input_format.sample_rate, Some(8000));
+        }
+        std::fs::remove_file(path).unwrap();
+    }
+
+    #[test]
+    #[ignore = "requires qualified FFmpeg; uses a private loopback mono WAV fixture"]
+    fn remote_fixture_reports_original_mono_input_while_paused_before_pcm_consumption() {
+        use std::io::{Read, Write};
+        let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+        let address = listener.local_addr().unwrap();
+        let server = std::thread::spawn(move || {
+            let (mut connection, _) = listener.accept().unwrap();
+            connection
+                .set_read_timeout(Some(Duration::from_secs(10)))
+                .unwrap();
+            let mut request = Vec::new();
+            let mut byte = [0u8; 1];
+            while !request.ends_with(b"\r\n\r\n") && request.len() < 8192 {
+                if connection.read(&mut byte).unwrap() == 0 {
+                    return;
+                }
+                request.push(byte[0]);
+            }
+            let data = wav();
+            write!(connection, "HTTP/1.1 200 OK\r\nContent-Type: audio/wav\r\nContent-Length: {}\r\nConnection: close\r\n\r\n", data.len()).unwrap();
+            connection.write_all(&data).unwrap();
+        });
+        let path = format!("crossamp-entry:remote-mono:crossamp-http:http://{address}/mono.wav");
+        let (source, control) = crate::gapless::Stream::prepare(
+            &path,
+            open_decoder(&path).unwrap(),
+            crate::gapless::Queue::default(),
+            0,
+        )
+        .unwrap();
+        control.set_paused(true);
+        let mut engine = Engine::default();
+        engine.snapshot.status = "paused".into();
+        engine.snapshot.sample_rate = Some(44_100);
+        engine.snapshot.channels = Some(2);
+        engine.adopt_prepared_control(control.clone());
+        let deadline = std::time::Instant::now() + Duration::from_secs(12);
+        while control.view().input_format.sample_rate.is_none()
+            && std::time::Instant::now() < deadline
+        {
+            std::thread::sleep(Duration::from_millis(10));
+        }
+        engine.refresh();
+        assert_eq!(engine.snapshot.path, path);
+        assert_eq!(engine.snapshot.sample_rate, Some(8000));
+        assert_eq!(engine.snapshot.channels, Some(1));
+        assert_eq!(engine.snapshot.bitrate_kbps, Some(128));
+        assert_eq!(engine.snapshot.position_ms, 0);
+        assert_eq!(engine.snapshot.status, "paused");
+        control.set_paused(false);
+        let pcm: Vec<_> = Equalized::new(
+            source,
+            Arc::new(Mutex::new(EqSettings {
+                balance: 1.,
+                ..Default::default()
+            })),
+        )
+        .collect();
+        assert!(pcm.iter().step_by(2).all(|sample| *sample == 0.));
+        assert!(pcm
+            .iter()
+            .skip(1)
+            .step_by(2)
+            .any(|sample| sample.abs() > 0.005));
+        server.join().unwrap();
     }
 
     #[test]
@@ -835,6 +1042,7 @@ struct EqSettings {
     enabled: bool,
     preamp_db: f64,
     bands_db: [f64; 10],
+    balance: f64,
 }
 
 impl EqSettings {
@@ -852,6 +1060,7 @@ impl EqSettings {
             enabled,
             preamp_db,
             bands_db: bands_db.try_into().unwrap(),
+            balance: 0.,
         })
     }
 }
@@ -911,6 +1120,7 @@ struct Equalized<S> {
     frames_until_update: usize,
     gain: f64,
     sample_rate: u32,
+    balance_gains: [f32; 2],
 }
 
 impl<S: Source<Item = f32>> Equalized<S> {
@@ -927,6 +1137,7 @@ impl<S: Source<Item = f32>> Equalized<S> {
             frames_until_update: 0,
             gain: 1.,
             sample_rate,
+            balance_gains: [1.; 2],
         };
         result.update_settings();
         result
@@ -938,7 +1149,19 @@ impl<S: Source<Item = f32>> Equalized<S> {
         let settings = self.shared.try_lock().ok().map(|slot| *slot);
         if let Some(settings) = settings {
             if settings != self.settings {
+                let eq_changed = settings.enabled != self.settings.enabled
+                    || settings.preamp_db != self.settings.preamp_db
+                    || settings.bands_db != self.settings.bands_db;
                 self.settings = settings;
+                let balance = if settings.balance.is_finite() {
+                    settings.balance.clamp(-1., 1.)
+                } else {
+                    0.
+                };
+                self.balance_gains = [(1. - balance.max(0.)) as f32, (1. + balance.min(0.)) as f32];
+                if !eq_changed {
+                    return;
+                }
                 self.gain = 10_f64.powf(settings.preamp_db / 20.);
                 for (index, frequency) in EQ_FREQUENCIES.iter().enumerate() {
                     self.filters[index] = Biquad::peak(
@@ -992,8 +1215,15 @@ impl<S: Source<Item = f32>> Iterator for Equalized<S> {
         } else {
             input
         };
+        // Stream is always normalized stereo, so this attenuates either output
+        // channel for mono, stereo, local, remote, and mixed transitions alike.
+        let balanced = if self.delays.len() == 2 {
+            output * self.balance_gains[self.channel]
+        } else {
+            output
+        };
         self.channel = (self.channel + 1) % self.delays.len();
-        Some(output)
+        Some(balanced)
     }
     fn size_hint(&self) -> (usize, Option<usize>) {
         self.source.size_hint()
@@ -1065,6 +1295,137 @@ mod equalizer_tests {
                 false
             )
         );
+    }
+
+    #[test]
+    fn stereo_balance_attenuates_only_the_opposite_channel_with_eq_disabled_or_flat() {
+        let samples = vec![0.8, -0.6, -0.2, 0.4];
+        for enabled in [false, true] {
+            for (balance, gains) in [
+                (-1., [1., 0.]),
+                (-0.5, [1., 0.5]),
+                (0., [1., 1.]),
+                (0.5, [0.5, 1.]),
+                (1., [0., 1.]),
+            ] {
+                let source = SamplesBuffer::new(
+                    2.try_into().unwrap(),
+                    48000.try_into().unwrap(),
+                    samples.clone(),
+                );
+                let output: Vec<_> = Equalized::new(
+                    source,
+                    Arc::new(Mutex::new(EqSettings {
+                        enabled,
+                        balance,
+                        ..Default::default()
+                    })),
+                )
+                .collect();
+                assert_eq!(
+                    output,
+                    samples
+                        .iter()
+                        .enumerate()
+                        .map(|(index, sample)| *sample * gains[index % 2])
+                        .collect::<Vec<_>>()
+                );
+                assert!(output
+                    .iter()
+                    .zip(&samples)
+                    .all(|(actual, input)| actual.abs() <= input.abs()));
+            }
+        }
+    }
+
+    #[test]
+    fn balance_updates_live_without_resetting_filter_history() {
+        let samples: Vec<_> = (0..2048)
+            .map(|index| (index as f32 * 0.1).sin() * 0.1)
+            .collect();
+        let settings = EqSettings {
+            enabled: true,
+            bands_db: [6.; 10],
+            ..Default::default()
+        };
+        let shared = Arc::new(Mutex::new(settings));
+        let source = || {
+            SamplesBuffer::new(
+                2.try_into().unwrap(),
+                48000.try_into().unwrap(),
+                samples.clone(),
+            )
+        };
+        let reference: Vec<_> = Equalized::new(source(), Arc::new(Mutex::new(settings))).collect();
+        let mut balanced = Equalized::new(source(), shared.clone());
+        let mut output: Vec<_> = balanced.by_ref().take(256).collect();
+        shared.lock().unwrap().balance = -1.;
+        output.extend(balanced);
+        for (index, sample) in output.iter().enumerate() {
+            assert_eq!(
+                *sample,
+                if index >= 256 && index % 2 == 1 {
+                    0.
+                } else {
+                    reference[index]
+                }
+            );
+        }
+    }
+
+    #[test]
+    #[ignore = "requires loopback fixture server and qualified FFmpeg"]
+    fn remote_fixture_balance_attenuates_real_http_icy_hls_pcm_with_entry_ids() {
+        let base = std::env::var("CROSSAMP_FIXTURE_URL").expect("start the fixture server");
+        for (index, (path, live)) in [("/tone.wav", false), ("/icy", true), ("/index.m3u8", true)]
+            .iter()
+            .enumerate()
+        {
+            let path = format!(
+                "crossamp-entry:remote-{index}:crossamp-{}:{base}{path}",
+                if *live { "live" } else { "http" }
+            );
+            let (source, control) = crate::gapless::Stream::prepare(
+                &path,
+                open_decoder(&path).unwrap(),
+                crate::gapless::Queue::default(),
+                0,
+            )
+            .unwrap();
+            let mut output = Equalized::new(
+                source,
+                Arc::new(Mutex::new(EqSettings {
+                    balance: -1.,
+                    ..Default::default()
+                })),
+            );
+            // Remote preparation is deliberately asynchronous; the device
+            // source emits underrun silence until FFmpeg's first PCM arrives.
+            let deadline = std::time::Instant::now() + Duration::from_secs(12);
+            let mut pcm = Vec::new();
+            while std::time::Instant::now() < deadline {
+                let block: Vec<_> = output.by_ref().take(960).collect();
+                if block.is_empty() {
+                    break;
+                }
+                pcm.extend(block);
+                if pcm.len() >= 48_000 && pcm.iter().step_by(2).any(|sample| sample.abs() > 0.005) {
+                    break;
+                }
+                std::thread::sleep(Duration::from_millis(10));
+            }
+            assert!(pcm.len() >= 48_000);
+            assert!(pcm.iter().step_by(2).any(|sample| sample.abs() > 0.005));
+            assert!(pcm.iter().skip(1).step_by(2).all(|sample| *sample == 0.));
+            let view = control.view();
+            assert_eq!(view.path, path);
+            assert_eq!(view.input_format.sample_rate, Some(48_000));
+            assert_eq!(view.input_format.channels, Some(2));
+            assert!(view
+                .input_format
+                .bitrate_kbps
+                .is_none_or(|bitrate| bitrate > 0));
+        }
     }
 
     #[test]
@@ -1189,6 +1550,7 @@ mod equalizer_tests {
             enabled: true,
             preamp_db: -3.,
             bands_db: [6.; 10],
+            ..Default::default()
         }));
         let expected: Vec<_> = Equalized::new(
             SamplesBuffer::new(

@@ -4,6 +4,7 @@ import 'package:cross_amp/ui/skin/skin_panels.dart';
 import 'package:cross_amp/ui/skin/sprite_atlas.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 void noop() {}
@@ -12,6 +13,11 @@ ClassicMainPanel mainPanel(
         VoidCallback? play,
         ValueChanged<Duration>? seek,
         ValueChanged<double>? volume,
+        double balanceValue = 0,
+        ValueChanged<double>? balance,
+        int? sampleRate,
+        int? channels,
+        int? bitrateKbps,
         String? transitionStatus,
         bool live = false,
         Duration duration = const Duration(minutes: 30),
@@ -26,6 +32,11 @@ ClassicMainPanel mainPanel(
       live: live,
       playback: 'playing',
       volume: .5,
+      balance: balanceValue,
+      onBalanceChanged: balance,
+      sampleRate: sampleRate,
+      channels: channels,
+      bitrateKbps: bitrateKbps,
       eqVisible: true,
       playlistVisible: true,
       shaded: shaded,
@@ -55,6 +66,33 @@ Widget host(Widget panel, {Size size = const Size(275, 116), Key? boundary}) =>
                 child: RepaintBoundary(
                     key: boundary,
                     child: SizedBox.fromSize(size: size, child: panel)))));
+
+ClassicPlaylistPanel playlistPanel(List<PlaylistEntryView> entries,
+        {ValueChanged<int>? play,
+        ValueChanged<int>? remove,
+        ValueChanged<List<int>>? removeBatch,
+        void Function(int, int)? reorder,
+        VoidCallback? resize,
+        VoidCallback? load,
+        VoidCallback? save,
+        bool shaded = false}) =>
+    ClassicPlaylistPanel(
+        entries: entries,
+        currentIndex: -1,
+        shaded: shaded,
+        onDrag: noop,
+        onClose: noop,
+        onToggleShade: noop,
+        onAddFiles: noop,
+        onAddFolder: noop,
+        onClear: noop,
+        onPlayIndex: play ?? (_) {},
+        onRemoveIndex: remove ?? (_) {},
+        onRemoveIndices: removeBatch,
+        onReorder: reorder ?? (_, __) {},
+        onResize: resize,
+        onLoadPlaylist: load,
+        onSavePlaylist: save);
 ui.Image atlas(int width, int height, List<(Rect, Color)> rects) {
   final recorder = ui.PictureRecorder();
   final canvas = Canvas(recorder);
@@ -133,6 +171,45 @@ void main() {
     expect(volume, 0);
     expect(tester.takeException(), isNull);
     await tester.pumpWidget(const SizedBox());
+  });
+  testWidgets('balance reaches both sides and double click centers',
+      (tester) async {
+    double? balance;
+    await tester.pumpWidget(host(mainPanel(balance: (v) => balance = v)));
+    await tester.tapAt(const Offset(178, 63));
+    await tester.pump(const Duration(milliseconds: 400));
+    expect(balance, -1);
+    await tester.tapAt(const Offset(214, 63));
+    await tester.pump(const Duration(milliseconds: 400));
+    expect(balance, 1);
+    await tester.tapAt(const Offset(190, 63));
+    await tester.pump(const Duration(milliseconds: 50));
+    await tester.tapAt(const Offset(190, 63));
+    await tester.pump(const Duration(milliseconds: 400));
+    expect(balance, 0);
+    expect(tester.takeException(), isNull);
+  });
+  testWidgets('source format displays known values and unknown indicators',
+      (tester) async {
+    await tester.pumpWidget(host(mainPanel()));
+    expect(find.byTooltip('Source bitrate: Unknown'), findsOneWidget);
+    expect(find.byTooltip('Source sample rate: Unknown'), findsOneWidget);
+    expect(find.byTooltip('Mono indicator: Source channels unknown'),
+        findsOneWidget);
+    await tester.pumpWidget(
+        host(mainPanel(sampleRate: 44100, channels: 2, bitrateKbps: 192)));
+    expect(find.byTooltip('Source bitrate: 192 kbps'), findsOneWidget);
+    expect(find.byTooltip('Source sample rate: 44.1 kHz'), findsOneWidget);
+    expect(find.byTooltip('Stereo indicator: 2 source channels; active'),
+        findsOneWidget);
+    expect(find.byTooltip('Mono indicator: 2 source channels; inactive'),
+        findsOneWidget);
+    final indicator = tester.widget<Semantics>(find.byWidgetPredicate(
+        (widget) =>
+            widget is Semantics &&
+            widget.properties.label == 'Stereo source indicator'));
+    expect(indicator.properties.button, isNull);
+    expect(tester.takeException(), isNull);
   });
   testWidgets('loaded skin composes digits and pressed transport independently',
       (tester) async {
@@ -332,6 +409,199 @@ void main() {
 
     await tester.pumpWidget(host(panel, size: const Size(275, 348)));
     expect(tester.getSize(find.byType(ReorderableListView)).height, 290);
+    expect(tester.takeException(), isNull);
+  });
+  testWidgets('playlist keyboard ranges, toggles and batch deletion',
+      (tester) async {
+    final entries = [
+      for (var i = 0; i < 8; i++) PlaylistEntryView(id: '$i', title: 'Track $i')
+    ];
+    List<int>? removed;
+    int? played;
+    await tester.pumpWidget(host(
+        playlistPanel(entries,
+            play: (i) => played = i,
+            removeBatch: (indices) => removed = indices),
+        size: const Size(275, 232)));
+    await tester.tap(find.text('1. Track 0'));
+    await tester.pump(const Duration(milliseconds: 400));
+    await tester.sendKeyEvent(LogicalKeyboardKey.arrowDown);
+    await tester.sendKeyDownEvent(LogicalKeyboardKey.shiftLeft);
+    await tester.sendKeyEvent(LogicalKeyboardKey.arrowDown);
+    await tester.sendKeyEvent(LogicalKeyboardKey.arrowDown);
+    await tester.sendKeyUpEvent(LogicalKeyboardKey.shiftLeft);
+    await tester.sendKeyDownEvent(LogicalKeyboardKey.controlLeft);
+    await tester.tap(find.text('5. Track 4'));
+    await tester.pump(const Duration(milliseconds: 400));
+    await tester.sendKeyEvent(LogicalKeyboardKey.arrowUp);
+    await tester.sendKeyUpEvent(LogicalKeyboardKey.controlLeft);
+    await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+    expect(played, 3, reason: 'Ctrl+arrow moves focus while keeping selection');
+    await tester.sendKeyEvent(LogicalKeyboardKey.delete);
+    expect(removed, [1, 2, 3, 4]);
+    await tester.sendKeyDownEvent(LogicalKeyboardKey.controlLeft);
+    await tester.sendKeyEvent(LogicalKeyboardKey.keyA);
+    await tester.sendKeyUpEvent(LogicalKeyboardKey.controlLeft);
+    await tester.sendKeyEvent(LogicalKeyboardKey.delete);
+    expect(removed, List.generate(8, (i) => i));
+    expect(tester.takeException(), isNull);
+  });
+  testWidgets('playlist navigation keeps focused rows visible', (tester) async {
+    int? played;
+    await tester.pumpWidget(host(playlistPanel([
+      for (var i = 0; i < 50; i++)
+        PlaylistEntryView(id: '$i', title: 'Track $i')
+    ], play: (i) => played = i)));
+    await tester.tap(find.text('1. Track 0'));
+    await tester.pump(const Duration(milliseconds: 400));
+    await tester.sendKeyEvent(LogicalKeyboardKey.end);
+    await tester.pumpAndSettle();
+    await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+    expect(played, 49);
+    expect(find.text('50. Track 49').hitTestable(), findsOneWidget);
+    await tester.sendKeyEvent(LogicalKeyboardKey.home);
+    await tester.pumpAndSettle();
+    expect(find.text('1. Track 0').hitTestable(), findsOneWidget);
+    await tester.sendKeyEvent(LogicalKeyboardKey.pageDown);
+    await tester.pumpAndSettle();
+    await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+    expect(played, 4);
+    await tester.sendKeyEvent(LogicalKeyboardKey.pageUp);
+    await tester.pumpAndSettle();
+    await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+    expect(played, 0);
+    expect(tester.takeException(), isNull);
+  });
+  testWidgets('playlist selection follows identities and drops removed entries',
+      (tester) async {
+    var entries = const [
+      PlaylistEntryView(id: 'a', title: 'A'),
+      PlaylistEntryView(id: 'b', title: 'B'),
+      PlaylistEntryView(id: 'c', title: 'C')
+    ];
+    late StateSetter update;
+    List<int>? removed;
+    await tester.pumpWidget(host(StatefulBuilder(builder: (context, setState) {
+      update = setState;
+      return playlistPanel(entries,
+          removeBatch: (indices) => removed = indices);
+    }), size: const Size(275, 232)));
+    await tester.tap(find.text('2. B'));
+    await tester.pump(const Duration(milliseconds: 400));
+    update(() => entries = [entries[1], entries[2], entries[0]]);
+    await tester.pump();
+    await tester.sendKeyEvent(LogicalKeyboardKey.delete);
+    expect(removed, [0]);
+    removed = null;
+    await tester.tap(find.text('2. C'));
+    await tester.pump(const Duration(milliseconds: 400));
+    update(() => entries = [entries[0], entries[2]]);
+    await tester.pump();
+    await tester.sendKeyEvent(LogicalKeyboardKey.delete);
+    expect(removed, isNull);
+    expect(tester.takeException(), isNull);
+  });
+  testWidgets(
+      'duplicate source occurrence keys stay valid and removal is conservative',
+      (tester) async {
+    var entries = const [
+      PlaylistEntryView(id: 'same', title: 'Same'),
+      PlaylistEntryView(id: 'same', title: 'Same'),
+      PlaylistEntryView(id: 'other', title: 'Other')
+    ];
+    late StateSetter update;
+    List<int>? removed;
+    await tester.pumpWidget(host(StatefulBuilder(builder: (context, setState) {
+      update = setState;
+      return playlistPanel(entries,
+          removeBatch: (indices) => removed = indices);
+    }), size: const Size(275, 232)));
+    await tester.tap(find.text('2. Same'));
+    await tester.pump(const Duration(milliseconds: 400));
+    update(() => entries = [entries[1], entries[2]]);
+    await tester.pump();
+    await tester.sendKeyEvent(LogicalKeyboardKey.delete);
+    expect(removed, isNull,
+        reason: 'Do not remove a different duplicate occurrence');
+    expect(tester.takeException(), isNull);
+  });
+  testWidgets('playlist menu reorder keeps focus and selected occurrence',
+      (tester) async {
+    var entries = const [
+      PlaylistEntryView(id: 'a', title: 'Same'),
+      PlaylistEntryView(id: 'b', title: 'Same'),
+      PlaylistEntryView(id: 'c', title: 'C')
+    ];
+    List<int>? removed;
+    int? played;
+    await tester.pumpWidget(host(StatefulBuilder(builder: (context, setState) {
+      return playlistPanel(entries,
+          play: (i) => played = i,
+          removeBatch: (indices) => removed = indices,
+          reorder: (oldIndex, newIndex) => setState(() {
+                final next = List<PlaylistEntryView>.of(entries);
+                next.insert(newIndex > oldIndex ? newIndex - 1 : newIndex,
+                    next.removeAt(oldIndex));
+                entries = next;
+              }));
+    }), size: const Size(275, 232)));
+    await tester.tap(find.text('2. Same'));
+    await tester.pump(const Duration(milliseconds: 400));
+    await tester.tap(find.byTooltip('Reorder focused track'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Move up'));
+    await tester.pumpAndSettle();
+    expect(entries.first.id, 'b');
+    await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+    expect(played, 0);
+    await tester.sendKeyEvent(LogicalKeyboardKey.delete);
+    expect(removed, [0]);
+    expect(tester.takeException(), isNull);
+  });
+  testWidgets('legacy removal callback receives batch indices descending',
+      (tester) async {
+    final removed = <int>[];
+    await tester.pumpWidget(host(
+        playlistPanel([
+          for (var i = 0; i < 3; i++) PlaylistEntryView(id: '$i', title: '$i')
+        ], remove: removed.add),
+        size: const Size(275, 232)));
+    await tester.tap(find.text('1. 0'));
+    await tester.pump(const Duration(milliseconds: 400));
+    await tester.sendKeyDownEvent(LogicalKeyboardKey.controlLeft);
+    await tester.sendKeyEvent(LogicalKeyboardKey.keyA);
+    await tester.sendKeyUpEvent(LogicalKeyboardKey.controlLeft);
+    await tester.sendKeyEvent(LogicalKeyboardKey.delete);
+    expect(removed, [2, 1, 0]);
+    expect(tester.takeException(), isNull);
+  });
+  testWidgets('playlist width, resize grip and file menu work together',
+      (tester) async {
+    var resized = 0;
+    var loaded = 0;
+    var saved = 0;
+    await tester.pumpWidget(host(
+        playlistPanel(const [],
+            resize: () => resized++, load: () => loaded++, save: () => saved++),
+        size: const Size(425, 290)));
+    expect(tester.getSize(find.byType(ClassicPlaylistPanel)),
+        const Size(425, 290));
+    await tester.drag(find.byTooltip('Resize playlist'), const Offset(20, 20));
+    expect(resized, 1);
+    await tester.tap(find.byTooltip('Playlist file options'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Load playlist…'));
+    await tester.pumpAndSettle();
+    expect(loaded, 1);
+    await tester.tap(find.byTooltip('Playlist file options'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Save playlist…'));
+    await tester.pumpAndSettle();
+    expect(saved, 1);
+    await tester.pumpWidget(
+        host(playlistPanel(const [], shaded: true), size: const Size(425, 14)));
+    expect(
+        tester.getSize(find.byType(ClassicPlaylistPanel)), const Size(425, 14));
     expect(tester.takeException(), isNull);
   });
   testWidgets('all three shade views fit fourteen logical pixels',

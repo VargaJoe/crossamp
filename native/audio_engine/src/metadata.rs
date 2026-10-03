@@ -8,6 +8,13 @@ use symphonia::core::io::MediaSourceStream;
 use symphonia::core::meta::{MetadataOptions, MetadataRevision, StandardTagKey};
 use symphonia::core::probe::Hint;
 
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub(crate) struct InputFormat {
+    pub sample_rate: Option<u32>,
+    pub channels: Option<u32>,
+    pub bitrate_kbps: Option<u32>,
+}
+
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct TrackMetadata {
     pub path: String,
@@ -15,6 +22,9 @@ pub struct TrackMetadata {
     pub artist: String,
     pub album: String,
     pub duration_ms: u64,
+    pub sample_rate: Option<u32>,
+    pub channels: Option<u32>,
+    pub bitrate_kbps: Option<u32>,
     pub error: Option<String>,
 }
 
@@ -24,12 +34,15 @@ pub fn probe_tracks(paths: Vec<String>) -> Vec<TrackMetadata> {
 
 fn probe_track(path: String) -> TrackMetadata {
     match probe(&path) {
-        Ok((title, artist, album, duration_ms)) => TrackMetadata {
+        Ok((title, artist, album, duration_ms, format)) => TrackMetadata {
             path,
             title,
             artist,
             album,
             duration_ms,
+            sample_rate: format.sample_rate,
+            channels: format.channels,
+            bitrate_kbps: format.bitrate_kbps,
             error: None,
         },
         Err(error) => TrackMetadata {
@@ -38,13 +51,23 @@ fn probe_track(path: String) -> TrackMetadata {
             artist: String::new(),
             album: String::new(),
             duration_ms: 0,
+            sample_rate: None,
+            channels: None,
+            bitrate_kbps: None,
             error: Some(error),
         },
     }
 }
 
-fn probe(path: &str) -> Result<(String, String, String, u64), String> {
+pub(crate) fn input_format(path: &str) -> InputFormat {
+    probe(path)
+        .map(|(_, _, _, _, format)| format)
+        .unwrap_or_default()
+}
+
+fn probe(path: &str) -> Result<(String, String, String, u64, InputFormat), String> {
     let file = File::open(path).map_err(|error| error.to_string())?;
+    let bytes = file.metadata().ok().map(|metadata| metadata.len());
     let stream = MediaSourceStream::new(Box::new(file), Default::default());
     let mut hint = Hint::new();
     if let Some(extension) = Path::new(path).extension().and_then(|value| value.to_str()) {
@@ -83,7 +106,45 @@ fn probe(path: &str) -> Result<(String, String, String, u64), String> {
         .map(|duration| duration.as_millis().min(u128::from(u64::MAX)) as u64)
         .unwrap_or(0);
 
-    Ok((title, artist, album, duration_ms))
+    let params = &track.codec_params;
+    let sample_rate = params.sample_rate.filter(|value| *value > 0);
+    let channels = params
+        .channels
+        .map(|channels| channels.count() as u32)
+        .filter(|value| *value > 0);
+    // Symphonia supplies the original stream format. For coded PCM the bit
+    // depth gives its exact bitrate; compressed files report the average of
+    // their actual encoded bytes (including container/tag overhead), never
+    // the normalized float PCM produced by the mixer.
+    let bitrate = params
+        .bits_per_coded_sample
+        .zip(sample_rate)
+        .zip(channels)
+        .and_then(|((bits, rate), channels)| {
+            u64::from(bits)
+                .checked_mul(u64::from(rate))?
+                .checked_mul(u64::from(channels))
+        })
+        .map(|bits| bits / 1000)
+        .or_else(|| {
+            bytes
+                .filter(|_| duration_ms > 0)
+                .map(|bytes| bytes.saturating_mul(8) / duration_ms)
+        });
+    let bitrate_kbps = bitrate
+        .and_then(|value| u32::try_from(value).ok())
+        .filter(|value| *value > 0);
+    Ok((
+        title,
+        artist,
+        album,
+        duration_ms,
+        InputFormat {
+            sample_rate,
+            channels,
+            bitrate_kbps,
+        },
+    ))
 }
 
 fn read_tags(
@@ -129,9 +190,29 @@ mod tests {
     fn isolates_missing_and_valid_file_results() {
         let items = probe_tracks(vec!["missing.wav".into(), fixture("wav")]);
         assert!(items[0].error.is_some());
+        assert_eq!(items[0].sample_rate, None);
+        assert_eq!(items[0].channels, None);
+        assert_eq!(items[0].bitrate_kbps, None);
         assert_eq!(items[0].duration_ms, 0);
         assert_eq!(items[1].error, None);
         assert!(items[1].duration_ms > 0);
+    }
+
+    #[test]
+    fn input_format_is_the_file_format_before_mixer_normalization() {
+        let format = input_format(&fixture("wav"));
+        assert_eq!(format.sample_rate, Some(44_100));
+        assert_eq!(format.channels, Some(2));
+        assert_eq!(format.bitrate_kbps, Some(1_411));
+        for extension in ["mp3", "flac", "ogg"] {
+            let path = fixture(extension);
+            let track = probe_track(path.clone());
+            assert_eq!(track.error, None);
+            assert_eq!(track.sample_rate, Some(44_100));
+            assert_eq!(track.channels, Some(2));
+            assert!(track.bitrate_kbps.is_some_and(|bitrate| bitrate > 0));
+            assert_eq!(input_format(&path).bitrate_kbps, track.bitrate_kbps);
+        }
     }
 
     #[test]
@@ -157,14 +238,11 @@ mod tests {
             ));
         let revision = builder.metadata();
         let (mut title, mut artist, mut album) = Default::default();
-        read_tags(
-            Some(&revision),
-            &mut title,
-            &mut artist,
-            &mut album,
+        read_tags(Some(&revision), &mut title, &mut artist, &mut album);
+        assert_eq!(
+            (title.as_str(), artist.as_str(), album.as_str()),
+            ("Song", "Artist", "Album")
         );
-        assert_eq!((title.as_str(), artist.as_str(), album.as_str()),
-            ("Song", "Artist", "Album"));
     }
 
     #[test]

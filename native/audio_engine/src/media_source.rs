@@ -10,14 +10,23 @@ use std::{
 };
 
 pub(crate) enum AudioDecoder {
-    Local(rodio::Decoder<BufReader<File>>),
+    Local(
+        rodio::Decoder<BufReader<File>>,
+        crate::metadata::InputFormat,
+    ),
     Remote(crate::remote::RemoteDecoder),
 }
 impl AudioDecoder {
     pub fn remote_state(&self) -> Option<Arc<crate::remote::RemoteState>> {
         match self {
             Self::Remote(d) => Some(d.state.clone()),
-            Self::Local(_) => None,
+            Self::Local(..) => None,
+        }
+    }
+    pub fn input_format(&self) -> crate::metadata::InputFormat {
+        match self {
+            Self::Local(_, format) => *format,
+            Self::Remote(d) => d.state.input_format(),
         }
     }
     pub fn cancel_on(&mut self, cancel: Arc<AtomicBool>) {
@@ -30,7 +39,7 @@ impl Iterator for AudioDecoder {
     type Item = f32;
     fn next(&mut self) -> Option<f32> {
         match self {
-            Self::Local(d) => d.next(),
+            Self::Local(d, _) => d.next(),
             Self::Remote(d) => d.next(),
         }
     }
@@ -38,25 +47,25 @@ impl Iterator for AudioDecoder {
 impl Source for AudioDecoder {
     fn current_span_len(&self) -> Option<usize> {
         match self {
-            Self::Local(d) => d.current_span_len(),
+            Self::Local(d, _) => d.current_span_len(),
             Self::Remote(d) => d.current_span_len(),
         }
     }
     fn channels(&self) -> rodio::ChannelCount {
         match self {
-            Self::Local(d) => d.channels(),
+            Self::Local(d, _) => d.channels(),
             Self::Remote(d) => d.channels(),
         }
     }
     fn sample_rate(&self) -> rodio::SampleRate {
         match self {
-            Self::Local(d) => d.sample_rate(),
+            Self::Local(d, _) => d.sample_rate(),
             Self::Remote(d) => d.sample_rate(),
         }
     }
     fn total_duration(&self) -> Option<Duration> {
         match self {
-            Self::Local(d) => d.total_duration(),
+            Self::Local(d, _) => d.total_duration(),
             Self::Remote(d) => d.total_duration(),
         }
     }
@@ -65,7 +74,7 @@ impl Source for AudioDecoder {
         position: Duration,
     ) -> std::result::Result<(), rodio::source::SeekError> {
         match self {
-            Self::Local(d) => d.try_seek(position),
+            Self::Local(d, _) => d.try_seek(position),
             Self::Remote(d) => d.try_seek(position),
         }
     }
@@ -79,6 +88,23 @@ pub(crate) enum MediaSource {
 }
 impl MediaSource {
     pub fn parse(key: &str) -> Result<Self> {
+        // Queue occurrence identity stays in Track.path. Only the underlying
+        // source locator reaches the filesystem or network decoder.
+        let key = if let Some(entry) = key.strip_prefix("crossamp-entry:") {
+            let (id, source) = entry
+                .split_once(':')
+                .ok_or_else(|| anyhow::anyhow!("Invalid queue entry identity"))?;
+            if id.is_empty()
+                || id.len() > 64
+                || !id.bytes().all(|c| c.is_ascii_alphanumeric() || c == b'-')
+                || source.starts_with("crossamp-entry:")
+            {
+                bail!("Invalid queue entry identity");
+            }
+            source
+        } else {
+            key
+        };
         let (live, url) = if let Some(url) = key.strip_prefix("crossamp-live:") {
             (true, url)
         } else if let Some(url) = key.strip_prefix("crossamp-http:") {
@@ -138,5 +164,32 @@ mod tests {
         ] {
             assert!(MediaSource::parse(key).is_err(), "{key}");
         }
+    }
+    #[test]
+    fn queue_entry_wrapper_validates_identity_and_underlying_source() {
+        assert!(matches!(
+            MediaSource::parse("crossamp-entry:row-2:crossamp-live:https://example.test/radio").unwrap(),
+            MediaSource::LiveStream(url) if url == "https://example.test/radio"
+        ));
+        let local = std::env::temp_dir().join("source.wav");
+        assert_eq!(
+            MediaSource::parse(&format!("crossamp-entry:row-1:{}", local.display())).unwrap(),
+            MediaSource::LocalFile(local.to_string_lossy().into_owned())
+        );
+        for key in [
+            "crossamp-entry::crossamp-live:https://example.test/a",
+            "crossamp-entry:bad_id:crossamp-live:https://example.test/a",
+            "crossamp-entry:row:crossamp-entry:nested:crossamp-live:https://example.test/a",
+            "crossamp-entry:row:crossamp-live:file:///secret",
+            "crossamp-entry:row:relative.wav",
+        ] {
+            assert!(MediaSource::parse(key).is_err());
+        }
+        assert!(MediaSource::parse(&format!(
+            "crossamp-entry:{}:{}",
+            "a".repeat(65),
+            local.display()
+        ))
+        .is_err());
     }
 }

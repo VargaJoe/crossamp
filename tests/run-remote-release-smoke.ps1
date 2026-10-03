@@ -8,6 +8,10 @@ try {
     flutter build windows --release --no-pub -t tool/remote_smoke.dart "--dart-define=CROSSAMP_TEST_SUPPORT=$support" "--dart-define=CROSSAMP_SMOKE_OUTPUT=$output" "--dart-define=CROSSAMP_FIXTURE_URL=$FixtureUrl"
     if ($LASTEXITCODE -ne 0) { throw 'Remote Release build failed' }
     if (Test-Path -LiteralPath $output) { Remove-Item -LiteralPath $output }
+    # This dedicated smoke state is disposable; begin with reproducible panel
+    # preferences so the test genuinely exercises late EQ engine creation.
+    $preferences = Join-Path $support 'player.json'
+    if (Test-Path -LiteralPath $preferences) { Remove-Item -LiteralPath $preferences }
     $process = Start-Process -FilePath 'build/windows/x64/runner/Release/cross_amp.exe' -PassThru -WindowStyle Hidden
     if (-not $process.WaitForExit(90000)) { $process.Kill(); throw 'Remote Release smoke timed out' }
     if (-not (Test-Path -LiteralPath $output)) { throw 'Remote Release smoke produced no report' }

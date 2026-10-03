@@ -23,6 +23,7 @@ class _MainWindowPageState extends State<MainWindowPage> {
     s.onAddStream = _addStream;
     s.onChooseSource = _chooseSource;
     s.onChooseAddMode = _chooseAddMode;
+    s.onShowMessage = _showError;
     WidgetsBinding.instance.addPostFrameCallback((_) async {
       try {
         await s.start();
@@ -42,6 +43,7 @@ class _MainWindowPageState extends State<MainWindowPage> {
     s.onAddStream = null;
     s.onChooseSource = null;
     s.onChooseAddMode = null;
+    s.onShowMessage = null;
     super.dispose();
   }
 
@@ -82,19 +84,22 @@ class _MainWindowPageState extends State<MainWindowPage> {
     try {
       if (restoreShade) await s.toggleShade();
       if (!mounted) return;
-      final route = DialogRoute<MediaSource>(
-          context: context, builder: (_) => const AddStreamDialog());
-      source = await Navigator.of(context).push(route);
-      // The pop result arrives before the closing animation finishes. Keep the
-      // full window until the dialog route is gone, then restore its shade.
-      await route.completed;
+      await s.withReadableDialog(() async {
+        if (!mounted) return;
+        final route = DialogRoute<MediaSource>(
+            context: context,
+            builder: (_) => AddStreamDialog(onErrorDetails: _showError));
+        source = await Navigator.of(context).push(route);
+        await route.completed;
+      });
     } finally {
       if (restoreShade && mounted && !s.shaded) await s.toggleShade();
     }
-    if (!mounted || source == null) return;
+    final selected = source;
+    if (!mounted || selected == null) return;
     await _command('addStream', {
-      'url': source.locator,
-      'kind': source.kind.name,
+      'url': selected.locator,
+      'kind': selected.kind.name,
       'addMode': mode.name,
     });
   }
@@ -117,6 +122,11 @@ class _MainWindowPageState extends State<MainWindowPage> {
       live: s.currentTrack?.source.isLive ?? false,
       playback: s.playback.status,
       volume: s.playback.volume,
+      balance: s.playback.balance,
+      sampleRate: s.playback.sampleRate,
+      channels: s.playback.channels,
+      bitrateKbps: s.playback.bitrateKbps,
+      onBalanceChanged: (v) => _command('balance', {'value': v}),
       eqVisible: s.flag('eqVisible'),
       playlistVisible: s.flag('playlistVisible'),
       shaded: s.shaded,
@@ -166,28 +176,41 @@ class _MainWindowPageState extends State<MainWindowPage> {
       onSavePreset: (name, overwrite) =>
           _command('eqPresetSave', {'name': name, 'overwrite': overwrite}),
       onDeletePreset: (name) => _command('eqPresetDelete', {'name': name}));
-  Widget _playlist() => ClassicPlaylistPanel(
-      skin: s.skin,
-      entries: s.tracks
-          .map((t) => PlaylistEntryView(
-              title:
-                  t.source.isLive ? '${t.displayTitle} • LIVE' : t.displayTitle,
-              duration: t.durationMs > 0
-                  ? Duration(milliseconds: t.durationMs)
-                  : null))
-          .toList(),
-      currentIndex: s.currentIndex,
-      shaded: s.shaded,
-      onDrag: s.drag,
-      onClose: () => _command('hide', {'panel': 'playlist'}),
-      onToggleShade: s.toggleShade,
-      onAddFiles: () => _command('files'),
-      onAddFolder: () => _command('folder'),
-      onAddStream: () => _command('stream'),
-      onClear: () => _command('clear'),
-      onPlayIndex: (i) => _command('playIndex', {'index': i}),
-      onRemoveIndex: (i) => _command('remove', {'index': i}),
-      onReorder: (o, n) => _command('reorder', {'old': o, 'new': n}));
+  Widget _playlist() {
+    final rendered = s.tracks;
+    return ClassicPlaylistPanel(
+        skin: s.skin,
+        entries: rendered
+            .map((t) => PlaylistEntryView(
+                id: t.path,
+                title: t.source.isLive
+                    ? '${t.displayTitle} • LIVE'
+                    : t.displayTitle,
+                duration: t.durationMs > 0
+                    ? Duration(milliseconds: t.durationMs)
+                    : null))
+            .toList(),
+        currentIndex: s.currentIndex,
+        shaded: s.shaded,
+        onDrag: s.drag,
+        onClose: () => _command('hide', {'panel': 'playlist'}),
+        onToggleShade: s.toggleShade,
+        onAddFiles: () => _command('files'),
+        onAddFolder: () => _command('folder'),
+        onAddStream: () => _command('stream'),
+        onClear: () => _command('clear'),
+        onPlayIndex: (i) => _command('playIndex', {'index': i}),
+        onRemoveIndex: (i) => _command('remove', {'index': i}),
+        onRemoveIndices: (indices) => _command('removeIndices', {
+              'indices': indices,
+              'paths': [for (final i in indices) rendered[i].path],
+            }),
+        onResize: s.startPlaylistResize,
+        onLoadPlaylist: () => _command('loadPlaylist'),
+        onSavePlaylist: () => _command('savePlaylist'),
+        onReorder: (o, n) => _command('reorder', {'old': o, 'new': n}));
+  }
+
   @override
   Widget build(BuildContext context) => AnimatedBuilder(
       animation: s,
@@ -227,34 +250,43 @@ class _MainWindowPageState extends State<MainWindowPage> {
                 left: 2,
                 right: 2,
                 bottom: 0,
-                child: Tooltip(
-                    message: s.transitionStatus,
-                    child: Material(
-                        color: const Color(0xff343414),
-                        child: Text(s.playback.transitionNotice!,
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                            style: const TextStyle(
-                                fontSize: 9, color: Colors.amber))))),
+                child: Material(
+                    color: const Color(0xff343414),
+                    child: InkWell(
+                        onTap: () => _showError(s.transitionStatus),
+                        child: const Text('Eredeti váltás · részletek',
+                            style: TextStyle(
+                                fontSize: 10, color: Colors.amber))))),
           if (error != null)
             Positioned(
                 left: 2,
                 right: 2,
                 bottom: 0,
-                child: Tooltip(
-                    message: error,
-                    child: Material(
-                        color: const Color(0xff651b19),
-                        child: InkWell(
-                            onTap: () => _showError(error),
-                            child: Padding(
-                                padding: const EdgeInsets.symmetric(
-                                    horizontal: 3, vertical: 1),
-                                child: Text('Error: $error',
-                                    maxLines: 1,
-                                    overflow: TextOverflow.ellipsis,
-                                    style: const TextStyle(
-                                        fontSize: 9, color: Colors.white)))))))
+                child: Material(
+                    color: const Color(0xff651b19),
+                    child: Row(children: [
+                      Expanded(
+                          child: InkWell(
+                              onTap: () => _showError(error),
+                              child: const Padding(
+                                  padding: EdgeInsets.symmetric(
+                                      horizontal: 4, vertical: 1),
+                                  child: Text('Hiba · részletek',
+                                      style: TextStyle(
+                                          fontSize: 10,
+                                          color: Colors.white))))),
+                      InkWell(
+                          key: const Key('dismiss-error'),
+                          onTap: () {
+                            s.skinError = null;
+                            _command('dismiss');
+                            setState(() {});
+                          },
+                          child: const Padding(
+                              padding: EdgeInsets.symmetric(horizontal: 8),
+                              child:
+                                  Text('×', style: TextStyle(fontSize: 12)))),
+                    ])))
         ]);
         return Material(
             color: Colors.black,
@@ -312,24 +344,40 @@ class _MainWindowPageState extends State<MainWindowPage> {
                                   ])))))));
       });
   Future<void> _showError(String error) async {
-    await showDialog<void>(
-        context: context,
-        builder: (context) => AlertDialog(
-                insetPadding: const EdgeInsets.all(4),
-                contentPadding: const EdgeInsets.all(6),
-                content: SingleChildScrollView(
-                    child: Text(error, style: const TextStyle(fontSize: 11))),
-                actions: [
-                  TextButton(
-                      onPressed: () => Navigator.pop(context),
-                      child: const Text('OK'))
-                ]));
+    if (!mounted) return;
+    await s.withReadableDialog(() async {
+      if (!mounted) return;
+      final route = DialogRoute<void>(
+          context: context,
+          builder: (context) => MessageDetailsDialog(message: error));
+      await Navigator.of(context).push(route);
+      await route.completed;
+    });
     if (mounted) {
-      s.skinError = null;
-      await _command('dismiss');
+      if (s.skinError == error) s.skinError = null;
+      if (s.data['error'] == error) await _command('dismiss');
       setState(() {});
     }
   }
+}
+
+class MessageDetailsDialog extends StatelessWidget {
+  const MessageDetailsDialog({super.key, required this.message});
+  final String message;
+  @override
+  Widget build(BuildContext context) => AlertDialog(
+          title: const Text('Üzenet részletei'),
+          insetPadding: const EdgeInsets.all(12),
+          content: SizedBox(
+              width: 480,
+              child: SingleChildScrollView(
+                  child: SelectableText(message,
+                      style: const TextStyle(fontSize: 14)))),
+          actions: [
+            TextButton(
+                onPressed: () => Navigator.pop(context),
+                child: const Text('Bezárás'))
+          ]);
 }
 
 class SourceAddModeDialog extends StatelessWidget {
@@ -375,7 +423,8 @@ class SourceAddModeDialog extends StatelessWidget {
 }
 
 class AddStreamDialog extends StatefulWidget {
-  const AddStreamDialog({super.key});
+  const AddStreamDialog({super.key, this.onErrorDetails});
+  final ValueChanged<String>? onErrorDetails;
   @override
   State<AddStreamDialog> createState() => _AddStreamDialogState();
 }
@@ -430,13 +479,23 @@ class _AddStreamDialogState extends State<AddStreamDialog> {
                         height: 12,
                         child: Tooltip(
                             message: _error ?? '',
-                            child: Text(_error ?? '',
-                                maxLines: 1,
-                                overflow: TextOverflow.ellipsis,
-                                style: const TextStyle(
-                                    fontSize: 9,
-                                    height: 1.1,
-                                    color: Colors.red)))),
+                            child: InkWell(
+                                onTap: _error == null ||
+                                        widget.onErrorDetails == null
+                                    ? null
+                                    : () => widget.onErrorDetails!(_error!),
+                                child: Text(
+                                    _error == null
+                                        ? ''
+                                        : widget.onErrorDetails == null
+                                            ? _error!
+                                            : 'Hibás URL · részletek',
+                                    maxLines: 1,
+                                    overflow: TextOverflow.ellipsis,
+                                    style: const TextStyle(
+                                        fontSize: 9,
+                                        height: 1.1,
+                                        color: Colors.red))))),
                     SizedBox(
                         height: 24,
                         width: double.infinity,
