@@ -24,8 +24,9 @@ class PlayerSession extends ChangeNotifier with WindowListener {
   final String kind, rootId;
   final WindowController? window;
   final PlayerController? owner;
-  Future<void> Function(bool autoplay)? onAddStream;
+  Future<void> Function(SourceAddMode mode)? onAddStream;
   Future<void> Function()? onChooseSource;
+  Future<SourceAddMode?> Function()? onChooseAddMode;
   final Map<String, WindowController> panels = {};
   final Map<String, Rect> frames = {};
   final Set<String> _ready = {}, _creating = {};
@@ -469,16 +470,18 @@ class PlayerSession extends ChangeNotifier with WindowListener {
 
   Future<void> command(String op,
       [Map<String, dynamic> args = const {}]) async {
-    if (isMain && op == 'stream' && onAddStream != null) {
-      await onAddStream!(args['autoplay'] != false);
-      return;
-    }
     if (!isMain) {
       await WindowController.fromWindowId(rootId)
           .invokeMethod('command', {'op': op, 'args': args});
       return;
     }
     try {
+      if ((op == 'files' || op == 'folder' || op == 'stream') &&
+          !args.containsKey('addMode') &&
+          !args.containsKey('autoplay')) {
+        await _chooseAddMode(op);
+        return;
+      }
       switch (op) {
         case 'menu':
           await openMenu();
@@ -516,10 +519,14 @@ class PlayerSession extends ChangeNotifier with WindowListener {
           await owner!.setVolume((args['value'] as num).toDouble());
           break;
         case 'files':
-          await _pickFiles(autoplay: args['autoplay'] != false);
+          await _pickFiles(mode: SourceAddMode.fromArguments(args));
           break;
         case 'stream':
-          throw StateError('The Add stream dialog is not available yet.');
+          if (onAddStream == null) {
+            throw StateError('The Add stream dialog is not available yet.');
+          }
+          await onAddStream!(SourceAddMode.fromArguments(args));
+          break;
         case 'addStream':
           final kind = args['kind'];
           if (kind != SourceKind.httpMedia.name &&
@@ -531,12 +538,13 @@ class PlayerSession extends ChangeNotifier with WindowListener {
                   kind: kind == SourceKind.httpMedia.name
                       ? SourceKind.httpMedia
                       : SourceKind.liveStream),
-              autoplay: args['autoplay'] != false);
+              mode: SourceAddMode.fromArguments(args));
           break;
         case 'folder':
+          final mode = SourceAddMode.fromArguments(args);
           final path = await FilePicker.platform
               .getDirectoryPath(dialogTitle: 'Add music folder');
-          if (path != null) await owner!.addFolder(path);
+          if (path != null) await owner!.addFolder(path, mode: mode);
           break;
         case 'skin':
           final picked = await FilePicker.platform.pickFiles(
@@ -628,7 +636,25 @@ class PlayerSession extends ChangeNotifier with WindowListener {
     }
   }
 
-  Future<void> _pickFiles({bool autoplay = true}) async {
+  Future<void> _chooseAddMode(String op) async {
+    if (desktop) {
+      await menus.popUpContextualMenu(menus.Menu(items: [
+        menus.MenuItem(label: 'Hozzáadás módja', disabled: true),
+        menus.MenuItem.separator(),
+        for (final mode in SourceAddMode.values)
+          menus.MenuItem(
+              label: mode.label,
+              onClick: (_) => command(op, {'addMode': mode.name})),
+      ]));
+    } else {
+      final mode = await onChooseAddMode?.call();
+      if (mode != null && !_disposed) {
+        await command(op, {'addMode': mode.name});
+      }
+    }
+  }
+
+  Future<void> _pickFiles({required SourceAddMode mode}) async {
     final picked = await FilePicker.platform.pickFiles(
         type: FileType.custom,
         allowedExtensions:
@@ -636,8 +662,8 @@ class PlayerSession extends ChangeNotifier with WindowListener {
         allowMultiple: true,
         dialogTitle: 'Open local audio');
     if (picked != null) {
-      await owner!.addFiles(picked.paths.whereType<String>().toList(),
-          autoplay: autoplay);
+      await owner!
+          .addFiles(picked.paths.whereType<String>().toList(), mode: mode);
     }
   }
 

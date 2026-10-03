@@ -13,6 +13,7 @@ Current feature status and open acceptance work: [Implementation roadmap](docs/i
 - Typed mixed local/HTTP media/live queues, a separate Add stream dialog, and actual HTTP/HTTPS, ICY and HLS audio playback. See the [qualified support matrix and setup](docs/remote-media-sources.md).
 - Real PCM spectrum: 20 bars with peak hold, skin `viscolor.txt` colors, click to toggle, clearing on pause/stop.
 - File/folder import, queue reorder/remove, shuffle/repeat and saved queue/preferences. Startup never autoplays.
+- Choose replacement and play, append and play, or append while keeping playback for files, folders and streams; see [source addition modes](docs/source-addition-modes.md).
 - Pre-load title, artist, album and duration extraction with filename fallback; the playlist window keeps a fixed logical width and can be resized vertically.
 - Named EQ presets through the EQ window's **PRESETS** menu, including built-in Flat plus save, replace and delete.
 - Original, Crossfade and Beat-synced crossfade modes in **Player menu → Transition between tracks**. Crossfade at 5 seconds is the default; Auto (sustained quiet ending) and manual 1/2/3/5/8/10-second settings persist, and the track-title tooltip explains uncertain-beat fallback.

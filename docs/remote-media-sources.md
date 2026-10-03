@@ -4,6 +4,11 @@ Windows source playback adds `LocalFile`, `HttpMedia` and `LiveStream` to one ed
 
 ## Architecture decision
 
+File, folder and stream actions now share a three-way [source addition mode
+choice](source-addition-modes.md): replace and play, append and play, or append
+while keeping the current playback state. It appears before the respective
+picker or URL dialog, including playlist ADD and Ctrl+O.
+
 The audited baseline at `9689178` opened only absolute files using `Decoder<BufReader<File>>`. Rodio 0.22.2 and Symphonia 0.5.5 enabled MP3, FLAC, WAV and Ogg/Vorbis. Neither the application transport nor this feature configuration implemented HTTP, ICY or HLS segment fetching; changing the queue to accept URLs would not produce sound. See [Rodio decoder documentation](https://docs.rs/rodio/0.22.2/rodio/decoder/) and [FFmpeg protocol documentation](https://ffmpeg.org/ffmpeg-protocols.html).
 
 Local files retain Rodio/Symphonia. Remote sources use a separately cancellable FFmpeg process returning 48 kHz stereo float PCM to the same bounded worker, mixer, ten-band EQ and spectrum path. Only the Rust audio owner creates the output device. The audio callback consumes prepared PCM and performs no network or decoder work.

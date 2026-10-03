@@ -22,6 +22,7 @@ class _MainWindowPageState extends State<MainWindowPage> {
     super.initState();
     s.onAddStream = _addStream;
     s.onChooseSource = _chooseSource;
+    s.onChooseAddMode = _chooseAddMode;
     WidgetsBinding.instance.addPostFrameCallback((_) async {
       try {
         await s.start();
@@ -40,6 +41,7 @@ class _MainWindowPageState extends State<MainWindowPage> {
   void dispose() {
     s.onAddStream = null;
     s.onChooseSource = null;
+    s.onChooseAddMode = null;
     super.dispose();
   }
 
@@ -59,7 +61,22 @@ class _MainWindowPageState extends State<MainWindowPage> {
     action.onClick!(action);
   }
 
-  Future<void> _addStream(bool autoplay) async {
+  Future<SourceAddMode?> _chooseAddMode() async {
+    final restoreShade = s.shaded;
+    try {
+      if (restoreShade) await s.toggleShade();
+      if (!mounted) return null;
+      final route = DialogRoute<SourceAddMode>(
+          context: context, builder: (_) => const SourceAddModeDialog());
+      final mode = await Navigator.of(context).push(route);
+      await route.completed;
+      return mode;
+    } finally {
+      if (restoreShade && mounted && !s.shaded) await s.toggleShade();
+    }
+  }
+
+  Future<void> _addStream(SourceAddMode mode) async {
     final restoreShade = s.shaded;
     MediaSource? source;
     try {
@@ -78,7 +95,7 @@ class _MainWindowPageState extends State<MainWindowPage> {
     await _command('addStream', {
       'url': source.locator,
       'kind': source.kind.name,
-      'autoplay': autoplay,
+      'addMode': mode.name,
     });
   }
 
@@ -164,9 +181,9 @@ class _MainWindowPageState extends State<MainWindowPage> {
       onDrag: s.drag,
       onClose: () => _command('hide', {'panel': 'playlist'}),
       onToggleShade: s.toggleShade,
-      onAddFiles: () => _command('files', {'autoplay': false}),
+      onAddFiles: () => _command('files'),
       onAddFolder: () => _command('folder'),
-      onAddStream: () => _command('stream', {'autoplay': false}),
+      onAddStream: () => _command('stream'),
       onClear: () => _command('clear'),
       onPlayIndex: (i) => _command('playIndex', {'index': i}),
       onRemoveIndex: (i) => _command('remove', {'index': i}),
@@ -313,6 +330,48 @@ class _MainWindowPageState extends State<MainWindowPage> {
       setState(() {});
     }
   }
+}
+
+class SourceAddModeDialog extends StatelessWidget {
+  const SourceAddModeDialog({super.key});
+
+  @override
+  Widget build(BuildContext context) => Dialog(
+      insetPadding: const EdgeInsets.all(4),
+      child: SizedBox(
+          width: 267,
+          child: Padding(
+              padding: const EdgeInsets.all(4),
+              child: Column(mainAxisSize: MainAxisSize.min, children: [
+                const Text('Hozzáadás módja',
+                    style: TextStyle(fontSize: 11, height: 1.1)),
+                for (final mode in SourceAddMode.values)
+                  SizedBox(
+                      height: 22,
+                      width: double.infinity,
+                      child: TextButton(
+                          style: TextButton.styleFrom(
+                              padding:
+                                  const EdgeInsets.symmetric(horizontal: 4),
+                              minimumSize: Size.zero,
+                              tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                              textStyle: const TextStyle(fontSize: 11)),
+                          onPressed: () => Navigator.pop(context, mode),
+                          child: Text(mode.label, maxLines: 1))),
+                SizedBox(
+                    height: 22,
+                    child: Align(
+                        alignment: Alignment.centerRight,
+                        child: TextButton(
+                            style: TextButton.styleFrom(
+                                padding:
+                                    const EdgeInsets.symmetric(horizontal: 4),
+                                minimumSize: Size.zero,
+                                tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                                textStyle: const TextStyle(fontSize: 11)),
+                            onPressed: () => Navigator.pop(context),
+                            child: const Text('Mégse')))),
+              ]))));
 }
 
 class AddStreamDialog extends StatefulWidget {

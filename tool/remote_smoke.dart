@@ -56,7 +56,8 @@ Future<void> main(List<String> arguments) async {
     // for a real frame instead of requiring our first poll to win that race.
     final spectrumClock = Stopwatch()..start();
     var heardFinitePcm = false;
-    while (spectrumClock.elapsedMilliseconds < 1600 && model.currentIndex == 1) {
+    while (
+        spectrumClock.elapsedMilliseconds < 1600 && model.currentIndex == 1) {
       final bands = await native.visualizerGetBands();
       if (bands.any((v) => v > 0.01)) {
         heardFinitePcm = true;
@@ -101,6 +102,67 @@ Future<void> main(List<String> arguments) async {
     await model.next();
     await waitFor((s) => model.currentIndex == 5 && s.positionMs > 1200);
     await model.stop();
+
+    // Exercise the addition policy through the real native queue and device,
+    // not just the controller's fake backend. Live HLS cannot finish mid-check.
+    final stopped = model.playback;
+    await model.addSource(
+        MediaSource.remote('$base/tone.mp3', kind: SourceKind.httpMedia),
+        mode: SourceAddMode.appendKeepState);
+    if (model.playback.status != 'stopped' ||
+        model.playback.path != stopped.path ||
+        model.playback.positionMs != stopped.positionMs ||
+        model.currentIndex != 5) {
+      throw StateError('Append changed stopped playback');
+    }
+    await model.playIndex(5);
+    await waitFor((s) => s.positionMs > 700);
+    final playing = model.playback;
+    await model.addSource(MediaSource.remote('$base/icy'),
+        mode: SourceAddMode.appendKeepState);
+    if (model.playback.status != 'playing' ||
+        model.playback.path != playing.path ||
+        model.playback.positionMs < playing.positionMs ||
+        model.currentIndex != 5) {
+      throw StateError('Append interrupted playing HLS');
+    }
+    await model.pause();
+    final pausedHls = model.playback;
+    final importFolder = Directory(p.join(
+        Directory.current.path, 'build', 'remote-release-source-import'));
+    await importFolder.create(recursive: true);
+    await File(local).copy(p.join(importFolder.path, 'a.wav'));
+    await File(local).copy(p.join(importFolder.path, 'b.wav'));
+    await model.addFolder(importFolder.path,
+        mode: SourceAddMode.appendKeepState);
+    await Future<void>.delayed(const Duration(milliseconds: 150));
+    await model.pollNow();
+    if (model.playback.status != 'paused' ||
+        model.playback.path != pausedHls.path ||
+        model.playback.positionMs != pausedHls.positionMs ||
+        model.currentIndex != 5) {
+      throw StateError('Folder append changed paused HLS');
+    }
+    final oldCount = model.tracks.length;
+    await model.addSource(
+        MediaSource.remote('$base/tone.m4a', kind: SourceKind.httpMedia),
+        mode: SourceAddMode.appendAndPlay);
+    await waitFor((s) => model.currentIndex == oldCount && s.positionMs > 300);
+    if (model.tracks.length != oldCount + 1) {
+      throw StateError('Append-and-play replaced the queue');
+    }
+    await model.addFiles([local], mode: SourceAddMode.replaceAndPlay);
+    await waitFor((s) => model.currentIndex == 0 && s.positionMs > 200);
+    if (model.tracks.length != 1 || model.playback.path != local) {
+      throw StateError('Replace-and-play retained old queue items');
+    }
+    await model.stop();
+    await model.clear();
+    await model.addSource(MediaSource.remote('$base/radio'),
+        mode: SourceAddMode.appendKeepState);
+    if (model.playback.status != 'stopped' || model.currentIndex != -1) {
+      throw StateError('Appending to an empty queue started playback');
+    }
     report['passed'] = true;
     report['checks'] = [
       'mixed local/HTTP/live queue',
@@ -109,7 +171,11 @@ Future<void> main(List<String> arguments) async {
       'live pause/play/previous/next/stop',
       'stalled stop',
       '404 error then next HLS',
-      'live Original fallback'
+      'live Original fallback',
+      'append preserves playing, paused, stopped and empty queue',
+      'folder append preserves paused live playback',
+      'append-and-play selects the new source',
+      'replace-and-play replaces the queue'
     ];
   } catch (error, stack) {
     report['error'] = '$error';

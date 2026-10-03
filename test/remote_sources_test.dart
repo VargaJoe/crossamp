@@ -164,8 +164,8 @@ void main() {
     final main =
         PlayerSession(kind: 'main', window: null, rootId: 'main', owner: null);
     var opened = false;
-    main.onAddStream = (autoplay) async {
-      opened = !autoplay;
+    main.onAddStream = (mode) async {
+      opened = mode == SourceAddMode.appendKeepState;
     };
     expect(
         session

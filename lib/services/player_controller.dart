@@ -195,6 +195,30 @@ class NativeAudioBackend implements AudioBackend {
 
 enum SourceKind { localFile, httpMedia, liveStream }
 
+enum SourceAddMode {
+  replaceAndPlay,
+  appendAndPlay,
+  appendKeepState;
+
+  bool get replacesQueue => this == replaceAndPlay;
+  bool get startsPlayback => this != appendKeepState;
+  String get label => switch (this) {
+        replaceAndPlay => 'Sor cseréje és lejátszás',
+        appendAndPlay => 'Hozzáfűzés és lejátszás',
+        appendKeepState => 'Hozzáfűzés, állapot megtartása',
+      };
+
+  static SourceAddMode fromArguments(Map<String, dynamic> args) {
+    if (args.containsKey('addMode')) {
+      for (final mode in values) {
+        if (mode.name == args['addMode']) return mode;
+      }
+      throw const FormatException('Unknown source addition mode.');
+    }
+    return args['autoplay'] == false ? appendKeepState : appendAndPlay;
+  }
+}
+
 /// The native bridge keeps string identities; remote identities carry a type prefix.
 class MediaSource {
   const MediaSource.localFile(this.locator) : kind = SourceKind.localFile;
@@ -651,11 +675,17 @@ class PlayerController extends ChangeNotifier {
         if (tracks.isNotEmpty) _adopt(await backend.previous());
       });
 
-  Future<void> addFiles(List<String> paths, {bool autoplay = true}) =>
+  Future<void> addFiles(List<String> paths,
+          {bool autoplay = true, SourceAddMode? mode}) =>
       _run(() async {
-        final start = tracks.length;
-        final updated = List<TrackItem>.of(tracks);
-        final existing = tracks.map((t) => t.path).toSet();
+        final action = mode ??
+            (autoplay
+                ? SourceAddMode.appendAndPlay
+                : SourceAddMode.appendKeepState);
+        final updated =
+            action.replacesQueue ? <TrackItem>[] : List<TrackItem>.of(tracks);
+        final start = updated.length;
+        final existing = updated.map((t) => t.path).toSet();
         final candidates = <String>[];
         for (final path in paths) {
           final absolute = p.normalize(p.absolute(path));
@@ -675,28 +705,40 @@ class PlayerController extends ChangeNotifier {
           for (final path in candidates)
             TrackItem(path, p.basenameWithoutExtension(path))
         ]);
+        if (action.replacesQueue &&
+            imported.any((track) => !track.metadataProbed)) {
+          error = 'Some selected audio files could not be read. '
+              'The current queue was kept.';
+          return;
+        }
         updated.addAll(imported);
         await _publishQueue(updated);
-        if (autoplay) await _loadIndex(start);
+        if (action.startsPlayback) await _loadIndex(start);
       });
 
-  Future<void> addSource(MediaSource source, {bool autoplay = true}) =>
+  Future<void> addSource(MediaSource source,
+          {bool autoplay = true, SourceAddMode? mode}) =>
       _run(() async {
         if (!source.isRemote) {
           throw ArgumentError('Use Open files for local audio.');
         }
-        final existing =
-            tracks.indexWhere((track) => track.path == source.wire);
+        final action = mode ??
+            (autoplay
+                ? SourceAddMode.appendAndPlay
+                : SourceAddMode.appendKeepState);
+        final existing = action.replacesQueue
+            ? -1
+            : tracks.indexWhere((track) => track.path == source.wire);
         if (existing >= 0) {
-          if (autoplay) await _loadIndex(existing);
+          if (action.startsPlayback) await _loadIndex(existing);
           return;
         }
-        final index = tracks.length;
+        final index = action.replacesQueue ? 0 : tracks.length;
         await _publishQueue([
-          ...tracks,
+          if (!action.replacesQueue) ...tracks,
           TrackItem.fromSource(source, source.locator),
         ]);
-        if (autoplay) await _loadIndex(index);
+        if (action.startsPlayback) await _loadIndex(index);
       });
 
   Future<List<TrackItem>> _probeMetadata(List<TrackItem> items) async {
@@ -729,7 +771,7 @@ class PlayerController extends ChangeNotifier {
         item != null && item.error == null);
   }
 
-  Future<void> addFolder(String path) async {
+  Future<void> addFolder(String path, {SourceAddMode? mode}) async {
     try {
       final files = <String>[];
       await for (final entity
@@ -740,7 +782,7 @@ class PlayerController extends ChangeNotifier {
         }
       }
       files.sort();
-      await addFiles(files, autoplay: tracks.isEmpty);
+      await addFiles(files, autoplay: tracks.isEmpty, mode: mode);
     } catch (e) {
       error = 'Could not scan folder: $e';
       _notify();
