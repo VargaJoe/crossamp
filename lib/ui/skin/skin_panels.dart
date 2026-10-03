@@ -293,10 +293,12 @@ class ClassicMainPanel extends StatelessWidget {
                     ? null
                     : () => onBalanceChanged!(0),
                 onChanged: (v) => onBalanceChanged?.call(v * 2 - 1))),
-        _at(110, 43, 24, 6,
-            _sourceValue(s, 'Source bitrate', bitrateKbps, 'kbps')),
-        _at(155, 43, 25, 6,
-            _sourceValue(s, 'Source sample rate', sampleRate, 'kHz')),
+        // Classic MAIN.BMP already contains the unit labels. Only overwrite
+        // the three bitrate glyphs and two integer-kHz glyphs, not those labels.
+        _at(111, 43, 15, 6,
+            _sourceValue(s, 'Source bitrate', bitrateKbps, 'kbps', 3)),
+        _at(156, 43, 10, 6,
+            _sourceValue(s, 'Source sample rate', sampleRate, 'kHz', 2)),
         _at(212, 41, 27, 12, _channelIndicator('Mono', 1)),
         _at(239, 41, 29, 12, _channelIndicator('Stereo', 2)),
         _at(
@@ -405,15 +407,22 @@ class ClassicMainPanel extends StatelessWidget {
         child: ClipRect(child: Stack(children: children)));
   }
 
-  Widget _sourceValue(
-      SkinImageCache? skin, String label, int? value, String unit) {
+  Widget _sourceValue(SkinImageCache? skin, String label, int? value,
+      String unit, int columns) {
     final known = value != null && value > 0;
     final number = !known
         ? '--'
         : unit == 'kHz'
-            ? (value / 1000).toStringAsFixed(value % 1000 == 0 ? 0 : 1)
+            ? (value / 1000)
+                .toStringAsFixed(3)
+                .replaceFirst(RegExp(r'\.?0+$'), '')
             : '$value';
     final description = known ? '$number $unit' : 'Unknown';
+    final compact = known && unit == 'kHz' ? '${value ~/ 1000}' : number;
+    // A high-rate source must not be silently clipped to a different number.
+    // Preserve the complete value in tooltip/semantics and mark field overflow.
+    final display =
+        compact.length > columns ? List.filled(columns, '+').join() : compact;
     return Tooltip(
         message: '$label: $description',
         child: Semantics(
@@ -421,7 +430,7 @@ class ClassicMainPanel extends StatelessWidget {
             value: description,
             child: ColoredBox(
                 color: _black,
-                child: _TextPixels(image: skin?.text, text: number))));
+                child: _TextPixels(image: skin?.text, text: display))));
   }
 
   Widget _channelIndicator(String label, int count) {
@@ -508,9 +517,9 @@ class _MainPainter extends CustomPainter {
           color: _green, fontSize: 15);
       _label(canvas, playback.toUpperCase(), const Offset(25, 48),
           color: _green, fontSize: 7);
-      _label(canvas, 'VOLUME', const Offset(110, 45), fontSize: 7);
-      _label(canvas, 'kbps', const Offset(133, 43), fontSize: 6);
-      _label(canvas, 'kHz', const Offset(181, 43), fontSize: 6);
+      _label(canvas, 'VOLUME', const Offset(110, 50), fontSize: 6);
+      _label(canvas, 'kbps', const Offset(128, 43), fontSize: 6);
+      _label(canvas, 'kHz', const Offset(168, 43), fontSize: 6);
     }
   }
 

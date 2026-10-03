@@ -63,6 +63,13 @@ normalized 48 kHz stereo output. No second network probe is needed. Bounded stde
 parsing discards raw lines and prevents an obsolete seek decoder from overwriting
 current telemetry. More than two input channels do not light a false stereo lamp.
 
+Classic skin numeric slots are only three glyphs for bitrate and two for kHz
+([reference geometry](https://github.com/captbaritone/webamp/blob/master/packages/webamp/css/main-window.css)).
+The panel displays integer kHz (44 for 44.1 kHz); the full original value stays in
+its tooltip and accessibility text. Values beyond those slots display `++` kHz
+or `+++` kbps instead of silently clipping to another number. Numeric widgets
+preserve MAIN.BMP's neighboring unit labels at both 1x and 2x scale.
+
 ## Winamp research and next features
 
 The original Classic main/EQ used fixed size or double size; playlist/video/library
@@ -122,6 +129,12 @@ Release app afterward and resets only its dedicated test preferences on each run
 Strict diff review, changed-source secret-pattern checks, documentation links and
 PowerShell syntax passed. Physical listening, real Alt+Tab and an actual Winamp
 application roundtrip remain Joe's manual acceptance checks.
+
+Source-display correction on 2026-10-04: **192 Flutter tests passed**, analysis
+remained clean and the normal Windows Release build passed. New rendered-pixel
+regressions preserve both unit labels at 1x/2x for unknown, 44.1/48/96/192 kHz
+and bitrate overflow; accessibility retains exact values, including 44.101 kHz.
+The ordinary application was reopened and its unit labels visually checked.
 
 ```powershell
 flutter test --no-pub

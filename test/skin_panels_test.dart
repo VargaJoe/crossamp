@@ -211,6 +211,93 @@ void main() {
     expect(indicator.properties.button, isNull);
     expect(tester.takeException(), isNull);
   });
+  testWidgets('source values preserve skin unit pixels at both classic scales',
+      (tester) async {
+    final base = atlas(400, 450, [
+      (const Rect.fromLTWH(127, 43, 18, 6), Colors.pink),
+      (const Rect.fromLTWH(167, 43, 18, 6), Colors.cyan),
+    ]);
+    final font = atlas(155, 18, [
+      (const Rect.fromLTWH(0, 6, 50, 6), Colors.green),
+      (const Rect.fromLTWH(75, 6, 5, 6), Colors.grey), // Minus / unknown.
+      (const Rect.fromLTWH(95, 6, 5, 6), Colors.orange), // Plus / overflow.
+    ]);
+    final skin = SkinImageCache(
+        mainBmp: base,
+        cbuttons: base,
+        titleBar: base,
+        posBar: base,
+        numbers: base,
+        playPaus: base,
+        shufRep: base,
+        volume: base,
+        balance: base,
+        eqMain: base,
+        pledit: base,
+        monoster: base,
+        text: font);
+    final boundary = GlobalKey();
+    for (final scale in [1, 2]) {
+      for (final input in [
+        (null, null, Colors.grey, Colors.grey),
+        (44100, 192, Colors.green, Colors.green),
+        (48000, 320, Colors.green, Colors.green),
+        (96000, 999, Colors.green, Colors.green),
+        (192000, 1411, Colors.orange, Colors.orange),
+      ]) {
+        await tester.pumpWidget(host(
+            FittedBox(
+                child: SizedBox(
+                    width: 275,
+                    height: 116,
+                    child: mainPanel(
+                        skin: skin,
+                        sampleRate: input.$1,
+                        bitrateKbps: input.$2))),
+            size: Size(275.0 * scale, 116.0 * scale),
+            boundary: boundary));
+        await tester.pump();
+        expect(
+            (await pixel(tester, boundary, 112 * scale, 44 * scale)).toARGB32(),
+            input.$4.toARGB32());
+        expect(
+            (await pixel(tester, boundary, 157 * scale, 44 * scale)).toARGB32(),
+            input.$3.toARGB32());
+        // These MAIN.BMP pixels belong to kbps/kHz, outside numeric fields.
+        for (final x in [127, 133, 144]) {
+          expect(
+              (await pixel(tester, boundary, x * scale, 44 * scale)).toARGB32(),
+              Colors.pink.toARGB32());
+        }
+        for (final x in [167, 173, 184]) {
+          expect(
+              (await pixel(tester, boundary, x * scale, 44 * scale)).toARGB32(),
+              Colors.cyan.toARGB32());
+        }
+        expect(tester.takeException(), isNull);
+      }
+    }
+    await tester.pumpWidget(const SizedBox());
+    base.dispose();
+    font.dispose();
+  });
+  testWidgets('compact source fields retain exact values in accessible details',
+      (tester) async {
+    for (final input in [(44100, '44.1'), (44101, '44.101'), (192000, '192')]) {
+      await tester
+          .pumpWidget(host(mainPanel(sampleRate: input.$1, bitrateKbps: 1411)));
+      final rate = find.byTooltip('Source sample rate: ${input.$2} kHz');
+      expect(rate, findsOneWidget);
+      expect(tester.getRect(rate), const Rect.fromLTWH(156, 43, 10, 6));
+      expect(tester.getRect(find.byTooltip('Source bitrate: 1411 kbps')),
+          const Rect.fromLTWH(111, 43, 15, 6));
+      final semantics = tester.widget<Semantics>(find.byWidgetPredicate(
+          (widget) =>
+              widget is Semantics &&
+              widget.properties.label == 'Source sample rate'));
+      expect(semantics.properties.value, '${input.$2} kHz');
+    }
+  });
   testWidgets('loaded skin composes digits and pressed transport independently',
       (tester) async {
     final base =
