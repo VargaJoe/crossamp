@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
+import 'dart:math';
 import 'package:flutter/foundation.dart';
 import 'package:path/path.dart' as p;
 import '../src/rust/api/player.dart' as native;
@@ -31,6 +32,11 @@ int restoreTransitionDuration(Object? value) =>
         ? value.toInt()
         : 5000;
 
+double restoreBalance(Object? value) =>
+    value is num && value.toDouble().isFinite
+        ? value.toDouble().clamp(-1.0, 1.0)
+        : 0;
+
 class Playback {
   const Playback(
       {this.path = '',
@@ -39,6 +45,10 @@ class Playback {
       this.positionMs = 0,
       this.durationMs = 0,
       this.volume = 0.7,
+      this.balance = 0,
+      this.sampleRate,
+      this.channels,
+      this.bitrateKbps,
       this.transitionMode = 'original',
       this.transitionPhase = 'idle',
       this.transitionProgress = 0,
@@ -50,24 +60,31 @@ class Playback {
   final String? error;
   final int positionMs, durationMs;
   final double volume;
+  final double balance;
+  final int? sampleRate, channels, bitrateKbps;
   final String transitionMode, transitionPhase;
   final double transitionProgress;
   final String transitionOutgoingPath, transitionIncomingPath;
   final String? transitionNotice;
-  Playback copyWith({String? title, int? durationMs}) => Playback(
-      path: path,
-      title: title ?? this.title,
-      status: status,
-      positionMs: positionMs,
-      durationMs: durationMs ?? this.durationMs,
-      volume: volume,
-      transitionMode: transitionMode,
-      transitionPhase: transitionPhase,
-      transitionProgress: transitionProgress,
-      transitionOutgoingPath: transitionOutgoingPath,
-      transitionIncomingPath: transitionIncomingPath,
-      transitionNotice: transitionNotice,
-      error: error);
+  Playback copyWith({String? title, int? durationMs, double? balance}) =>
+      Playback(
+          path: path,
+          title: title ?? this.title,
+          status: status,
+          positionMs: positionMs,
+          durationMs: durationMs ?? this.durationMs,
+          volume: volume,
+          balance: balance ?? this.balance,
+          sampleRate: sampleRate,
+          channels: channels,
+          bitrateKbps: bitrateKbps,
+          transitionMode: transitionMode,
+          transitionPhase: transitionPhase,
+          transitionProgress: transitionProgress,
+          transitionOutgoingPath: transitionOutgoingPath,
+          transitionIncomingPath: transitionIncomingPath,
+          transitionNotice: transitionNotice,
+          error: error);
   Map<String, dynamic> toJson() => {
         'path': path,
         'title': title,
@@ -75,6 +92,10 @@ class Playback {
         'positionMs': positionMs,
         'durationMs': durationMs,
         'volume': volume,
+        'balance': balance,
+        'sampleRate': sampleRate,
+        'channels': channels,
+        'bitrateKbps': bitrateKbps,
         'error': error,
         'transitionMode': transitionMode,
         'transitionPhase': transitionPhase,
@@ -90,6 +111,10 @@ class Playback {
       positionMs: (data['positionMs'] as num?)?.toInt() ?? 0,
       durationMs: (data['durationMs'] as num?)?.toInt() ?? 0,
       volume: (data['volume'] as num?)?.toDouble() ?? 0.7,
+      balance: (data['balance'] as num?)?.toDouble() ?? 0,
+      sampleRate: (data['sampleRate'] as num?)?.toInt(),
+      channels: (data['channels'] as num?)?.toInt(),
+      bitrateKbps: (data['bitrateKbps'] as num?)?.toInt(),
       error: data['error'] as String?,
       transitionMode: data['transitionMode'] as String? ?? 'original',
       transitionPhase: data['transitionPhase'] as String? ?? 'idle',
@@ -128,7 +153,11 @@ class TrackMetadataProbe {
   final String? error;
 }
 
-class NativeAudioBackend implements AudioBackend {
+abstract interface class BalanceAudioBackend {
+  Future<Playback> balance(double value);
+}
+
+class NativeAudioBackend implements AudioBackend, BalanceAudioBackend {
   Playback _convert(native.PlayerSnapshot s) {
     return Playback(
         path: s.path,
@@ -137,6 +166,10 @@ class NativeAudioBackend implements AudioBackend {
         positionMs: s.positionMs.toInt(),
         durationMs: s.durationMs.toInt(),
         volume: s.volume,
+        balance: s.balance,
+        sampleRate: s.sampleRate,
+        channels: s.channels,
+        bitrateKbps: s.bitrateKbps,
         error: s.error,
         transitionMode: s.transitionMode,
         transitionPhase: s.transitionPhase,
@@ -161,6 +194,9 @@ class NativeAudioBackend implements AudioBackend {
   @override
   Future<Playback> volume(double value) async =>
       _convert(await native.playerSetVolume(volume: value));
+  @override
+  Future<Playback> balance(double value) async =>
+      _convert(await native.playerSetBalance(balance: value));
   @override
   Future<Playback> snapshot() async => _convert(await native.playerSnapshot());
   @override
@@ -193,31 +229,170 @@ class NativeAudioBackend implements AudioBackend {
           .toList(growable: false);
 }
 
+enum SourceKind { localFile, httpMedia, liveStream }
+
+enum SourceAddMode {
+  replaceAndPlay,
+  appendAndPlay,
+  appendKeepState;
+
+  bool get replacesQueue => this == replaceAndPlay;
+  bool get startsPlayback => this != appendKeepState;
+  String get label => switch (this) {
+        replaceAndPlay => 'Sor cseréje és lejátszás',
+        appendAndPlay => 'Hozzáfűzés és lejátszás',
+        appendKeepState => 'Hozzáfűzés, állapot megtartása',
+      };
+
+  static SourceAddMode fromArguments(Map<String, dynamic> args) {
+    if (args.containsKey('addMode')) {
+      for (final mode in values) {
+        if (mode.name == args['addMode']) return mode;
+      }
+      throw const FormatException('Unknown source addition mode.');
+    }
+    return args['autoplay'] == false ? appendKeepState : appendAndPlay;
+  }
+}
+
+/// The native bridge keeps string identities; remote identities carry a type prefix.
+class MediaSource {
+  const MediaSource.localFile(this.locator) : kind = SourceKind.localFile;
+  const MediaSource._(this.kind, this.locator);
+  final SourceKind kind;
+  final String locator;
+  bool get isRemote => kind != SourceKind.localFile;
+  bool get isLive => kind == SourceKind.liveStream;
+  String get wire => switch (kind) {
+        SourceKind.localFile => locator,
+        SourceKind.httpMedia => 'crossamp-http:$locator',
+        SourceKind.liveStream => 'crossamp-live:$locator',
+      };
+
+  factory MediaSource.remote(String input,
+      {SourceKind kind = SourceKind.liveStream}) {
+    if (kind == SourceKind.localFile) {
+      throw const FormatException('Choose HTTP media or a live stream.');
+    }
+    if (input.length > 4096) {
+      throw const FormatException('The URL must be at most 4096 characters.');
+    }
+    if (RegExp(r'[\x00-\x1f\x7f]').hasMatch(input)) {
+      throw const FormatException('The URL contains control characters.');
+    }
+    var value = input.trim();
+    if (value.toLowerCase().startsWith('icy://')) {
+      value = 'http://${value.substring(6)}';
+    }
+    final uri = Uri.tryParse(value);
+    if (uri == null ||
+        !['http', 'https'].contains(uri.scheme.toLowerCase()) ||
+        uri.host.isEmpty ||
+        uri.userInfo.isNotEmpty ||
+        uri.authority.contains('@') ||
+        RegExp(r'^[^:]+://[^/?#]*@').hasMatch(value) ||
+        uri.hasFragment ||
+        RegExp(r'\s|\\|%(?:0[0-9a-f]|1[0-9a-f]|7f)', caseSensitive: false)
+            .hasMatch(value)) {
+      throw const FormatException(
+          'Enter an HTTP(S) URL without credentials, fragments or whitespace.');
+    }
+    try {
+      if (uri.port < 1 || uri.port > 65535) {
+        throw const FormatException('Invalid URL port.');
+      }
+    } on FormatException {
+      throw const FormatException('Invalid URL port.');
+    }
+    return MediaSource._(
+        kind, uri.replace(scheme: uri.scheme.toLowerCase()).toString());
+  }
+
+  factory MediaSource.fromWire(String path) {
+    if (path.startsWith('crossamp-http:')) {
+      return MediaSource.remote(path.substring(14), kind: SourceKind.httpMedia);
+    }
+    if (path.startsWith('crossamp-live:')) {
+      return MediaSource.remote(path.substring(14));
+    }
+    return MediaSource.localFile(path);
+  }
+
+  Map<String, dynamic> toJson() => {'kind': kind.name, 'locator': locator};
+  factory MediaSource.fromJson(Map<String, dynamic> data) {
+    final kind = SourceKind.values.firstWhere(
+        (kind) => kind.name == data['kind'],
+        orElse: () =>
+            throw const FormatException('Unknown media source kind.'));
+    final locator = data['locator'] as String;
+    return kind == SourceKind.localFile
+        ? MediaSource.localFile(locator)
+        : MediaSource.remote(locator, kind: kind);
+  }
+}
+
 class TrackItem {
-  const TrackItem(this.path, this.title,
+  const TrackItem(this._path, this.title,
       [this.durationMs = 0,
       this.artist = '',
       this.album = '',
-      this.metadataProbed = false]);
-  final String path, title, artist, album;
+      this.metadataProbed = false])
+      : _source = null,
+        queueId = null;
+  const TrackItem.fromSource(MediaSource source, this.title,
+      [this.durationMs = 0,
+      this.artist = '',
+      this.album = '',
+      this.metadataProbed = false])
+      : _source = source,
+        _path = '',
+        queueId = null;
+  TrackItem.occurrence(TrackItem item, this.queueId)
+      : _source = item.source,
+        _path = '',
+        title = item.title,
+        durationMs = item.durationMs,
+        artist = item.artist,
+        album = item.album,
+        metadataProbed = item.metadataProbed;
+  final String? queueId;
+  final MediaSource? _source;
+  final String _path, title, artist, album;
+  MediaSource get source => _source ?? MediaSource.fromWire(_path);
+  String get path =>
+      queueId == null ? source.wire : 'crossamp-entry:$queueId:${source.wire}';
+  String get locator => source.locator;
   final int durationMs;
   final bool metadataProbed;
   String get displayTitle => artist.isEmpty ? title : '$artist – $title';
   Map<String, dynamic> toJson() => {
         'path': path,
+        'queueId': queueId,
+        'source': source.toJson(),
         'title': title,
         'artist': artist,
         'album': album,
         'durationMs': durationMs,
         'metadataProbed': metadataProbed
       };
-  factory TrackItem.fromJson(Map<String, dynamic> data) => TrackItem(
-      data['path'] as String,
-      data['title'] as String,
-      (data['durationMs'] as num?)?.toInt() ?? 0,
-      data['artist'] as String? ?? '',
-      data['album'] as String? ?? '',
-      data['metadataProbed'] == true);
+  factory TrackItem.fromJson(Map<String, dynamic> data) {
+    final item = TrackItem.fromSource(
+        data['source'] is Map
+            ? MediaSource.fromJson(
+                Map<String, dynamic>.from(data['source'] as Map))
+            : MediaSource.fromWire(data['path'] as String),
+        data['title'] as String,
+        (data['durationMs'] as num?)?.toInt() ?? 0,
+        data['artist'] as String? ?? '',
+        data['album'] as String? ?? '',
+        data['metadataProbed'] == true);
+    final id = data['queueId'];
+    if (id == null) return item;
+    if (id is! String || !RegExp(r'^[A-Za-z0-9-]{1,64}$').hasMatch(id)) {
+      throw const FormatException('Invalid playlist occurrence ID.');
+    }
+    return TrackItem.occurrence(item, id);
+  }
 }
 
 class EqualizerPreset {
@@ -297,21 +472,45 @@ class EqualizerPreset {
 /// and automatic advancement; auxiliary windows only send commands here.
 class PlayerController extends ChangeNotifier {
   PlayerController(
-      {required this.backend, required this.storage, this.poll = true});
+      {required this.backend,
+      required this.storage,
+      this.poll = true,
+      this.errorLifetime = const Duration(seconds: 12),
+      this.noticeLifetime = const Duration(seconds: 12)});
   final AudioBackend backend;
   final File storage;
   final bool poll;
+  final Duration errorLifetime;
+  final Duration noticeLifetime;
   static const extensions = {'.mp3', '.flac', '.wav', '.ogg'};
   List<TrackItem> tracks = [];
   Playback playback = const Playback();
   int currentIndex = -1;
-  String? skinPath, error;
+  String? skinPath, _error, latestError, _nativeErrorFingerprint;
+  Timer? _errorTimer;
+  Timer? _transitionNoticeTimer;
+  String? visibleTransitionNotice, latestTransitionNotice;
+  String? _nativeTransitionNoticeFingerprint;
+  Playback? _nativeTransitionNoticeContext;
+  int transitionNoticeRevision = 0;
+  String? get error => _error;
+  set error(String? value) {
+    _errorTimer?.cancel();
+    _error = value;
+    if (value == null) return;
+    latestError = value;
+    _errorTimer = Timer(errorLifetime, dismissError);
+  }
+
   bool eqVisible = false,
       playlistVisible = true,
       shuffle = false,
       repeat = false,
       eqEnabled = false;
-  double scale = 1, playlistHeight = defaultPlaylistHeight, preamp = 0;
+  double scale = 1,
+      playlistHeight = defaultPlaylistHeight,
+      playlistWidth = classicPanelWidth,
+      preamp = 0;
   TransitionMode transitionMode = TransitionMode.original;
   int transitionDurationMs = 5000;
   List<double> bands = List.filled(10, 0);
@@ -368,7 +567,9 @@ class PlayerController extends ChangeNotifier {
         repeat = data['repeat'] == true;
         scale = data['scale'] == 2 ? 2 : 1;
         playlistHeight = normalizePlaylistHeight(data['playlistHeight']);
+        playlistWidth = normalizePlaylistWidth(data['playlistWidth']);
         playback = Playback(
+            balance: restoreBalance(data['balance']),
             volume:
                 ((data['volume'] as num?)?.toDouble() ?? 0.7).clamp(0.0, 1.0));
         eqEnabled = data['eqEnabled'] == true;
@@ -398,12 +599,17 @@ class PlayerController extends ChangeNotifier {
     try {
       // Restore before publishing any sources; startup must remain idle.
       final restoredVolume = playback.volume;
+      final restoredBalance = playback.balance;
       _adopt(await backend.transition(restoredMode, restoredDuration));
       transitionMode = restoredMode;
       transitionDurationMs = restoredDuration;
       playback = await backend.volume(restoredVolume);
+      if (backend case final BalanceAudioBackend balanced) {
+        playback = await balanced.balance(restoredBalance);
+      }
       playback = await backend.equalizer(eqEnabled, preamp, bands);
-      metadataMigration = tracks.any((track) => !track.metadataProbed);
+      metadataMigration = tracks
+          .any((track) => !track.source.isRemote && !track.metadataProbed);
       if (metadataMigration) tracks = await _probeMetadata(tracks);
       await _publishQueue(tracks);
     } catch (e) {
@@ -463,19 +669,71 @@ class PlayerController extends ChangeNotifier {
 
   void _adopt(Playback snapshot) {
     playback = snapshot;
-    if (snapshot.error != null) error = snapshot.error;
+    final notice = snapshot.transitionNotice;
+    final hasPair = snapshot.transitionOutgoingPath.isNotEmpty ||
+        snapshot.transitionIncomingPath.isNotEmpty;
+    final previousNotice = _nativeTransitionNoticeContext;
+    final continuesPair = !hasPair &&
+        previousNotice != null &&
+        previousNotice.transitionIncomingPath.isNotEmpty &&
+        snapshot.path == previousNotice.transitionIncomingPath &&
+        notice == previousNotice.transitionNotice;
+    final noticeSource = hasPair
+        ? '${snapshot.transitionOutgoingPath}\u0000${snapshot.transitionIncomingPath}'
+        : snapshot.path;
+    final noticeFingerprint = notice == null || notice.trim().isEmpty
+        ? null
+        : continuesPair
+            ? _nativeTransitionNoticeFingerprint
+            : '$noticeSource\u0000$notice';
+    if (noticeFingerprint != _nativeTransitionNoticeFingerprint) {
+      _transitionNoticeTimer?.cancel();
+      visibleTransitionNotice = noticeFingerprint == null ? null : notice;
+      if (noticeFingerprint != null) {
+        latestTransitionNotice = notice;
+        final revision = ++transitionNoticeRevision;
+        _transitionNoticeTimer = Timer(noticeLifetime,
+            () => dismissTransitionNotice(expectedRevision: revision));
+      }
+      _nativeTransitionNoticeFingerprint = noticeFingerprint;
+      _nativeTransitionNoticeContext =
+          noticeFingerprint == null ? null : snapshot;
+    }
+    final fingerprint = snapshot.error == null
+        ? null
+        : '${snapshot.path}\u0000${snapshot.error}';
+    if (fingerprint != null && fingerprint != _nativeErrorFingerprint) {
+      error = snapshot.error;
+    }
+    _nativeErrorFingerprint = fingerprint;
     if (snapshot.path.isEmpty) return; // Retain the restored, idle selection.
     currentIndex = tracks.indexWhere((track) => track.path == snapshot.path);
     if (currentIndex >= 0) {
       final old = tracks[currentIndex];
-      final updated = TrackItem(
-          old.path,
-          old.title.isEmpty ? snapshot.title : old.title,
-          snapshot.durationMs > 0 ? snapshot.durationMs : old.durationMs,
+      final nativeTitle = old.source.isRemote &&
+              (snapshot.title.contains('crossamp-http:') ||
+                  snapshot.title.contains('crossamp-live:'))
+          ? old.locator
+          : snapshot.title;
+      final updated = TrackItem.fromSource(
+          old.source,
+          ((old.source.isRemote && old.queueId == null) || old.title.isEmpty) &&
+                  nativeTitle.isNotEmpty
+              ? nativeTitle
+              : old.title,
+          old.source.isLive
+              ? 0
+              : old.source.isRemote
+                  ? snapshot.durationMs
+                  : snapshot.durationMs > 0
+                      ? snapshot.durationMs
+                      : old.durationMs,
           old.artist,
           old.album,
           old.metadataProbed);
-      tracks[currentIndex] = updated;
+      tracks[currentIndex] = old.queueId == null
+          ? updated
+          : TrackItem.occurrence(updated, old.queueId);
       playback = snapshot.copyWith(
           title: updated.displayTitle, durationMs: updated.durationMs);
     }
@@ -523,11 +781,29 @@ class PlayerController extends ChangeNotifier {
         _adopt(await backend.stop());
       });
   Future<void> seek(Duration value) => _run(() async {
+        if (currentIndex >= 0 &&
+            currentIndex < tracks.length &&
+            (tracks[currentIndex].source.isLive ||
+                (tracks[currentIndex].source.isRemote &&
+                    playback.durationMs <= 0))) {
+          return;
+        }
         _adopt(await backend
             .seek(value.inMilliseconds < 0 ? 0 : value.inMilliseconds));
       });
   Future<void> setVolume(double value) => _run(() async {
         _adopt(await backend.volume(value.clamp(0.0, 1.0)));
+      });
+  Future<void> setBalance(double value) => _run(() async {
+        if (!value.isFinite || value < -1 || value > 1) {
+          throw ArgumentError(
+              'Balance must be between left (-1) and right (1).');
+        }
+        if (backend case final BalanceAudioBackend balanced) {
+          _adopt(await balanced.balance(value));
+        } else {
+          throw StateError('The audio backend does not support balance.');
+        }
       });
   Future<void> next() => _run(() async {
         if (tracks.isNotEmpty) _adopt(await backend.next());
@@ -536,11 +812,21 @@ class PlayerController extends ChangeNotifier {
         if (tracks.isNotEmpty) _adopt(await backend.previous());
       });
 
-  Future<void> addFiles(List<String> paths, {bool autoplay = true}) =>
+  Future<void> addFiles(List<String> paths,
+          {bool autoplay = true, SourceAddMode? mode}) =>
       _run(() async {
-        final start = tracks.length;
-        final updated = List<TrackItem>.of(tracks);
-        final existing = tracks.map((t) => t.path).toSet();
+        final action = mode ??
+            (autoplay
+                ? SourceAddMode.appendAndPlay
+                : SourceAddMode.appendKeepState);
+        final updated =
+            action.replacesQueue ? <TrackItem>[] : List<TrackItem>.of(tracks);
+        final start = updated.length;
+        final existing = updated
+            .map((t) => t.source.isRemote
+                ? t.source.wire
+                : p.normalize(p.absolute(t.locator)))
+            .toSet();
         final candidates = <String>[];
         for (final path in paths) {
           final absolute = p.normalize(p.absolute(path));
@@ -560,42 +846,81 @@ class PlayerController extends ChangeNotifier {
           for (final path in candidates)
             TrackItem(path, p.basenameWithoutExtension(path))
         ]);
+        if (action.replacesQueue &&
+            imported.any((track) => !track.metadataProbed)) {
+          error = 'Some selected audio files could not be read. '
+              'The current queue was kept.';
+          return;
+        }
         updated.addAll(imported);
         await _publishQueue(updated);
-        if (autoplay) await _loadIndex(start);
+        if (action.startsPlayback) await _loadIndex(start);
+      });
+
+  Future<void> addSource(MediaSource source,
+          {bool autoplay = true, SourceAddMode? mode}) =>
+      _run(() async {
+        if (!source.isRemote) {
+          throw ArgumentError('Use Open files for local audio.');
+        }
+        final action = mode ??
+            (autoplay
+                ? SourceAddMode.appendAndPlay
+                : SourceAddMode.appendKeepState);
+        final existing = action.replacesQueue
+            ? -1
+            : tracks.indexWhere((track) => track.source.wire == source.wire);
+        if (existing >= 0) {
+          if (action.startsPlayback) await _loadIndex(existing);
+          return;
+        }
+        final index = action.replacesQueue ? 0 : tracks.length;
+        await _publishQueue([
+          if (!action.replacesQueue) ...tracks,
+          TrackItem.fromSource(source, source.locator),
+        ]);
+        if (action.startsPlayback) await _loadIndex(index);
       });
 
   Future<List<TrackItem>> _probeMetadata(List<TrackItem> items) async {
     final paths = [
       for (final item in items)
-        if (!item.metadataProbed) item.path
+        if (!item.source.isRemote && !item.metadataProbed) item.source.wire
     ];
     if (paths.isEmpty) return items;
     final probed = await backend.probe(paths);
     final byPath = {for (final item in probed) p.normalize(item.path): item};
     return [
       for (final existing in items)
-        if (existing.metadataProbed)
+        if (existing.source.isRemote || existing.metadataProbed)
           existing
         else
-          _withMetadata(existing, byPath[p.normalize(existing.path)])
+          _withMetadata(existing, byPath[p.normalize(existing.source.wire)])
     ];
   }
 
   TrackItem _withMetadata(TrackItem existing, TrackMetadataProbe? item) {
-    final taggedTitle = item?.title.trim() ?? '';
-    final taggedArtist = item?.artist.trim() ?? '';
-    final taggedAlbum = item?.album.trim() ?? '';
-    return TrackItem(
-        existing.path,
+    // A playlist document's explicit display metadata wins over file tags,
+    // including restoration. Probe duration/readability without retitling it.
+    final taggedTitle =
+        existing.queueId != null ? existing.title : item?.title.trim() ?? '';
+    final taggedArtist =
+        existing.queueId != null ? existing.artist : item?.artist.trim() ?? '';
+    final taggedAlbum =
+        existing.queueId != null ? existing.album : item?.album.trim() ?? '';
+    final updated = TrackItem.fromSource(
+        existing.source,
         taggedTitle.isEmpty ? existing.title : taggedTitle,
         (item?.durationMs ?? 0) > 0 ? item!.durationMs : existing.durationMs,
         taggedArtist.isEmpty ? existing.artist : taggedArtist,
         taggedAlbum.isEmpty ? existing.album : taggedAlbum,
         item != null && item.error == null);
+    return existing.queueId == null
+        ? updated
+        : TrackItem.occurrence(updated, existing.queueId);
   }
 
-  Future<void> addFolder(String path) async {
+  Future<void> addFolder(String path, {SourceAddMode? mode}) async {
     try {
       final files = <String>[];
       await for (final entity
@@ -606,17 +931,56 @@ class PlayerController extends ChangeNotifier {
         }
       }
       files.sort();
-      await addFiles(files, autoplay: tracks.isEmpty);
+      await addFiles(files, autoplay: tracks.isEmpty, mode: mode);
     } catch (e) {
       error = 'Could not scan folder: $e';
       _notify();
     }
   }
 
-  Future<void> remove(int index) => _run(() async {
-        if (index < 0 || index >= tracks.length) return;
-        final updated = List<TrackItem>.of(tracks)..removeAt(index);
+  Future<void> remove(int index) => removeIndices([index]);
+  Future<void> removeIndices(List<int> indices,
+          {List<String>? expectedPaths}) =>
+      _run(() async {
+        final selected = indices.toSet();
+        if (selected.any((i) => i < 0 || i >= tracks.length)) return;
+        if (expectedPaths != null &&
+            (expectedPaths.length != indices.length ||
+                List.generate(indices.length,
+                        (i) => tracks[indices[i]].path != expectedPaths[i])
+                    .any((v) => v))) {
+          return;
+        }
+        final updated = [
+          for (var i = 0; i < tracks.length; i++)
+            if (!selected.contains(i)) tracks[i]
+        ];
         await _publishQueue(updated);
+      });
+
+  Future<void> importTracks(List<TrackItem> imported,
+          {required SourceAddMode mode}) =>
+      _run(() async {
+        if (imported.isEmpty) {
+          throw const FormatException(
+              'The playlist contains no playable entries.');
+        }
+        // Each imported occurrence has its own queue identity, including repeats.
+        final random = Random.secure();
+        final items = [
+          for (final item in imported)
+            TrackItem.occurrence(
+                item,
+                List.generate(
+                    16,
+                    (_) => random
+                        .nextInt(256)
+                        .toRadixString(16)
+                        .padLeft(2, '0')).join())
+        ];
+        final start = mode.replacesQueue ? 0 : tracks.length;
+        await _publishQueue([if (!mode.replacesQueue) ...tracks, ...items]);
+        if (mode.startsPlayback) await _loadIndex(start);
       });
   Future<void> clear() => _run(() async {
         await _publishQueue([]);
@@ -661,6 +1025,13 @@ class PlayerController extends ChangeNotifier {
     scheduleSave();
   }
 
+  void setPlaylistSize(double width, double height) {
+    playlistWidth = normalizePlaylistWidth(width);
+    playlistHeight = normalizePlaylistHeight(height);
+    _notify();
+    scheduleSave();
+  }
+
   Future<void> toggleShuffle() =>
       _run(() => _publishQueue(List<TrackItem>.of(tracks), shuffled: !shuffle));
 
@@ -684,6 +1055,16 @@ class PlayerController extends ChangeNotifier {
 
   void dismissError() {
     error = null;
+    _notify();
+  }
+
+  void dismissTransitionNotice({int? expectedRevision}) {
+    if (expectedRevision != null &&
+        expectedRevision != transitionNoticeRevision) {
+      return;
+    }
+    _transitionNoticeTimer?.cancel();
+    visibleTransitionNotice = null;
     _notify();
   }
 
@@ -836,6 +1217,10 @@ class PlayerController extends ChangeNotifier {
         'playback': playback.toJson(),
         'skinPath': skinPath,
         'error': error,
+        'latestError': latestError,
+        'visibleTransitionNotice': visibleTransitionNotice,
+        'latestTransitionNotice': latestTransitionNotice,
+        'transitionNoticeRevision': transitionNoticeRevision,
         'eqVisible': eqVisible,
         'playlistVisible': playlistVisible,
         'shuffle': shuffle,
@@ -844,12 +1229,14 @@ class PlayerController extends ChangeNotifier {
         'transitionDurationMs': transitionDurationMs,
         'scale': scale,
         'playlistHeight': playlistHeight,
+        'playlistWidth': playlistWidth,
         'eqEnabled': eqEnabled,
         'preamp': preamp,
         'bands': bands,
         'eqPresets': eqPresets.map((preset) => preset.toJson()).toList(),
         'activeEqPreset': activeEqPreset,
         'volume': playback.volume,
+        'balance': playback.balance,
       };
   void scheduleSave() {
     if (_disposed) return;
@@ -862,6 +1249,10 @@ class PlayerController extends ChangeNotifier {
     final contents = jsonEncode(toJson()
       ..remove('playback')
       ..remove('stateRevision')
+      ..remove('latestError')
+      ..remove('visibleTransitionNotice')
+      ..remove('latestTransitionNotice')
+      ..remove('transitionNoticeRevision')
       ..remove('error'));
     return _writes = _writes.then((_) async {
       try {
@@ -881,6 +1272,8 @@ class PlayerController extends ChangeNotifier {
     _disposed = true;
     _timer?.cancel();
     _saveTimer?.cancel();
+    _errorTimer?.cancel();
+    _transitionNoticeTimer?.cancel();
     super.dispose();
   }
 }

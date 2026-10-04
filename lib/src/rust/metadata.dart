@@ -12,6 +12,9 @@ class TrackMetadata {
   final String artist;
   final String album;
   final BigInt durationMs;
+  final int? sampleRate;
+  final int? channels;
+  final int? bitrateKbps;
   final String? error;
 
   const TrackMetadata({
@@ -20,6 +23,9 @@ class TrackMetadata {
     required this.artist,
     required this.album,
     required this.durationMs,
+    this.sampleRate,
+    this.channels,
+    this.bitrateKbps,
     this.error,
   });
 
@@ -30,6 +36,9 @@ class TrackMetadata {
       artist.hashCode ^
       album.hashCode ^
       durationMs.hashCode ^
+      sampleRate.hashCode ^
+      channels.hashCode ^
+      bitrateKbps.hashCode ^
       error.hashCode;
 
   @override
@@ -42,5 +51,8 @@ class TrackMetadata {
           artist == other.artist &&
           album == other.album &&
           durationMs == other.durationMs &&
+          sampleRate == other.sampleRate &&
+          channels == other.channels &&
+          bitrateKbps == other.bitrateKbps &&
           error == other.error;
 }

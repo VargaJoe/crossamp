@@ -35,6 +35,9 @@ Future<PlayerSnapshot> playerSeek({required BigInt positionMs}) =>
 Future<PlayerSnapshot> playerSetVolume({required double volume}) =>
     RustLib.instance.api.crateApiPlayerPlayerSetVolume(volume: volume);
 
+Future<PlayerSnapshot> playerSetBalance({required double balance}) =>
+    RustLib.instance.api.crateApiPlayerPlayerSetBalance(balance: balance);
+
 Future<PlayerSnapshot> playerSnapshot() =>
     RustLib.instance.api.crateApiPlayerPlayerSnapshot();
 
@@ -84,6 +87,16 @@ class PlayerSnapshot {
   /// Linear gain from 0 (mute) to 1 (full volume).
   final double volume;
 
+  /// Stereo attenuation: -1 is left, 0 preserves both channels, 1 is right.
+  final double balance;
+
+  /// Original input format, before resampling/downmixing; unknown is None.
+  final int? sampleRate;
+  final int? channels;
+
+  /// Input stream bitrate, or the local file's average encoded bitrate.
+  final int? bitrateKbps;
+
   /// stopped, playing, paused, or ended.
   final String status;
   final String? error;
@@ -100,6 +113,10 @@ class PlayerSnapshot {
     required this.durationMs,
     required this.positionMs,
     required this.volume,
+    required this.balance,
+    this.sampleRate,
+    this.channels,
+    this.bitrateKbps,
     required this.status,
     this.error,
     required this.transitionMode,
@@ -117,6 +134,10 @@ class PlayerSnapshot {
       durationMs.hashCode ^
       positionMs.hashCode ^
       volume.hashCode ^
+      balance.hashCode ^
+      sampleRate.hashCode ^
+      channels.hashCode ^
+      bitrateKbps.hashCode ^
       status.hashCode ^
       error.hashCode ^
       transitionMode.hashCode ^
@@ -136,6 +157,10 @@ class PlayerSnapshot {
           durationMs == other.durationMs &&
           positionMs == other.positionMs &&
           volume == other.volume &&
+          balance == other.balance &&
+          sampleRate == other.sampleRate &&
+          channels == other.channels &&
+          bitrateKbps == other.bitrateKbps &&
           status == other.status &&
           error == other.error &&
           transitionMode == other.transitionMode &&

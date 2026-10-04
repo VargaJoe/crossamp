@@ -1,9 +1,12 @@
+import 'dart:io';
+import 'dart:typed_data';
 import 'dart:ui' as ui;
 import 'package:cross_amp/services/skin_service.dart';
 import 'package:cross_amp/ui/skin/skin_panels.dart';
 import 'package:cross_amp/ui/skin/sprite_atlas.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 void noop() {}
@@ -12,26 +15,40 @@ ClassicMainPanel mainPanel(
         VoidCallback? play,
         ValueChanged<Duration>? seek,
         ValueChanged<double>? volume,
+        double balanceValue = 0,
+        ValueChanged<double>? balance,
+        int? sampleRate,
+        int? channels,
+        int? bitrateKbps,
         String? transitionStatus,
+        bool live = false,
+        Duration duration = const Duration(minutes: 30),
+        bool remaining = false,
         bool shaded = false}) =>
     ClassicMainPanel(
       skin: skin,
       title: 'Track',
       transitionStatus: transitionStatus,
       position: const Duration(minutes: 12, seconds: 34),
-      duration: const Duration(minutes: 30),
+      duration: duration,
+      live: live,
       playback: 'playing',
       volume: .5,
+      balance: balanceValue,
+      onBalanceChanged: balance,
+      sampleRate: sampleRate,
+      channels: channels,
+      bitrateKbps: bitrateKbps,
       eqVisible: true,
       playlistVisible: true,
       shaded: shaded,
-      remaining: false,
+      remaining: remaining,
       onPlay: play ?? noop,
       onPause: noop,
       onStop: noop,
       onPrevious: noop,
       onNext: noop,
-      onOpenFiles: noop,
+      onOpenSources: noop,
       onToggleEq: noop,
       onTogglePlaylist: noop,
       onOpenMenu: noop,
@@ -51,6 +68,42 @@ Widget host(Widget panel, {Size size = const Size(275, 116), Key? boundary}) =>
                 child: RepaintBoundary(
                     key: boundary,
                     child: SizedBox.fromSize(size: size, child: panel)))));
+
+ClassicPlaylistPanel playlistPanel(List<PlaylistEntryView> entries,
+        {SkinImageCache? skin,
+        ValueChanged<int>? play,
+        ValueChanged<int>? remove,
+        ValueChanged<List<int>>? removeBatch,
+        void Function(int, int)? reorder,
+        VoidCallback? resize,
+        ValueChanged<Offset>? resizeStart,
+        ValueChanged<Offset>? resizeUpdate,
+        VoidCallback? resizeEnd,
+        VoidCallback? load,
+        VoidCallback? save,
+        VoidCallback? clear,
+        bool shaded = false}) =>
+    ClassicPlaylistPanel(
+        skin: skin,
+        entries: entries,
+        currentIndex: -1,
+        shaded: shaded,
+        onDrag: noop,
+        onClose: noop,
+        onToggleShade: noop,
+        onAddFiles: noop,
+        onAddFolder: noop,
+        onClear: clear ?? noop,
+        onPlayIndex: play ?? (_) {},
+        onRemoveIndex: remove ?? (_) {},
+        onRemoveIndices: removeBatch,
+        onReorder: reorder ?? (_, __) {},
+        onResize: resize,
+        onResizeStart: resizeStart,
+        onResizeUpdate: resizeUpdate,
+        onResizeEnd: resizeEnd,
+        onLoadPlaylist: load,
+        onSavePlaylist: save);
 ui.Image atlas(int width, int height, List<(Rect, Color)> rects) {
   final recorder = ui.PictureRecorder();
   final canvas = Canvas(recorder);
@@ -75,6 +128,69 @@ Future<Color> pixel(WidgetTester tester, GlobalKey key, int x, int y) async {
       bytes.getUint8(index + 1), bytes.getUint8(index + 2));
   image.dispose();
   return color;
+}
+
+SkinImageCache playlistSkin(ui.Image image) => SkinImageCache(
+    mainBmp: image,
+    cbuttons: image,
+    titleBar: image,
+    posBar: image,
+    numbers: image,
+    playPaus: image,
+    shufRep: image,
+    volume: image,
+    balance: image,
+    eqMain: image,
+    pledit: image,
+    monoster: image,
+    text: image);
+
+// Optional local acceptance fixture: sample skins are deliberately untracked.
+// Read the ZIP directory rather than depending on Rust/FFI to inspect a sprite.
+Future<ui.Image> localPledit(WidgetTester tester, String path) async {
+  return (await tester.runAsync(() async {
+    final zip = await File(path).readAsBytes();
+    final data = ByteData.sublistView(zip);
+    var end = zip.length - 22;
+    while (end >= 0 && data.getUint32(end, Endian.little) != 0x06054b50) {
+      end--;
+    }
+    if (end < 0) throw const FormatException('Missing ZIP directory.');
+    var entry = data.getUint32(end + 16, Endian.little);
+    final count = data.getUint16(end + 10, Endian.little);
+    for (var i = 0; i < count; i++) {
+      final nameLength = data.getUint16(entry + 28, Endian.little);
+      final name = String.fromCharCodes(
+          zip.sublist(entry + 46, entry + 46 + nameLength));
+      if (name.toLowerCase().endsWith('pledit.bmp')) {
+        final compression = data.getUint16(entry + 10, Endian.little);
+        final compressedSize = data.getUint32(entry + 20, Endian.little);
+        final local = data.getUint32(entry + 42, Endian.little);
+        final start = local +
+            30 +
+            data.getUint16(local + 26, Endian.little) +
+            data.getUint16(local + 28, Endian.little);
+        final compressed = zip.sublist(start, start + compressedSize);
+        final bytes = compression == 0
+            ? compressed
+            : compression == 8
+                ? ZLibCodec(raw: true).decode(compressed)
+                : throw FormatException(
+                    'Unsupported fixture ZIP method $compression.');
+        final codec = await ui.instantiateImageCodec(Uint8List.fromList(bytes));
+        try {
+          return (await codec.getNextFrame()).image;
+        } finally {
+          codec.dispose();
+        }
+      }
+      entry += 46 +
+          nameLength +
+          data.getUint16(entry + 30, Endian.little) +
+          data.getUint16(entry + 32, Endian.little);
+    }
+    throw const FormatException('Missing fixture PLEDIT.BMP.');
+  }))!;
 }
 
 void main() {
@@ -129,6 +245,132 @@ void main() {
     expect(volume, 0);
     expect(tester.takeException(), isNull);
     await tester.pumpWidget(const SizedBox());
+  });
+  testWidgets('balance reaches both sides and double click centers',
+      (tester) async {
+    double? balance;
+    await tester.pumpWidget(host(mainPanel(balance: (v) => balance = v)));
+    await tester.tapAt(const Offset(178, 63));
+    await tester.pump(const Duration(milliseconds: 400));
+    expect(balance, -1);
+    await tester.tapAt(const Offset(214, 63));
+    await tester.pump(const Duration(milliseconds: 400));
+    expect(balance, 1);
+    await tester.tapAt(const Offset(190, 63));
+    await tester.pump(const Duration(milliseconds: 50));
+    await tester.tapAt(const Offset(190, 63));
+    await tester.pump(const Duration(milliseconds: 400));
+    expect(balance, 0);
+    expect(tester.takeException(), isNull);
+  });
+  testWidgets('source format displays known values and unknown indicators',
+      (tester) async {
+    await tester.pumpWidget(host(mainPanel()));
+    expect(find.byTooltip('Source bitrate: Unknown'), findsOneWidget);
+    expect(find.byTooltip('Source sample rate: Unknown'), findsOneWidget);
+    expect(find.byTooltip('Mono indicator: Source channels unknown'),
+        findsOneWidget);
+    await tester.pumpWidget(
+        host(mainPanel(sampleRate: 44100, channels: 2, bitrateKbps: 192)));
+    expect(find.byTooltip('Source bitrate: 192 kbps'), findsOneWidget);
+    expect(find.byTooltip('Source sample rate: 44.1 kHz'), findsOneWidget);
+    expect(find.byTooltip('Stereo indicator: 2 source channels; active'),
+        findsOneWidget);
+    expect(find.byTooltip('Mono indicator: 2 source channels; inactive'),
+        findsOneWidget);
+    final indicator = tester.widget<Semantics>(find.byWidgetPredicate(
+        (widget) =>
+            widget is Semantics &&
+            widget.properties.label == 'Stereo source indicator'));
+    expect(indicator.properties.button, isNull);
+    expect(tester.takeException(), isNull);
+  });
+  testWidgets('source values preserve skin unit pixels at both classic scales',
+      (tester) async {
+    final base = atlas(400, 450, [
+      (const Rect.fromLTWH(127, 43, 18, 6), Colors.pink),
+      (const Rect.fromLTWH(167, 43, 18, 6), Colors.cyan),
+    ]);
+    final font = atlas(155, 18, [
+      (const Rect.fromLTWH(0, 6, 50, 6), Colors.green),
+      (const Rect.fromLTWH(75, 6, 5, 6), Colors.grey), // Minus / unknown.
+      (const Rect.fromLTWH(95, 6, 5, 6), Colors.orange), // Plus / overflow.
+    ]);
+    final skin = SkinImageCache(
+        mainBmp: base,
+        cbuttons: base,
+        titleBar: base,
+        posBar: base,
+        numbers: base,
+        playPaus: base,
+        shufRep: base,
+        volume: base,
+        balance: base,
+        eqMain: base,
+        pledit: base,
+        monoster: base,
+        text: font);
+    final boundary = GlobalKey();
+    for (final scale in [1, 2]) {
+      for (final input in [
+        (null, null, Colors.grey, Colors.grey),
+        (44100, 192, Colors.green, Colors.green),
+        (48000, 320, Colors.green, Colors.green),
+        (96000, 999, Colors.green, Colors.green),
+        (192000, 1411, Colors.orange, Colors.orange),
+      ]) {
+        await tester.pumpWidget(host(
+            FittedBox(
+                child: SizedBox(
+                    width: 275,
+                    height: 116,
+                    child: mainPanel(
+                        skin: skin,
+                        sampleRate: input.$1,
+                        bitrateKbps: input.$2))),
+            size: Size(275.0 * scale, 116.0 * scale),
+            boundary: boundary));
+        await tester.pump();
+        expect(
+            (await pixel(tester, boundary, 112 * scale, 44 * scale)).toARGB32(),
+            input.$4.toARGB32());
+        expect(
+            (await pixel(tester, boundary, 157 * scale, 44 * scale)).toARGB32(),
+            input.$3.toARGB32());
+        // These MAIN.BMP pixels belong to kbps/kHz, outside numeric fields.
+        for (final x in [127, 133, 144]) {
+          expect(
+              (await pixel(tester, boundary, x * scale, 44 * scale)).toARGB32(),
+              Colors.pink.toARGB32());
+        }
+        for (final x in [167, 173, 184]) {
+          expect(
+              (await pixel(tester, boundary, x * scale, 44 * scale)).toARGB32(),
+              Colors.cyan.toARGB32());
+        }
+        expect(tester.takeException(), isNull);
+      }
+    }
+    await tester.pumpWidget(const SizedBox());
+    base.dispose();
+    font.dispose();
+  });
+  testWidgets('compact source fields retain exact values in accessible details',
+      (tester) async {
+    for (final input in [(44100, '44.1'), (44101, '44.101'), (192000, '192')]) {
+      await tester
+          .pumpWidget(host(mainPanel(sampleRate: input.$1, bitrateKbps: 1411)));
+      final rate = find.byTooltip('Source sample rate: ${input.$2} kHz');
+      expect(rate, findsOneWidget);
+      expect(tester.getRect(rate), const Rect.fromLTWH(156, 43, 10, 6));
+      expect(tester.getRect(find.byTooltip('Source bitrate: 1411 kbps')),
+          const Rect.fromLTWH(111, 43, 15, 6));
+      final semantics = tester.widget<Semantics>(find.byWidgetPredicate(
+          (widget) =>
+              widget is Semantics &&
+              widget.properties.label == 'Source sample rate'));
+      expect(semantics.properties.value, '${input.$2} kHz');
+    }
   });
   testWidgets('loaded skin composes digits and pressed transport independently',
       (tester) async {
@@ -328,6 +570,427 @@ void main() {
 
     await tester.pumpWidget(host(panel, size: const Size(275, 348)));
     expect(tester.getSize(find.byType(ReorderableListView)).height, 290);
+    expect(tester.takeException(), isNull);
+  });
+  testWidgets('playlist keyboard ranges, toggles and batch deletion',
+      (tester) async {
+    final entries = [
+      for (var i = 0; i < 8; i++) PlaylistEntryView(id: '$i', title: 'Track $i')
+    ];
+    List<int>? removed;
+    int? played;
+    await tester.pumpWidget(host(
+        playlistPanel(entries,
+            play: (i) => played = i,
+            removeBatch: (indices) => removed = indices),
+        size: const Size(275, 232)));
+    await tester.tap(find.text('1. Track 0'));
+    await tester.pump(const Duration(milliseconds: 400));
+    await tester.sendKeyEvent(LogicalKeyboardKey.arrowDown);
+    await tester.sendKeyDownEvent(LogicalKeyboardKey.shiftLeft);
+    await tester.sendKeyEvent(LogicalKeyboardKey.arrowDown);
+    await tester.sendKeyEvent(LogicalKeyboardKey.arrowDown);
+    await tester.sendKeyUpEvent(LogicalKeyboardKey.shiftLeft);
+    await tester.sendKeyDownEvent(LogicalKeyboardKey.controlLeft);
+    await tester.tap(find.text('5. Track 4'));
+    await tester.pump(const Duration(milliseconds: 400));
+    await tester.sendKeyEvent(LogicalKeyboardKey.arrowUp);
+    await tester.sendKeyUpEvent(LogicalKeyboardKey.controlLeft);
+    await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+    expect(played, 3, reason: 'Ctrl+arrow moves focus while keeping selection');
+    await tester.sendKeyEvent(LogicalKeyboardKey.delete);
+    expect(removed, [1, 2, 3, 4]);
+    await tester.sendKeyDownEvent(LogicalKeyboardKey.controlLeft);
+    await tester.sendKeyEvent(LogicalKeyboardKey.keyA);
+    await tester.sendKeyUpEvent(LogicalKeyboardKey.controlLeft);
+    await tester.sendKeyEvent(LogicalKeyboardKey.delete);
+    expect(removed, List.generate(8, (i) => i));
+    expect(tester.takeException(), isNull);
+  });
+  testWidgets('playlist navigation keeps focused rows visible', (tester) async {
+    int? played;
+    await tester.pumpWidget(host(playlistPanel([
+      for (var i = 0; i < 50; i++)
+        PlaylistEntryView(id: '$i', title: 'Track $i')
+    ], play: (i) => played = i)));
+    await tester.tap(find.text('1. Track 0'));
+    await tester.pump(const Duration(milliseconds: 400));
+    await tester.sendKeyEvent(LogicalKeyboardKey.end);
+    await tester.pumpAndSettle();
+    await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+    expect(played, 49);
+    expect(find.text('50. Track 49').hitTestable(), findsOneWidget);
+    await tester.sendKeyEvent(LogicalKeyboardKey.home);
+    await tester.pumpAndSettle();
+    expect(find.text('1. Track 0').hitTestable(), findsOneWidget);
+    await tester.sendKeyEvent(LogicalKeyboardKey.pageDown);
+    await tester.pumpAndSettle();
+    await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+    expect(played, 4);
+    await tester.sendKeyEvent(LogicalKeyboardKey.pageUp);
+    await tester.pumpAndSettle();
+    await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+    expect(played, 0);
+    expect(tester.takeException(), isNull);
+  });
+  testWidgets('playlist selection follows identities and drops removed entries',
+      (tester) async {
+    var entries = const [
+      PlaylistEntryView(id: 'a', title: 'A'),
+      PlaylistEntryView(id: 'b', title: 'B'),
+      PlaylistEntryView(id: 'c', title: 'C')
+    ];
+    late StateSetter update;
+    List<int>? removed;
+    await tester.pumpWidget(host(StatefulBuilder(builder: (context, setState) {
+      update = setState;
+      return playlistPanel(entries,
+          removeBatch: (indices) => removed = indices);
+    }), size: const Size(275, 232)));
+    await tester.tap(find.text('2. B'));
+    await tester.pump(const Duration(milliseconds: 400));
+    update(() => entries = [entries[1], entries[2], entries[0]]);
+    await tester.pump();
+    await tester.sendKeyEvent(LogicalKeyboardKey.delete);
+    expect(removed, [0]);
+    removed = null;
+    await tester.tap(find.text('2. C'));
+    await tester.pump(const Duration(milliseconds: 400));
+    update(() => entries = [entries[0], entries[2]]);
+    await tester.pump();
+    await tester.sendKeyEvent(LogicalKeyboardKey.delete);
+    expect(removed, isNull);
+    expect(tester.takeException(), isNull);
+  });
+  testWidgets(
+      'duplicate source occurrence keys stay valid and removal is conservative',
+      (tester) async {
+    var entries = const [
+      PlaylistEntryView(id: 'same', title: 'Same'),
+      PlaylistEntryView(id: 'same', title: 'Same'),
+      PlaylistEntryView(id: 'other', title: 'Other')
+    ];
+    late StateSetter update;
+    List<int>? removed;
+    await tester.pumpWidget(host(StatefulBuilder(builder: (context, setState) {
+      update = setState;
+      return playlistPanel(entries,
+          removeBatch: (indices) => removed = indices);
+    }), size: const Size(275, 232)));
+    await tester.tap(find.text('2. Same'));
+    await tester.pump(const Duration(milliseconds: 400));
+    update(() => entries = [entries[1], entries[2]]);
+    await tester.pump();
+    await tester.sendKeyEvent(LogicalKeyboardKey.delete);
+    expect(removed, isNull,
+        reason: 'Do not remove a different duplicate occurrence');
+    expect(tester.takeException(), isNull);
+  });
+  testWidgets('playlist menu reorder keeps focus and selected occurrence',
+      (tester) async {
+    var entries = const [
+      PlaylistEntryView(id: 'a', title: 'Same'),
+      PlaylistEntryView(id: 'b', title: 'Same'),
+      PlaylistEntryView(id: 'c', title: 'C')
+    ];
+    List<int>? removed;
+    int? played;
+    await tester.pumpWidget(host(StatefulBuilder(builder: (context, setState) {
+      return playlistPanel(entries,
+          play: (i) => played = i,
+          removeBatch: (indices) => removed = indices,
+          reorder: (oldIndex, newIndex) => setState(() {
+                final next = List<PlaylistEntryView>.of(entries);
+                next.insert(newIndex > oldIndex ? newIndex - 1 : newIndex,
+                    next.removeAt(oldIndex));
+                entries = next;
+              }));
+    }), size: const Size(275, 232)));
+    await tester.tap(find.text('2. Same'));
+    await tester.pump(const Duration(milliseconds: 400));
+    await tester.tap(find.byTooltip('Reorder focused track'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Move up'));
+    await tester.pumpAndSettle();
+    expect(entries.first.id, 'b');
+    await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+    expect(played, 0);
+    await tester.sendKeyEvent(LogicalKeyboardKey.delete);
+    expect(removed, [0]);
+    expect(tester.takeException(), isNull);
+  });
+  testWidgets('legacy removal callback receives batch indices descending',
+      (tester) async {
+    final removed = <int>[];
+    await tester.pumpWidget(host(
+        playlistPanel([
+          for (var i = 0; i < 3; i++) PlaylistEntryView(id: '$i', title: '$i')
+        ], remove: removed.add),
+        size: const Size(275, 232)));
+    await tester.tap(find.text('1. 0'));
+    await tester.pump(const Duration(milliseconds: 400));
+    await tester.sendKeyDownEvent(LogicalKeyboardKey.controlLeft);
+    await tester.sendKeyEvent(LogicalKeyboardKey.keyA);
+    await tester.sendKeyUpEvent(LogicalKeyboardKey.controlLeft);
+    await tester.sendKeyEvent(LogicalKeyboardKey.delete);
+    expect(removed, [2, 1, 0]);
+    expect(tester.takeException(), isNull);
+  });
+  for (final fixture in ['sprite', 'built-in', 'local Winamp WSZ']) {
+    for (final size in [const Size(275, 232), const Size(425, 290)]) {
+      for (final scale in [1.0, 2.0]) {
+        testWidgets(
+            'List Ops sprite hit target: $fixture ${size.width} wide ${scale}x',
+            (tester) async {
+          tester.view.physicalSize = const Size(1100, 900);
+          tester.view.devicePixelRatio = 1;
+          addTearDown(tester.view.resetPhysicalSize);
+          addTearDown(tester.view.resetDevicePixelRatio);
+          // Independent Winamp/Webamp geometry: bottom-right corner is 150x38;
+          // List Ops is 22x18, right 22, bottom 12. The corresponding PLEDIT
+          // source is (126 + 106, 72 + 8), not the old displaced hit target.
+          // https://github.com/captbaritone/webamp/blob/master/packages/webamp/css/playlist-window.css
+          const source = Rect.fromLTWH(232, 80, 22, 18);
+          final visibleButton =
+              Rect.fromLTWH(size.width - 44, size.height - 30, 22, 18);
+          const marker = Color(0xfff000cc);
+          final image = fixture == 'sprite'
+              ? atlas(280, 186, [(source, marker)])
+              : fixture == 'local Winamp WSZ'
+                  ? await localPledit(tester, 'sample/base-2.91.wsz')
+                  : null;
+          final rgba = image == null
+              ? null
+              : await tester.runAsync(
+                  () => image.toByteData(format: ui.ImageByteFormat.rawRgba));
+          var loads = 0, saves = 0, clears = 0, resizes = 0;
+          final boundary = GlobalKey();
+          await tester.pumpWidget(host(
+              FittedBox(
+                  child: SizedBox.fromSize(
+                      size: size,
+                      child: playlistPanel(const [],
+                          skin: image == null ? null : playlistSkin(image),
+                          load: () => loads++,
+                          save: () => saves++,
+                          clear: () => clears++,
+                          resize: () => resizes++))),
+              size: size * scale,
+              boundary: boundary));
+          await tester.pump();
+          final points = [
+            const Offset(11, 9), // Center of the drawn button.
+            const Offset(.5, 9),
+            const Offset(21.5, 9),
+            const Offset(11, .5),
+            const Offset(11, 17.5),
+          ];
+          // Verify the actual painted pixels before clicking. The test does not
+          // find a tooltip and then use that same implementation's hit bounds.
+          if (image != null) {
+            for (final point in points) {
+              final index =
+                  ((source.top.toInt() + point.dy.floor()) * image.width +
+                          source.left.toInt() +
+                          point.dx.floor()) *
+                      4;
+              final expected = Color.fromARGB(
+                  rgba!.getUint8(index + 3),
+                  rgba.getUint8(index),
+                  rgba.getUint8(index + 1),
+                  rgba.getUint8(index + 2));
+              final painted = (visibleButton.topLeft + point) * scale;
+              expect(
+                  await pixel(
+                      tester, boundary, painted.dx.floor(), painted.dy.floor()),
+                  expected,
+                  reason:
+                      'Click point must be inside the visible PLEDIT List Ops sprite.');
+              if (fixture == 'sprite') expect(expected, marker);
+            }
+          } else {
+            expect(tester.getCenter(find.text('LIST')),
+                visibleButton.center * scale);
+            final fill = (visibleButton.topLeft + const Offset(1, 1)) * scale;
+            expect(
+                await pixel(tester, boundary, fill.dx.floor(), fill.dy.floor()),
+                const Color(0xffb5b5bc));
+          }
+          const actions = [
+            'Load playlist…',
+            'Save playlist…',
+            'Clear playlist'
+          ];
+          for (var i = 0; i < points.length; i++) {
+            await tester.tapAt((visibleButton.topLeft + points[i]) * scale);
+            await tester.pumpAndSettle();
+            for (final action in actions) {
+              expect(find.text(action), findsOneWidget,
+                  reason:
+                      'Visible List Ops center and each edge must open its menu.');
+            }
+            await tester.tap(find.text(actions[i % actions.length]));
+            await tester.pumpAndSettle();
+          }
+          expect((loads, saves, clears), (2, 2, 1));
+          expect(resizes, 0);
+          // The old target's center was six pixels left of the real button.
+          await tester.tapAt(
+              Offset(visibleButton.left - 6, visibleButton.center.dy) * scale);
+          await tester.pumpAndSettle();
+          expect(find.text('Load playlist…'), findsNothing);
+          expect((loads, saves, clears), (2, 2, 1));
+          expect(tester.takeException(), isNull);
+          await tester.pumpWidget(const SizedBox());
+          await tester.pump();
+          image?.dispose();
+        },
+            skip: fixture == 'local Winamp WSZ' &&
+                !File('sample/base-2.91.wsz').existsSync());
+      }
+    }
+  }
+  testWidgets('playlist width, resize grip and file menu work together',
+      (tester) async {
+    var resized = 0;
+    var loaded = 0;
+    var saved = 0;
+    await tester.pumpWidget(host(
+        playlistPanel(const [],
+            resize: () => resized++, load: () => loaded++, save: () => saved++),
+        size: const Size(425, 290)));
+    expect(tester.getSize(find.byType(ClassicPlaylistPanel)),
+        const Size(425, 290));
+    await tester.drag(find.byTooltip('Resize playlist'), const Offset(20, 20));
+    expect(resized, 1);
+    await tester.tap(find.byTooltip('Playlist file options'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Load playlist…'));
+    await tester.pumpAndSettle();
+    expect(loaded, 1);
+    await tester.tap(find.byTooltip('Playlist file options'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Save playlist…'));
+    await tester.pumpAndSettle();
+    expect(saved, 1);
+    await tester.pumpWidget(
+        host(playlistPanel(const [], shaded: true), size: const Size(425, 14)));
+    expect(
+        tester.getSize(find.byType(ClassicPlaylistPanel)), const Size(425, 14));
+    expect(tester.takeException(), isNull);
+  });
+  for (final scale in [1.0, 2.0]) {
+    testWidgets('playlist resize pointer survives moving grip at ${scale}x',
+        (tester) async {
+      tester.view.physicalSize = const Size(1600, 1400);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
+      const origin = Offset(37, 29);
+      const initialSize = Size(275, 232);
+      var panelSize = initialSize;
+      var resizeBase = initialSize;
+      Offset? resizeOrigin;
+      late StateSetter resizeLayout;
+      final events = <(String, Offset?)>[];
+      final sizes = <Size>[];
+      var legacyResizeCalls = 0;
+      await tester.pumpWidget(MaterialApp(
+          home: Scaffold(
+              body: Padding(
+                  padding: const EdgeInsets.only(left: 37, top: 29),
+                  child: Align(
+                      alignment: Alignment.topLeft,
+                      child: StatefulBuilder(builder: (context, setState) {
+                        resizeLayout = setState;
+                        return Transform.scale(
+                            scale: scale,
+                            alignment: Alignment.topLeft,
+                            child: SizedBox.fromSize(
+                                size: panelSize,
+                                child: playlistPanel(const [],
+                                    resize: () => legacyResizeCalls++,
+                                    resizeStart: (position) {
+                                      events.add(('start', position));
+                                      resizeOrigin = position;
+                                      resizeBase = panelSize;
+                                    },
+                                    resizeUpdate: (position) {
+                                      events.add(('update', position));
+                                      final delta =
+                                          (position - resizeOrigin!) / scale;
+                                      resizeLayout(() => panelSize = Size(
+                                          resizeBase.width + delta.dx,
+                                          resizeBase.height + delta.dy));
+                                      sizes.add(panelSize);
+                                    },
+                                    resizeEnd: () =>
+                                        events.add(('end', null)))));
+                      }))))));
+      final grip = find.byTooltip('Resize playlist');
+      final down = origin +
+          Offset(initialSize.width - 9.5, initialSize.height - 9.5) * scale;
+      expect(tester.getCenter(grip), down);
+      final gesture = await tester.startGesture(down,
+          pointer: 7, kind: ui.PointerDeviceKind.mouse);
+      expect(events, [('start', down)],
+          reason: 'Start at down before drag slop');
+      final firstMove = down + const Offset(3, 4) * scale;
+      await gesture.moveTo(firstMove);
+      await tester.pump();
+      expect(events.last, ('update', firstMove));
+      expect(panelSize, const Size(278, 236),
+          reason: 'Keep the entire movement below drag slop');
+      expect(tester.getCenter(grip), firstMove);
+      final secondMove = down + const Offset(48, 31) * scale;
+      await gesture.moveTo(secondMove);
+      await tester.pump();
+      expect(tester.getCenter(grip), secondMove);
+      final lastMove = down + const Offset(96, 64) * scale;
+      await gesture.moveTo(lastMove);
+      await tester.pump();
+      await gesture.up();
+      expect(events, [
+        ('start', down),
+        ('update', firstMove),
+        ('update', secondMove),
+        ('update', lastMove),
+        ('end', null)
+      ]);
+      expect(sizes,
+          [const Size(278, 236), const Size(323, 263), const Size(371, 296)]);
+      expect(tester.getSize(find.byType(ClassicPlaylistPanel)),
+          const Size(371, 296));
+      expect(legacyResizeCalls, 0);
+
+      final cancelDown = tester.getCenter(grip);
+      final cancelMove = cancelDown + const Offset(5, 7) * scale;
+      final canceledGesture = await tester.startGesture(cancelDown,
+          pointer: 8, kind: ui.PointerDeviceKind.mouse);
+      await canceledGesture.moveTo(cancelMove);
+      await tester.pump();
+      await canceledGesture.cancel();
+      expect(events.sublist(5),
+          [('start', cancelDown), ('update', cancelMove), ('end', null)]);
+      expect(panelSize, const Size(376, 303));
+      expect(legacyResizeCalls, 0);
+      expect(tester.takeException(), isNull);
+      await tester.pumpWidget(const SizedBox());
+      await tester.pump();
+    });
+  }
+  testWidgets('pointer resize grip is hidden while shaded', (tester) async {
+    await tester.pumpWidget(host(playlistPanel(const [],
+        resizeStart: (_) {}, resizeUpdate: (_) {}, resizeEnd: noop)));
+    expect(find.byTooltip('Resize playlist'), findsOneWidget);
+    await tester.pumpWidget(host(
+        playlistPanel(const [],
+            shaded: true,
+            resizeStart: (_) {},
+            resizeUpdate: (_) {},
+            resizeEnd: noop),
+        size: const Size(275, 14)));
+    expect(find.byTooltip('Resize playlist'), findsNothing);
     expect(tester.takeException(), isNull);
   });
   testWidgets('all three shade views fit fourteen logical pixels',
