@@ -1,5 +1,6 @@
 import 'dart:math' as math;
 import 'dart:ui' as ui;
+import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import '../../services/skin_service.dart';
@@ -919,6 +920,9 @@ class ClassicPlaylistPanel extends StatefulWidget {
       required this.onReorder,
       this.onRemoveIndices,
       this.onResize,
+      this.onResizeStart,
+      this.onResizeUpdate,
+      this.onResizeEnd,
       this.onLoadPlaylist,
       this.onSavePlaylist});
   final SkinImageCache? skin;
@@ -934,6 +938,11 @@ class ClassicPlaylistPanel extends StatefulWidget {
   final ValueChanged<int> onPlayIndex, onRemoveIndex;
   final VoidCallback? onAddStream;
   final VoidCallback? onResize, onLoadPlaylist, onSavePlaylist;
+
+  /// Global Flutter-view logical coordinates, including movement before drag
+  /// recognition. The caller owns native-window size and screen conversion.
+  final ValueChanged<Offset>? onResizeStart, onResizeUpdate;
+  final VoidCallback? onResizeEnd;
   final ValueChanged<List<int>>? onRemoveIndices;
   final void Function(int, int) onReorder;
   @override
@@ -985,7 +994,73 @@ class _ClassicPlaylistPanelState extends State<ClassicPlaylistPanel> {
   late List<_PlaylistKey> _keys;
   _PlaylistKey? _focused, _anchor;
   Size? _layoutSize;
+  int? _resizePointer;
+  Offset? _resizePosition;
   static const _rowHeight = 13.0;
+
+  bool get _pointerResizeEnabled =>
+      widget.onResizeStart != null ||
+      widget.onResizeUpdate != null ||
+      widget.onResizeEnd != null;
+
+  void _startResize(PointerDownEvent event) {
+    if (_resizePointer != null || (event.buttons & kPrimaryMouseButton) == 0) {
+      return;
+    }
+    _resizePointer = event.pointer;
+    _resizePosition = event.position;
+    widget.onResizeStart?.call(event.position);
+  }
+
+  void _updateResize(PointerMoveEvent event) {
+    if (event.pointer != _resizePointer) return;
+    _resizePosition = event.position;
+    widget.onResizeUpdate?.call(event.position);
+  }
+
+  void _endResize(PointerUpEvent event) {
+    if (event.pointer != _resizePointer) return;
+    if (_resizePosition != event.position) {
+      widget.onResizeUpdate?.call(event.position);
+    }
+    _finishResize();
+  }
+
+  void _cancelResize(PointerCancelEvent event) {
+    if (event.pointer == _resizePointer) _finishResize();
+  }
+
+  void _finishResize() {
+    _resizePointer = null;
+    _resizePosition = null;
+    widget.onResizeEnd?.call();
+  }
+
+  Widget _resizeGrip(SkinImageCache? skin) {
+    final indicator = skin != null
+        ? const SizedBox.expand()
+        : const Align(
+            alignment: Alignment.bottomRight,
+            child: Icon(Icons.south_east, size: 13, color: _silver));
+    return Tooltip(
+        message: 'Resize playlist',
+        child: Semantics(
+            label: 'Resize playlist',
+            child: MouseRegion(
+                cursor: SystemMouseCursors.resizeDownRight,
+                child: _pointerResizeEnabled
+                    ? Listener(
+                        behavior: HitTestBehavior.opaque,
+                        onPointerDown: _startResize,
+                        onPointerMove: _updateResize,
+                        onPointerUp: _endResize,
+                        onPointerCancel: _cancelResize,
+                        child: indicator)
+                    : GestureDetector(
+                        behavior: HitTestBehavior.opaque,
+                        onPanStart: (_) => widget.onResize?.call(),
+                        child: indicator))));
+  }
 
   List<_PlaylistKey> _entryKeys(List<PlaylistEntryView> entries) {
     final occurrences = <_PlaylistIdentity, int>{};
@@ -1523,7 +1598,9 @@ class _ClassicPlaylistPanelState extends State<ClassicPlaylistPanel> {
                         style: _small.copyWith(
                             color: s?.playlistNormal ?? _green))),
                 menuButton(
-                    w - 61,
+                    // PLEDIT's right corner is anchored at w - 150. List Ops
+                    // occupies its last 22x18 button, with a 22-pixel right gap.
+                    w - 44,
                     'Playlist file options',
                     [
                       if (widget.onLoadPlaylist != null)
@@ -1533,28 +1610,8 @@ class _ClassicPlaylistPanelState extends State<ClassicPlaylistPanel> {
                       ('Clear playlist', widget.onClear),
                     ],
                     'LIST'),
-                if (widget.onResize != null)
-                  _at(
-                      w - 19,
-                      h - 19,
-                      19,
-                      19,
-                      Tooltip(
-                          message: 'Resize playlist',
-                          child: Semantics(
-                              label: 'Resize playlist',
-                              child: MouseRegion(
-                                  cursor: SystemMouseCursors.resizeDownRight,
-                                  child: GestureDetector(
-                                      behavior: HitTestBehavior.opaque,
-                                      onPanStart: (_) => widget.onResize!(),
-                                      child: s != null
-                                          ? const SizedBox.expand()
-                                          : const Align(
-                                              alignment: Alignment.bottomRight,
-                                              child: Icon(Icons.south_east,
-                                                  size: 13,
-                                                  color: _silver))))))),
+                if (widget.onResize != null || _pointerResizeEnabled)
+                  _at(w - 19, h - 19, 19, 19, _resizeGrip(s)),
               ],
             ])));
       });

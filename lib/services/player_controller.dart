@@ -475,17 +475,24 @@ class PlayerController extends ChangeNotifier {
       {required this.backend,
       required this.storage,
       this.poll = true,
-      this.errorLifetime = const Duration(seconds: 12)});
+      this.errorLifetime = const Duration(seconds: 12),
+      this.noticeLifetime = const Duration(seconds: 12)});
   final AudioBackend backend;
   final File storage;
   final bool poll;
   final Duration errorLifetime;
+  final Duration noticeLifetime;
   static const extensions = {'.mp3', '.flac', '.wav', '.ogg'};
   List<TrackItem> tracks = [];
   Playback playback = const Playback();
   int currentIndex = -1;
   String? skinPath, _error, latestError, _nativeErrorFingerprint;
   Timer? _errorTimer;
+  Timer? _transitionNoticeTimer;
+  String? visibleTransitionNotice, latestTransitionNotice;
+  String? _nativeTransitionNoticeFingerprint;
+  Playback? _nativeTransitionNoticeContext;
+  int transitionNoticeRevision = 0;
   String? get error => _error;
   set error(String? value) {
     _errorTimer?.cancel();
@@ -662,6 +669,36 @@ class PlayerController extends ChangeNotifier {
 
   void _adopt(Playback snapshot) {
     playback = snapshot;
+    final notice = snapshot.transitionNotice;
+    final hasPair = snapshot.transitionOutgoingPath.isNotEmpty ||
+        snapshot.transitionIncomingPath.isNotEmpty;
+    final previousNotice = _nativeTransitionNoticeContext;
+    final continuesPair = !hasPair &&
+        previousNotice != null &&
+        previousNotice.transitionIncomingPath.isNotEmpty &&
+        snapshot.path == previousNotice.transitionIncomingPath &&
+        notice == previousNotice.transitionNotice;
+    final noticeSource = hasPair
+        ? '${snapshot.transitionOutgoingPath}\u0000${snapshot.transitionIncomingPath}'
+        : snapshot.path;
+    final noticeFingerprint = notice == null || notice.trim().isEmpty
+        ? null
+        : continuesPair
+            ? _nativeTransitionNoticeFingerprint
+            : '$noticeSource\u0000$notice';
+    if (noticeFingerprint != _nativeTransitionNoticeFingerprint) {
+      _transitionNoticeTimer?.cancel();
+      visibleTransitionNotice = noticeFingerprint == null ? null : notice;
+      if (noticeFingerprint != null) {
+        latestTransitionNotice = notice;
+        final revision = ++transitionNoticeRevision;
+        _transitionNoticeTimer = Timer(noticeLifetime,
+            () => dismissTransitionNotice(expectedRevision: revision));
+      }
+      _nativeTransitionNoticeFingerprint = noticeFingerprint;
+      _nativeTransitionNoticeContext =
+          noticeFingerprint == null ? null : snapshot;
+    }
     final fingerprint = snapshot.error == null
         ? null
         : '${snapshot.path}\u0000${snapshot.error}';
@@ -1021,6 +1058,16 @@ class PlayerController extends ChangeNotifier {
     _notify();
   }
 
+  void dismissTransitionNotice({int? expectedRevision}) {
+    if (expectedRevision != null &&
+        expectedRevision != transitionNoticeRevision) {
+      return;
+    }
+    _transitionNoticeTimer?.cancel();
+    visibleTransitionNotice = null;
+    _notify();
+  }
+
   void reportError(Object e) {
     error = e.toString();
     _notify();
@@ -1171,6 +1218,9 @@ class PlayerController extends ChangeNotifier {
         'skinPath': skinPath,
         'error': error,
         'latestError': latestError,
+        'visibleTransitionNotice': visibleTransitionNotice,
+        'latestTransitionNotice': latestTransitionNotice,
+        'transitionNoticeRevision': transitionNoticeRevision,
         'eqVisible': eqVisible,
         'playlistVisible': playlistVisible,
         'shuffle': shuffle,
@@ -1200,6 +1250,9 @@ class PlayerController extends ChangeNotifier {
       ..remove('playback')
       ..remove('stateRevision')
       ..remove('latestError')
+      ..remove('visibleTransitionNotice')
+      ..remove('latestTransitionNotice')
+      ..remove('transitionNoticeRevision')
       ..remove('error'));
     return _writes = _writes.then((_) async {
       try {
@@ -1220,6 +1273,7 @@ class PlayerController extends ChangeNotifier {
     _timer?.cancel();
     _saveTimer?.cancel();
     _errorTimer?.cancel();
+    _transitionNoticeTimer?.cancel();
     super.dispose();
   }
 }

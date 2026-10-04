@@ -17,6 +17,7 @@ class MainWindowPage extends StatefulWidget {
 
 class _MainWindowPageState extends State<MainWindowPage> {
   PlayerSession get s => widget.session;
+  bool _messageOpen = false;
   @override
   void initState() {
     super.initState();
@@ -112,8 +113,9 @@ class _MainWindowPageState extends State<MainWindowPage> {
         readBands: native.visualizerGetBands,
         colors: s.skin?.visualizerColors ?? const [],
       ),
-      title: s.shaded && s.playback.transitionNotice?.isNotEmpty == true
-          ? '${s.playback.transitionNotice} • ${s.playback.title}'
+      title: s.shaded &&
+              (s.data['visibleTransitionNotice'] as String?)?.isNotEmpty == true
+          ? '${s.data['visibleTransitionNotice']} • ${s.playback.title}'
           : s.playback.title.isEmpty
               ? 'CrossAmp - Open audio or add a stream'
               : s.playback.title,
@@ -205,7 +207,9 @@ class _MainWindowPageState extends State<MainWindowPage> {
               'indices': indices,
               'paths': [for (final i in indices) rendered[i].path],
             }),
-        onResize: s.startPlaylistResize,
+        onResizeStart: s.beginPlaylistResize,
+        onResizeUpdate: s.updatePlaylistResize,
+        onResizeEnd: s.endPlaylistResize,
         onLoadPlaylist: () => _command('loadPlaylist'),
         onSavePlaylist: () => _command('savePlaylist'),
         onReorder: (o, n) => _command('reorder', {'old': o, 'new': n}));
@@ -216,6 +220,8 @@ class _MainWindowPageState extends State<MainWindowPage> {
       animation: s,
       builder: (context, _) {
         final error = s.skinError ?? s.data['error'] as String?;
+        final transitionNotice = s.data['visibleTransitionNotice'] as String?;
+        final noticeRevision = s.data['transitionNoticeRevision'];
         final panel = s.kind == 'equalizer'
             ? _equalizer()
             : s.kind == 'playlist'
@@ -227,40 +233,62 @@ class _MainWindowPageState extends State<MainWindowPage> {
                   key: s.captureKey,
                   child: SizedBox.expand(
                       child: LayoutBuilder(builder: (context, constraints) {
-                    final logicalHeight = s.kind == 'playlist' && !s.shaded
+                    final resizingPlaylist = s.kind == 'playlist' && !s.shaded;
+                    final logicalWidth = resizingPlaylist
+                        ? constraints.maxWidth / s.scale
+                        : s.logicalSize.width;
+                    final logicalHeight = resizingPlaylist
                         ? constraints.maxHeight / s.scale
                         : s.logicalSize.height;
                     return FittedBox(
                         fit: BoxFit.fill,
                         child: SizedBox(
-                            width: s.logicalSize.width,
+                            width: logicalWidth,
                             height: logicalHeight,
                             child: panel));
                   })))),
           if (s.loadingSkin)
-            const Positioned(
+            Positioned(
                 left: 3,
-                right: 3,
+                right: s.kind == 'playlist' && !s.shaded ? 19 * s.scale : 3,
                 bottom: 0,
-                child: LinearProgressIndicator(minHeight: 2)),
+                child: const LinearProgressIndicator(minHeight: 2)),
           if (error == null &&
               !s.shaded &&
-              s.playback.transitionNotice?.isNotEmpty == true)
+              transitionNotice?.isNotEmpty == true)
             Positioned(
                 left: 2,
-                right: 2,
+                right: s.kind == 'playlist' && !s.shaded ? 19 * s.scale : 2,
                 bottom: 0,
                 child: Material(
                     color: const Color(0xff343414),
-                    child: InkWell(
-                        onTap: () => _showError(s.transitionStatus),
-                        child: const Text('Eredeti váltás · részletek',
-                            style: TextStyle(
-                                fontSize: 10, color: Colors.amber))))),
+                    child: Tooltip(
+                        message: '$transitionNotice\n'
+                            'Kattintásra bezárás; részletek a lejátszó menüjében.',
+                        child: InkWell(
+                            key: const Key('dismiss-transition-notice'),
+                            onTap: () => _command('dismissTransitionNotice', {
+                                  'revision': noticeRevision,
+                                }),
+                            child: const Padding(
+                                padding: EdgeInsets.symmetric(
+                                    horizontal: 4, vertical: 1),
+                                child: Row(children: [
+                                  Expanded(
+                                      child: Text('Eredeti váltás · bezárás',
+                                          maxLines: 1,
+                                          overflow: TextOverflow.ellipsis,
+                                          style: TextStyle(
+                                              fontSize: 10,
+                                              color: Colors.amber))),
+                                  Text('×',
+                                      style: TextStyle(
+                                          fontSize: 12, color: Colors.amber)),
+                                ])))))),
           if (error != null)
             Positioned(
                 left: 2,
-                right: 2,
+                right: s.kind == 'playlist' && !s.shaded ? 19 * s.scale : 2,
                 bottom: 0,
                 child: Material(
                     color: const Color(0xff651b19),
@@ -326,10 +354,13 @@ class _MainWindowPageState extends State<MainWindowPage> {
                                         onPressed: () => _command('stream'),
                                         child: const Text(
                                             'Stream hozzáadása / Add stream...')),
-                                    if (s.playback.transitionNotice
-                                            ?.isNotEmpty ==
-                                        true)
-                                      Text(s.playback.transitionNotice!),
+                                    if (transitionNotice?.isNotEmpty == true)
+                                      TextButton(
+                                          onPressed: () => _command(
+                                                  'dismissTransitionNotice', {
+                                                'revision': noticeRevision,
+                                              }),
+                                          child: Text('$transitionNotice · ×')),
                                     if (s.flag('eqVisible'))
                                       SizedBox(
                                           width: 275,
@@ -345,14 +376,28 @@ class _MainWindowPageState extends State<MainWindowPage> {
       });
   Future<void> _showError(String error) async {
     if (!mounted) return;
-    await s.withReadableDialog(() async {
-      if (!mounted) return;
-      final route = DialogRoute<void>(
-          context: context,
-          builder: (context) => MessageDetailsDialog(message: error));
-      await Navigator.of(context).push(route);
-      await route.completed;
-    });
+    if (s.desktop && !s.isMain) {
+      await _command('messageDetails', {'text': error});
+      if (mounted && s.skinError == error) {
+        s.skinError = null;
+        setState(() {});
+      }
+      return;
+    }
+    if (_messageOpen) return;
+    _messageOpen = true;
+    try {
+      await s.withReadableDialog(() async {
+        if (!mounted) return;
+        final route = DialogRoute<void>(
+            context: context,
+            builder: (context) => MessageDetailsDialog(message: error));
+        await Navigator.of(context).push(route);
+        await route.completed;
+      });
+    } finally {
+      _messageOpen = false;
+    }
     if (mounted) {
       if (s.skinError == error) s.skinError = null;
       if (s.data['error'] == error) await _command('dismiss');

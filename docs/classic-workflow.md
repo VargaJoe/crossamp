@@ -19,6 +19,11 @@ The bottom-right grip resizes the playlist in both directions, with a 275×116
 logical minimum. Dimensions persist and respect 1x/2x scaling; a shaded playlist
 keeps its chosen width. Main and EQ preserve the classic fixed layout with 1x/2x
 scaling, rather than distorting bitmap controls.
+The grip follows primary-pointer movement directly; it no longer depends on a
+native interactive-resize handoff. Rapid movements coalesce to one native write
+at a time, and release saves the final dimensions. Shade, scale and dialog changes
+cancel an unfinished drag and retain the last saved expanded size. Bottom
+notifications leave the resize corner free.
 
 **Open → Open playlist** and **LIST OPT → Load playlist** read M3U, Unicode M3U8
 and PLS v2. All three addition policies apply. **LIST OPT → Save playlist** offers
@@ -29,6 +34,10 @@ a subsequent decoder/network failure is recoverable and leaves the imported
 queue available for Next. Imported repeated songs get separate runtime IDs, which
 unwrap to the actual local or remote locator in the decoder. Export never writes
 internal IDs. Explicit imported titles survive playback and subsequent export.
+The **List Ops** hit target matches the visible 22×18 PLEDIT button, 22 logical
+pixels from the right edge and 12 from the bottom. The previous target was 17
+pixels too far left; regressions compare painted button pixels before testing
+its center and all four edges at 1x/2x and normal/expanded widths.
 
 ## Messages and native windows
 
@@ -40,7 +49,14 @@ scrollable text in a temporary 560×360 window; original geometry and windowshad
 are restored. Auxiliary windows are temporarily hidden so their owned z-order
 cannot cover a dialog, and their requested visibility is restored afterward.
 Pending playlist resize persistence is suppressed during temporary dialogs.
-The live transition notice is similarly readable through its details action.
+The **Eredeti váltás · bezárás** notice expires after 12 seconds or dismisses
+immediately when clicked, including its ×. Dismissal applies to all panels and
+repeated playback polling cannot resurrect the same notice. A new transition
+boundary may show a new notice. **Player menu → Last transition details** retains
+its explanation for the session; raw live-fallback telemetry remains available
+after the temporary banner disappears. Notification history is not persisted.
+Error details requested from an auxiliary panel open in the main readable dialog,
+so other owned panels cannot obscure it.
 
 Windows auxiliary HWNDs have the main HWND as owner. Windows can raise/restore
 them as one application group, and a main-focus callback refreshes visible owned
@@ -136,6 +152,27 @@ regressions preserve both unit labels at 1x/2x for unknown, 44.1/48/96/192 kHz
 and bitrate overflow; accessibility retains exact values, including 44.101 kHz.
 The ordinary application was reopened and its unit labels visually checked.
 
+UI regression follow-up on 2026-10-04: **235 Flutter tests passed**, analysis
+found no issues, and the Windows Release AOT/device smoke passed. It sends
+framework mouse events through the actual rendered playlist grip and verifies
+native sizes and saved preferences: 420×320 → 510×380 at 1x; 1020×760 → 920×680
+at 2x; then the 550×232 scaled minimum. The first drag occurs with an error
+banner visible. A real fixture radio fallback is dismissed by clicking its
+rendered playlist banner; owner/child state stays dismissed through another
+snapshot while fallback telemetry and history remain intact. Finite seek was
+3234 ms and stalled Stop measured 0 ms at millisecond resolution. The ordinary
+Release build is restored by the runner after the smoke.
+
+Independent diff review found and corrected overlap-midpoint notice resurfacing;
+targeted regressions also cover completion continuity, shaded titles, auxiliary
+skin-error cleanup, and pending shade/scale/dialog writes. List Ops tests first
+failed at the independently verified painted button center, then passed for its
+center and four edges, including the local `base-2.91.wsz` fixture. Synthetic and
+built-in cases always run; local WSZ cases skip if that ignored sample is absent.
+There are no Rust changes in this follow-up, so the prior Rust/network
+qualification above remains the native baseline. Framework-injected mouse
+events do not replace Joe's physical drag/listening/Alt+Tab acceptance checks.
+
 ```powershell
 flutter test --no-pub
 flutter analyze --no-pub
@@ -161,3 +198,15 @@ should return together. Try a bad URL: open full error details, close or wait
 stereo headphones and double-click center; check source indicators on mono and
 stereo tracks. Save M3U8/PLS, load into Winamp, save there and reload into CrossAmp;
 include accented titles, a relative path, a live URL and a repeated song.
+
+Focused regression smoke for Joe:
+
+1. Load a Winamp skin, drag the playlist bottom-right corner wider/taller and
+   smaller at 1x and 2x, then restart. Verify the chosen expanded size returns.
+   While an error or transition notice is visible, the corner still works.
+2. Click the actual **List Ops** label and its edges: Load/Save/Clear must open
+   there, including after widening the playlist.
+3. Select Radio or DJ and play a live source. Click **Eredeti váltás · bezárás**:
+   the banner disappears in every window and does not return on the next poll.
+   A fresh notice should disappear by itself after 12 seconds. Open **Last
+   transition details** from the player menu and close the readable dialog.

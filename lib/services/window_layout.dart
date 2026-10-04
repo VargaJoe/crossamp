@@ -25,6 +25,20 @@ double normalizePlaylistHeight(Object? value) {
       .roundToDouble();
 }
 
+/// Flutter view pointer deltas and native window sizes use logical pixels.
+/// Skin scale changes the persisted size, not the pointer displacement.
+Size playlistResizeTarget(
+    Size initialWindowSize, Offset origin, Offset pointer, double skinScale) {
+  final delta = pointer - origin;
+  return Size(
+        normalizePlaylistWidth(
+            (initialWindowSize.width + delta.dx) / skinScale),
+        normalizePlaylistHeight(
+            (initialWindowSize.height + delta.dy) / skinScale),
+      ) *
+      skinScale;
+}
+
 /// Snap only nearby edges with overlapping spans; keep unrelated windows free.
 Rect snapPanel(Rect moving, Iterable<Rect> others, {double distance = 12}) {
   var x = moving.left, y = moving.top;

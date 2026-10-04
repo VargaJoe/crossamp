@@ -5,7 +5,7 @@ Push-Location $repo
 try {
     $output = Join-Path $repo 'build/remote-release-smoke.json'
     $support = Join-Path $repo 'build/remote-release-state'
-    flutter build windows --release --no-pub -t tool/remote_smoke.dart "--dart-define=CROSSAMP_TEST_SUPPORT=$support" "--dart-define=CROSSAMP_SMOKE_OUTPUT=$output" "--dart-define=CROSSAMP_FIXTURE_URL=$FixtureUrl"
+    flutter build windows --release --no-pub -t tool/remote_smoke.dart --dart-define=CROSSAMP_TEST=true "--dart-define=CROSSAMP_TEST_SUPPORT=$support" "--dart-define=CROSSAMP_SMOKE_OUTPUT=$output" "--dart-define=CROSSAMP_FIXTURE_URL=$FixtureUrl"
     if ($LASTEXITCODE -ne 0) { throw 'Remote Release build failed' }
     if (Test-Path -LiteralPath $output) { Remove-Item -LiteralPath $output }
     # This dedicated smoke state is disposable; begin with reproducible panel

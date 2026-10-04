@@ -78,6 +78,27 @@ Future<void> main(List<String> arguments) async {
         model.playback.transitionNotice?.contains('Original') != true) {
       throw StateError('Live duration/transition fallback wrong');
     }
+    await Future<void>.delayed(const Duration(milliseconds: 200));
+    final noticePanel = session.panels['playlist'];
+    if (noticePanel == null ||
+        await noticePanel.invokeMethod<bool>('testTapNotice') != true ||
+        model.visibleTransitionNotice != null) {
+      throw StateError(
+          'Rendered live notice click did not dismiss owner state');
+    }
+    await model.pollNow();
+    await Future<void>.delayed(const Duration(milliseconds: 100));
+    final noticeState = await noticePanel.invokeMethod<Map>('testNoticeState');
+    if (noticeState?['visible'] != null ||
+        noticeState?['latest'] == null ||
+        model.visibleTransitionNotice != null ||
+        model.playback.transitionNotice == null) {
+      throw StateError(
+          'Dismissed notice reappeared or lost fallback telemetry');
+    }
+    report['transitionNotice'] =
+        'actual live fallback, rendered playlist click, '
+        'owner/child dismissal and repeated snapshot suppression';
     await model.pause();
     final paused = model.playback.positionMs;
     await Future<void>.delayed(const Duration(milliseconds: 150));
@@ -241,6 +262,42 @@ Future<void> main(List<String> arguments) async {
     if (bounds == null || bounds['w'] != 420 || bounds['h'] != 320) {
       throw StateError('Playlist dimensions did not reach native window');
     }
+    Future<void> dragPlaylist(double dx, double dy, double width, double height,
+        double logicalWidth, double logicalHeight) async {
+      final result = await panel!
+          .invokeMethod<Map>('testResizeGesture', {'dx': dx, 'dy': dy});
+      if (result?['width'] != width ||
+          result?['height'] != height ||
+          model.playlistWidth != logicalWidth ||
+          model.playlistHeight != logicalHeight) {
+        throw StateError('Rendered playlist drag failed: $result, '
+            '${model.playlistWidth} x ${model.playlistHeight}');
+      }
+      await model.save();
+      final saved = jsonDecode(await File(p.join(
+              const String.fromEnvironment('CROSSAMP_TEST_SUPPORT'),
+              'player.json'))
+          .readAsString()) as Map;
+      if (saved['playlistWidth'] != logicalWidth ||
+          saved['playlistHeight'] != logicalHeight) {
+        throw StateError('Dragged playlist geometry was not persisted');
+      }
+    }
+
+    model.reportError(
+        'Resize regression: an error banner must leave the grip usable');
+    await Future<void>.delayed(const Duration(milliseconds: 350));
+    await dragPlaylist(90, 60, 510, 380, 510, 380);
+    model.dismissError();
+    model.setScale(2);
+    await Future<void>.delayed(const Duration(milliseconds: 350));
+    await dragPlaylist(-100, -80, 920, 680, 460, 340);
+    await dragPlaylist(-2000, -2000, 550, 232, 275, 116);
+    report['playlistDrag'] = 'rendered mouse events, native size and saved '
+        'geometry: 1x growth, 2x shrink and minimum clamp';
+    model.setScale(1);
+    model.setPlaylistSize(420, 320);
+    await Future<void>.delayed(const Duration(milliseconds: 350));
     final ownership = await const MethodChannel('crossamp/lifecycle')
         .invokeMapMethod<String, dynamic>('ownedWindowInfo');
     if (ownership == null || (ownership['visible'] as int) < 1) {
@@ -277,6 +334,7 @@ Future<void> main(List<String> arguments) async {
       'stalled stop',
       '404 error then next HLS',
       'live Original fallback',
+      'live transition notice rendered click and shared dismissal',
       'append preserves playing, paused, stopped and empty queue',
       'folder append preserves paused live playback',
       'append-and-play selects the new source',
@@ -285,6 +343,7 @@ Future<void> main(List<String> arguments) async {
       'duplicate occurrence playback and next',
       'native balance and genuine input source information',
       'batch deletion preserves active source',
+      'rendered playlist grip mouse drag, 1x/2x native size and persistence',
       'native playlist width/height and owned window group'
     ];
   } catch (error, stack) {

@@ -8,6 +8,7 @@ import 'package:contextual_menu/contextual_menu.dart' as menus;
 import 'package:desktop_multi_window/desktop_multi_window.dart';
 import 'package:file_picker/file_picker.dart';
 import 'package:flutter/foundation.dart';
+import 'package:flutter/gestures.dart';
 import 'package:flutter/services.dart';
 import 'package:window_manager/window_manager.dart';
 import 'player_controller.dart';
@@ -60,6 +61,15 @@ class PlayerSession extends ChangeNotifier with WindowListener {
   Size? _appliedPlaylistSize;
   int _dialogDepth = 0;
   Timer? _moveTimer, _resizeTimer;
+  Offset? _playlistResizeOrigin, _playlistResizePendingPointer;
+  Size? _playlistResizeInitialSize;
+  double _playlistResizeScale = 1;
+  int _playlistResizeTicket = 0;
+  Future<void>? _playlistResizeStarting,
+      _playlistResizeApplying,
+      _playlistResizeEnding;
+  Future<void> _playlistGeometryWrites = Future<void>.value();
+  int _playlistGeometryDepth = 0;
   bool _disposed = false,
       _started = false,
       _closing = false,
@@ -233,8 +243,10 @@ class PlayerSession extends ChangeNotifier with WindowListener {
     }
   }
 
-  Future<void> resize() async {
-    if (!desktop) return;
+  Future<void> resize() => _replacePlaylistGeometry(_resizeWindow);
+
+  Future<void> _resizeWindow() async {
+    if (!desktop || _disposed || _closing) return;
     final size = logicalSize * scale;
     final canResizeVertically = kind == 'playlist' && !shaded;
     final minimum = Size(
@@ -263,6 +275,10 @@ class PlayerSession extends ChangeNotifier with WindowListener {
   /// then restore the user's panel geometry without persisting dialog dimensions.
   Future<T> withReadableDialog<T>(Future<T> Function() show) async {
     if (!desktop || _dialogDepth > 0) return show();
+    return _replacePlaylistGeometry(() => _showReadableDialog(show));
+  }
+
+  Future<T> _showReadableDialog<T>(Future<T> Function() show) async {
     _resizeTimer?.cancel();
     final bounds = await windowManager.getBounds();
     _dialogDepth++;
@@ -283,7 +299,7 @@ class PlayerSession extends ChangeNotifier with WindowListener {
       _ignoreMovesUntil = DateTime.now().add(const Duration(milliseconds: 300));
       await windowManager.setBounds(bounds);
       _dialogDepth--;
-      if (!_disposed && !_closing) await resize();
+      if (!_disposed && !_closing) await _resizeWindow();
       if (isMain && !_disposed && !_closing) {
         await _syncPanels();
         await windowManager.focus();
@@ -291,18 +307,180 @@ class PlayerSession extends ChangeNotifier with WindowListener {
     }
   }
 
-  Future<void> startPlaylistResize() async {
-    if (desktop && kind == 'playlist' && !shaded) {
-      await windowManager.startResizing(ResizeEdge.bottomRight);
+  Future<T> _replacePlaylistGeometry<T>(Future<T> Function() action) {
+    if (!desktop || kind != 'playlist') return action();
+    _playlistGeometryDepth++;
+    _resizeTimer?.cancel();
+    final starting = _playlistResizeStarting;
+    final applying = _playlistResizeApplying;
+    // Replacement cancels the uncommitted drag. Never read replacement geometry
+    // (a 14px shade or a dialog) back as the expanded playlist preference.
+    _playlistResizeTicket++;
+    _playlistResizeOrigin = null;
+    _playlistResizeInitialSize = null;
+    _playlistResizePendingPointer = null;
+    final task = _playlistGeometryWrites.then<T>((_) async {
+      await Future.wait<void>([
+        for (final pending in [starting, applying])
+          if (pending != null)
+            pending.catchError((Object _) {
+              // Failure of a canceled drag must not block replacement geometry.
+            }),
+      ]);
+      return action();
+    });
+    final completed = task.whenComplete(() => _playlistGeometryDepth--);
+    _playlistGeometryWrites =
+        completed.then<void>((_) {}, onError: (Object _, StackTrace __) {});
+    return completed;
+  }
+
+  Future<void> beginPlaylistResize(Offset pointer) async {
+    if (!desktop ||
+        kind != 'playlist' ||
+        shaded ||
+        _closing ||
+        _disposed ||
+        _dialogDepth > 0 ||
+        _playlistGeometryDepth > 0 ||
+        !pointer.dx.isFinite ||
+        !pointer.dy.isFinite) {
+      return;
+    }
+    final ticket = ++_playlistResizeTicket;
+    final previousApply = _playlistResizeApplying;
+    _resizeTimer?.cancel();
+    _playlistResizeOrigin = pointer;
+    _playlistResizePendingPointer = null;
+    _playlistResizeInitialSize = null;
+    _playlistResizeScale = scale;
+    _playlistResizeEnding = null;
+    final starting = _resizePlaylistSafely(() async {
+      // Finish any previous native write before reading the next drag's origin.
+      try {
+        await previousApply;
+      } catch (_) {
+        // A failed previous gesture must not cancel this new gesture.
+      }
+      if (_disposed || ticket != _playlistResizeTicket) return;
+      final initial = await windowManager.getSize();
+      if (_disposed || ticket != _playlistResizeTicket) return;
+      _playlistResizeInitialSize = initial;
+      await _applyPlaylistResize();
+    }());
+    _playlistResizeStarting = starting;
+    await starting;
+    if (identical(_playlistResizeStarting, starting)) {
+      _playlistResizeStarting = null;
     }
   }
 
-  Future<void> toggleShade() async {
-    shaded = !shaded;
-    await resize();
-    _notify();
-    if (desktop) await _reportMoved(snap: false);
+  Future<void> updatePlaylistResize(Offset pointer) async {
+    if (_playlistResizeOrigin == null ||
+        !pointer.dx.isFinite ||
+        !pointer.dy.isFinite) {
+      return;
+    }
+    _playlistResizePendingPointer = pointer;
+    await _resizePlaylistSafely(_applyPlaylistResize());
   }
+
+  Future<void> endPlaylistResize() {
+    final ending = _playlistResizeEnding;
+    if (ending != null) return ending;
+    final task = _endPlaylistResize();
+    late final Future<void> completed;
+    completed = task.whenComplete(() {
+      if (identical(_playlistResizeEnding, completed)) {
+        _playlistResizeEnding = null;
+      }
+    });
+    _playlistResizeEnding = completed;
+    return completed;
+  }
+
+  Future<void> _endPlaylistResize() async {
+    final ticket = _playlistResizeTicket;
+    await _resizePlaylistSafely(() async {
+      await _playlistResizeStarting;
+      if (_disposed || ticket != _playlistResizeTicket) return;
+      await _applyPlaylistResize();
+      if (_disposed ||
+          ticket != _playlistResizeTicket ||
+          _playlistResizeOrigin == null) {
+        return;
+      }
+      final size = await windowManager.getSize();
+      if (_disposed ||
+          ticket != _playlistResizeTicket ||
+          _playlistResizeOrigin == null) {
+        return;
+      }
+      final logical = size / _playlistResizeScale;
+      _playlistResizeOrigin = null;
+      _playlistResizeInitialSize = null;
+      _playlistResizePendingPointer = null;
+      _resizeTimer?.cancel();
+      await command(
+          'playlistSize', {'width': logical.width, 'height': logical.height});
+      await _reportMoved(snap: false);
+    }());
+  }
+
+  Future<void> _applyPlaylistResize() {
+    if (_playlistResizeInitialSize == null) return Future<void>.value();
+    final applying = _playlistResizeApplying;
+    if (applying != null) return applying;
+    final task = () async {
+      while (!_disposed &&
+          _playlistResizeOrigin != null &&
+          _playlistResizeInitialSize != null &&
+          _playlistResizePendingPointer != null) {
+        final pointer = _playlistResizePendingPointer!;
+        _playlistResizePendingPointer = null;
+        final size = playlistResizeTarget(_playlistResizeInitialSize!,
+            _playlistResizeOrigin!, pointer, _playlistResizeScale);
+        // One native write in flight; new movement replaces the pending position.
+        await windowManager.setSize(size);
+      }
+    }();
+    final completed = task.whenComplete(() => _playlistResizeApplying = null);
+    _playlistResizeApplying = completed;
+    return completed;
+  }
+
+  Future<void> _resizePlaylistSafely(Future<void> action) async {
+    final ticket = _playlistResizeTicket;
+    try {
+      await action;
+    } catch (error) {
+      if (ticket != _playlistResizeTicket || _playlistResizeOrigin == null) {
+        return;
+      }
+      _playlistResizeOrigin = null;
+      _playlistResizeInitialSize = null;
+      _playlistResizePendingPointer = null;
+      if (!_disposed && !_closing) {
+        try {
+          await command(
+              'reportError', {'message': 'Could not resize playlist: $error'});
+        } catch (_) {
+          // The main engine may already be closing.
+        }
+      }
+    }
+  }
+
+  Future<void> toggleShade() => _replacePlaylistGeometry(() async {
+        shaded = !shaded;
+        if (desktop && kind == 'playlist') {
+          await _resizeWindow();
+        } else {
+          await resize();
+        }
+        _notify();
+        if (desktop) await _reportMoved(snap: false);
+      });
 
   Future<void> drag() async {
     if (desktop) await windowManager.startDragging();
@@ -379,6 +557,81 @@ class PlayerSession extends ChangeNotifier with WindowListener {
           throw MissingPluginException(call.method);
         }
         return capture();
+      case 'testNoticeState':
+        if (!const bool.fromEnvironment('CROSSAMP_TEST')) {
+          throw MissingPluginException(call.method);
+        }
+        return {
+          'visible': data['visibleTransitionNotice'],
+          'latest': data['latestTransitionNotice']
+        };
+      case 'testTapNotice':
+        if (!const bool.fromEnvironment('CROSSAMP_TEST')) {
+          throw MissingPluginException(call.method);
+        }
+        await WidgetsBinding.instance.endOfFrame;
+        if (data['visibleTransitionNotice'] == null) {
+          throw StateError('No visible transition notice to click');
+        }
+        final noticeBox =
+            captureKey.currentContext!.findRenderObject()! as RenderBox;
+        final point =
+            noticeBox.localToGlobal(Offset(40, noticeBox.size.height - 7));
+        GestureBinding.instance.handlePointerEvent(PointerDownEvent(
+            pointer: 8973,
+            kind: ui.PointerDeviceKind.mouse,
+            position: point,
+            buttons: kPrimaryMouseButton));
+        GestureBinding.instance.handlePointerEvent(PointerUpEvent(
+            pointer: 8973, kind: ui.PointerDeviceKind.mouse, position: point));
+        await Future<void>.delayed(const Duration(milliseconds: 350));
+        return data['visibleTransitionNotice'] == null;
+      case 'testResizeGesture':
+        if (!const bool.fromEnvironment('CROSSAMP_TEST') ||
+            kind != 'playlist') {
+          throw MissingPluginException(call.method);
+        }
+        // AOT regression: route mouse events through the rendered resize grip,
+        // rather than calling the resize controller or setting size directly.
+        await WidgetsBinding.instance.endOfFrame;
+        final box = captureKey.currentContext!.findRenderObject()! as RenderBox;
+        final start = box.localToGlobal(
+            Offset(box.size.width - 4 * scale, box.size.height - 4 * scale));
+        final delta = Offset(
+            (args['dx'] as num).toDouble(), (args['dy'] as num).toDouble());
+        const pointer = 8972;
+        GestureBinding.instance.handlePointerEvent(PointerDownEvent(
+            pointer: pointer,
+            kind: ui.PointerDeviceKind.mouse,
+            position: start,
+            buttons: kPrimaryMouseButton));
+        try {
+          if (_playlistResizeOrigin == null) {
+            throw StateError(
+                'Rendered playlist resize grip did not receive down');
+          }
+          await _playlistResizeStarting;
+          GestureBinding.instance.handlePointerEvent(PointerMoveEvent(
+              pointer: pointer,
+              kind: ui.PointerDeviceKind.mouse,
+              position: start + delta,
+              delta: delta,
+              buttons: kPrimaryMouseButton));
+          await _playlistResizeApplying;
+          await WidgetsBinding.instance.endOfFrame;
+          GestureBinding.instance.handlePointerEvent(PointerUpEvent(
+              pointer: pointer,
+              kind: ui.PointerDeviceKind.mouse,
+              position: start + delta));
+          await _playlistResizeEnding;
+        } finally {
+          GestureBinding.instance.handlePointerEvent(PointerCancelEvent(
+              pointer: pointer,
+              kind: ui.PointerDeviceKind.mouse,
+              position: start + delta));
+        }
+        final resized = await windowManager.getSize();
+        return {'width': resized.width, 'height': resized.height};
       case 'state':
         await _applyState(args);
         return true;
@@ -527,7 +780,11 @@ class PlayerSession extends ChangeNotifier with WindowListener {
 
   @override
   void onWindowResized() {
-    if (kind == 'playlist' && !shaded && _dialogDepth == 0) {
+    if (kind == 'playlist' &&
+        !shaded &&
+        _dialogDepth == 0 &&
+        _playlistGeometryDepth == 0 &&
+        _playlistResizeOrigin == null) {
       _resizeTimer?.cancel();
       _resizeTimer = Timer(const Duration(milliseconds: 120),
           () => unawaited(_persistPlaylistHeight()));
@@ -535,11 +792,32 @@ class PlayerSession extends ChangeNotifier with WindowListener {
   }
 
   Future<void> _persistPlaylistHeight() async {
-    if (!desktop || !_started || _closing || _dialogDepth > 0) return;
+    if (!desktop ||
+        !_started ||
+        _closing ||
+        shaded ||
+        _dialogDepth > 0 ||
+        _playlistGeometryDepth > 0 ||
+        _playlistResizeOrigin != null) {
+      return;
+    }
+    final ticket = _playlistResizeTicket;
+    final persistenceScale = scale;
     final bounds = await windowManager.getBounds();
-    if (_dialogDepth > 0 || _closing || _disposed) return;
-    await command('playlistSize',
-        {'width': bounds.width / scale, 'height': bounds.height / scale});
+    if (_dialogDepth > 0 ||
+        _closing ||
+        _disposed ||
+        shaded ||
+        _playlistGeometryDepth > 0 ||
+        _playlistResizeOrigin != null ||
+        persistenceScale != scale ||
+        ticket != _playlistResizeTicket) {
+      return;
+    }
+    await command('playlistSize', {
+      'width': bounds.width / persistenceScale,
+      'height': bounds.height / persistenceScale
+    });
     await _reportMoved(snap: false);
   }
 
@@ -789,6 +1067,9 @@ class PlayerSession extends ChangeNotifier with WindowListener {
           owner!.setPlaylistSize((args['width'] as num).toDouble(),
               (args['height'] as num).toDouble());
           break;
+        case 'reportError':
+          owner!.reportError(args['message'] as String);
+          break;
         case 'eq':
           await owner!.setEqualizer(
               enabled: args['enabled'] as bool?,
@@ -809,6 +1090,17 @@ class PlayerSession extends ChangeNotifier with WindowListener {
           break;
         case 'dismiss':
           owner!.dismissError();
+          break;
+        case 'dismissTransitionNotice':
+          owner!.dismissTransitionNotice(
+              expectedRevision: (args['revision'] as num?)?.toInt());
+          break;
+        case 'messageDetails':
+          await onShowMessage?.call(args['text'] as String);
+          break;
+        case 'lastTransitionNotice':
+          final message = owner!.latestTransitionNotice;
+          if (message != null) await onShowMessage?.call(message);
           break;
         case 'lastError':
           final message = owner!.latestError;
@@ -909,6 +1201,8 @@ class PlayerSession extends ChangeNotifier with WindowListener {
       item('Save playlist (M3U8 / M3U / PLS)...', 'savePlaylist'),
       if (data['latestError'] != null)
         item('Last error details...', 'lastError'),
+      if (data['latestTransitionNotice'] != null)
+        item('Last transition details...', 'lastTransitionNotice'),
       menus.MenuItem.separator(),
       menus.MenuItem.submenu(
           label: 'Transition between tracks',
@@ -1015,6 +1309,8 @@ class PlayerSession extends ChangeNotifier with WindowListener {
   @override
   void dispose() {
     _disposed = true;
+    _playlistResizeTicket++;
+    _playlistResizeOrigin = null;
     _moveTimer?.cancel();
     _resizeTimer?.cancel();
     _skinErrorTimer?.cancel();
