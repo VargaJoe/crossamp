@@ -1,0 +1,204 @@
+# Community MilkDrop visualizations
+
+Windows x64 has a separate resizable visualization window. Open **Player menu →
+Vizualizációk — ablak**, or use **Vizualizációk — presetek és beállítások** to
+choose presets and import `.milk` files or folders. Import copies the preset
+and supported textures into application support; the original stays unchanged.
+The window's close button leaves music playing. Reopen it through the player menu.
+
+| Control | Action |
+| --- | --- |
+| F / F11; Escape | Toggle fullscreen; return to the previous window rectangle |
+| N / Right; P / Left | Next; previous preset |
+| R | Random preset, avoiding the current one |
+| L; S | Lock automatic switching; toggle favorite |
+| Settings | 15/30/60 FPS; random interval 10/30/60/120/300 seconds; favorites-only list |
+
+The lock prevents timed switching; explicit selection still works. Automatic
+switching requires visible playback with fresh PCM. Settings, favorites,
+selection, imported paths and window size persist. The window belongs to the
+main Windows window group. Readable dialogs and main-window minimization suspend
+it and restore it afterwards. The native window restores independently if it
+was minimized. Physical Alt-Tab and driver-specific focus behavior remain part
+of the manual acceptance checklist below.
+
+## Architecture and audio point
+
+The Rust engine remains the single decoder/playback owner. The PCM tap is at the
+existing `Analyzed` source, after mixed transitions, EQ and stereo balance, before
+rodio player volume. This makes a muted controlled integration test possible.
+Local and remote sources pass through the same normalized stereo 48 kHz output.
+Mono duplicates into both lanes; inputs are clamped to [-1, 1]. The existing 20-band
+FFT mailbox is independent and remains available to the small spectrum.
+
+`native/audio_engine/src/community_pcm.rs` holds fixed 1024-stereo-frame storage,
+an epoch and capture timestamp. The audio producer uses `try_lock` and drops a
+frame on contention. It performs no IPC, allocation, file access, decoder,
+shader or GPU work. A runner-owned thread polls the C ABI every 4 ms and copies
+to fixed shared memory under a 2 ms IPC mutex limit. The helper takes the latest
+unseen serial and supplies at most 480 frames/channel, the pinned public C API
+limit. This bounded sampling suits projectM's analysis; it is not a lossless
+audio recording interface.
+
+`crossamp_visualizer.exe` alone owns its WGL/OpenGL 3.3 context and calls projectM
+on one thread. This isolates malformed shader/driver failure from the player and
+avoids transferring textures between Flutter/ANGLE and WGL contexts. A Flutter
+texture would require shared-context synchronization and bring GPU failures into
+the main process. An in-process WGL window would also lose crash isolation.
+The native window has the main HWND as owner. Only its mapping and mutex handles
+are inherited, through an explicit handle list. A kill-on-close Job Object with
+a 512 MiB process-memory ceiling binds it to the main process. Close stops the
+PCM pump, disables capture, asks the helper to exit and terminates only that owned
+helper after a 1500 ms timeout. Main shutdown also closes the Job; audio does not
+depend on renderer completion.
+
+Pause, Stop, buffering and disconnected input supply zero PCM once samples are
+older than 100 ms. Source epochs prevent old decoder output from replacing new
+PCM after seek/replacement. Visible idle rendering drops to 5 FPS after a 500 ms
+fresh-audio grace period; hidden or minimized windows produce no frames.
+The user-selected FPS is a cap, subject to hardware/preset load. Shader failure
+reports a stage-specific error and preserves the previously rendered preset;
+selection can recover. Renderer/context failure reports an error and leaves
+audio usable; reopen starts a fresh process.
+
+## Imports and compatibility
+
+Imports walk at most 4096 entries to depth 4, with at most 512 presets, 1 MiB per
+preset and 16 MiB preset bytes in total. PNG/JPEG textures are limited to 64 files,
+4MiB each, 32 MiB total, 4096 pixels per dimension and 16 million pixels in aggregate.
+One flat immutable package shares textures among all imported presets, capping
+copied output at 48 MiB per import. Symlinks/junctions are rejected; persisted
+paths must belong to the private import root. Image headers and preset text are
+validated before writing. Duplicate texture names, missing samplers, malformed
+images and missing shader version declarations get explicit feedback.
+Equation execution and shader compilation happen only in the isolated helper.
+No Winamp DLL, external executable, online pack or AVS host is loaded.
+
+ProjectM supports many MilkDrop equations and translates active MilkDrop 2 HLSL
+shaders. Full community compatibility is not promised. External PNG/JPEG samplers
+must resolve from the copied package's `textures/` directory; unsupported texture
+formats or incomplete packs need user correction. Shader metadata matters:
+`MILKDROP_PRESET_VERSION` and `PSVERSION[_COMP/_WARP]` must activate the shader.
+The unchanged upstream 260 regression lacks it and is excluded from the selectable
+starter list. Its mere load does not prove shader execution.
+
+| Preset | Proven scope | License |
+| --- | --- | --- |
+| projectM 101-per_frame | Per-frame equations / border | LGPL 2.1-or-later |
+| projectM 110-per_pixel | Per-pixel warp and frame equations | LGPL 2.1-or-later |
+| projectM 250-wavecode | Custom PCM waveform | LGPL 2.1-or-later |
+| projectM 300-beatdetect-bassmidtreb | Audio bass/mid/treble equations | LGPL 2.1-or-later |
+| CrossAmp audio chroma | Active composite HLSL, final framebuffer depends on PCM; no time expression | MIT |
+| CrossAmp stereo aurora | PCM waveform, equations and native textures | MIT |
+| CrossAmp texture lattice | Active composite shader and original external PNG sampler | MIT |
+| Imported copy: Saját rács | Unicode path, copied external texture, actual rendering | MIT fixture |
+| Malformed active composite / warp | Stage error callback, subsequent good preset recovers | Fixture only |
+
+Validation is Windows x64, WGL/OpenGL 3.3, projectM 4.1.7 with the small strict
+shader-error patch. Linux/macOS/Android rendering is not implemented by this
+feature. Only the documented formats/presets have been qualified.
+
+## Reproducible build and distribution
+
+Run `tests/setup-visualization-backend.ps1` before building Windows. Python 3.12+,
+Visual Studio 2022 C++ desktop tools and CMake are required. The recipe verifies
+SHA-256-pinned official projectM 4.1.7 and GLEW 2.2.0 source releases and verifies
+cached source bytes. It derives a separate patched source tree, preserving
+unexpected local edits rather than overwriting them. `-CheckOnly` verifies an
+existing DLL installation and the API/revision/max-PCM metadata.
+
+The exact patch changes four silent warp/composite shader catches into messages
+through the existing failure callback. The runtime revision is
+`e0b0a967f0ffd7d332106c366668ed271718472b+crossamp-strict-shaders-v1`.
+See [patch provenance](../tests/patches/README.md).
+
+Distribute the entire `build/windows/x64/runner/Release` directory, including
+`crossamp_visualizer.exe`, replaceable `projectM-4.dll` and `glew32.dll`, preset
+assets, `data/projectM` notices and the full `data/projectM-source` corresponding
+source/rebuild bundle. The ordinary FFmpeg packaging is unchanged. Keep Microsoft
+Visual C++ runtime requirements. CrossAmp code/original presets are MIT; library
+and component obligations are detailed in [the complete notice](../assets/visualizations/NOTICE.md).
+The combined SOIL2 Apache 2.0 component requires exercising projectM's LGPL 3 later
+version option; full LGPL 2.1/LGPL 3 / GPL 3 and component notices are supplied.
+Large community packs with uncertain individual distribution rights are not
+bundled. Users may import their own authorized preset copies.
+
+## Validation and measured performance
+
+The real AOT/device smoke is `tests/run-community-visualization-smoke.ps1`.
+It generates deterministic local tones and owns HTTP/HTTPS/ICY/HLS fixtures,
+builds a temporary production entrypoint, mutes output, runs the full PCM→projectM→
+default-framebuffer path, saves BMP evidence and JSON metrics, checks helper
+PIDs after shutdown and restores the ordinary Release build in `finally`.
+The audio-chroma tone/pause comparison contains no time-driven animation.
+`tool/community_visualization_smoke.dart` checks navigation, lock/timed switching,
+favorites, settings restart, imported textures, invalid shader recovery,
+native F11/Escape messages, resize/minimize/reopen, dialogs, audio transport,
+EQ and independent FFT. This is real native rendering, not mocked PCM.
+Service/library unit tests separately cover settings and bounds.
+
+2026-10-04 validation: 290 Flutter tests passed and analysis was clean; 113 Rust
+workspace tests passed (18 opt-in tests ignored), plus 12 HTTP and 12 trusted HTTPS
+fixture tests. Rust fmt passed; Clippy completed with 8 existing library warnings
+and 15 test warnings, with no new warning or broad suppression.
+The complete community AOT smoke passed, and its final ordinary Release rebuild
+passed. All 4 recorded helper PIDs were gone before cleanup after main exit.
+Real local WAV mono 8 kHz/stereo 44.1/48/96 kHz, MP3/FLAC/OGG; finite HTTP MP3 / trusted
+HTTPS FLAC; ICY and moving HLS all supplied PCM to actual projectM frames.
+Pause/Stop/buffering/disconnect cleared PCM; seek, Next/Previous and automatic
+Original/crossfade transitions resumed fresh 48 kHz PCM. The existing FFT still
+produced positive bands during native rendering. Terminating the owned renderer
+reported its failure while the audio clock continued, and reopening recovered.
+
+On Intel UHD 630 / OpenGL3.3.0 driver 26.20.100.7642, 12 logical CPUs, audio chroma
+at 604×421 client pixels, each approximately 4.5-second phase measured:
+
+| Setting | Actual FPS | Helper CPU, percent of one core |
+| --- | ---: | ---: |
+|15|14.88|2.78|
+|30|29.55|3.82|
+|60|58.63|7.29|
+| Hidden by a readable dialog |0|0.35|
+| Closed |0| No helper process |
+
+These helper CPU values correspond to approximately 0.23/0.32/0.61 percent of
+the 12-logical-CPU machine while visible. Main-process CPU snapshots were 1.3–2.0
+percent of the machine during visible phases and 1.4 percent closed. They are
+short measurements, not a sustained audio-dropout or preset-pack benchmark.
+Playback/PCM continued throughout; physical listening remains manual.
+
+Valid Windows GPU Engine counters matched the exact owned PIDs. Helper 3D
+snapshots were 1.1–7.2 percent visible and 0 percent hidden. Counter queries can
+cross these short phase boundaries and include partial-invalid samples from
+other Windows instances; the runner retains valid samples and records diagnostics
+rather than fabricating zeros. These sparse snapshots show actual GPU work,
+not a reliable FPS-to-GPU comparison. Helper working set was approximately 77–92 MiB.
+The process-local high-resolution waitable timer avoids Windows' default 15.6 ms
+sleep rounding, without busy spinning or changing global timer resolution.
+Logs, JSON and captures remain ignored under `build/`.
+
+The existing `tests/run-remote-release-smoke.ps1` also passed against an owned
+loopback fixture: real playlist grip drags and persisted geometry at 1x/2x,
+finite seek, live Original fallback, rendered notice dismissal, source-addition
+modes and readable-dialog/owned-window restoration. Stalled Stop was 0 ms.
+`tests/run-visualizer-smoke.ps1` passed with all 6 local skins; first FFT frame
+was 34 ms after the audio timeline, and its separate FFT-on/off CPU delta was 1.30
+percent of this machine. This FFT measurement is separate from projectM.
+The full Flutter suite rechecks List Ops center/edge hit targets at 1x/2x,
+notice expiry and readable error dialogs.
+
+## Joe's manual acceptance
+
+```powershell
+.\build\windows\x64\runner\Release\cross_amp.exe
+```
+
+1. Play music, open Vizualizációk; try aurora, chroma and texture lattice. Confirm
+   response by pausing/resuming; change EQ and stereo balance.
+2. Resize, F11, Escape; minimize/restore and Alt-Tab between CrossAmp and another
+   app with EQ/playlist/visualization visible. Open an Add stream or settings
+   dialog; finish it and confirm the window group restores.
+3. Add your own `.milk` folder with textures; exercise N/P/R/L/S, favorites-only
+   and timed switching. Close/reopen the visualization while music continues.
+4. Close the main player; confirm no `crossamp_visualizer` process remains.
+   Physical listening and visual taste remain manual acceptance gates.

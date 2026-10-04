@@ -1,4 +1,5 @@
 #include "flutter_window.h"
+#include "visualization_host.h"
 
 #include <dwmapi.h>
 #include <optional>
@@ -26,7 +27,8 @@ bool IsClassicPanel(HWND window, HWND owner) {
   wchar_t class_name[128]{};
   GetClassNameW(window, class_name, 128);
   // Native menus/IME can also own hidden HWNDs; they are not classic panels.
-  return std::wstring(class_name) == L"FLUTTER_MULTI_WINDOW_WIN32_WINDOW";
+  return std::wstring(class_name) == L"FLUTTER_MULTI_WINDOW_WIN32_WINDOW" ||
+         std::wstring(class_name) == L"CrossAmpVisualization";
 }
 BOOL CALLBACK CountOwnedWindow(HWND window, LPARAM context) {
   auto* counts = reinterpret_cast<OwnedWindowCounts*>(context);
@@ -96,6 +98,26 @@ bool FlutterWindow::OnCreate() {
       result->NotImplemented();
     }
   });
+  visualization_ = std::make_unique<VisualizationHost>(GetHandle());
+  visualization_channel_ = std::make_unique<flutter::MethodChannel<flutter::EncodableValue>>(
+      flutter_controller_->engine()->messenger(), "crossamp/visualizations",
+      &flutter::StandardMethodCodec::GetInstance());
+  visualization_channel_->SetMethodCallHandler([this](const auto& call, auto result) {
+    using V = flutter::EncodableValue;
+    if(call.method_name() == "open") { std::string error; if(visualization_->Open(error)) result->Success(); else result->Error("visualization",error); }
+    else if(call.method_name() == "close") { visualization_->Close(); result->Success(); }
+    else if(call.method_name() == "state") result->Success(V(visualization_->State()));
+    else if(call.method_name() == "command") {
+      const auto* args = call.arguments() ? std::get_if<flutter::EncodableMap>(call.arguments()) : nullptr;
+      if(!args) { result->Error("arguments","Invalid visualization command"); return; }
+      auto number=[&](const char* key,int fallback) { auto found=args->find(V(key)); if(found != args->end()) { if(auto value=std::get_if<int32_t>(&found->second)) return *value; } return fallback; };
+      std::wstring path; auto found=args->find(V("path"));
+      if(found != args->end()) { if(auto value=std::get_if<std::string>(&found->second)) { int size=MultiByteToWideChar(CP_UTF8,0,value->c_str(),-1,nullptr,0); if(size > 0 && size <= 32768) { path.resize(static_cast<size_t>(size)); MultiByteToWideChar(CP_UTF8,0,value->c_str(),-1,path.data(),size); path.pop_back(); } } }
+      int op=number("op",0);
+      if(op < 1 || op > 8 || !visualization_->Send(static_cast<visualization::Op>(op),number("a",0),number("b",0),path)) result->Error("busy","A vizualizáció nem érhető el vagy foglalt. Próbáld újra.");
+      else result->Success();
+    } else result->NotImplemented();
+  });
   classicOwner = GetHandle();
   DesktopMultiWindowSetWindowCreatedCallback([](void* controller) {
     auto* view = reinterpret_cast<flutter::FlutterViewController*>(controller);
@@ -133,6 +155,8 @@ bool FlutterWindow::OnCreate() {
 }
 
 void FlutterWindow::OnDestroy() {
+  visualization_channel_.reset();
+  visualization_.reset();
   lifecycle_channel_.reset();
   if (flutter_controller_) {
     flutter_controller_ = nullptr;
@@ -150,6 +174,7 @@ FlutterWindow::MessageHandler(HWND hwnd, UINT const message,
     // preferences. Multi-engine teardown stalls for 6-7 seconds even when all
     // child HWNDs are destroyed first. End our own process without running the
     // problematic plugin/engine destructors; Windows releases its resources.
+    if (visualization_) visualization_->Close();
     TerminateProcess(GetCurrentProcess(), EXIT_SUCCESS);
     return 0;
   }

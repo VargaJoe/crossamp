@@ -15,6 +15,9 @@ import 'player_controller.dart';
 import 'skin_service.dart';
 import 'window_layout.dart';
 import 'playlist_codec.dart';
+import 'visualization_service.dart';
+import 'visualization_library.dart';
+import 'package:path/path.dart' as path;
 
 /// Every native window has its own engine. Only main owns the audio queue.
 class PlayerSession extends ChangeNotifier with WindowListener {
@@ -28,6 +31,8 @@ class PlayerSession extends ChangeNotifier with WindowListener {
   final PlayerController? owner;
   Future<void> Function(SourceAddMode mode)? onAddStream;
   Future<void> Function()? onChooseSource;
+  Future<void> Function()? onVisualizations;
+  VisualizationService? visualizations;
   Future<SourceAddMode?> Function()? onChooseAddMode;
   Future<void> Function(String message)? onShowMessage;
   final Map<String, WindowController> panels = {};
@@ -147,6 +152,21 @@ class PlayerSession extends ChangeNotifier with WindowListener {
     }
     if (isMain) {
       await owner!.initialize();
+      if (desktop && Platform.isWindows) {
+        final support = owner!.storage.parent;
+        visualizations = VisualizationService(
+            storage: File(path.join(support.path, 'visualizations.json')),
+            library: VisualizationLibrary(
+                root: Directory(
+                    path.join(support.path, 'visualizations', 'imports')),
+                bundledDirectory: Directory(path.join(
+                    path.dirname(Platform.resolvedExecutable),
+                    'data',
+                    'visualizations',
+                    'presets'))));
+        visualizations!.onError = owner!.reportError;
+        await visualizations!.initialize();
+      }
       owner!.addListener(_ownerChanged);
       data = owner!.toJson();
       await _applyState(data);
@@ -282,6 +302,7 @@ class PlayerSession extends ChangeNotifier with WindowListener {
     _resizeTimer?.cancel();
     final bounds = await windowManager.getBounds();
     _dialogDepth++;
+    await visualizations?.suspend(true);
     try {
       if (isMain) {
         for (final entry in panels.entries.toList()) {
@@ -500,6 +521,7 @@ class PlayerSession extends ChangeNotifier with WindowListener {
         _dialogDepth > 0) {
       return;
     }
+    await visualizations?.suspend(false);
     for (final panel in ['equalizer', 'playlist']) {
       // Creating/showing another engine yields. A dialog or minimize may have
       // started since this synchronization pass entered.
@@ -830,6 +852,7 @@ class PlayerSession extends ChangeNotifier with WindowListener {
   void onWindowMinimize() {
     if (isMain) {
       _minimized = true;
+      unawaited(visualizations?.suspend(true));
       _notify();
       _visibility.clear();
       for (final panel in panels.values) {
@@ -878,6 +901,12 @@ class PlayerSession extends ChangeNotifier with WindowListener {
         return;
       }
       switch (op) {
+        case 'visualization':
+          await visualizations?.open();
+          break;
+        case 'visualizationSettings':
+          await onVisualizations?.call();
+          break;
         case 'menu':
           await openMenu();
           break;
@@ -1199,6 +1228,11 @@ class PlayerSession extends ChangeNotifier with WindowListener {
     return menus.Menu(items: [
       ...buildSourceMenu().items!,
       item('Save playlist (M3U8 / M3U / PLS)...', 'savePlaylist'),
+      if (Platform.isWindows) ...[
+        item('Vizualizációk — ablak', 'visualization'),
+        item('Vizualizációk — presetek és beállítások...',
+            'visualizationSettings'),
+      ],
       if (data['latestError'] != null)
         item('Last error details...', 'lastError'),
       if (data['latestTransitionNotice'] != null)
@@ -1293,15 +1327,22 @@ class PlayerSession extends ChangeNotifier with WindowListener {
     // must not depend on acknowledgements from auxiliary engines.
     // Stop is queued after startup and pending setting changes. Capture the
     // persisted state only after those commands have committed.
-    await owner!
-        .stop()
-        .then((_) => owner!.save())
-        .timeout(const Duration(seconds: 2), onTimeout: () {});
-    trace?.call('savedAndStopped');
-    if (desktop && Platform.isWindows) {
-      await const MethodChannel('crossamp/lifecycle').invokeMethod('shutdown');
-    } else if (desktop) {
-      await windowManager.destroy();
+    try {
+      await owner!
+          .stop()
+          .then((_) => owner!.save())
+          .timeout(const Duration(seconds: 2), onTimeout: () {});
+      trace?.call('savedAndStopped');
+      await visualizations?.close().timeout(const Duration(seconds: 3));
+    } catch (error) {
+      trace?.call('saveOrCloseFailed: $error');
+    } finally {
+      if (desktop && Platform.isWindows) {
+        await const MethodChannel('crossamp/lifecycle')
+            .invokeMethod('shutdown');
+      } else if (desktop) {
+        await windowManager.destroy();
+      }
     }
     trace?.call('nativeReturned');
   }
@@ -1309,6 +1350,7 @@ class PlayerSession extends ChangeNotifier with WindowListener {
   @override
   void dispose() {
     _disposed = true;
+    visualizations?.dispose();
     _playlistResizeTicket++;
     _playlistResizeOrigin = null;
     _moveTimer?.cancel();

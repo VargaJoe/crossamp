@@ -1,0 +1,647 @@
+import 'dart:async';
+import 'dart:convert';
+import 'dart:io';
+
+import 'package:cross_amp/services/visualization_library.dart';
+import 'package:cross_amp/services/visualization_service.dart';
+import 'package:flutter/services.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:path/path.dart' as p;
+
+// Service contracts through a mock MethodChannel; no renderer or audio proof.
+void main() {
+  TestWidgetsFlutterBinding.ensureInitialized();
+  const channel = MethodChannel('crossamp/visualizations');
+  final messenger =
+      TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
+  late Directory workspace;
+  late VisualizationLibrary library;
+  late VisualizationService service;
+  late File storage;
+  late List<MethodCall> calls;
+  late Map<String, dynamic> nativeState;
+  Future<Object?> Function(MethodCall)? behavior;
+  var disposed = false;
+
+  setUp(() async {
+    workspace = await Directory.systemTemp.createTemp('crossamp-viz-service-');
+    final bundled = await Directory(p.join(workspace.path, 'bundled')).create();
+    for (final name in ['Alpha', 'Beta', 'Gamma']) {
+      await File(p.join(bundled.path, '$name.milk'))
+          .writeAsString('[preset00]\nfDecay=0.9\n');
+    }
+    library = VisualizationLibrary(
+      root: Directory(p.join(workspace.path, 'imports')),
+      bundledDirectory: bundled,
+    );
+    storage = File(p.join(workspace.path, 'settings', 'visualizations.json'));
+    service = VisualizationService(
+        storage: storage, library: library, channel: channel);
+    calls = [];
+    behavior = null;
+    disposed = false;
+    nativeState = {
+      'running': true,
+      'visible': true,
+      'audioActive': false,
+      'outerWidth': 800,
+      'outerHeight': 600,
+    };
+    messenger.setMockMethodCallHandler(channel, (call) async {
+      calls.add(call);
+      if (behavior != null) return await behavior!(call);
+      return call.method == 'state' ? nativeState : null;
+    });
+  });
+
+  tearDown(() async {
+    if (!disposed) service.dispose();
+    messenger.setMockMethodCallHandler(channel, null);
+    if (await workspace.exists()) await workspace.delete(recursive: true);
+  });
+
+  Future<void> savedSettings(Map<String, dynamic> data) async {
+    await storage.parent.create(recursive: true);
+    await storage.writeAsString(jsonEncode(data));
+  }
+
+  Future<Map<String, dynamic>> readSettings() async =>
+      jsonDecode(await storage.readAsString()) as Map<String, dynamic>;
+
+  Future<VisualizationPreset> ownedPreset() async {
+    final file =
+        File(p.join(library.root.path, 'package-local', 'Custom.milk'));
+    await file.parent.create(recursive: true);
+    await file.writeAsString('[preset00]\nfDecay=0.1\n');
+    return VisualizationPreset(
+        id: 'custom',
+        title: 'Custom',
+        path: file.absolute.path,
+        bundled: false);
+  }
+
+  List<Map<String, dynamic>> commands() => calls
+      .where((call) => call.method == 'command')
+      .map((call) => Map<String, dynamic>.from(call.arguments as Map))
+      .toList();
+
+  Future<void> until(bool Function() predicate) async {
+    for (var i = 0; i < 30 && !predicate(); i++) {
+      await Future<void>.delayed(Duration.zero);
+    }
+    expect(predicate(), isTrue,
+        reason: 'Expected asynchronous call not reached');
+  }
+
+  test('restores owned imports and allowed settings, rejects escaped paths',
+      () async {
+    final imported = await ownedPreset();
+    final foreign = File(p.join(workspace.path, 'External.milk'));
+    await foreign.writeAsString('[preset00]\nfDecay=0.2\n');
+    final escaped = VisualizationPreset(
+        id: 'escaped', title: 'Escaped', path: foreign.path, bundled: false);
+    final relative = VisualizationPreset(
+        id: 'relative', title: 'Relative', path: 'unsafe.milk', bundled: false);
+    await savedSettings({
+      'imports': [imported.toJson(), escaped.toJson(), relative.toJson()],
+      'selected': imported.id,
+      'favorites': [imported.id, 'bundled:Beta.milk'],
+      'fps': 60,
+      'interval': 120,
+      'random': true,
+      'locked': true,
+      'favoritesOnly': true,
+      'width': 900,
+      'height': 700,
+    });
+    await service.initialize();
+    expect(service.presets, hasLength(4));
+    expect(service.current!.path, imported.path);
+    expect(service.choices.map((preset) => preset.id),
+        ['bundled:Beta.milk', imported.id]);
+    expect(service.fps, 60);
+    expect(service.interval, 120);
+    expect(service.random, isTrue);
+    expect(service.locked, isTrue);
+    expect(service.favoritesOnly, isTrue);
+    expect([service.width, service.height], [900, 700]);
+    expect(calls, isEmpty);
+    await service.save();
+    expect((await readSettings())['imports'], [imported.toJson()]);
+  });
+
+  test('restored linked import paths never become selectable', () async {
+    final imported = await ownedPreset();
+    final outside = await Directory(p.join(workspace.path, 'outside')).create();
+    await File(p.join(outside.path, 'Outside.milk'))
+        .writeAsString('[preset00]\nfDecay=0.3\n');
+    final link = Link(p.join(library.root.path, 'linked'));
+    await link.create(outside.path);
+    await savedSettings({
+      'imports': [
+        imported.toJson(),
+        VisualizationPreset(
+                id: 'link',
+                title: 'Link',
+                path: p.join(link.path, 'Outside.milk'),
+                bundled: false)
+            .toJson(),
+      ],
+      'selected': 'link',
+    });
+    await service.initialize();
+    expect(service.presets, hasLength(4));
+    expect(service.presets.any((preset) => preset.id == 'link'), isFalse);
+    expect(service.selected, 'bundled:Alpha.milk');
+  });
+
+  test('invalid settings values fall back and dimensions are clamped',
+      () async {
+    await savedSettings({
+      'selected': 'missing',
+      'fps': 999,
+      'interval': -1,
+      'width': 2,
+      'height': 99999,
+    });
+    await service.initialize();
+    expect(service.fps, 30);
+    expect(service.interval, 30);
+    expect([service.width, service.height], [320, 4096]);
+    expect(service.selected, 'bundled:Alpha.milk');
+  });
+
+  test('unreadable and oversized settings retain a usable bundled selection',
+      () async {
+    await storage.parent.create(recursive: true);
+    await storage.writeAsString('{broken');
+    await service.initialize();
+    expect(service.error, contains('nem olvashatók'));
+    expect(service.current, isNotNull);
+    service.dispose();
+    disposed = true;
+    final handle = await storage.open(mode: FileMode.write);
+    await handle.truncate(1048577);
+    await handle.close();
+    final restored = VisualizationService(
+        storage: storage, library: library, channel: channel);
+    try {
+      await restored.initialize();
+      expect(restored.error, contains('Túl nagy'));
+      expect(restored.current, isNotNull);
+    } finally {
+      restored.dispose();
+    }
+  });
+
+  test('next and previous wrap; favorites filter controls the navigation set',
+      () async {
+    await service.initialize();
+    await service.next(true);
+    expect(service.current!.title, 'Gamma');
+    await service.next();
+    expect(service.current!.title, 'Alpha');
+    await service.favorite();
+    await service.select('bundled:Gamma.milk');
+    await service.favorite();
+    await service.settings(onlyFavorites: true);
+    expect(service.choices.map((preset) => preset.title), ['Alpha', 'Gamma']);
+    await service.next();
+    expect(service.current!.title, 'Alpha');
+    await service.next(true);
+    expect(service.current!.title, 'Gamma');
+    await service.favorite();
+    await service.next();
+    expect(service.current!.title, 'Alpha');
+    expect(calls, isEmpty);
+  });
+
+  test('empty favorite filter reports a useful error without invalid selection',
+      () async {
+    await service.initialize();
+    await service.settings(onlyFavorites: true);
+    final selected = service.selected;
+    await service.next();
+    expect(service.selected, selected);
+    expect(service.error, contains('Nincs preset'));
+    await service.randomPreset();
+    expect(service.selected, selected);
+    expect(calls, isEmpty);
+  });
+
+  test('random selection excludes current and honors the favorite filter',
+      () async {
+    await service.initialize();
+    await service.randomPreset();
+    expect(service.current!.title, isNot('Alpha'));
+    await service.select('bundled:Beta.milk');
+    await service.favorite();
+    await service.select('bundled:Alpha.milk');
+    await service.settings(onlyFavorites: true);
+    await service.randomPreset();
+    expect(service.current!.title, 'Beta');
+    await service.randomPreset();
+    expect(service.current!.title, 'Beta');
+  });
+
+  test('open configures dimensions, FPS, preset and rendering in order',
+      () async {
+    await service.initialize();
+    await service.settings(frameRate: 60);
+    service.width = 1000;
+    service.height = 750;
+    await service.open();
+    expect(service.opened, isTrue);
+    expect(calls.map((call) => call.method),
+        ['open', 'command', 'command', 'command', 'command']);
+    expect(commands(), [
+      {'op': 3, 'a': 1000, 'b': 750, 'path': ''},
+      {'op': 5, 'a': 60, 'b': 0, 'path': ''},
+      {'op': 1, 'a': 0, 'b': 0, 'path': service.current!.path},
+      {'op': 4, 'a': 1, 'b': 0, 'path': ''},
+    ]);
+  });
+
+  test('queued open and selection cannot interleave native configuration',
+      () async {
+    await service.initialize();
+    final gate = Completer<void>();
+    behavior = (call) async {
+      if (call.method == 'open') await gate.future;
+      return call.method == 'state' ? nativeState : null;
+    };
+    final opening = service.open();
+    final selecting = service.select('bundled:Beta.milk');
+    await until(() => calls.isNotEmpty);
+    expect(calls.single.method, 'open');
+    expect(service.current!.title, 'Alpha');
+    gate.complete();
+    await Future.wait([opening, selecting]);
+    expect(commands().map((command) => command['op']), [3, 5, 1, 4, 1]);
+    expect(commands()[2]['path'], endsWith('Alpha.milk'));
+    expect(commands().last['path'], endsWith('Beta.milk'));
+    expect(service.current!.title, 'Beta');
+  });
+
+  test('hidden suspension is preserved across open and resume', () async {
+    await service.initialize();
+    await service.suspend(true);
+    expect(calls, isEmpty);
+    await service.open();
+    expect(commands().last, {'op': 4, 'a': 0, 'b': 0, 'path': ''});
+    final suspendedCount = calls.length;
+    await service.suspend(true);
+    expect(calls, hasLength(suspendedCount));
+    await service.suspend(false);
+    expect(commands().last, {'op': 4, 'a': 1, 'b': 0, 'path': ''});
+    final resumedCount = calls.length;
+    await service.suspend(false);
+    expect(calls, hasLength(resumedCount));
+    await service.suspend(true);
+    expect(commands().last, {'op': 4, 'a': 0, 'b': 0, 'path': ''});
+  });
+
+  test('only supported settings persist and frame rate updates the open host',
+      () async {
+    await service.initialize();
+    await service.open();
+    calls.clear();
+    await service.settings(frameRate: 17, seconds: 11);
+    expect(service.fps, 30);
+    expect(service.interval, 30);
+    expect(commands(), isEmpty);
+    await service.settings(
+        frameRate: 15, seconds: 300, shuffle: true, pin: true);
+    expect(commands().single, {'op': 5, 'a': 15, 'b': 0, 'path': ''});
+    final data = await readSettings();
+    expect([data['fps'], data['interval'], data['random'], data['locked']],
+        [15, 300, true, true]);
+  });
+
+  test('automatic shuffle requires visible active audio and an unlocked host',
+      () async {
+    await service.initialize();
+    await service.settings(shuffle: true, pin: true);
+    await service.open();
+    // Public interval is zero only in this test to make the switch due now.
+    service.interval = 0;
+    nativeState['audioActive'] = true;
+    await service.poll();
+    expect(service.current!.title, 'Alpha');
+    await service.settings(pin: false);
+    service.interval = 0;
+    nativeState['visible'] = false;
+    await service.poll();
+    expect(service.current!.title, 'Alpha');
+    nativeState['visible'] = true;
+    nativeState['audioActive'] = false;
+    await service.poll();
+    expect(service.current!.title, 'Alpha');
+    nativeState['audioActive'] = true;
+    await service.suspend(true);
+    await service.poll();
+    expect(service.current!.title, 'Alpha');
+    await service.suspend(false);
+    await service.poll();
+    expect(service.current!.title, isNot('Alpha'));
+  });
+
+  test(
+      'native navigation, random, lock and favorite events reach service state',
+      () async {
+    await service.initialize();
+    await service.open();
+    nativeState['event'] = 1;
+    await service.poll();
+    expect(service.current!.title, 'Beta');
+    nativeState['event'] = 2;
+    await service.poll();
+    expect(service.current!.title, 'Alpha');
+    nativeState['event'] = 3;
+    await service.poll();
+    expect(service.current!.title, isNot('Alpha'));
+    nativeState['event'] = 4;
+    await service.poll();
+    expect(service.locked, isTrue);
+    nativeState['event'] = 5;
+    await service.poll();
+    expect(service.favorites, contains(service.selected));
+  });
+
+  test('native errors notify once and clear after a successful state response',
+      () async {
+    await service.initialize();
+    await service.open();
+    final errors = <Object>[];
+    service.onError = errors.add;
+    nativeState['error'] = 'renderer unavailable';
+    await service.poll();
+    await service.poll();
+    expect(errors, ['renderer unavailable']);
+    expect(service.error, 'renderer unavailable');
+    nativeState['error'] = '';
+    await service.poll();
+    expect(service.error, isNull);
+  });
+
+  test('failed open does not poison the command queue or prevent recovery',
+      () async {
+    await service.initialize();
+    var failed = false;
+    behavior = (call) async {
+      if (call.method == 'open' && !failed) {
+        failed = true;
+        throw PlatformException(code: 'renderer_failed', message: 'not ready');
+      }
+      return call.method == 'state' ? nativeState : null;
+    };
+    await expectLater(service.open(), throwsA(isA<PlatformException>()));
+    expect(service.opened, isFalse);
+    expect(service.error, contains('renderer_failed'));
+    await service.open().timeout(const Duration(seconds: 2));
+    expect(service.opened, isTrue);
+    expect(service.error, isNull);
+  });
+
+  test('failed close still permits a later open without a stuck serial queue',
+      () async {
+    await service.initialize();
+    await service.open();
+    var failed = false;
+    behavior = (call) async {
+      if (call.method == 'close' && !failed) {
+        failed = true;
+        throw PlatformException(code: 'close_failed');
+      }
+      return call.method == 'state' ? nativeState : null;
+    };
+    await expectLater(service.close(), throwsA(isA<PlatformException>()));
+    expect(service.opened, isFalse);
+    expect(service.error, contains('close_failed'));
+    await service.open().timeout(const Duration(seconds: 2));
+    expect(service.opened, isTrue);
+  });
+
+  test('polls do not overlap and a channel failure permits the next poll',
+      () async {
+    await service.initialize();
+    await service.open();
+    calls.clear();
+    final gate = Completer<Map<String, dynamic>>();
+    behavior =
+        (call) async => call.method == 'state' ? await gate.future : null;
+    final polling = service.poll();
+    await until(() => calls.any((call) => call.method == 'state'));
+    await service.poll();
+    expect(calls.where((call) => call.method == 'state'), hasLength(1));
+    gate.completeError(PlatformException(code: 'state_failed'));
+    await polling;
+    expect(service.error, contains('state_failed'));
+    behavior = null;
+    await service.poll().timeout(const Duration(seconds: 2));
+    expect(calls.where((call) => call.method == 'state'), hasLength(2));
+  });
+
+  test('native window closure saves current preset and stops further polling',
+      () async {
+    await service.initialize();
+    await service.select('bundled:Beta.milk');
+    await service.open();
+    calls.clear();
+    nativeState['running'] = false;
+    nativeState['visible'] = false;
+    await service.poll();
+    expect(service.opened, isFalse);
+    expect(calls.map((call) => call.method), ['state', 'close']);
+    expect((await readSettings())['selected'], 'bundled:Beta.milk');
+    await service.poll();
+    expect(calls, hasLength(2));
+  });
+
+  test('visible window dimensions persist while fullscreen geometry is ignored',
+      () async {
+    await service.initialize();
+    await service.open();
+    nativeState['outerWidth'] = 1200;
+    nativeState['outerHeight'] = 900;
+    await service.poll();
+    expect([service.width, service.height], [1200, 900]);
+    nativeState['fullscreen'] = true;
+    nativeState['outerWidth'] = 4096;
+    nativeState['outerHeight'] = 2160;
+    await service.poll();
+    expect([service.width, service.height], [1200, 900]);
+    await service.close();
+    final data = await readSettings();
+    expect([data['width'], data['height']], [1200, 900]);
+  });
+
+  test('import selection and favorites survive a complete service restart',
+      () async {
+    await service.initialize();
+    final input = await File(p.join(workspace.path, 'Árvíztűrő.MILK'))
+        .writeAsString('[preset00]\nfDecay=0.2\n');
+    await service.importFiles([input.path]);
+    final imported = service.presets.singleWhere((preset) => !preset.bundled);
+    await service.select(imported.id);
+    await service.favorite();
+    await service.settings(
+        frameRate: 60, seconds: 60, shuffle: true, onlyFavorites: true);
+    await service.save();
+    expect(await File('${storage.path}.tmp').exists(), isFalse);
+    service.dispose();
+    disposed = true;
+    final restored = VisualizationService(
+        storage: storage, library: library, channel: channel);
+    try {
+      await restored.initialize();
+      expect(restored.current!.toJson(), imported.toJson());
+      expect(restored.favorites, {imported.id});
+      expect(restored.choices.single.id, imported.id);
+      expect(
+          [restored.fps, restored.interval, restored.random], [60, 60, true]);
+      expect(calls, isEmpty);
+    } finally {
+      restored.dispose();
+    }
+  });
+
+  test(
+      'concurrent persistence keeps the last snapshot and recovers after failure',
+      () async {
+    await service.initialize();
+    service.selected = 'bundled:Beta.milk';
+    final first = service.save();
+    service.selected = 'bundled:Gamma.milk';
+    final second = service.save();
+    await Future.wait([first, second]);
+    expect((await readSettings())['selected'], 'bundled:Gamma.milk');
+    await storage.delete();
+    await storage.parent.delete();
+    await File(storage.parent.path).writeAsString('blocks directory creation');
+    await expectLater(service.save(), throwsA(isA<FileSystemException>()));
+    await File(storage.parent.path).delete();
+    service.selected = 'bundled:Alpha.milk';
+    await service.save().timeout(const Duration(seconds: 2));
+    expect((await readSettings())['selected'], 'bundled:Alpha.milk');
+  });
+
+  test('stale poll cannot close a newly reopened native window', () async {
+    await service.initialize();
+    await service.open();
+    calls.clear();
+    final gate = Completer<Map<String, dynamic>>();
+    behavior =
+        (call) async => call.method == 'state' ? await gate.future : null;
+    final polling = service.poll();
+    await until(() => calls.any((call) => call.method == 'state'));
+    await service.close();
+    await service.open();
+    gate.complete({'running': false, 'visible': false, 'audioActive': false});
+    await polling;
+    expect(service.opened, isTrue);
+    expect(calls.where((call) => call.method == 'close'), hasLength(1));
+  });
+
+  test('dispose prevents queued open from recreating a native window',
+      () async {
+    await service.initialize();
+    final gate = Completer<void>();
+    behavior = (call) async {
+      if (call.method == 'open') await gate.future;
+      return call.method == 'state' ? nativeState : null;
+    };
+    final opening = service.open();
+    await until(() => calls.any((call) => call.method == 'open'));
+    final queued = service.open();
+    service.dispose();
+    disposed = true;
+    gate.complete();
+    await Future.wait([
+      opening.catchError((Object _) {}),
+      queued.catchError((Object _) {}),
+    ]).timeout(const Duration(seconds: 2));
+    expect(calls.where((call) => call.method == 'open'), hasLength(1));
+    final count = calls.length;
+    await service.poll();
+    expect(calls, hasLength(count));
+  });
+
+  test('in-flight poll ignores navigation events after service disposal',
+      () async {
+    await service.initialize();
+    await service.open();
+    calls.clear();
+    final gate = Completer<Map<String, dynamic>>();
+    behavior =
+        (call) async => call.method == 'state' ? await gate.future : null;
+    final polling = service.poll();
+    await until(() => calls.any((call) => call.method == 'state'));
+    final selected = service.selected;
+    service.dispose();
+    disposed = true;
+    gate.complete({'running': true, 'event': 1});
+    await polling;
+    expect(service.selected, selected);
+    expect(commands(), isEmpty);
+  });
+
+  test('close does not wait for an unfinished import', () async {
+    service.dispose();
+    final delayedLibrary = _DeferredImportLibrary(library);
+    service = VisualizationService(
+        storage: storage, library: delayedLibrary, channel: channel);
+    await service.initialize();
+    await service.open();
+    calls.clear();
+    final importing = service.importFiles(['pending.milk']);
+    await delayedLibrary.entered.future;
+    try {
+      await service.close().timeout(const Duration(seconds: 2));
+      expect(service.opened, isFalse);
+      expect(calls.where((call) => call.method == 'close'), hasLength(1));
+      expect(delayedLibrary.result.isCompleted, isFalse);
+    } finally {
+      delayedLibrary.result
+          .complete(VisualizationImport(presets: [], warnings: []));
+      await importing.catchError((Object _) {});
+    }
+  });
+
+  test('close cancels an unfinished open before late configuration resumes',
+      () async {
+    await service.initialize();
+    final gate = Completer<void>();
+    behavior = (call) async {
+      if (call.method == 'open') await gate.future;
+      return call.method == 'state' ? nativeState : null;
+    };
+    final opening = service.open();
+    await until(() => calls.any((call) => call.method == 'open'));
+    try {
+      await service.close().timeout(const Duration(seconds: 2));
+      expect(service.opened, isFalse);
+      expect(calls.where((call) => call.method == 'close'), hasLength(1));
+      expect(gate.isCompleted, isFalse);
+    } finally {
+      gate.complete();
+      await opening.catchError((Object _) {});
+    }
+    expect(service.opened, isFalse);
+    expect(commands(), isEmpty);
+  });
+}
+
+class _DeferredImportLibrary extends VisualizationLibrary {
+  _DeferredImportLibrary(VisualizationLibrary original)
+      : super(root: original.root, bundledDirectory: original.bundledDirectory);
+
+  final entered = Completer<void>();
+  final result = Completer<VisualizationImport>();
+
+  @override
+  Future<VisualizationImport> importFiles(List<String> paths) {
+    entered.complete();
+    return result.future;
+  }
+}

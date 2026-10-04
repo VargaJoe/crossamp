@@ -6,6 +6,7 @@ import '../services/player_session.dart';
 import '../services/player_controller.dart';
 import 'skin/skin_panels.dart';
 import 'skin/spectrum_analyzer.dart';
+import 'visualization_dialog.dart';
 import '../src/rust/api/player.dart' as native;
 
 class MainWindowPage extends StatefulWidget {
@@ -25,6 +26,7 @@ class _MainWindowPageState extends State<MainWindowPage> {
     s.onChooseSource = _chooseSource;
     s.onChooseAddMode = _chooseAddMode;
     s.onShowMessage = _showError;
+    s.onVisualizations = _visualizations;
     WidgetsBinding.instance.addPostFrameCallback((_) async {
       try {
         await s.start();
@@ -45,7 +47,27 @@ class _MainWindowPageState extends State<MainWindowPage> {
     s.onChooseSource = null;
     s.onChooseAddMode = null;
     s.onShowMessage = null;
+    s.onVisualizations = null;
     super.dispose();
+  }
+
+  Future<void> _visualizations() async {
+    final service = s.visualizations;
+    if (service == null || !mounted) return;
+    final restoreShade = s.shaded;
+    try {
+      if (restoreShade) await s.toggleShade();
+      await s.withReadableDialog(() async {
+        if (!mounted) return;
+        final route = DialogRoute<void>(
+            context: context,
+            builder: (_) => VisualizationDialog(service: service));
+        await Navigator.of(context).push(route);
+        await route.completed;
+      });
+    } finally {
+      if (restoreShade && mounted && !s.shaded) await s.toggleShade();
+    }
   }
 
   Future<void> _chooseSource() async {

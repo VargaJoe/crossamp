@@ -177,6 +177,7 @@ pub(crate) struct Analyzed<S> {
     channels: usize,
     rate: u32,
     generation: u64,
+    community_epoch: u64,
 }
 impl<S: Source<Item = f32>> Analyzed<S> {
     pub(crate) fn new(source: S, capture: Arc<Capture>) -> Self {
@@ -185,6 +186,7 @@ impl<S: Source<Item = f32>> Analyzed<S> {
             frame_size: capture_size(source.sample_rate().get()),
             rate: source.sample_rate().get(),
             generation: capture.generation.load(Ordering::Acquire),
+            community_epoch: crate::community_pcm::new_source(),
             source,
             capture,
             pcm: [[0.; SIZE]; CHANNELS],
@@ -223,6 +225,13 @@ impl<S: Source<Item = f32>> Iterator for Analyzed<S> {
             self.channel = 0;
             self.frames += 1;
             if self.frames == self.frame_size {
+                crate::community_pcm::publish(
+                    &self.pcm,
+                    self.frames,
+                    self.channels,
+                    self.rate,
+                    self.community_epoch,
+                );
                 if let Ok(mut slot) = self.capture.frame.try_lock() {
                     slot.pcm = self.pcm;
                     slot.channels = self.channels.min(CHANNELS);

@@ -10,6 +10,8 @@
 
 #include "win32_window.h"
 
+class VisualizationHost;
+
 // A window that does nothing but host a Flutter view.
 class FlutterWindow : public Win32Window {
  public:
@@ -28,6 +30,9 @@ class FlutterWindow : public Win32Window {
   // The project to run.
   flutter::DartProject project_;
   std::unique_ptr<flutter::MethodChannel<flutter::EncodableValue>> lifecycle_channel_;
+
+  std::unique_ptr<VisualizationHost> visualization_;
+  std::unique_ptr<flutter::MethodChannel<flutter::EncodableValue>> visualization_channel_;
 
   // The Flutter instance hosted by this window.
   std::unique_ptr<flutter::FlutterViewController> flutter_controller_;

@@ -1,0 +1,97 @@
+[
+  {
+    "file": "licenses/Apache-2.0.txt",
+    "source": "https://www.apache.org/licenses/LICENSE-2.0.txt",
+    "sha256": "cfc7749b96f63bd31c3c42b5c471bf756814053e847c10f3eb003417bc523d30"
+  },
+  {
+    "file": "licenses/GLEW-LICENSE.txt",
+    "source": "https://github.com/nigels-com/glew/blob/glew-2.2.0/LICENSE.txt",
+    "sha256": "8991cd11befec7c6a63662700f03c0cc42e864b6e77c7e70b80297c951a7f0ff"
+  },
+  {
+    "file": "licenses/GLM-0.9.9.0-MIT.txt",
+    "source": "https://github.com/g-truc/glm/blob/fe7c7b5ac15ba8d5c9c45984831dc2e830726b33/manual.md#licenses",
+    "sha256": "e4a2c07846453a75dd3b05e24275d8a15a04e89f786bfe58be1e7b5b0347aed1"
+  },
+  {
+    "file": "licenses/GPL-3.0.txt",
+    "source": "https://www.gnu.org/licenses/gpl-3.0.txt",
+    "sha256": "3972dc9744f6499f0f9b2dbf76696f2ae7ad8af9b23dde66d6af86c9dfb36986"
+  },
+  {
+    "file": "licenses/hlslparser-MIT.txt",
+    "source": "https://github.com/projectM-visualizer/projectm/blob/e0b0a967f0ffd7d332106c366668ed271718472b/vendor/hlslparser/LICENSE",
+    "sha256": "a70d63a2129fa57799390a2afb9fc4f1ddc523582d66bc65d2f64be08ab46c15"
+  },
+  {
+    "file": "licenses/LGPL-3.0.txt",
+    "source": "https://www.gnu.org/licenses/lgpl-3.0.txt",
+    "sha256": "e3a994d82e644b03a792a930f574002658412f62407f5fee083f2555c5f23118"
+  },
+  {
+    "file": "licenses/PowerVR-MIT.txt",
+    "source": "https://raw.githubusercontent.com/powervr-graphics/Native_SDK/63f0098acdc11ec9a072c30000d2fa670a955bee/LICENSE.md",
+    "sha256": "b1aea79afab593649ede742eccbb7feb74d216d52d120b99c4d349133871ba9f"
+  },
+  {
+    "file": "licenses/projectM-COPYING.txt",
+    "source": "https://github.com/projectM-visualizer/projectm/blob/e0b0a967f0ffd7d332106c366668ed271718472b/COPYING",
+    "sha256": "ffc0dee05d3fd4ecd0defe7fc6684c5d5d64f2125c7329208706128997bbbcf9"
+  },
+  {
+    "file": "licenses/projectm-eval-MIT.txt",
+    "source": "https://github.com/projectM-visualizer/projectm-eval/blob/da885dcdf33620ef26aa04cac9e215378b80252e/LICENSE.md",
+    "sha256": "91323e798f8d0bb659068676dc7bce2c894b5e8cea477764f705caf4bb97e019"
+  },
+  {
+    "file": "licenses/projectM-LGPL-2.1.txt",
+    "source": "https://github.com/projectM-visualizer/projectm/blob/e0b0a967f0ffd7d332106c366668ed271718472b/LICENSE.txt",
+    "sha256": "0fecfb1582cb164c14e948a4f28447689b3fbf2866d03c09a353c9c5fc93610d"
+  },
+  {
+    "file": "licenses/SOIL2-image-helper-MIT.txt",
+    "source": "https://github.com/projectM-visualizer/projectm/blob/e0b0a967f0ffd7d332106c366668ed271718472b/vendor/SOIL2/image_helper.c",
+    "sha256": "bc4a7631be0841eb75284e530e7a01da2a417f35a2c57d8c1962c9e3b0f51871"
+  },
+  {
+    "file": "licenses/SOIL2-NOTICE.txt",
+    "source": "https://github.com/projectM-visualizer/projectm/blob/e0b0a967f0ffd7d332106c366668ed271718472b/vendor/SOIL2",
+    "sha256": "b97fc3e9336d5182ea589eeff1d1fd98f5d00d7e255ceceb649c4a4ce369ae2f"
+  },
+  {
+    "file": "presets/101-per_frame.milk",
+    "source": "https://github.com/projectM-visualizer/projectm/blob/e0b0a967f0ffd7d332106c366668ed271718472b/presets/tests/101-per_frame.milk",
+    "license": "LGPL-2.1-or-later (repository COPYING; no file-specific exception)",
+    "attribution": "projectM Team",
+    "sha256": "c67614510e18383559ad2ac2a76362ca241a07b865f3ad59731736ae3f7d6ea7"
+  },
+  {
+    "file": "presets/110-per_pixel.milk",
+    "source": "https://github.com/projectM-visualizer/projectm/blob/e0b0a967f0ffd7d332106c366668ed271718472b/presets/tests/110-per_pixel.milk",
+    "license": "LGPL-2.1-or-later (repository COPYING; no file-specific exception)",
+    "attribution": "projectM Team",
+    "sha256": "8d58b7fcc30241a8dfcd805ee8499863f2efcd70cd862d39d05275bdbec5799f"
+  },
+  {
+    "file": "presets/250-wavecode.milk",
+    "source": "https://github.com/projectM-visualizer/projectm/blob/e0b0a967f0ffd7d332106c366668ed271718472b/presets/tests/250-wavecode.milk",
+    "license": "LGPL-2.1-or-later (repository COPYING; no file-specific exception)",
+    "attribution": "projectM Team",
+    "sha256": "501548257965af34322931fd7648f96e7264b8f5a04fea9337acee241ecea2a4"
+  },
+  {
+    "file": "presets/260-compshader-noise_lq.milk",
+    "source": "https://github.com/projectM-visualizer/projectm/blob/e0b0a967f0ffd7d332106c366668ed271718472b/presets/tests/260-compshader-noise_lq.milk",
+    "license": "LGPL-2.1-or-later (repository COPYING; no file-specific exception)",
+    "attribution": "projectM Team",
+    "sha256": "447102d59d0480373adfffec2a277765d1a072ed36dce210f5ac9070d41c43cc"
+  },
+  {
+    "file": "presets/300-beatdetect-bassmidtreb.milk",
+    "source": "https://github.com/projectM-visualizer/projectm/blob/e0b0a967f0ffd7d332106c366668ed271718472b/presets/tests/300-beatdetect-bassmidtreb.milk",
+    "license": "LGPL-2.1-or-later (repository COPYING; no file-specific exception)",
+    "attribution": "projectM Team",
+    "sha256": "b5d7bf8e812a50b568b8427fd93f7faba6a4f0d64463ab71c9482af38aa0ec65"
+  }
+]

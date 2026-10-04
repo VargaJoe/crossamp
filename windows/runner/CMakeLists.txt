@@ -8,6 +8,7 @@ project(runner LANGUAGES CXX)
 # Any new source files that you add to the application should be added here.
 add_executable(${BINARY_NAME} WIN32
   "flutter_window.cpp"
+  "visualization_host.cpp"
   "main.cpp"
   "utils.cpp"
   "win32_window.cpp"
@@ -38,3 +39,17 @@ target_include_directories(${BINARY_NAME} PRIVATE "${CMAKE_SOURCE_DIR}")
 
 # Run the Flutter tool portions of the build. This must not be removed.
 add_dependencies(${BINARY_NAME} flutter_assemble)
+
+# Separate GPU/preset process.
+set(PROJECTM_ROOT "${CMAKE_SOURCE_DIR}/../build/projectm-4.1.7/install")
+if(NOT EXISTS "${PROJECTM_ROOT}/bin/projectM-4.dll")
+  message(FATAL_ERROR "Missing projectM 4.1.7 runtime. Run tests/setup-visualization-backend.ps1")
+endif()
+add_executable(crossamp_visualizer WIN32 "visualization_renderer.cpp")
+target_compile_features(crossamp_visualizer PRIVATE cxx_std_17)
+target_compile_options(crossamp_visualizer PRIVATE /W4 /WX /utf-8 /EHsc)
+target_compile_definitions(crossamp_visualizer PRIVATE NOMINMAX)
+target_include_directories(crossamp_visualizer PRIVATE "${PROJECTM_ROOT}/include" "${CMAKE_SOURCE_DIR}/../build/projectm-4.1.7/glew-install/include")
+target_link_libraries(crossamp_visualizer PRIVATE "${PROJECTM_ROOT}/lib/projectM-4.lib" "${CMAKE_SOURCE_DIR}/../build/projectm-4.1.7/glew-install/lib/glew32.lib" opengl32)
+target_compile_options(${BINARY_NAME} PRIVATE /utf-8)
+add_dependencies(${BINARY_NAME} crossamp_visualizer)
