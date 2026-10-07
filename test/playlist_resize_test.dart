@@ -23,6 +23,9 @@ class ResizeSession extends PlayerSession {
   }
   final commits = <Size>[];
   final errors = <String>[];
+  List<Rect> targets = [];
+  @override
+  Future<List<Rect>> resizeTargets() async => targets;
   @override
   Future<void> start() async {}
   @override
@@ -135,6 +138,23 @@ void main() {
     await session.endPlaylistResize();
     expect(windowSize, const Size(510, 380));
     expect(session.commits, [const Size(510, 380)]);
+    expect(session.errors, isEmpty);
+    session.dispose();
+  });
+
+  test('playlist resize snaps to peer dimensions and releases from raw drag',
+      () async {
+    final session = ResizeSession()
+      ..targets = [const Rect.fromLTWH(900, 700, 500, 400)];
+    await session.beginPlaylistResize(const Offset(412, 312));
+    await session.updatePlaylistResize(const Offset(485, 383));
+    expect(windowSize, const Size(500, 400));
+    await session.updatePlaylistResize(const Offset(515, 414));
+    expect(windowSize, const Size(523, 422));
+    await session.updatePlaylistResize(const Offset(469, 370));
+    expect(windowSize, const Size(477, 378));
+    await session.endPlaylistResize();
+    expect(session.commits, [const Size(477, 378)]);
     expect(session.errors, isEmpty);
     session.dispose();
   });

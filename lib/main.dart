@@ -40,7 +40,10 @@ Future<void> main([List<String> arguments = const []]) async {
     }
     if (kind == 'main') rootId = window.windowId;
     await windowManager.ensureInitialized();
-    final size = Size(275, kind == 'playlist' ? 232 : 116);
+    final auxiliary = PlayerSession.auxiliaryKinds.contains(kind);
+    final size = auxiliary
+        ? const Size(550, 460)
+        : Size(275, kind == 'playlist' ? 232 : 116);
     await windowManager.waitUntilReadyToShow(
         WindowOptions(
             size: size,

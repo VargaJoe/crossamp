@@ -1,8 +1,10 @@
 #include "flutter_window.h"
+#include "visualization_host.h"
 
 #include <dwmapi.h>
 #include <optional>
 #include <string>
+#include <vector>
 #include <flutter/standard_method_codec.h>
 
 #include "flutter/generated_plugin_registrant.h"
@@ -20,13 +22,15 @@
 namespace {
 constexpr UINT kShutdownWindows = WM_APP + 51;
 HWND classicOwner = nullptr;
+std::vector<std::unique_ptr<flutter::MethodChannel<flutter::EncodableValue>>> surfaceChannels;
 struct OwnedWindowCounts { HWND owner; int total = 0; int visible = 0; };
 bool IsClassicPanel(HWND window, HWND owner) {
   if (GetWindow(window, GW_OWNER) != owner) return false;
   wchar_t class_name[128]{};
   GetClassNameW(window, class_name, 128);
   // Native menus/IME can also own hidden HWNDs; they are not classic panels.
-  return std::wstring(class_name) == L"FLUTTER_MULTI_WINDOW_WIN32_WINDOW";
+  return std::wstring(class_name) == L"FLUTTER_MULTI_WINDOW_WIN32_WINDOW" ||
+         std::wstring(class_name) == L"CrossAmpVisualization";
 }
 BOOL CALLBACK CountOwnedWindow(HWND window, LPARAM context) {
   auto* counts = reinterpret_cast<OwnedWindowCounts*>(context);
@@ -86,6 +90,18 @@ bool FlutterWindow::OnCreate() {
     } else if (call.method_name() == "raiseOwnedWindows") {
       EnumWindows(RaiseOwnedWindow, reinterpret_cast<LPARAM>(GetHandle()));
       result->Success();
+    } else if (call.method_name() == "workArea") {
+      MONITORINFO monitor{sizeof(MONITORINFO)};
+      if (!GetMonitorInfoW(MonitorFromWindow(GetHandle(), MONITOR_DEFAULTTONEAREST), &monitor)) {
+        result->Error("monitor", "Could not read monitor work area");
+        return;
+      }
+      const double ratio = static_cast<double>(GetDpiForWindow(GetHandle())) / 96.0;
+      result->Success(flutter::EncodableMap{
+          {flutter::EncodableValue("x"), flutter::EncodableValue(monitor.rcWork.left / ratio)},
+          {flutter::EncodableValue("y"), flutter::EncodableValue(monitor.rcWork.top / ratio)},
+          {flutter::EncodableValue("w"), flutter::EncodableValue((monitor.rcWork.right - monitor.rcWork.left) / ratio)},
+          {flutter::EncodableValue("h"), flutter::EncodableValue((monitor.rcWork.bottom - monitor.rcWork.top) / ratio)}});
     } else if (call.method_name() == "ownedWindowInfo") {
       OwnedWindowCounts counts{GetHandle()};
       EnumWindows(CountOwnedWindow, reinterpret_cast<LPARAM>(&counts));
@@ -95,6 +111,42 @@ bool FlutterWindow::OnCreate() {
     } else {
       result->NotImplemented();
     }
+  });
+  visualization_ = std::make_unique<VisualizationHost>(GetHandle());
+  visualization_channel_ = std::make_unique<flutter::MethodChannel<flutter::EncodableValue>>(
+      flutter_controller_->engine()->messenger(), "crossamp/visualizations",
+      &flutter::StandardMethodCodec::GetInstance());
+  visualization_channel_->SetMethodCallHandler([this](const auto& call, auto result) {
+    using V = flutter::EncodableValue;
+    if(call.method_name() == "open") { std::string error; if(visualization_->Open(error)) result->Success(); else result->Error("visualization",error); }
+    else if(call.method_name() == "close") { visualization_->Close(); result->Success(); }
+    else if(call.method_name() == "state") result->Success(V(visualization_->State()));
+    else if(call.method_name() == "bind") {
+      const auto* args = call.arguments() ? std::get_if<flutter::EncodableMap>(call.arguments()) : nullptr;
+      if (!args) { result->Error("arguments", "Invalid visualization surface"); return; }
+      auto number = [&](const char* key) -> int64_t {
+        auto found = args->find(V(key));
+        if (found != args->end()) {
+          if (auto value = std::get_if<int64_t>(&found->second)) return *value;
+          if (auto value = std::get_if<int32_t>(&found->second)) return *value;
+        }
+        return 0;
+      };
+      if (visualization_->Bind(reinterpret_cast<HWND>(static_cast<uintptr_t>(number("handle"))),
+          static_cast<int>(number("x")), static_cast<int>(number("y")),
+          static_cast<int>(number("width")), static_cast<int>(number("height")))) result->Success();
+      else result->Error("surface", "A vizualizációs panel nem érhető el.");
+    }
+    else if(call.method_name() == "command") {
+      const auto* args = call.arguments() ? std::get_if<flutter::EncodableMap>(call.arguments()) : nullptr;
+      if(!args) { result->Error("arguments","Invalid visualization command"); return; }
+      auto number=[&](const char* key,int fallback) { auto found=args->find(V(key)); if(found != args->end()) { if(auto value=std::get_if<int32_t>(&found->second)) return *value; } return fallback; };
+      std::wstring path; auto found=args->find(V("path"));
+      if(found != args->end()) { if(auto value=std::get_if<std::string>(&found->second)) { int size=MultiByteToWideChar(CP_UTF8,0,value->c_str(),-1,nullptr,0); if(size > 0 && size <= 32768) { path.resize(static_cast<size_t>(size)); MultiByteToWideChar(CP_UTF8,0,value->c_str(),-1,path.data(),size); path.pop_back(); } } }
+      int op=number("op",0);
+      if(op < 1 || op > 8 || !visualization_->Send(static_cast<visualization::Op>(op),number("a",0),number("b",0),path)) result->Error("busy","A vizualizáció nem érhető el vagy foglalt. Próbáld újra.");
+      else result->Success();
+    } else result->NotImplemented();
   });
   classicOwner = GetHandle();
   DesktopMultiWindowSetWindowCreatedCallback([](void* controller) {
@@ -106,6 +158,15 @@ bool FlutterWindow::OnCreate() {
     WindowManagerPluginRegisterWithRegistrar(engine->GetRegistrarForPlugin("WindowManagerPlugin"));
     DWORD squareCorners = DWMWCP_DONOTROUND;
     HWND window = GetAncestor(view->view()->GetNativeWindow(), GA_ROOT);
+    auto channel = std::make_unique<flutter::MethodChannel<flutter::EncodableValue>>(
+        engine->messenger(), "crossamp/surface", &flutter::StandardMethodCodec::GetInstance());
+    const HWND surface = view->view()->GetNativeWindow();
+    channel->SetMethodCallHandler([surface](const auto& call, auto result) {
+      if (call.method_name() == "handle")
+        result->Success(flutter::EncodableValue(static_cast<int64_t>(reinterpret_cast<uintptr_t>(surface))));
+      else result->NotImplemented();
+    });
+    surfaceChannels.push_back(std::move(channel));
     ConfigureClassicWindow(window);
     // Owned top-level windows follow the player through Alt+Tab/minimize and
     // stay in its z-order group without becoming globally always-on-top.
@@ -133,6 +194,8 @@ bool FlutterWindow::OnCreate() {
 }
 
 void FlutterWindow::OnDestroy() {
+  visualization_channel_.reset();
+  visualization_.reset();
   lifecycle_channel_.reset();
   if (flutter_controller_) {
     flutter_controller_ = nullptr;
@@ -150,6 +213,7 @@ FlutterWindow::MessageHandler(HWND hwnd, UINT const message,
     // preferences. Multi-engine teardown stalls for 6-7 seconds even when all
     // child HWNDs are destroyed first. End our own process without running the
     // problematic plugin/engine destructors; Windows releases its resources.
+    if (visualization_) visualization_->Close();
     TerminateProcess(GetCurrentProcess(), EXIT_SUCCESS);
     return 0;
   }

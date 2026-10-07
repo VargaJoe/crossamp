@@ -6,6 +6,8 @@ import '../services/player_session.dart';
 import '../services/player_controller.dart';
 import 'skin/skin_panels.dart';
 import 'skin/spectrum_analyzer.dart';
+import 'skin/classic_auxiliary_panel.dart';
+import 'auxiliary_content.dart';
 import '../src/rust/api/player.dart' as native;
 
 class MainWindowPage extends StatefulWidget {
@@ -25,6 +27,7 @@ class _MainWindowPageState extends State<MainWindowPage> {
     s.onChooseSource = _chooseSource;
     s.onChooseAddMode = _chooseAddMode;
     s.onShowMessage = _showError;
+    s.onVisualizations = _visualizations;
     WidgetsBinding.instance.addPostFrameCallback((_) async {
       try {
         await s.start();
@@ -45,7 +48,12 @@ class _MainWindowPageState extends State<MainWindowPage> {
     s.onChooseSource = null;
     s.onChooseAddMode = null;
     s.onShowMessage = null;
+    s.onVisualizations = null;
     super.dispose();
+  }
+
+  Future<void> _visualizations() async {
+    await s.showAuxiliary('visualizationSettings');
   }
 
   Future<void> _chooseSource() async {
@@ -215,10 +223,85 @@ class _MainWindowPageState extends State<MainWindowPage> {
         onReorder: (o, n) => _command('reorder', {'old': o, 'new': n}));
   }
 
+  Widget _auxiliary() {
+    final v = s.visualizationSnapshot;
+    final renderer = s.kind == 'visualization';
+    Future<void> action(String op, [Map<String, dynamic> args = const {}]) =>
+        s.visualizationAction(op, args);
+    return ClassicAuxiliaryPanel(
+      title: renderer
+          ? 'VISUALIZATION'
+          : s.kind == 'systemLogs'
+              ? 'SYSTEM LOGS'
+              : 'VISUALIZATION SETTINGS',
+      skin: s.skin,
+      scale: s.scale,
+      onDrag: () => windowManager.startDragging(),
+      onClose: () => s.close(),
+      onResizeStart: (p) => s.beginAuxiliaryResize(p),
+      onResizeUpdate: (p) => s.updateAuxiliaryResize(p),
+      onResizeEnd: () => s.endAuxiliaryResize(),
+      footerHeight: 20,
+      footer: renderer
+          ? TextButtonTheme(
+              data: TextButtonThemeData(
+                  style: TextButton.styleFrom(
+                      foregroundColor: s.skin?.playlistNormal ?? Colors.green,
+                      textStyle: const TextStyle(fontSize: 11),
+                      minimumSize: Size.zero,
+                      padding: const EdgeInsets.symmetric(horizontal: 5),
+                      tapTargetSize: MaterialTapTargetSize.shrinkWrap)),
+              child: DefaultTextStyle(
+                  style: TextStyle(
+                      fontSize: 11,
+                      color: s.skin?.playlistNormal ?? Colors.green),
+                  child: Row(children: [
+                    TextButton(
+                        onPressed: () =>
+                            action(v['opened'] == true ? 'fullscreen' : 'open'),
+                        child: Text(v['opened'] == true
+                            ? 'Teljes képernyő'
+                            : 'Újraindítás')),
+                    TextButton(
+                        onPressed: () => action('next', {'previous': true}),
+                        child: const Text('◀')),
+                    TextButton(
+                        onPressed: () => action('next'),
+                        child: const Text('▶')),
+                    TextButton(
+                        onPressed: () => _command('visualizationSettings'),
+                        child: const Text('Beállítások')),
+                  ])))
+          : null,
+      child: renderer
+          ? ColoredBox(
+              color: Colors.black,
+              child: Center(
+                  child: Text(
+                      v['opened'] == true
+                          ? ''
+                          : v['error'] as String? ?? 'Vizualizáció indítása…',
+                      style: const TextStyle(
+                          fontSize: 13, color: Colors.orangeAccent))))
+          : s.kind == 'systemLogs'
+              ? SystemLogsContent(
+                  skin: s.skin,
+                  entries: s.logEntries,
+                  onClear: () => _command('clearLogs'))
+              : VisualizationSettingsContent(
+                  skin: s.skin, snapshot: v, onCommand: action),
+    );
+  }
+
   @override
   Widget build(BuildContext context) => AnimatedBuilder(
       animation: s,
       builder: (context, _) {
+        if (s.auxiliary) {
+          return Scaffold(
+              backgroundColor: Colors.black,
+              body: RepaintBoundary(key: s.captureKey, child: _auxiliary()));
+        }
         final error = s.skinError ?? s.data['error'] as String?;
         final transitionNotice = s.data['visibleTransitionNotice'] as String?;
         final noticeRevision = s.data['transitionNoticeRevision'];
@@ -376,10 +459,11 @@ class _MainWindowPageState extends State<MainWindowPage> {
       });
   Future<void> _showError(String error) async {
     if (!mounted) return;
-    if (s.desktop && !s.isMain) {
-      await _command('messageDetails', {'text': error});
-      if (mounted && s.skinError == error) {
-        s.skinError = null;
+    if (s.desktop) {
+      await s.showSystemMessage(error);
+      if (mounted) {
+        if (s.skinError == error) s.skinError = null;
+        if (s.data['error'] == error) await _command('dismiss');
         setState(() {});
       }
       return;

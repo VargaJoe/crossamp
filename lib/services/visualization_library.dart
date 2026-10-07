@@ -1,0 +1,672 @@
+import 'dart:convert';
+import 'dart:io';
+import 'dart:typed_data';
+
+import 'package:path/path.dart' as p;
+
+/// A local preset. Imported paths always point at a private copied package.
+class VisualizationPreset {
+  const VisualizationPreset({
+    required this.id,
+    required this.title,
+    required this.path,
+    required this.bundled,
+    this.warning,
+  });
+
+  final String id;
+  final String title;
+  final String path;
+  final bool bundled;
+  final String? warning;
+
+  Map<String, dynamic> toJson() => {
+        'id': id,
+        'title': title,
+        'path': path,
+        'bundled': bundled,
+        if (warning != null) 'warning': warning,
+      };
+
+  factory VisualizationPreset.fromJson(Map<String, dynamic> json) {
+    for (final field in ['id', 'title', 'path']) {
+      if (json[field] is! String || (json[field] as String).isEmpty) {
+        throw FormatException('Invalid visualization $field.');
+      }
+    }
+    if (json['bundled'] is! bool ||
+        (json['warning'] != null && json['warning'] is! String)) {
+      throw const FormatException('Invalid visualization metadata.');
+    }
+    return VisualizationPreset(
+      id: json['id'] as String,
+      title: json['title'] as String,
+      path: json['path'] as String,
+      bundled: json['bundled'] as bool,
+      warning: json['warning'] as String?,
+    );
+  }
+}
+
+class VisualizationImport {
+  VisualizationImport({
+    required List<VisualizationPreset> presets,
+    required List<String> warnings,
+  })  : presets = List.unmodifiable(presets),
+        warnings = List.unmodifiable(warnings);
+
+  final List<VisualizationPreset> presets;
+  final List<String> warnings;
+}
+
+/// Bounded local MilkDrop imports. This class never decodes an image or runs
+/// preset code. Every candidate is inspected before a package is created.
+class VisualizationLibrary {
+  VisualizationLibrary({required this.root, required this.bundledDirectory});
+
+  final Directory root;
+  final Directory bundledDirectory;
+
+  static const maxPresets = 512;
+  static const maxPresetBytes = 1024 * 1024;
+  static const maxTotalPresetBytes = 16 * 1024 * 1024;
+  static const maxVisitedEntries = 4096;
+  static const maxDepth = 4;
+  static const maxTextures = 64;
+  static const maxTextureBytes = 4 * 1024 * 1024;
+  static const maxTotalTextureBytes = 32 * 1024 * 1024;
+  static const maxTextureDimension = 4096;
+  static const maxTotalTexturePixels = 16000000;
+
+  static const _textureExtensions = {'.png', '.jpg', '.jpeg'};
+  static final _binaryControls =
+      RegExp(r'[\x00-\x08\x0b\x0c\x0e-\x1f\x7f-\x9f]');
+  static final _samplers =
+      RegExp(r'\bsampler_([a-z_][a-z0-9_]*)\b', caseSensitive: false);
+
+  /// Validates persisted paths before passing them back to the engine.
+  /// Missing paths may be owned; existing paths must not resolve through links.
+  static bool ownsPath(Directory root, String path) {
+    try {
+      if (!p.isAbsolute(path)) return false;
+      final base = p.normalize(root.absolute.path);
+      final target = p.normalize(path);
+      if (!p.isWithin(base, target)) return false;
+      var current = target;
+      while (true) {
+        final type = FileSystemEntity.typeSync(current, followLinks: false);
+        if (type == FileSystemEntityType.link) return false;
+        if (type != FileSystemEntityType.notFound) {
+          final resolved = type == FileSystemEntityType.directory
+              ? Directory(current).resolveSymbolicLinksSync()
+              : File(current).resolveSymbolicLinksSync();
+          if (!p.equals(p.normalize(resolved), current)) return false;
+        }
+        if (p.equals(current, base)) return true;
+        current = p.dirname(current);
+      }
+    } on FileSystemException {
+      return false;
+    }
+  }
+
+  Future<List<VisualizationPreset>> bundledPresets() async {
+    if (!await bundledDirectory.exists()) return [];
+    final warnings = <String>[];
+    final scan = _Scan(warnings);
+    await scan.folder(bundledDirectory.path);
+    final prepared = await _prepare(scan, warnings);
+    return [
+      for (final preset in prepared.presets)
+        VisualizationPreset(
+          id: 'bundled:${p.relative(preset.path, from: bundledDirectory.path)}',
+          title: p.basenameWithoutExtension(preset.path),
+          path: p.normalize(p.absolute(preset.path)),
+          bundled: true,
+          warning: preset.warning,
+        ),
+    ];
+  }
+
+  Future<VisualizationImport> importFiles(List<String> paths) =>
+      _import((scan) async {
+        final parents = <String>{};
+        for (final path in paths) {
+          if (paths.length > maxPresets) {
+            throw const FormatException('At most 512 presets can be imported.');
+          }
+          if (await scan.selectedPreset(path)) {
+            parents.add(p.dirname(p.absolute(path)));
+          }
+        }
+        for (final parent in parents) {
+          await scan.fileTextures(parent);
+        }
+      });
+
+  Future<VisualizationImport> importFolder(String path) =>
+      _import((scan) => scan.folder(path));
+
+  Future<VisualizationImport> _import(
+      Future<void> Function(_Scan scan) collect) async {
+    final warnings = <String>[];
+    Directory? package;
+    try {
+      final scan = _Scan(warnings);
+      await collect(scan);
+      final prepared = await _prepare(scan, warnings);
+      if (prepared.presets.isEmpty) {
+        if (warnings.isEmpty) {
+          warnings.add('No valid .milk presets were found.');
+        }
+        return VisualizationImport(presets: [], warnings: warnings);
+      }
+      var existingParent = root.absolute.path;
+      while (await FileSystemEntity.type(existingParent, followLinks: false) ==
+          FileSystemEntityType.notFound) {
+        existingParent = p.dirname(existingParent);
+      }
+      if (!await _plainPath(existingParent) ||
+          await FileSystemEntity.type(existingParent, followLinks: false) !=
+              FileSystemEntityType.directory) {
+        throw const FormatException('The import directory must not be a link.');
+      }
+      await root.create(recursive: true);
+      if (!await _plainPath(root.path)) {
+        throw const FormatException('The import directory must not be a link.');
+      }
+      package = await root.createTemp('package-');
+      final textures = Directory(p.join(package.path, 'textures'));
+      if (prepared.textures.isNotEmpty) await textures.create();
+      for (final texture in prepared.textures) {
+        await File(p.join(textures.path, texture.name))
+            .writeAsBytes(texture.bytes, flush: true);
+      }
+      final presets = <VisualizationPreset>[];
+      for (var i = 0; i < prepared.presets.length; i++) {
+        final preset = prepared.presets[i];
+        final title = p.basenameWithoutExtension(preset.path);
+        final path = p.normalize(p.absolute(p.join(
+            package.path, '${i.toString().padLeft(3, '0')}-$title.milk')));
+        if (!ownsPath(root, path)) {
+          throw const FormatException('Invalid managed preset path.');
+        }
+        await File(path).writeAsBytes(preset.bytes, flush: true);
+        presets.add(VisualizationPreset(
+          id: '${p.basename(package.path)}:$i',
+          title: title,
+          path: path,
+          bundled: false,
+          warning: preset.warning,
+        ));
+      }
+      return VisualizationImport(presets: presets, warnings: warnings);
+    } on FormatException catch (error) {
+      warnings.add(error.message);
+    } on FileSystemException catch (error) {
+      warnings.add('Import failed: ${error.message}');
+    }
+    // A failed write never leaves a partially selectable package. Delete only
+    // the exact freshly created directory, after proving it remains owned.
+    if (package != null && ownsPath(root, package.path)) {
+      try {
+        await package.delete(recursive: true);
+      } on FileSystemException {
+        warnings.add('The incomplete import package could not be removed.');
+      }
+    }
+    return VisualizationImport(presets: [], warnings: warnings);
+  }
+
+  Future<_Prepared> _prepare(_Scan scan, List<String> warnings) async {
+    scan.presets.sort();
+    scan.textures.sort();
+    if (scan.presets.length > maxPresets) {
+      throw const FormatException('At most 512 presets can be imported.');
+    }
+    if (scan.textures.length > maxTextures) {
+      throw const FormatException('At most 64 texture files can be imported.');
+    }
+    final presetSizes = await _sizes(
+        scan.presets, maxPresetBytes, maxTotalPresetBytes, 'Preset', warnings);
+    final textureSizes = await _sizes(scan.textures, maxTextureBytes,
+        maxTotalTextureBytes, 'Texture', warnings);
+    final names = <String>{};
+    for (final path in textureSizes.keys) {
+      // projectM looks textures up by stem; foo.jpg and foo.png also collide.
+      if (!names.add(p.basenameWithoutExtension(path).toLowerCase())) {
+        throw FormatException(
+            'Conflicting flattened texture name: ${p.basename(path)}.');
+      }
+    }
+    final textures = <_Texture>[];
+    var pixels = 0;
+    var textureBytes = 0;
+    for (final path in textureSizes.keys) {
+      try {
+        final bytes = await _readBounded(path, maxTextureBytes);
+        textureBytes += bytes.length;
+        if (textureBytes > maxTotalTextureBytes) {
+          throw const _LimitException(
+              'Texture files exceed the 32MiB byte limit.');
+        }
+        final dimensions = _dimensions(bytes, p.extension(path).toLowerCase());
+        if (dimensions.$1 < 1 ||
+            dimensions.$2 < 1 ||
+            dimensions.$1 > maxTextureDimension ||
+            dimensions.$2 > maxTextureDimension) {
+          throw const FormatException('Texture dimensions exceed 4096 pixels.');
+        }
+        pixels += dimensions.$1 * dimensions.$2;
+        if (pixels > maxTotalTexturePixels) {
+          throw const _LimitException(
+              'Texture pixels exceed the aggregate 16M pixel limit.');
+        }
+        textures.add(_Texture(
+            '${p.basenameWithoutExtension(path)}${p.extension(path).toLowerCase()}',
+            bytes));
+      } on _LimitException {
+        rethrow;
+      } on FormatException catch (error) {
+        warnings.add('${p.basename(path)}: ${error.message}');
+      } on FileSystemException catch (error) {
+        warnings.add('${p.basename(path)}: ${error.message}');
+      }
+    }
+    final availableTextures = textures
+        .map(
+            (texture) => p.basenameWithoutExtension(texture.name).toLowerCase())
+        .toSet();
+    final presets = <_Preset>[];
+    var presetBytes = 0;
+    for (final path in presetSizes.keys) {
+      try {
+        final bytes = await _readBounded(path, maxPresetBytes);
+        presetBytes += bytes.length;
+        if (presetBytes > maxTotalPresetBytes) {
+          throw const _LimitException(
+              'Preset files exceed the 16MiB byte limit.');
+        }
+        final warning = _validatePreset(bytes, availableTextures);
+        if (warning != null) warnings.add('${p.basename(path)}: $warning');
+        presets.add(_Preset(path, bytes, warning));
+      } on _LimitException {
+        rethrow;
+      } on FormatException catch (error) {
+        warnings.add('${p.basename(path)}: ${error.message}');
+      } on FileSystemException catch (error) {
+        warnings.add('${p.basename(path)}: ${error.message}');
+      }
+    }
+    return _Prepared(presets, textures);
+  }
+
+  static Future<Map<String, int>> _sizes(List<String> paths, int perFile,
+      int aggregate, String kind, List<String> warnings) async {
+    final sizes = <String, int>{};
+    var total = 0;
+    for (final path in paths) {
+      try {
+        if (!await _plainPath(path)) {
+          warnings.add('${p.basename(path)}: Links are not imported.');
+          continue;
+        }
+        final size = await File(path).length();
+        if (size > perFile) {
+          warnings.add('${p.basename(path)}: $kind exceeds $perFile bytes.');
+          continue;
+        }
+        total += size;
+        if (total > aggregate) {
+          throw _LimitException(
+              '$kind files exceed the $aggregate byte limit.');
+        }
+        sizes[path] = size;
+      } on FileSystemException catch (error) {
+        warnings.add('${p.basename(path)}: ${error.message}');
+      }
+    }
+    return sizes;
+  }
+
+  static Future<Uint8List> _readBounded(String path, int limit) async {
+    if (!await _plainPath(path)) {
+      throw const FormatException('Links are not imported.');
+    }
+    final handle = await File(path).open();
+    try {
+      if (await handle.length() > limit) {
+        throw FormatException('File exceeds $limit bytes.');
+      }
+      final builder = BytesBuilder(copy: false);
+      while (true) {
+        final remaining = limit - builder.length + 1;
+        final chunk = await handle.read(remaining < 65536 ? remaining : 65536);
+        if (chunk.isEmpty) break;
+        builder.add(chunk);
+        if (builder.length > limit) {
+          throw FormatException('File exceeds $limit bytes.');
+        }
+      }
+      return builder.takeBytes();
+    } finally {
+      await handle.close();
+    }
+  }
+
+  static String? _validatePreset(Uint8List bytes, Set<String> textures) {
+    String text;
+    try {
+      text = utf8.decode(bytes);
+    } on FormatException {
+      // Original MilkDrop presets can contain Windows ANSI comments.
+      text = latin1.decode(bytes);
+    }
+    if (_binaryControls.hasMatch(text)) {
+      throw const FormatException('Binary or NUL bytes are not valid presets.');
+    }
+    if (!RegExp(r'^\s*\[preset00\]\s*$', multiLine: true, caseSensitive: false)
+        .hasMatch(text.replaceFirst('\ufeff', ''))) {
+      throw const FormatException('Missing [preset00] section.');
+    }
+    // Commented sampler examples do not require a texture.
+    final shaderText = text
+        .replaceAll(RegExp(r'/\*[\s\S]*?\*/'), '')
+        .replaceAll(RegExp(r'//[^\r\n]*'), '');
+    final missing = <String>{};
+    for (final match in _samplers.allMatches(shaderText)) {
+      var name = match.group(1)!.toLowerCase();
+      name = name.replaceFirst(RegExp(r'^(?:fc|fw|pc|pw)_'), '');
+      if (name == 'main' ||
+          RegExp(r'^blur[1-3]$').hasMatch(name) ||
+          RegExp(r'^noise(?:_[a-z0-9_]+)?$').hasMatch(name) ||
+          RegExp(r'^noisevol(?:_[a-z0-9_]+)?$').hasMatch(name) ||
+          RegExp(r'^rand\d*$').hasMatch(name)) {
+        continue;
+      }
+      if (!textures.contains(name)) missing.add(name);
+    }
+    if (missing.isNotEmpty) {
+      throw FormatException('Missing external texture: ${missing.join(', ')}.');
+    }
+    final shaderStages = <String>[];
+    for (final stage in ['warp', 'comp']) {
+      if (RegExp('^\\s*${stage}_\\d+\\s*=',
+              multiLine: true, caseSensitive: false)
+          .hasMatch(shaderText)) {
+        shaderStages.add(stage);
+      }
+    }
+    if (shaderStages.isEmpty) return null;
+    int? field(String name) {
+      final match = RegExp('^\\s*$name\\s*=\\s*(\\d+)\\s*\$',
+              multiLine: true, caseSensitive: false)
+          .firstMatch(shaderText);
+      return int.tryParse(match?.group(1) ?? '');
+    }
+
+    final version = field('MILKDROP_PRESET_VERSION');
+    final common = field('PSVERSION');
+    final validPs = shaderStages.every((stage) {
+      final ps = field('PSVERSION_${stage.toUpperCase()}') ?? common;
+      return ps == 2 || ps == 3;
+    });
+    if (version == null || version < 200 || !validPs) {
+      return 'Shader declarations lack MilkDrop >=200 / valid PSVERSION '
+          'metadata; shader rendering is not guaranteed.';
+    }
+    return null;
+  }
+
+  static (int, int) _dimensions(Uint8List bytes, String extension) {
+    if (extension == '.png') return _pngDimensions(bytes);
+    return _jpegDimensions(bytes);
+  }
+
+  static final _crcTable = List<int>.generate(256, (value) {
+    var crc = value;
+    for (var i = 0; i < 8; i++) {
+      crc = (crc & 1) != 0 ? 0xedb88320 ^ (crc >> 1) : crc >> 1;
+    }
+    return crc;
+  });
+
+  static (int, int) _pngDimensions(Uint8List bytes) {
+    const signature = [137, 80, 78, 71, 13, 10, 26, 10];
+    if (bytes.length < 45 ||
+        List.generate(8, (i) => bytes[i]).join(',') != signature.join(',')) {
+      throw const FormatException('Malformed PNG texture.');
+    }
+    final data = ByteData.sublistView(bytes);
+    var offset = 8;
+    var width = 0;
+    var height = 0;
+    var idat = false;
+    while (offset + 12 <= bytes.length) {
+      final length = data.getUint32(offset);
+      if (length > bytes.length - offset - 12) break;
+      final type = ascii.decode(bytes.sublist(offset + 4, offset + 8),
+          allowInvalid: true);
+      var crc = 0xffffffff;
+      for (var i = offset + 4; i < offset + 8 + length; i++) {
+        crc = _crcTable[(crc ^ bytes[i]) & 255] ^ (crc >> 8);
+      }
+      if ((crc ^ 0xffffffff) != data.getUint32(offset + 8 + length)) break;
+      if (offset == 8) {
+        if (type != 'IHDR' || length != 13) break;
+        width = data.getUint32(offset + 8);
+        height = data.getUint32(offset + 12);
+        final depth = bytes[offset + 16];
+        final color = bytes[offset + 17];
+        final allowedDepths = {
+          0: {1, 2, 4, 8, 16},
+          2: {8, 16},
+          3: {1, 2, 4, 8},
+          4: {8, 16},
+          6: {8, 16},
+        };
+        if (!(allowedDepths[color]?.contains(depth) ?? false) ||
+            bytes[offset + 18] != 0 ||
+            bytes[offset + 19] != 0 ||
+            bytes[offset + 20] > 1) {
+          break;
+        }
+        if (width < 1 ||
+            height < 1 ||
+            width > maxTextureDimension ||
+            height > maxTextureDimension) {
+          throw const FormatException('Texture dimensions exceed 4096 pixels.');
+        }
+      } else if (type == 'IHDR') {
+        break;
+      }
+      if (type == 'IDAT') idat = true;
+      offset += length + 12;
+      if (type == 'IEND') {
+        if (length == 0 && offset == bytes.length && idat) {
+          return (width, height);
+        }
+        break;
+      }
+    }
+    throw const FormatException('Malformed PNG texture.');
+  }
+
+  static (int, int) _jpegDimensions(Uint8List bytes) {
+    if (bytes.length < 4 ||
+        bytes[0] != 0xff ||
+        bytes[1] != 0xd8 ||
+        bytes[bytes.length - 2] != 0xff ||
+        bytes.last != 0xd9) {
+      throw const FormatException('Malformed JPEG texture.');
+    }
+    const sof = {
+      0xc0,
+      0xc1,
+      0xc2,
+      0xc3,
+      0xc5,
+      0xc6,
+      0xc7,
+      0xc9,
+      0xca,
+      0xcb,
+      0xcd,
+      0xce,
+      0xcf,
+    };
+    var offset = 2;
+    (int, int)? dimensions;
+    while (offset + 3 < bytes.length) {
+      if (bytes[offset++] != 0xff) break;
+      while (offset < bytes.length && bytes[offset] == 0xff) {
+        offset++;
+      }
+      if (offset + 2 >= bytes.length) break;
+      final marker = bytes[offset++];
+      final length = (bytes[offset] << 8) | bytes[offset + 1];
+      if (length < 2 || length > bytes.length - offset) break;
+      if (sof.contains(marker)) {
+        if (length < 8) break;
+        final height = (bytes[offset + 3] << 8) | bytes[offset + 4];
+        final width = (bytes[offset + 5] << 8) | bytes[offset + 6];
+        final components = bytes[offset + 7];
+        if (components < 1 || components > 4 || length != 8 + 3 * components) {
+          break;
+        }
+        dimensions = (width, height);
+      }
+      if (marker == 0xda) {
+        if (dimensions != null) return dimensions;
+        break;
+      }
+      offset += length;
+    }
+    throw const FormatException('Malformed JPEG texture.');
+  }
+
+  static Future<bool> _plainPath(String path) async {
+    final absolute = p.normalize(p.absolute(path));
+    final type = await FileSystemEntity.type(absolute, followLinks: false);
+    if (type == FileSystemEntityType.link ||
+        type == FileSystemEntityType.notFound) {
+      return false;
+    }
+    final resolved = type == FileSystemEntityType.directory
+        ? await Directory(absolute).resolveSymbolicLinks()
+        : await File(absolute).resolveSymbolicLinks();
+    return p.equals(p.normalize(resolved), absolute);
+  }
+}
+
+class _Scan {
+  _Scan(this.warnings);
+  final List<String> warnings;
+  final List<String> presets = [];
+  final List<String> textures = [];
+  final Set<String> _visited = {};
+  final Set<String> _presetPaths = {};
+  final Set<String> _texturePaths = {};
+  final Set<String> _scannedFolders = {};
+
+  Future<bool> selectedPreset(String path) async {
+    final absolute = p.normalize(p.absolute(path));
+    try {
+      if (p.extension(path).toLowerCase() != '.milk' ||
+          await FileSystemEntity.type(absolute, followLinks: false) !=
+              FileSystemEntityType.file ||
+          !await VisualizationLibrary._plainPath(absolute)) {
+        warnings.add(
+            '${p.basename(path)}: Select a regular .milk file, not a link.');
+        return false;
+      }
+      _addPreset(absolute);
+      return true;
+    } on FileSystemException catch (error) {
+      warnings.add('${p.basename(path)}: ${error.message}');
+      return false;
+    }
+  }
+
+  void _addPreset(String path) {
+    if (_presetPaths.add(path)) presets.add(path);
+    if (presets.length > VisualizationLibrary.maxPresets) {
+      throw const _LimitException('At most 512 presets can be imported.');
+    }
+  }
+
+  void _addTexture(String path) {
+    if (_texturePaths.add(path)) textures.add(path);
+    if (textures.length > VisualizationLibrary.maxTextures) {
+      throw const _LimitException('At most 64 texture files can be imported.');
+    }
+  }
+
+  Future<void> folder(String path) => _folder(path, 0, includePresets: true);
+
+  Future<void> fileTextures(String parent) async {
+    await _folder(parent, 0, includePresets: false, siblingsOnly: true);
+  }
+
+  Future<void> _folder(String path, int depth,
+      {required bool includePresets, bool siblingsOnly = false}) async {
+    if (depth > VisualizationLibrary.maxDepth) {
+      throw const _LimitException('Folder depth exceeds the limit of 4.');
+    }
+    if (!await VisualizationLibrary._plainPath(path) ||
+        await FileSystemEntity.type(path, followLinks: false) !=
+            FileSystemEntityType.directory) {
+      warnings.add(
+          '${p.basename(path)}: Links or missing folders are not imported.');
+      return;
+    }
+    if (!_scannedFolders.add(p.normalize(p.absolute(path)))) return;
+    await for (final entry in Directory(path).list(followLinks: false)) {
+      final absolute = p.normalize(entry.absolute.path);
+      if (_visited.add(absolute) &&
+          _visited.length > VisualizationLibrary.maxVisitedEntries) {
+        throw const _LimitException('Folder scan exceeds 4096 entries.');
+      }
+      final type = await FileSystemEntity.type(absolute, followLinks: false);
+      if (type == FileSystemEntityType.link ||
+          !await VisualizationLibrary._plainPath(absolute)) {
+        warnings.add('${p.basename(absolute)}: Links are not imported.');
+        continue;
+      }
+      if (type == FileSystemEntityType.directory) {
+        if (!siblingsOnly || p.basename(absolute).toLowerCase() == 'textures') {
+          await _folder(absolute, depth + 1, includePresets: includePresets);
+        }
+      } else if (type == FileSystemEntityType.file) {
+        final extension = p.extension(absolute).toLowerCase();
+        if (includePresets && extension == '.milk') _addPreset(absolute);
+        if (VisualizationLibrary._textureExtensions.contains(extension)) {
+          _addTexture(absolute);
+        }
+      }
+    }
+  }
+}
+
+class _LimitException extends FormatException {
+  const _LimitException(super.message);
+}
+
+class _Prepared {
+  _Prepared(this.presets, this.textures);
+  final List<_Preset> presets;
+  final List<_Texture> textures;
+}
+
+class _Preset {
+  _Preset(this.path, this.bytes, this.warning);
+  final String path;
+  final Uint8List bytes;
+  final String? warning;
+}
+
+class _Texture {
+  _Texture(this.name, this.bytes);
+  final String name;
+  final Uint8List bytes;
+}

@@ -1,0 +1,11 @@
+MILKDROP_PRESET_VERSION=201
+PSVERSION_WARP=0
+PSVERSION_COMP=2
+[preset00]
+fDecay=0
+fWarpAmount=0
+fWaveAlpha=0
+comp_1=`shader_body
+comp_2=`{
+comp_3=`ret = float3(saturate(bass/5), saturate(mid/5), saturate(treb/5));
+comp_4=`}

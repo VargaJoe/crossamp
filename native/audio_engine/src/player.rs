@@ -359,6 +359,7 @@ impl Engine {
 
     fn refresh(&mut self) {
         self.refresh_source(false);
+        crate::community_pcm::transport(self.snapshot.status == "playing");
     }
 
     fn refresh_source(&mut self, source_replaced: bool) {

@@ -12,9 +12,10 @@ Current feature status and open acceptance work: [Implementation roadmap](docs/i
 - Local MP3, FLAC, WAV and OGG Vorbis playback through rodio, with pause, seek, stop, volume and a real 10-band equalizer.
 - Typed mixed local/HTTP media/live queues, a separate Add stream dialog, and actual HTTP/HTTPS, ICY and HLS audio playback. See the [qualified support matrix and setup](docs/remote-media-sources.md).
 - Real PCM spectrum: 20 bars with peak hold, skin `viscolor.txt` colors, click to toggle, clearing on pause/stop.
+- Windows MilkDrop through projectM 4.1.7 in a skinned, resizable panel: licensed starter presets, bounded `.milk`/folder and texture import, fullscreen, favorites, lock and timed random switching. Separate skinned preset settings and System Logs join EQ/playlist in snapping and Attach. See [architecture, compatibility and validation](docs/community-visualizations.md).
 - File/folder import, queue reorder/remove, shuffle/repeat and saved queue/preferences. Startup never autoplays.
 - Choose replacement and play, append and play, or append while keeping playback for files, folders and streams; see [source addition modes](docs/source-addition-modes.md).
-- Keyboard/range/multiple playlist selection and batch deletion; resize the playlist width and height from its bottom-right grip.
+- Keyboard/range/multiple playlist selection and batch deletion; resize from the bottom-right grip with nearby panel-size and edge snapping. Visualization playback freezes on Pause/Stop and resumes with audio.
 - Winamp M3U/M3U8/PLS import/export preserving repeated entries, real stereo balance and input bitrate/sample-rate/channel indicators. See [classic workflow](docs/classic-workflow.md) and [playlist format rules](docs/playlist-formats.md).
 - Pre-load title, artist, album and duration extraction with filename fallback.
 - Named EQ presets through the EQ window's **PRESETS** menu, including built-in Flat plus save, replace and delete.
@@ -29,6 +30,7 @@ Validated toolchain: Flutter 3.32.1 / Dart 3.8.1, Rust 1.96.0, Visual Studio C++
 ```powershell
 flutter pub get
 powershell -File tests/setup-remote-backend.ps1
+powershell -File tests/setup-visualization-backend.ps1
 flutter run -d windows
 # Distributable output includes the entire Release directory, not just the EXE:
 flutter build windows --release
@@ -47,6 +49,7 @@ flutter_rust_bridge_codegen generate
 .\tests\run-tests.ps1
 .\tests\run-gapless-smoke.ps1
 .\tests\run-radio-mix-smoke.ps1
+.\tests\run-community-visualization-smoke.ps1
 ```
 
 This checks analysis, Flutter unit/widget tests and Rust workspace tests, stopping on errors. A working audio output device is needed for the optional native device test and desktop integration test. See [the recovery handoff](docs/classic-player-recovery.md) for exact commands, implementation boundaries and manual checks. See [spectrum implementation and validation](docs/spectrum-analyzer.md) for Release performance checks and the merge checklist. [The original audit](docs/validation-2026-09-14-hu.md) describes the pre-recovery state.
