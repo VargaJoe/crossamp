@@ -17,6 +17,7 @@ import 'window_layout.dart';
 import 'playlist_codec.dart';
 import 'visualization_service.dart';
 import 'visualization_library.dart';
+import 'system_log.dart';
 import 'package:path/path.dart' as path;
 
 /// Every native window has its own engine. Only main owns the audio queue.
@@ -33,6 +34,42 @@ class PlayerSession extends ChangeNotifier with WindowListener {
   Future<void> Function()? onChooseSource;
   Future<void> Function()? onVisualizations;
   VisualizationService? visualizations;
+  final SystemLog systemLog = SystemLog();
+  static const auxiliaryKinds = [
+    'visualization',
+    'visualizationSettings',
+    'systemLogs'
+  ];
+  final Map<String, bool> _auxVisible = {};
+  final Map<String, Size> _auxSizes = {};
+  final Map<String, Completer<void>> _panelReady = {};
+  final Set<String> _raiseRequested = {};
+  String _lastPlayback = '', _lastVisual = '';
+  String? _loggedPlayerError, _loggedTransition;
+  String _loggedEq = '', _loggedBalance = '';
+  bool get auxiliary => auxiliaryKinds.contains(kind);
+  bool panelVisible(String panel) =>
+      panel == 'main' ||
+      (panel == 'equalizer'
+          ? flag('eqVisible')
+          : panel == 'playlist'
+              ? flag('playlistVisible')
+              : _auxVisible[panel] == true);
+  Map<String, dynamic> get visualizationSnapshot =>
+      Map<String, dynamic>.from(data['visualizations'] as Map? ?? {});
+  List<Map<String, dynamic>> get logEntries =>
+      (data['systemLogs'] as List? ?? [])
+          .map((e) => Map<String, dynamic>.from(e as Map))
+          .toList();
+  Size panelSize(String panel) {
+    final size = _auxSizes[panel] ??
+        (panel == 'visualization'
+            ? Size(visualizations?.width.toDouble() ?? 640,
+                visualizations?.height.toDouble() ?? 420)
+            : const Size(550, 460));
+    return Size(size.width.clamp(400, 4096), size.height.clamp(220, 4096));
+  }
+
   Future<SourceAddMode?> Function()? onChooseAddMode;
   Future<void> Function(String message)? onShowMessage;
   final Map<String, WindowController> panels = {};
@@ -62,6 +99,7 @@ class PlayerSession extends ChangeNotifier with WindowListener {
   String? _loadedPath, _requestedPath, _failedPath;
   int _skinTicket = 0;
   int _stateRevision = -1;
+  int _sessionRevision = 0, _appliedSessionRevision = -1;
   double _appliedScale = 0;
   Size? _appliedPlaylistSize;
   int _dialogDepth = 0;
@@ -137,13 +175,15 @@ class PlayerSession extends ChangeNotifier with WindowListener {
     return '$setting. $description';
   }
 
-  Size get logicalSize => Size(
-      kind == 'playlist' ? playlistWidth : classicPanelWidth,
-      shaded
-          ? 14
-          : kind == 'playlist'
-              ? playlistHeight
-              : classicPanelHeight);
+  Size get logicalSize => auxiliary
+      ? panelSize(kind)
+      : Size(
+          kind == 'playlist' ? playlistWidth : classicPanelWidth,
+          shaded
+              ? 14
+              : kind == 'playlist'
+                  ? playlistHeight
+                  : classicPanelHeight);
 
   Future<void> start() async {
     if (desktop) {
@@ -165,10 +205,13 @@ class PlayerSession extends ChangeNotifier with WindowListener {
                     'visualizations',
                     'presets'))));
         visualizations!.onError = owner!.reportError;
+        visualizations!.beforeOpen = _prepareVisualization;
         await visualizations!.initialize();
+        visualizations!.addListener(_visualizationChanged);
       }
       owner!.addListener(_ownerChanged);
-      data = owner!.toJson();
+      systemLog.add('system', 'CrossAmp elindult.');
+      data = _sessionState();
       await _applyState(data);
       if (desktop) frames['main'] = await windowManager.getBounds();
       _started = true;
@@ -193,9 +236,382 @@ class PlayerSession extends ChangeNotifier with WindowListener {
     if (!_disposed) notifyListeners();
   }
 
+  Map<String, dynamic> _sessionState() {
+    final v = visualizations;
+    return {
+      ...owner!.toJson(),
+      'sessionRevision': ++_sessionRevision,
+      'auxVisible': Map<String, bool>.from(_auxVisible),
+      'auxSizes': {
+        for (final k in auxiliaryKinds)
+          k: [panelSize(k).width, panelSize(k).height]
+      },
+      'systemLogs': systemLog.entries,
+      'visualizations': v == null
+          ? <String, dynamic>{}
+          : {
+              'selected': v.selected,
+              'choices': [
+                for (final p in v.choices) {'id': p.id, 'title': p.title}
+              ],
+              'opened': v.opened,
+              'locked': v.locked,
+              'random': v.random,
+              'favoritesOnly': v.favoritesOnly,
+              'fps': v.fps,
+              'interval': v.interval,
+              'favorites': v.favorites.toList(),
+              'error': v.error,
+              'gpu': v.state['gpu'],
+              'fullscreen': v.state['fullscreen'] == true,
+            }
+    };
+  }
+
+  void _visualizationChanged() {
+    if (_disposed || _closing) return;
+    final v = visualizations!;
+    final signature =
+        '${v.opened}/${v.selected}/${v.state['fullscreen']}/${v.error}';
+    if (signature != _lastVisual) {
+      _lastVisual = signature;
+      systemLog.add('visualization',
+          'Preset: ${v.current?.title ?? v.selected}; ${v.opened ? 'nyitva' : 'zárva'}; fullscreen: ${v.state['fullscreen'] == true}.');
+      if (v.error != null) {
+        systemLog.add('renderer',
+            '${v.error}\nExit: ${v.state['exitCode']}; kép: ${v.state['width']}×${v.state['height']}; GPU: ${v.state['gpu']}',
+            level: 'error');
+      }
+    }
+    data = _sessionState();
+    _broadcast();
+    _notify();
+  }
+
+  Future<void> showAuxiliary(String panel) async {
+    if (!isMain) {
+      await command('showAuxiliary', {'panel': panel});
+      return;
+    }
+    if (!auxiliaryKinds.contains(panel)) return;
+    _auxVisible[panel] = true;
+    _raiseRequested.add(panel);
+    data = _sessionState();
+    _broadcast();
+    _notify();
+    await _syncPanels();
+    await _raiseAuxiliary(panel);
+  }
+
+  Future<void> _raiseAuxiliary(String panel) async {
+    if (!_raiseRequested.contains(panel) ||
+        !_presentable.contains(panel) ||
+        _closing ||
+        _minimized ||
+        _dialogDepth > 0 ||
+        !panelVisible(panel)) {
+      return;
+    }
+    _raiseRequested.remove(panel);
+    await panels[panel]?.invokeMethod('focusAuxiliary');
+  }
+
+  Future<Map?> _monitorWorkArea() async {
+    if (!Platform.isWindows) return null;
+    return const MethodChannel('crossamp/lifecycle')
+        .invokeMethod<Map>('workArea');
+  }
+
+  Future<void> showSystemMessage(String message) async {
+    if (!desktop) {
+      await onShowMessage?.call(message);
+      return;
+    }
+    if (!isMain) {
+      await command('messageDetails', {'text': message});
+      return;
+    }
+    systemLog.add('message', message);
+    await showAuxiliary('systemLogs');
+  }
+
+  Future<void> visualizationAction(String op, Map<String, dynamic> args) =>
+      command('visualizationAction', {'action': op, 'values': args});
+  Future<void> _visualizationAction(
+      String op, Map<String, dynamic> args) async {
+    final v = visualizations;
+    if (v == null) return;
+    switch (op) {
+      case 'open':
+        await v.open();
+        break;
+      case 'close':
+        await command('hide', {'panel': 'visualization'});
+        break;
+      case 'fullscreen':
+        await v.command(2, a: -1);
+        break;
+      case 'select':
+        await v.select(args['id'] as String);
+        break;
+      case 'next':
+        await v.next(args['previous'] == true);
+        break;
+      case 'random':
+        await v.randomPreset();
+        break;
+      case 'favorite':
+        await v.favorite();
+        break;
+      case 'settings':
+        await v.settings(
+            pin: args['pin'] as bool?,
+            shuffle: args['shuffle'] as bool?,
+            onlyFavorites: args['onlyFavorites'] as bool?,
+            seconds: args['seconds'] as int?,
+            frameRate: args['frameRate'] as int?);
+        break;
+      case 'importFiles':
+        final result = await FilePicker.platform.pickFiles(
+            type: FileType.custom,
+            allowedExtensions: ['milk'],
+            allowMultiple: true);
+        if (result != null) {
+          await v.importFiles(result.paths.whereType<String>().toList());
+        }
+        break;
+      case 'importFolder':
+        final dir = await FilePicker.platform.getDirectoryPath();
+        if (dir != null) await v.importFolder(dir);
+        break;
+    }
+  }
+
+  Future<void> _prepareVisualization() async {
+    await showAuxiliary('visualization');
+    await waitUntilPanelReady('visualization');
+    await _bindVisualization();
+  }
+
+  Future<void> waitUntilPanelReady(String panel) async {
+    if (!_presentable.contains(panel)) {
+      await _panelReady
+          .putIfAbsent(panel, () => Completer<void>())
+          .future
+          .timeout(const Duration(seconds: 15));
+    }
+  }
+
+  Future<void> _bindVisualization() async {
+    if (!isMain || !_presentable.contains('visualization')) return;
+    final info =
+        await panels['visualization']!.invokeMethod<Map>('surfaceInfo');
+    if (info != null) {
+      await const MethodChannel('crossamp/visualizations')
+          .invokeMethod('bind', info);
+    }
+  }
+
+  Future<Map<String, dynamic>> _surfaceInfo() async {
+    final handle = await const MethodChannel('crossamp/surface')
+        .invokeMethod<int>('handle');
+    final size = await windowManager.getSize();
+    final ratio = ui.PlatformDispatcher.instance.views.first.devicePixelRatio;
+    return {
+      'handle': handle,
+      'x': (12 * scale * ratio).round(),
+      'y': (20 * scale * ratio).round(),
+      'width': ((size.width - 32 * scale) * ratio).round(),
+      'height': ((size.height - 38 * scale - 20) * ratio).round()
+    };
+  }
+
+  Offset? _auxResizeOrigin, _auxResizePendingPointer;
+  Size? _auxResizeInitial;
+  int _auxResizeTicket = 0, _auxGeometryDepth = 0;
+  Future<void>? _auxResizeStarting, _auxResizeApplying, _auxResizeEnding;
+  Future<void> _auxGeometryWrites = Future<void>.value();
+  bool get _canResizeAuxiliary =>
+      desktop &&
+      auxiliary &&
+      !_disposed &&
+      !_closing &&
+      !_minimized &&
+      _dialogDepth == 0 &&
+      _auxGeometryDepth == 0;
+  bool _currentAuxiliaryResize(int ticket) =>
+      _canResizeAuxiliary &&
+      ticket == _auxResizeTicket &&
+      _auxResizeOrigin != null;
+
+  void _cancelAuxiliaryResize() {
+    _auxResizeTicket++;
+    _auxResizeOrigin = null;
+    _auxResizeInitial = null;
+    _auxResizePendingPointer = null;
+    _resizeTimer?.cancel();
+  }
+
+  Future<void> beginAuxiliaryResize(Offset pointer) async {
+    if (!_canResizeAuxiliary || !pointer.dx.isFinite || !pointer.dy.isFinite) {
+      return;
+    }
+    final ticket = ++_auxResizeTicket;
+    final previousApply = _auxResizeApplying;
+    _resizeTimer?.cancel();
+    _auxResizeOrigin = pointer;
+    _auxResizeInitial = null;
+    _auxResizePendingPointer = null;
+    _auxResizeEnding = null;
+    final starting = _resizeAuxiliarySafely(() async {
+      await previousApply;
+      if (!_currentAuxiliaryResize(ticket)) return;
+      final initial = await windowManager.getSize();
+      if (!_currentAuxiliaryResize(ticket)) return;
+      _auxResizeInitial = initial;
+      await _applyAuxiliaryResize();
+    }());
+    _auxResizeStarting = starting;
+    await starting;
+    if (identical(_auxResizeStarting, starting)) _auxResizeStarting = null;
+  }
+
+  Future<void> updateAuxiliaryResize(Offset pointer) async {
+    if (!_currentAuxiliaryResize(_auxResizeTicket) ||
+        !pointer.dx.isFinite ||
+        !pointer.dy.isFinite) {
+      return;
+    }
+    _auxResizePendingPointer = pointer;
+    await _resizeAuxiliarySafely(_applyAuxiliaryResize());
+  }
+
+  Future<void> endAuxiliaryResize() {
+    final ending = _auxResizeEnding;
+    if (ending != null) return ending;
+    final task = _resizeAuxiliarySafely(() async {
+      final ticket = _auxResizeTicket;
+      await _auxResizeStarting;
+      if (!_currentAuxiliaryResize(ticket)) return;
+      await _applyAuxiliaryResize();
+      if (!_currentAuxiliaryResize(ticket)) return;
+      final size = await windowManager.getSize();
+      if (!_currentAuxiliaryResize(ticket)) return;
+      _auxResizeOrigin = null;
+      _auxResizeInitial = null;
+      _auxResizePendingPointer = null;
+      _resizeTimer?.cancel();
+      await _commitAuxiliarySize(size);
+    }());
+    late final Future<void> completed;
+    completed = task.whenComplete(() {
+      if (identical(_auxResizeEnding, completed)) _auxResizeEnding = null;
+    });
+    _auxResizeEnding = completed;
+    return completed;
+  }
+
+  Future<void> _applyAuxiliaryResize() {
+    if (_auxResizeInitial == null) return Future<void>.value();
+    final applying = _auxResizeApplying;
+    if (applying != null) return applying;
+    final ticket = _auxResizeTicket;
+    final task = () async {
+      while (_currentAuxiliaryResize(ticket) &&
+          _auxResizeInitial != null &&
+          _auxResizePendingPointer != null) {
+        final delta = _auxResizePendingPointer! - _auxResizeOrigin!;
+        _auxResizePendingPointer = null;
+        final initial = _auxResizeInitial!;
+        await windowManager.setSize(Size(
+            (initial.width + delta.dx).clamp(400, 4096),
+            (initial.height + delta.dy).clamp(220, 4096)));
+      }
+    }();
+    late final Future<void> completed;
+    completed = task.whenComplete(() {
+      if (identical(_auxResizeApplying, completed)) _auxResizeApplying = null;
+    });
+    _auxResizeApplying = completed;
+    return completed;
+  }
+
+  Future<void> _resizeAuxiliarySafely(Future<void> action) async {
+    final ticket = _auxResizeTicket;
+    try {
+      await action;
+    } catch (error) {
+      if (_disposed || _closing || ticket != _auxResizeTicket) return;
+      _cancelAuxiliaryResize();
+      try {
+        await command(
+            'reportError', {'message': 'Could not resize $kind: $error'});
+      } catch (_) {
+        // The main engine may already be shutting down.
+      }
+    }
+  }
+
+  Future<void> _persistAuxiliarySize() async {
+    if (!_started || !_canResizeAuxiliary || _auxResizeOrigin != null) return;
+    final ticket = _auxResizeTicket;
+    await _resizeAuxiliarySafely(() async {
+      final size = await windowManager.getSize();
+      if (!_canResizeAuxiliary ||
+          _auxResizeOrigin != null ||
+          ticket != _auxResizeTicket) {
+        return;
+      }
+      await _commitAuxiliarySize(size);
+    }());
+  }
+
+  Future<void> _commitAuxiliarySize(Size size) async {
+    await command('auxiliarySize',
+        {'panel': kind, 'width': size.width, 'height': size.height});
+    await _reportMoved(snap: false);
+  }
+
+  Future<void> _reportVisualizationSurfaceChanged() async {
+    try {
+      await _auxGeometryWrites;
+      if (_disposed || _closing || kind != 'visualization' || !desktop) return;
+      await WindowController.fromWindowId(rootId)
+          .invokeMethod('visualizationSurfaceChanged');
+    } catch (_) {
+      // Startup/shutdown may remove either engine before this notification.
+    }
+  }
+
   void _ownerChanged() {
     if (_disposed) return;
-    data = owner!.toJson();
+    final signature = '${owner!.playback.status}/${owner!.currentIndex}';
+    if (signature != _lastPlayback) {
+      _lastPlayback = signature;
+      systemLog.add('audio', '$signature · ${owner!.playback.title}');
+    }
+    final message = owner!.latestError;
+    if (message != null && message != _loggedPlayerError) {
+      _loggedPlayerError = message;
+      systemLog.add('player', message, level: 'error');
+    }
+    final transition = owner!.latestTransitionNotice;
+    if (transition != null && transition != _loggedTransition) {
+      _loggedTransition = transition;
+      systemLog.add('transition', transition);
+    }
+    final eq = '${owner!.eqEnabled}/${owner!.preamp}/${owner!.bands}';
+    if (eq != _loggedEq) {
+      _loggedEq = eq;
+      systemLog.add('eq',
+          'EQ ${owner!.eqEnabled ? 'ON' : 'OFF'}; preamp: ${owner!.preamp} dB; bands: ${owner!.bands} dB');
+    }
+    final balance = '${owner!.playback.balance}';
+    if (balance != _loggedBalance) {
+      _loggedBalance = balance;
+      systemLog.add('audio', 'Balance: $balance');
+    }
+    data = _sessionState();
     unawaited(_applyState(data));
     if (_started) {
       unawaited(_syncPanels());
@@ -206,11 +622,25 @@ class PlayerSession extends ChangeNotifier with WindowListener {
 
   Future<void> _applyState(Map<String, dynamic> state) async {
     final revision = (state['stateRevision'] as num?)?.toInt();
-    if (revision != null) {
-      if (revision < _stateRevision) return;
-      _stateRevision = revision;
+    final sessionRevision = (state['sessionRevision'] as num?)?.toInt();
+    if ((revision != null && revision < _stateRevision) ||
+        (sessionRevision != null &&
+            sessionRevision < _appliedSessionRevision)) {
+      return;
     }
+    if (revision != null) _stateRevision = revision;
+    if (sessionRevision != null) _appliedSessionRevision = sessionRevision;
     data = state;
+    if (!isMain) {
+      _auxVisible.clear();
+      _auxVisible
+          .addAll(Map<String, bool>.from(state['auxVisible'] as Map? ?? {}));
+      for (final entry in (state['auxSizes'] as Map? ?? {}).entries) {
+        final size = entry.value as List;
+        _auxSizes[entry.key as String] =
+            Size((size[0] as num).toDouble(), (size[1] as num).toDouble());
+      }
+    }
     final playlistSize = Size(playlistWidth, playlistHeight);
     if (desktop &&
         (_appliedScale != scale ||
@@ -219,6 +649,10 @@ class PlayerSession extends ChangeNotifier with WindowListener {
       _appliedPlaylistSize = playlistSize;
       if (_dialogDepth == 0) {
         await resize();
+        if (kind == 'visualization') {
+          // Notify only after this engine has applied its new scale and bounds.
+          unawaited(_reportVisualizationSurfaceChanged());
+        }
       }
     }
     // A newer broadcast may arrive while native resizing is pending.
@@ -267,6 +701,13 @@ class PlayerSession extends ChangeNotifier with WindowListener {
 
   Future<void> _resizeWindow() async {
     if (!desktop || _disposed || _closing) return;
+    if (auxiliary) {
+      await windowManager.setMinimumSize(const Size(400, 220));
+      await windowManager.setMaximumSize(const Size(4096, 4096));
+      await windowManager.setSize(logicalSize);
+      await windowManager.setResizable(true);
+      return;
+    }
     final size = logicalSize * scale;
     final canResizeVertically = kind == 'playlist' && !shaded;
     final minimum = Size(
@@ -329,6 +770,22 @@ class PlayerSession extends ChangeNotifier with WindowListener {
   }
 
   Future<T> _replacePlaylistGeometry<T>(Future<T> Function() action) {
+    if (desktop && auxiliary) {
+      _auxGeometryDepth++;
+      final starting = _auxResizeStarting, applying = _auxResizeApplying;
+      _cancelAuxiliaryResize();
+      final task = _auxGeometryWrites.then<T>((_) async {
+        await Future.wait<void>([
+          for (final pending in [starting, applying])
+            if (pending != null) pending.catchError((Object _) {}),
+        ]);
+        return action();
+      });
+      final completed = task.whenComplete(() => _auxGeometryDepth--);
+      _auxGeometryWrites =
+          completed.then<void>((_) {}, onError: (Object _, StackTrace __) {});
+      return completed;
+    }
     if (!desktop || kind != 'playlist') return action();
     _playlistGeometryDepth++;
     _resizeTimer?.cancel();
@@ -522,12 +979,11 @@ class PlayerSession extends ChangeNotifier with WindowListener {
       return;
     }
     await visualizations?.suspend(false);
-    for (final panel in ['equalizer', 'playlist']) {
+    for (final panel in ['equalizer', 'playlist', ...auxiliaryKinds]) {
       // Creating/showing another engine yields. A dialog or minimize may have
       // started since this synchronization pass entered.
       if (_closing || _minimized || _dialogDepth > 0) return;
-      final visible =
-          flag(panel == 'equalizer' ? 'eqVisible' : 'playlistVisible');
+      final visible = panelVisible(panel);
       final existing = panels[panel];
       if (existing != null &&
           _presentable.contains(panel) &&
@@ -574,6 +1030,31 @@ class PlayerSession extends ChangeNotifier with WindowListener {
   Future<dynamic> _handleMethod(MethodCall call) async {
     final args = Map<String, dynamic>.from(call.arguments as Map? ?? {});
     switch (call.method) {
+      case 'visualizationSurfaceChanged':
+        await _bindVisualization();
+        return true;
+      case 'testAuxiliaryBounds':
+        if (!const bool.fromEnvironment('CROSSAMP_TEST') || !auxiliary) {
+          throw MissingPluginException();
+        }
+        if (args['x'] != null) {
+          await windowManager.setPosition(Offset(
+              (args['x'] as num).toDouble(), (args['y'] as num).toDouble()));
+        }
+        await windowManager.setSize(Size((args['width'] as num).toDouble(),
+            (args['height'] as num).toDouble()));
+        await _persistAuxiliarySize();
+        await WidgetsBinding.instance.endOfFrame;
+        return true;
+      case 'surfaceInfo':
+        return _surfaceInfo();
+      case 'focusAuxiliary':
+        if (!auxiliary) throw MissingPluginException();
+        if (!_closing && !_minimized && _dialogDepth == 0) {
+          await windowManager.show();
+          await windowManager.focus();
+        }
+        return true;
       case 'capture':
         if (!const bool.fromEnvironment('CROSSAMP_TEST')) {
           throw MissingPluginException(call.method);
@@ -610,7 +1091,7 @@ class PlayerSession extends ChangeNotifier with WindowListener {
         return data['visibleTransitionNotice'] == null;
       case 'testResizeGesture':
         if (!const bool.fromEnvironment('CROSSAMP_TEST') ||
-            kind != 'playlist') {
+            (kind != 'playlist' && !auxiliary)) {
           throw MissingPluginException(call.method);
         }
         // AOT regression: route mouse events through the rendered resize grip,
@@ -628,24 +1109,24 @@ class PlayerSession extends ChangeNotifier with WindowListener {
             position: start,
             buttons: kPrimaryMouseButton));
         try {
-          if (_playlistResizeOrigin == null) {
+          if ((auxiliary ? _auxResizeOrigin : _playlistResizeOrigin) == null) {
             throw StateError(
                 'Rendered playlist resize grip did not receive down');
           }
-          await _playlistResizeStarting;
+          await (auxiliary ? _auxResizeStarting : _playlistResizeStarting);
           GestureBinding.instance.handlePointerEvent(PointerMoveEvent(
               pointer: pointer,
               kind: ui.PointerDeviceKind.mouse,
               position: start + delta,
               delta: delta,
               buttons: kPrimaryMouseButton));
-          await _playlistResizeApplying;
+          await (auxiliary ? _auxResizeApplying : _playlistResizeApplying);
           await WidgetsBinding.instance.endOfFrame;
           GestureBinding.instance.handlePointerEvent(PointerUpEvent(
               pointer: pointer,
               kind: ui.PointerDeviceKind.mouse,
               position: start + delta));
-          await _playlistResizeEnding;
+          await (auxiliary ? _auxResizeEnding : _playlistResizeEnding);
         } finally {
           GestureBinding.instance.handlePointerEvent(PointerCancelEvent(
               pointer: pointer,
@@ -669,10 +1150,29 @@ class PlayerSession extends ChangeNotifier with WindowListener {
         frames[panel] = Rect.fromLTWH(
             main.left,
             top,
-            (panel == 'playlist' ? playlistWidth : classicPanelWidth) * scale,
-            (panel == 'playlist' ? playlistHeight : classicPanelHeight) *
-                scale);
-        return {'state': owner!.toJson(), 'x': main.left, 'y': top};
+            auxiliaryKinds.contains(panel)
+                ? panelSize(panel).width
+                : (panel == 'playlist' ? playlistWidth : classicPanelWidth) *
+                    scale,
+            auxiliaryKinds.contains(panel)
+                ? panelSize(panel).height
+                : (panel == 'playlist' ? playlistHeight : classicPanelHeight) *
+                    scale);
+        if (auxiliaryKinds.contains(panel)) {
+          final area = await _monitorWorkArea();
+          if (area != null) {
+            final work = _rect(Map<String, dynamic>.from(area));
+            final bounds = initialAuxiliaryBounds(main, panelSize(panel), work,
+                cascade: auxiliaryKinds.indexOf(panel));
+            _auxSizes[panel] = bounds.size;
+            frames[panel] = bounds;
+          }
+        }
+        return {
+          'state': _sessionState(),
+          'x': frames[panel]!.left,
+          'y': frames[panel]!.top
+        };
       case 'presentable':
         final panel = args['kind'] as String;
         _presentable.add(panel);
@@ -681,6 +1181,8 @@ class PlayerSession extends ChangeNotifier with WindowListener {
           _visibility[panel] = false;
         }
         await _syncPanels();
+        await _raiseAuxiliary(panel);
+        _panelReady.remove(panel)?.complete();
         return true;
       case 'command':
         await command(args['op'] as String,
@@ -753,9 +1255,7 @@ class PlayerSession extends ChangeNotifier with WindowListener {
     final old = frames[panel];
     final active = <String, Rect>{
       for (final e in frames.entries)
-        if (e.key == 'main' ||
-            flag(e.key == 'equalizer' ? 'eqVisible' : 'playlistVisible'))
-          e.key: e.value
+        if (panelVisible(e.key)) e.key: e.value
     };
     if (panel == 'main' && old != null) {
       final delta = bounds.topLeft - old.topLeft;
@@ -802,6 +1302,15 @@ class PlayerSession extends ChangeNotifier with WindowListener {
 
   @override
   void onWindowResized() {
+    if (auxiliary &&
+        _started &&
+        _canResizeAuxiliary &&
+        _auxResizeOrigin == null) {
+      _resizeTimer?.cancel();
+      _resizeTimer = Timer(const Duration(milliseconds: 120),
+          () => unawaited(_persistAuxiliarySize()));
+      return;
+    }
     if (kind == 'playlist' &&
         !shaded &&
         _dialogDepth == 0 &&
@@ -850,8 +1359,9 @@ class PlayerSession extends ChangeNotifier with WindowListener {
 
   @override
   void onWindowMinimize() {
+    _minimized = true;
+    if (auxiliary) _cancelAuxiliaryResize();
     if (isMain) {
-      _minimized = true;
       unawaited(visualizations?.suspend(true));
       _notify();
       _visibility.clear();
@@ -863,8 +1373,8 @@ class PlayerSession extends ChangeNotifier with WindowListener {
 
   @override
   void onWindowRestore() {
+    _minimized = false;
     if (isMain) {
-      _minimized = false;
       _notify();
       unawaited(_syncPanels());
     }
@@ -905,7 +1415,39 @@ class PlayerSession extends ChangeNotifier with WindowListener {
           await visualizations?.open();
           break;
         case 'visualizationSettings':
-          await onVisualizations?.call();
+          await showAuxiliary('visualizationSettings');
+          break;
+        case 'showAuxiliary':
+          await showAuxiliary(args['panel'] as String);
+          break;
+        case 'systemLogs':
+          await showAuxiliary('systemLogs');
+          break;
+        case 'clearLogs':
+          systemLog.clear();
+          data = _sessionState();
+          _broadcast();
+          _notify();
+          break;
+        case 'auxiliarySize':
+          final panel = args['panel'] as String;
+          if (!auxiliaryKinds.contains(panel)) break;
+          _auxSizes[panel] = Size(
+              (args['width'] as num).toDouble().clamp(400, 4096),
+              (args['height'] as num).toDouble().clamp(220, 4096));
+          if (panel == 'visualization') {
+            visualizations!.width = _auxSizes[panel]!.width.round();
+            visualizations!.height = _auxSizes[panel]!.height.round();
+            await visualizations!.save();
+            await _bindVisualization();
+          }
+          data = _sessionState();
+          _broadcast();
+          _notify();
+          break;
+        case 'visualizationAction':
+          await _visualizationAction(args['action'] as String,
+              Map<String, dynamic>.from(args['values'] as Map? ?? {}));
           break;
         case 'menu':
           await openMenu();
@@ -1047,7 +1589,17 @@ class PlayerSession extends ChangeNotifier with WindowListener {
           owner!.setPanel('equalizer', !owner!.eqVisible);
           break;
         case 'hide':
-          owner!.setPanel(args['panel'] as String, false);
+          final panel = args['panel'] as String;
+          if (auxiliaryKinds.contains(panel)) {
+            _auxVisible[panel] = false;
+            if (panel == 'visualization') await visualizations?.close();
+            data = _sessionState();
+            _broadcast();
+            await _syncPanels();
+            _notify();
+          } else {
+            owner!.setPanel(panel, false);
+          }
           break;
         case 'playIndex':
           await owner!.playIndex((args['index'] as num).toInt());
@@ -1125,15 +1677,15 @@ class PlayerSession extends ChangeNotifier with WindowListener {
               expectedRevision: (args['revision'] as num?)?.toInt());
           break;
         case 'messageDetails':
-          await onShowMessage?.call(args['text'] as String);
+          await showSystemMessage(args['text'] as String);
           break;
         case 'lastTransitionNotice':
           final message = owner!.latestTransitionNotice;
-          if (message != null) await onShowMessage?.call(message);
+          if (message != null) await showSystemMessage(message);
           break;
         case 'lastError':
           final message = owner!.latestError;
-          if (message != null) await onShowMessage?.call(message);
+          if (message != null) await showSystemMessage(message);
           break;
         case 'attach':
           await attachPanels();
@@ -1176,21 +1728,55 @@ class PlayerSession extends ChangeNotifier with WindowListener {
   }
 
   Future<void> attachPanels() async {
-    final main = await windowManager.getBounds();
-    frames['main'] = main;
-    var y = main.bottom;
-    for (final kind in ['equalizer', 'playlist']) {
-      final panel = panels[kind];
-      if (panel == null ||
-          !flag(kind == 'equalizer' ? 'eqVisible' : 'playlistVisible')) {
-        continue;
+    if (_movingGroup) return;
+    _movingGroup = true;
+    try {
+      final main = await windowManager.getBounds();
+      final sizes = <String, Size>{};
+      for (final kind in ['equalizer', 'playlist', ...auxiliaryKinds]) {
+        final panel = panels[kind];
+        if (panel == null ||
+            !panelVisible(kind) ||
+            !_presentable.contains(kind)) {
+          continue;
+        }
+        final bounds = await panel.invokeMethod<Map>('bounds');
+        if (bounds != null) {
+          sizes[kind] = _rect(Map<String, dynamic>.from(bounds)).size;
+        }
       }
-      await panel.invokeMethod('position', {'x': main.left, 'y': y});
-      final bounds = await panel.invokeMethod<Map>('bounds');
-      if (bounds != null) {
-        frames[kind] = _rect(Map<String, dynamic>.from(bounds));
-        y = frames[kind]!.bottom;
+      final area = await _monitorWorkArea();
+      if (area == null) {
+        frames['main'] = main;
+        var y = main.bottom;
+        for (final entry in sizes.entries) {
+          final bounds = Rect.fromLTWH(
+              main.left, y, entry.value.width, entry.value.height);
+          frames[entry.key] = bounds;
+          await panels[entry.key]
+              ?.invokeMethod('position', {'x': bounds.left, 'y': bounds.top});
+          y = bounds.bottom;
+        }
+        return;
       }
+      final attached = attachedPanelBounds(
+          main, sizes, _rect(Map<String, dynamic>.from(area)));
+      await _setPosition(attached['main']!.topLeft);
+      final actualMain = await windowManager.getBounds();
+      final correction = actualMain.topLeft - attached['main']!.topLeft;
+      frames['main'] = actualMain;
+      for (final entry in attached.entries) {
+        if (entry.key == 'main') continue;
+        final target = entry.value.shift(correction);
+        await panels[entry.key]
+            ?.invokeMethod('position', {'x': target.left, 'y': target.top});
+        final actual = await panels[entry.key]?.invokeMethod<Map>('bounds');
+        if (actual != null) {
+          frames[entry.key] = _rect(Map<String, dynamic>.from(actual));
+        }
+      }
+    } finally {
+      _movingGroup = false;
     }
   }
 
@@ -1233,6 +1819,7 @@ class PlayerSession extends ChangeNotifier with WindowListener {
         item('Vizualizációk — presetek és beállítások...',
             'visualizationSettings'),
       ],
+      item('System logs — üzenetek és események...', 'systemLogs'),
       if (data['latestError'] != null)
         item('Last error details...', 'lastError'),
       if (data['latestTransitionNotice'] != null)
@@ -1306,6 +1893,7 @@ class PlayerSession extends ChangeNotifier with WindowListener {
   }
 
   Future<void> close() async {
+    if (auxiliary) _cancelAuxiliaryResize();
     if (isMain) {
       await closeAll();
     } else {
@@ -1350,6 +1938,7 @@ class PlayerSession extends ChangeNotifier with WindowListener {
   @override
   void dispose() {
     _disposed = true;
+    _cancelAuxiliaryResize();
     visualizations?.dispose();
     _playlistResizeTicket++;
     _playlistResizeOrigin = null;

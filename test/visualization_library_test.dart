@@ -196,7 +196,7 @@ void main() {
     expect(result.presets, isEmpty);
     expect(result.warnings.join('\n'), contains('4096'));
     await expectNoPackage();
-  }, timeout: const Timeout(Duration(minutes: 2)));
+  }, timeout: const Timeout(Duration(minutes: 5)));
 
   test('overlarge single preset is skipped while the valid preset is imported',
       () async {

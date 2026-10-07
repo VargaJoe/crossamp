@@ -5,6 +5,12 @@ Vizualizációk — ablak**, or use **Vizualizációk — presetek és beállít
 choose presets and import `.milk` files or folders. Import copies the preset
 and supported textures into application support; the original stays unchanged.
 The window's close button leaves music playing. Reopen it through the player menu.
+On Windows, the renderer, preset settings and **System Logs** each have their own
+skinned, resizable panel. They use the same drag, edge snapping and **Attach panels**
+group movement as the equalizer and playlist. Settings and message details leave
+the main player's dimensions unchanged. Logs include playback, EQ/balance changes,
+transition messages and renderer diagnostics; the bounded session log can be copied
+or cleared and is not persisted.
 
 | Control | Action |
 | --- | --- |
@@ -21,6 +27,9 @@ main Windows window group. Readable dialogs and main-window minimization suspend
 it and restore it afterwards. The native window restores independently if it
 was minimized. Physical Alt-Tab and driver-specific focus behavior remain part
 of the manual acceptance checklist below.
+Unattended launches may receive renderer-thread focus while Windows keeps another
+application in the foreground. The smoke records both states and checks native
+Escape/F11 dispatch; physical foreground keyboard routing remains a manual gate.
 
 ## Architecture and audio point
 
@@ -45,7 +54,14 @@ on one thread. This isolates malformed shader/driver failure from the player and
 avoids transferring textures between Flutter/ANGLE and WGL contexts. A Flutter
 texture would require shared-context synchronization and bring GPU failures into
 the main process. An in-process WGL window would also lose crash isolation.
-The native window has the main HWND as owner. Only its mapping and mutex handles
+The helper HWND is embedded as a child of the visualization panel's Flutter view;
+Flutter draws the skin chrome and controls. Shared-memory viewport updates follow
+panel resizing and 1x/2x skin changes. Fullscreen detaches the same WGL window/context
+into a main-owned popup; Escape reparents it into the panel. Both processes use
+PerMonitorV2 DPI awareness. Rendering is bounded to 2,073,600 pixels, preserving
+aspect ratio and GPU limits; a framebuffer blit fills larger output surfaces.
+Failures include the operation/preset/output dimensions and GL or exception code.
+Only its mapping and mutex handles
 are inherited, through an explicit handle list. A kill-on-close Job Object with
 a 512 MiB process-memory ceiling binds it to the main process. Close stops the
 PCM pump, disables capture, asks the helper to exit and terminates only that owned
@@ -187,6 +203,42 @@ percent of this machine. This FFT measurement is separate from projectM.
 The full Flutter suite rechecks List Ops center/edge hit targets at 1x/2x,
 notice expiry and readable error dialogs.
 
+### Modular-panel follow-up, 2026-10-07
+
+The final follow-up passes 309 Flutter tests and clean analysis, plus the complete
+Windows AOT smoke and ordinary Release restoration. The smoke covers embedded
+PCM rendering, the painted auxiliary resize grip, Aurora/chroma fullscreen and
+native Escape return, 1x/2x viewport changes, oversized 4096×2160 output with the
+render-pixel cap, separate settings/log windows without main resizing, snap/Attach
+and propagation through the production moved protocol, minimization and recovery.
+Both default and local `sample/base-2.91.wsz` panel captures were inspected.
+The Flutter PNGs show chrome/content; WGL framebuffer captures independently prove
+the rendered image. All four helper PIDs exited before cleanup, with no cleanup
+errors. Local/remote PCM, shader recovery, crash isolation and settings persistence
+passed again. Rust source is unchanged from the earlier validated milestone.
+
+The smoke moves native windows then sends the production moved notification:
+`window_manager` emits its movement callbacks for interactive Windows dragging,
+not programmatic `SetWindowPos`. Physical titlebar dragging, foreground Escape
+and Alt-Tab remain manual acceptance gates. Windows denied foreground to the
+unattended helper in this run; its own thread focus and native key procedure passed.
+If a user-sized group exceeds the monitor, Attach keeps main reachable; other
+panels may require resizing or manual placement. Linux/macOS retain their previous
+Attach fallback; their new message/log windows were not run on physical devices.
+
+At 588×402 on the same Intel UHD 630, the approximately 4.5-second visible phases
+measured 14.89/29.54/58.65 FPS for 15/30/60 caps, with helper CPU 3.12/3.82/10.07%
+of one core. Hidden rendering was zero frames (0.35% of one core), and closing
+removed the helper. These are short measurements, not sustained playback benchmarks.
+The host now retains its last complete status on a missed bounded IPC lock instead
+of inventing a zero/reset snapshot, and never replays a cached navigation event.
+
+```powershell
+flutter analyze
+flutter test --concurrency=1
+.\tests\run-community-visualization-smoke.ps1 -Flutter C:\Users\varga\dev\flutter\bin\flutter.bat -TimeoutSeconds 300
+```
+
 ## Joe's manual acceptance
 
 ```powershell
@@ -195,9 +247,13 @@ notice expiry and readable error dialogs.
 
 1. Play music, open Vizualizációk; try aurora, chroma and texture lattice. Confirm
    response by pausing/resuming; change EQ and stereo balance.
-2. Resize, F11, Escape; minimize/restore and Alt-Tab between CrossAmp and another
-   app with EQ/playlist/visualization visible. Open an Add stream or settings
-   dialog; finish it and confirm the window group restores.
+2. Drag the visualization's lower-right grip, switch 1x/2x, enter fullscreen from
+   its button and F11, then press Escape without another click. Try Aurora too.
+   Minimize/restore and Alt-Tab between CrossAmp and another app with EQ/playlist/
+   visualization visible. Open an Add stream dialog and confirm group restoration.
+   Open preset settings and System Logs: the main skin must keep its original size.
+   Choose settings again while Logs covers it; settings must come to the front.
+   Drag/snap the panels, use Attach, then move main and confirm the group follows.
 3. Add your own `.milk` folder with textures; exercise N/P/R/L/S, favorites-only
    and timed switching. Close/reopen the visualization while music continues.
 4. Close the main player; confirm no `crossamp_visualizer` process remains.

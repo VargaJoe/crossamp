@@ -55,8 +55,11 @@ repeated playback polling cannot resurrect the same notice. A new transition
 boundary may show a new notice. **Player menu → Last transition details** retains
 its explanation for the session; raw live-fallback telemetry remains available
 after the temporary banner disappears. Notification history is not persisted.
-Error details requested from an auxiliary panel open in the main readable dialog,
-so other owned panels cannot obscure it.
+On Windows, error and transition details open in the separate skinned **System
+Logs** panel. Visualization presets/settings have another skinned panel. These
+windows preserve the main player's dimensions and participate in edge snapping,
+Attach and group movement alongside EQ, playlist and visualization. Other readable
+dialogs retain the temporary geometry behavior described above.
 
 Windows auxiliary HWNDs have the main HWND as owner. Windows can raise/restore
 them as one application group, and a main-focus callback refreshes visible owned

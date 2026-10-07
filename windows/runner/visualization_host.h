@@ -14,16 +14,20 @@ public:
   void Close();
   bool Send(visualization::Op op, int a, int b, const std::wstring &path);
   flutter::EncodableMap State();
+  bool Bind(HWND surface, int x, int y, int width, int height);
 
 private:
   HWND owner_;
   HANDLE mapping_ = nullptr, mutex_ = nullptr, job_ = nullptr,
          process_ = nullptr;
   visualization::Shared *shared_ = nullptr;
+  visualization::Status lastStatus_{};
   std::thread pump_;
   std::atomic<bool> stopping_{false};
   using ReadPcm = uint32_t (*)(visualization::Pcm *);
   using Enable = void (*)(uint32_t);
   ReadPcm readPcm_ = nullptr;
   Enable enable_ = nullptr;
+  HWND surface_ = nullptr;
+  int x_ = 0, y_ = 0, width_ = 640, height_ = 400;
 };

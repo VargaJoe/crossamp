@@ -15,6 +15,7 @@ class VisualizationService extends ChangeNotifier {
   final File storage;
   final VisualizationLibrary library;
   void Function(Object)? onError;
+  Future<void> Function()? beforeOpen;
   final MethodChannel _channel;
   final Random _random = Random();
   List<VisualizationPreset> presets = [];
@@ -99,6 +100,8 @@ class VisualizationService extends ChangeNotifier {
     final generation = ++_generation;
     return _serial(() async {
       if (generation != _generation) return;
+      await beforeOpen?.call();
+      if (_disposed || generation != _generation) return;
       await _channel.invokeMethod<void>('open');
       if (_disposed || generation != _generation) return;
       opened = true;
@@ -241,6 +244,7 @@ class VisualizationService extends ChangeNotifier {
         await save();
       }
       if (state['outerWidth'] is int &&
+          state['embedded'] != true &&
           state['fullscreen'] != true &&
           state['visible'] == true) {
         width = (state['outerWidth'] as int).clamp(320, 4096);

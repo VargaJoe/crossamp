@@ -6,6 +6,24 @@ const double defaultPlaylistHeight = 232;
 const double maximumPlaylistHeight = 8192;
 const double maximumPlaylistWidth = 8192;
 
+/// Keep the title and resize grip reachable on the player's monitor. Cascade
+/// auxiliary panels so opening another one does not cover every title bar.
+Rect initialAuxiliaryBounds(Rect main, Size requested, Rect work,
+    {int cascade = 0}) {
+  final width =
+      requested.width.clamp(400.0, work.width < 400 ? 400.0 : work.width);
+  final height =
+      requested.height.clamp(220.0, work.height < 220 ? 220.0 : work.height);
+  final rightSpace = work.right - main.right;
+  final preferredX = rightSpace >= width ? main.right : main.left - width;
+  final x = (preferredX + cascade * 28).clamp(work.left,
+      work.right - width < work.left ? work.left : work.right - width);
+  final y = (main.top + cascade * 28).clamp(work.top,
+      work.bottom - height < work.top ? work.top : work.bottom - height);
+  return Rect.fromLTWH(
+      x.toDouble(), y.toDouble(), width.toDouble(), height.toDouble());
+}
+
 double normalizePlaylistWidth(Object? value) {
   if (value is! num || !value.toDouble().isFinite) return classicPanelWidth;
   return value
@@ -100,4 +118,60 @@ Set<String> connectedPanels(Map<String, Rect> frames, String root) {
     }
   }
   return connected;
+}
+
+/// Classic panels form the right column; visualization and tools sit beside it.
+/// This keeps a normal six-panel group connected without a tall vertical stack.
+Map<String, Rect> attachedPanelBounds(
+    Rect main, Map<String, Size> sizes, Rect work) {
+  final result = <String, Rect>{'main': main};
+  var y = main.bottom;
+  for (final kind in ['equalizer', 'playlist']) {
+    final size = sizes[kind];
+    if (size == null) continue;
+    result[kind] = Rect.fromLTWH(main.left, y, size.width, size.height);
+    y += size.height;
+  }
+  var left = main.left;
+  final visualization = sizes['visualization'];
+  if (visualization != null) {
+    left -= visualization.width;
+    result['visualization'] = Rect.fromLTWH(
+        left, main.top, visualization.width, visualization.height);
+  }
+  final tools =
+      ['visualizationSettings', 'systemLogs'].where(sizes.containsKey).toList();
+  if (tools.isNotEmpty) {
+    y = main.top;
+    for (final kind in tools) {
+      final size = sizes[kind]!;
+      result[kind] =
+          Rect.fromLTWH(left - size.width, y, size.width, size.height);
+      y += size.height;
+    }
+  }
+  var group = main;
+  for (final bounds in result.values) {
+    group = group.expandToInclude(bounds);
+  }
+  final x = group.width <= work.width
+      ? group.left.clamp(work.left, work.right - group.width)
+      : work.right - group.width;
+  final top = group.height <= work.height
+      ? group.top.clamp(work.top, work.bottom - group.height)
+      : work.top;
+  var offset = Offset(x - group.left, top - group.top);
+  final shiftedMain = main.shift(offset);
+  final mainX = shiftedMain.left.clamp(
+      work.left,
+      work.right - main.width < work.left
+          ? work.left
+          : work.right - main.width);
+  final mainY = shiftedMain.top.clamp(
+      work.top,
+      work.bottom - main.height < work.top
+          ? work.top
+          : work.bottom - main.height);
+  offset += Offset(mainX - shiftedMain.left, mainY - shiftedMain.top);
+  return result.map((kind, bounds) => MapEntry(kind, bounds.shift(offset)));
 }

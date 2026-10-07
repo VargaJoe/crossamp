@@ -31,6 +31,7 @@ class NoticeSession extends PlayerSession {
   final NoticeSession? main;
   final forwarded = <String>[];
   int readableDialogs = 0;
+  final shownAuxiliary = <String>[];
   void refresh() {
     data = controller.toJson();
     notifyListeners();
@@ -40,6 +41,11 @@ class NoticeSession extends PlayerSession {
   bool get desktop => true;
   @override
   Future<void> start() async {}
+  @override
+  Future<void> showAuxiliary(String panel) async {
+    shownAuxiliary.add(panel);
+  }
+
   @override
   Future<void> command(String op, [Map<String, dynamic> args = const {}]) {
     forwarded.add(op);
@@ -60,6 +66,19 @@ class NoticeSession extends PlayerSession {
 }
 
 void main() {
+  test('non-desktop message details keep the existing readable callback',
+      () async {
+    final session =
+        PlayerSession(kind: 'main', window: null, rootId: '', owner: null);
+    String? shown;
+    session.onShowMessage = (message) async {
+      shown = message;
+    };
+    await session.showSystemMessage('Mobile message');
+    expect(shown, 'Mobile message');
+    expect(session.systemLog.entries, isEmpty);
+    session.dispose();
+  });
   late Directory directory;
   late FakeAudioBackend backend;
   late PlayerController player;
@@ -211,13 +230,11 @@ void main() {
     item.onClick!(item);
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 400));
-    expect(find.byType(MessageDetailsDialog), findsOneWidget);
-    expect(find.text(message), findsOneWidget);
-    expect(root.readableDialogs, 1);
+    expect(find.byType(MessageDetailsDialog), findsNothing);
+    expect(root.systemLog.entries.last['message'], message);
+    expect(root.shownAuxiliary, contains('systemLogs'));
+    expect(root.readableDialogs, 0);
     expect(playlist.readableDialogs, 0);
-    await tester.tap(find.text('Bezárás'));
-    await tester.pump();
-    await tester.pump(const Duration(milliseconds: 500));
     expect(find.byType(MessageDetailsDialog), findsNothing);
     expect(find.byKey(const Key('dismiss-transition-notice')), findsNothing);
     await tester.pumpWidget(const SizedBox());
@@ -227,7 +244,7 @@ void main() {
   });
 
   testWidgets(
-      'auxiliary error details open in main and close all error banners',
+      'auxiliary error details open system logs and dismiss error banners',
       (tester) async {
     tester.view.devicePixelRatio = 1;
     tester.view.physicalSize = const Size(560, 360);
@@ -247,12 +264,11 @@ void main() {
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 400));
     expect(playlist.forwarded, contains('messageDetails'));
-    expect(root.readableDialogs, 1);
+    expect(root.readableDialogs, 0);
     expect(playlist.readableDialogs, 0);
-    expect(find.text('Connection refused'), findsOneWidget);
-    await tester.tap(find.text('Bezárás'));
-    await tester.pump();
-    await tester.pump(const Duration(milliseconds: 500));
+    expect(find.byType(MessageDetailsDialog), findsNothing);
+    expect(root.systemLog.entries.last['message'], 'Connection refused');
+    expect(root.shownAuxiliary, contains('systemLogs'));
     expect(player.error, isNull);
     await tester.pump();
     expect(find.text('Hiba · részletek'), findsNothing);
@@ -262,7 +278,7 @@ void main() {
   });
 
   testWidgets(
-      'closing main details clears the originating auxiliary skin error',
+      'forwarding skin error to system logs clears the auxiliary notice',
       (tester) async {
     tester.view.devicePixelRatio = 1;
     tester.view.physicalSize = const Size(560, 360);
@@ -281,10 +297,9 @@ void main() {
     await tester.tap(find.text('Hiba · részletek'));
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 400));
-    expect(find.text('Playlist skin unavailable'), findsOneWidget);
-    await tester.tap(find.text('Bezárás'));
-    await tester.pump();
-    await tester.pump(const Duration(milliseconds: 500));
+    expect(find.byType(MessageDetailsDialog), findsNothing);
+    expect(root.systemLog.entries.last['message'], 'Playlist skin unavailable');
+    expect(root.shownAuxiliary, contains('systemLogs'));
     await tester.pump();
     expect(playlist.skinError, isNull);
     expect(find.text('Hiba · részletek'), findsNothing);

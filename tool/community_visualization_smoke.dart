@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
+import 'dart:ui' as ui;
 import 'package:cross_amp/main.dart' as app;
 import 'package:cross_amp/services/player_controller.dart';
 import 'package:cross_amp/services/visualization_service.dart';
@@ -71,6 +72,129 @@ Future<void> main(List<String> arguments) async {
     return result;
   }
 
+  bool near(num actual, num expected, [double tolerance = 1]) =>
+      (actual - expected).abs() <= tolerance;
+
+  Map<String, double> rectJson(ui.Rect rect) =>
+      {'x': rect.left, 'y': rect.top, 'w': rect.width, 'h': rect.height};
+
+  Future<Map<String, dynamic>> panelBounds(String kind) async =>
+      Map<String, dynamic>.from(
+          (await session.panels[kind]!.invokeMethod<Map>('bounds'))!);
+
+  Future<Map<String, dynamic>> waitPanelBounds(
+      String kind, bool Function(Map<String, dynamic>) predicate) async {
+    await session.waitUntilPanelReady(kind);
+    final clock = Stopwatch()..start();
+    Map<String, dynamic> value = {};
+    while (clock.elapsedMilliseconds < 12000) {
+      if (session.panels.containsKey(kind)) {
+        value = await panelBounds(kind);
+        if (predicate(value)) return value;
+      }
+      await delay(50);
+    }
+    throw StateError('$kind window timeout: $value');
+  }
+
+  Future<ui.Rect> waitMainSize(double width, double height) async {
+    final clock = Stopwatch()..start();
+    ui.Rect value = ui.Rect.zero;
+    while (clock.elapsedMilliseconds < 12000) {
+      value = await windowManager.getBounds();
+      if (near(value.width, width) && near(value.height, height)) return value;
+      await delay(50);
+    }
+    throw StateError('Main window size timeout: $value');
+  }
+
+  Future<void> capturePanel(String kind, String name) async {
+    await waitPanelBounds(kind, (b) => b['visible'] == true);
+    await delay(200);
+    final bytes =
+        await session.panels[kind]!.invokeMethod<Uint8List>('capture');
+    require(bytes != null && bytes.length > 8, '$kind capture is empty');
+    require(bytes!.take(8).join(',') == '137,80,78,71,13,10,26,10',
+        '$kind capture is not PNG');
+    await File(p.join(root, name)).writeAsBytes(bytes);
+  }
+
+  Future<Map<String, dynamic>> viewport() async {
+    final bounds = await panelBounds('visualization');
+    final ratio = ui.PlatformDispatcher.instance.views.first.devicePixelRatio;
+    final expectedWidth = ((bounds['w'] - 32 * session.scale) * ratio).round();
+    final expectedHeight =
+        ((bounds['h'] - 38 * session.scale - 20) * ratio).round();
+    final surfaceClock = Stopwatch()..start();
+    Map<String, dynamic> surface = {};
+    while (surfaceClock.elapsedMilliseconds < 12000) {
+      surface = Map<String, dynamic>.from((await session
+          .panels['visualization']!
+          .invokeMethod<Map>('surfaceInfo'))!);
+      if (surface['width'] == expectedWidth &&
+          surface['height'] == expectedHeight &&
+          surface['x'] == (12 * session.scale * ratio).round() &&
+          surface['y'] == (20 * session.scale * ratio).round()) {
+        break;
+      }
+      await delay(50);
+    }
+    require(
+        surface['width'] == expectedWidth &&
+            surface['height'] == expectedHeight &&
+            surface['x'] == (12 * session.scale * ratio).round() &&
+            surface['y'] == (20 * session.scale * ratio).round(),
+        'Skinned viewport insets do not match actual child bounds: '
+        '$bounds / $surface / scale ${session.scale} / DPI $ratio');
+    final renderer = await waitState((s) =>
+        s['ready'] == true &&
+        s['visible'] == true &&
+        s['embedded'] == true &&
+        s['fullscreen'] == false &&
+        s['width'] == expectedWidth &&
+        s['height'] == expectedHeight &&
+        s['outerWidth'] == expectedWidth &&
+        s['outerHeight'] == expectedHeight &&
+        s['error'] == '');
+    return {
+      'bounds': bounds,
+      'scale': session.scale,
+      'devicePixelRatio': ratio,
+      'surface': surface,
+      'renderer': renderer
+    };
+  }
+
+  Future<Map<String, dynamic>> renderContinuously(
+      {required bool fullscreen, int milliseconds = 1200}) async {
+    final before = await state();
+    final clock = Stopwatch()..start();
+    Map<String, dynamic> after = before;
+    while (clock.elapsedMilliseconds < milliseconds) {
+      await delay(100);
+      after = await state();
+      require(
+          after['ready'] == true &&
+              after['visible'] == true &&
+              after['fullscreen'] == fullscreen &&
+              after['error'] == '',
+          'Renderer failed during sustained ${fullscreen ? 'fullscreen' : 'embedded'} '
+          'playback: $after');
+    }
+    require(
+        after['frames'] > before['frames'] &&
+            after['pcmFrames'] > before['pcmFrames'] &&
+            after['audioActive'] == true &&
+            after['rms'] > 0 &&
+            after['rate'] == 48000,
+        'Frames or processed PCM stopped during sustained playback: $after');
+    return {
+      'milliseconds': clock.elapsedMilliseconds,
+      'before': before,
+      'after': after
+    };
+  }
+
   Future<void> preset(String title) async {
     final value = vis.presets.firstWhere((v) => v.title.contains(title));
     await vis.select(value.id);
@@ -107,6 +231,8 @@ Future<void> main(List<String> arguments) async {
     }
     vis = session.visualizations!;
     require(vis.presets.length >= 7, 'Missing licensed starter presets');
+    model.setScale(1);
+    final main1x = await waitMainSize(275, 116);
     await model.clear();
     await model.setVolume(0);
     await model.setTransition(mode: TransitionMode.original, durationMs: 1000);
@@ -117,7 +243,11 @@ Future<void> main(List<String> arguments) async {
     await phase('baseline-closed');
     await preset('audio chroma');
     await vis.open();
-    await waitState((s) => s['ready'] == true && s['visible'] == true);
+    await waitState((s) =>
+        s['ready'] == true && s['visible'] == true && s['embedded'] == true);
+    await waitPanelBounds('visualization', (b) => b['visible'] == true);
+    require((await windowManager.getBounds()) == main1x,
+        'Opening visualization changed the classic main window');
     await delay(1600);
     final tone = await heard();
     checks['tone'] = tone;
@@ -191,13 +321,224 @@ Future<void> main(List<String> arguments) async {
       await preset('audio chroma');
       await heard();
     }
-    await vis.command(3, a: 620, b: 460);
-    await waitState((s) => s['outerWidth'] == 620 && s['outerHeight'] == 460);
-    await vis.command(8,
-        a: 0x7a); // F11 through the real native window procedure.
-    checks['fullscreen'] = await waitState((s) => s['fullscreen'] == true);
-    await vis.command(8, a: 0x1b);
-    checks['escape'] = await waitState((s) => s['fullscreen'] == false);
+    final visualization = session.panels['visualization']!;
+    await visualization
+        .invokeMethod('testAuxiliaryBounds', {'width': 620.0, 'height': 460.0});
+    await waitPanelBounds(
+        'visualization', (b) => near(b['w'], 620) && near(b['h'], 460));
+    checks['modularViewport1x'] = await viewport();
+    require(vis.width == 620 && vis.height == 460,
+        'Child resize was not persisted in visualization settings');
+    final dragged = await visualization
+        .invokeMethod<Map>('testResizeGesture', {'dx': 35.0, 'dy': 25.0});
+    require(near(dragged!['width'], 655) && near(dragged['height'], 485),
+        'Rendered auxiliary grip did not resize the window');
+    checks['auxiliaryGripResize'] = dragged;
+    await visualization
+        .invokeMethod('testAuxiliaryBounds', {'width': 620.0, 'height': 460.0});
+    await viewport();
+
+    final fullscreens = <String, dynamic>{};
+    final escapes = <String, dynamic>{};
+    for (final name in ['audio chroma', 'stereo aurora']) {
+      await preset(name);
+      await heard();
+      await windowManager.focus();
+      // Exercise the controls and native F11/Escape procedure. The unattended
+      // process can receive thread focus without Windows granting foreground;
+      // retain both states in evidence, and leave physical key routing manual.
+      if (name == 'audio chroma') {
+        await session.visualizationAction('fullscreen', const {});
+      } else {
+        await vis.command(8, a: 0x7a);
+      }
+      final full = await waitState((s) =>
+          s['fullscreen'] == true &&
+          s['threadFocused'] == true &&
+          s['width'] == 1920 &&
+          s['height'] == 1080 &&
+          s['outerWidth'] == 1920 &&
+          s['outerHeight'] == 1080);
+      fullscreens[name] = {
+        'state': full,
+        'playback': await renderContinuously(fullscreen: true)
+      };
+      await vis.command(8, a: 0x1b);
+      escapes[name] = {
+        'viewport': await viewport(),
+        'playback': await renderContinuously(fullscreen: false)
+      };
+    }
+    checks['fullscreen'] = fullscreens;
+    checks['escape'] = escapes;
+    await preset('audio chroma');
+
+    // Large windows retain full output dimensions while projectM renders within
+    // its pixel budget and the native presentation pass scales the result.
+    await visualization.invokeMethod(
+        'testAuxiliaryBounds', {'width': 4096.0, 'height': 2160.0});
+    await waitPanelBounds(
+        'visualization', (b) => near(b['w'], 4096) && near(b['h'], 2160));
+    final large = await viewport();
+    final largeRenderer = large['renderer'] as Map;
+    require(
+        largeRenderer['width'] * largeRenderer['height'] > 2073600 &&
+            largeRenderer['renderWidth'] > 0 &&
+            largeRenderer['renderHeight'] > 0 &&
+            largeRenderer['renderWidth'] * largeRenderer['renderHeight'] <=
+                2073600,
+        'Large output exceeded the projectM rendering budget: $largeRenderer');
+    checks['largeViewportPresentation'] = {
+      'viewport': large,
+      'playback': await renderContinuously(fullscreen: false)
+    };
+    await visualization
+        .invokeMethod('testAuxiliaryBounds', {'width': 620.0, 'height': 460.0});
+    await viewport();
+
+    final beforeAuxiliary = await windowManager.getBounds();
+    await session.showAuxiliary('visualizationSettings');
+    await waitPanelBounds('visualizationSettings', (b) => b['visible'] == true);
+    require((await windowManager.getBounds()) == beforeAuxiliary,
+        'Opening visualization settings enlarged or moved main');
+    await session.showSystemMessage('Community smoke: modular system log');
+    await waitPanelBounds('systemLogs', (b) => b['visible'] == true);
+    require((await windowManager.getBounds()) == beforeAuxiliary,
+        'Opening system logs enlarged or moved main');
+    require(
+        session.systemLog.entries.any((entry) =>
+            entry['message'] == 'Community smoke: modular system log'),
+        'System message did not reach the modular log');
+    await heard();
+    await capturePanel('visualizationSettings', 'settings.png');
+    await capturePanel('systemLogs', 'system-logs.png');
+    // Flutter captures the skinned frame; tone/texture BMPs prove native WGL.
+    await capturePanel('visualization', 'visualization-frame.png');
+    checks['modularSettingsAndLogs'] = {
+      'main': rectJson(await windowManager.getBounds()),
+      'settings': await panelBounds('visualizationSettings'),
+      'logs': await panelBounds('systemLogs')
+    };
+
+    final localSkin =
+        p.join(p.dirname(p.dirname(root)), 'sample', 'base-2.91.wsz');
+    if (await File(localSkin).exists()) {
+      await session.loadSkin(localSkin);
+      for (final kind in [
+        'visualization',
+        'visualizationSettings',
+        'systemLogs'
+      ]) {
+        await waitPanelBounds(
+            kind, (b) => b['skinPath'] == localSkin && b['skinError'] == null);
+      }
+      await capturePanel('visualizationSettings', 'settings-winamp.png');
+      await capturePanel('systemLogs', 'system-logs-winamp.png');
+      await capturePanel('visualization', 'visualization-frame-winamp.png');
+      checks['modularWinampSkin'] = {
+        'path': localSkin,
+        'main': rectJson(await windowManager.getBounds())
+      };
+    }
+
+    model.setScale(2);
+    final main2x = await waitMainSize(main1x.width * 2, main1x.height * 2);
+    require(
+        near(
+            main2x.width / main2x.height, main1x.width / main1x.height, 0.0001),
+        '2x scaling changed the classic main aspect ratio');
+    final scaledViewport = await viewport();
+    final scaledBounds = scaledViewport['bounds'] as Map;
+    require(near(scaledBounds['w'], 620) && near(scaledBounds['h'], 460),
+        'Skin scaling changed the user-resized visualization window');
+    checks['modularScale1x2x'] = {
+      'main1x': rectJson(main1x),
+      'main2x': rectJson(main2x),
+      'viewport2x': scaledViewport,
+      'playback2x': await renderContinuously(fullscreen: false)
+    };
+    model.setScale(1);
+    await waitMainSize(main1x.width, main1x.height);
+    await viewport();
+    for (final kind in ['equalizer', 'playlist']) {
+      if (session.panels.containsKey(kind)) {
+        await waitPanelBounds(
+            kind,
+            (b) =>
+                near(b['w'], 275) &&
+                near(b['h'], kind == 'equalizer' ? 116 : 232));
+      }
+    }
+
+    // The moved message is the production child drag/snap route. Read native
+    // bounds after snapping, then verify main's moved protocol and group following.
+    final snapMain = await windowManager.getBounds();
+    await visualization.invokeMethod('testAuxiliaryBounds', {
+      'width': 620.0,
+      'height': 460.0,
+      'x': snapMain.right + 6,
+      'y': snapMain.top
+    });
+    final unsnapped = await panelBounds('visualization');
+    await session.window!.invokeMethod(
+        'moved', {...unsnapped, 'kind': 'visualization', 'snap': true});
+    final snapped = await waitPanelBounds('visualization',
+        (b) => near(b['x'], snapMain.right) && near(b['y'], snapMain.top));
+    await session.attachPanels();
+    await delay(350);
+    final attached = <String, dynamic>{};
+    for (final kind in session.panels.keys.toList()) {
+      final bounds = await panelBounds(kind);
+      if (bounds['visible'] == true) attached[kind] = bounds;
+    }
+    require(
+        attached.keys.toSet().containsAll(
+            ['visualization', 'visualizationSettings', 'systemLogs']),
+        'Auxiliary windows were missing from the attached visible group');
+    final mainBeforeMove = await windowManager.getBounds();
+    checks['attachBeforeMove'] = {
+      'main': rectJson(mainBeforeMove),
+      'frames':
+          session.frames.map((key, value) => MapEntry(key, rectJson(value))),
+      'bounds': attached,
+    };
+    await windowManager
+        .setPosition(mainBeforeMove.topLeft + const ui.Offset(35, 30));
+    // window_manager emits move/moved only for interactive WM_MOVING, not
+    // programmatic SetWindowPos. Exercise the production moved protocol with
+    // actual native bounds; physical titlebar dragging stays a manual gate.
+    await session.window!.invokeMethod('moved', {
+      ...rectJson(await windowManager.getBounds()),
+      'kind': 'main',
+      'snap': false,
+    });
+    final moved = <String, dynamic>{};
+    for (final entry in attached.entries) {
+      final before = entry.value as Map;
+      moved[entry.key] = await waitPanelBounds(
+          entry.key,
+          (b) =>
+              b['visible'] == true &&
+              near(b['x'], before['x'] + 35) &&
+              near(b['y'], before['y'] + 30));
+    }
+    checks['modularSnapAttachAndFollow'] = {
+      'snapped': snapped,
+      'attached': attached,
+      'moved': moved,
+      'main': rectJson(await windowManager.getBounds())
+    };
+    await windowManager.setPosition(mainBeforeMove.topLeft);
+    await session.window!.invokeMethod('moved', {
+      ...rectJson(await windowManager.getBounds()),
+      'kind': 'main',
+      'snap': false,
+    });
+    for (final entry in attached.entries) {
+      final before = entry.value as Map;
+      await waitPanelBounds(entry.key,
+          (b) => near(b['x'], before['x']) && near(b['y'], before['y']));
+    }
     await vis.command(8, a: -1);
     await waitState((s) => s['visible'] == false);
     await vis.open();
@@ -234,8 +575,14 @@ Future<void> main(List<String> arguments) async {
     checks['dialogSuspension'] = true;
     await windowManager.minimize();
     await waitState((s) => s['visible'] == false);
+    for (final kind in attached.keys) {
+      await waitPanelBounds(kind, (b) => b['visible'] == false);
+    }
     await windowManager.restore();
     await waitState((s) => s['visible'] == true);
+    for (final kind in attached.keys) {
+      await waitPanelBounds(kind, (b) => b['visible'] == true);
+    }
     const lifecycle = MethodChannel('crossamp/lifecycle');
     final owned = await lifecycle.invokeMethod<Map>('ownedWindowInfo');
     require((owned!['total'] as int) >= 2,

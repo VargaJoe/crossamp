@@ -34,7 +34,7 @@ target_compile_definitions(${BINARY_NAME} PRIVATE "NOMINMAX")
 # Add dependency libraries and include directories. Add any application-specific
 # dependencies here.
 target_link_libraries(${BINARY_NAME} PRIVATE flutter flutter_wrapper_app)
-target_link_libraries(${BINARY_NAME} PRIVATE "dwmapi.lib")
+target_link_libraries(${BINARY_NAME} PRIVATE "dwmapi.lib" "psapi.lib")
 target_include_directories(${BINARY_NAME} PRIVATE "${CMAKE_SOURCE_DIR}")
 
 # Run the Flutter tool portions of the build. This must not be removed.
@@ -45,7 +45,7 @@ set(PROJECTM_ROOT "${CMAKE_SOURCE_DIR}/../build/projectm-4.1.7/install")
 if(NOT EXISTS "${PROJECTM_ROOT}/bin/projectM-4.dll")
   message(FATAL_ERROR "Missing projectM 4.1.7 runtime. Run tests/setup-visualization-backend.ps1")
 endif()
-add_executable(crossamp_visualizer WIN32 "visualization_renderer.cpp")
+add_executable(crossamp_visualizer WIN32 "visualization_renderer.cpp" "runner.exe.manifest")
 target_compile_features(crossamp_visualizer PRIVATE cxx_std_17)
 target_compile_options(crossamp_visualizer PRIVATE /W4 /WX /utf-8 /EHsc)
 target_compile_definitions(crossamp_visualizer PRIVATE NOMINMAX)

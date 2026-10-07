@@ -1,6 +1,7 @@
 #include "visualization_host.h"
 #include <chrono>
 #include <cstring>
+#include <psapi.h>
 #include <vector>
 namespace {
 std::wstring Directory() {
@@ -54,6 +55,12 @@ bool VisualizationHost::Open(std::string &error) {
   }
   *shared_ = {};
   shared_->abi = visualization::kAbi;
+  shared_->surface = reinterpret_cast<uintptr_t>(surface_);
+  shared_->surfaceX = x_;
+  shared_->surfaceY = y_;
+  shared_->surfaceWidth = width_;
+  shared_->surfaceHeight = height_;
+  shared_->surfaceRevision = 1;
   JOBOBJECT_EXTENDED_LIMIT_INFORMATION limits{};
   limits.BasicLimitInformation.LimitFlags =
       JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE | JOB_OBJECT_LIMIT_PROCESS_MEMORY;
@@ -124,6 +131,31 @@ bool VisualizationHost::Open(std::string &error) {
   });
   return true;
 }
+bool VisualizationHost::Bind(HWND surface, int x, int y, int width,
+                             int height) {
+  DWORD pid = 0;
+  GetWindowThreadProcessId(surface, &pid);
+  if (!IsWindow(surface) || pid != GetCurrentProcessId() || width < 1 ||
+      height < 1 || width > 8192 || height > 8192 || x < 0 || y < 0)
+    return false;
+  if (shared_ && !Lock(mutex_))
+    return false;
+  surface_ = surface;
+  x_ = x;
+  y_ = y;
+  width_ = width;
+  height_ = height;
+  if (shared_) {
+    shared_->surface = reinterpret_cast<uintptr_t>(surface);
+    shared_->surfaceX = x;
+    shared_->surfaceY = y;
+    shared_->surfaceWidth = width;
+    shared_->surfaceHeight = height;
+    ++shared_->surfaceRevision;
+    ReleaseMutex(mutex_);
+  }
+  return true;
+}
 void VisualizationHost::Close() {
   stopping_ = true;
   if (pump_.joinable())
@@ -153,6 +185,7 @@ void VisualizationHost::Close() {
     CloseHandle(job_);
     job_ = nullptr;
   }
+  lastStatus_ = {};
 }
 bool VisualizationHost::Send(visualization::Op op, int a, int b,
                              const std::wstring &path) {
@@ -162,6 +195,10 @@ bool VisualizationHost::Send(visualization::Op op, int a, int b,
     return false;
   bool available = shared_->write - shared_->read < 4;
   if (available) {
+    if (op == visualization::Op::fullscreen ||
+        (op == visualization::Op::key && (a == VK_F11 || a == 'F'))) {
+      AllowSetForegroundWindow(GetProcessId(process_));
+    }
     auto &command = shared_->commands[shared_->write % 4];
     command = {};
     command.op = op;
@@ -176,11 +213,17 @@ bool VisualizationHost::Send(visualization::Op op, int a, int b,
 flutter::EncodableMap VisualizationHost::State() {
   using V = flutter::EncodableValue;
   bool running = process_ && WaitForSingleObject(process_, 0) == WAIT_TIMEOUT;
-  visualization::Status status{};
+  // A bounded IPC read can miss its lock while the PCM pump is copying. Keep
+  // the last complete snapshot rather than reporting a fictitious reset/close.
+  visualization::Status status = lastStatus_;
+  bool freshStatus = false;
   if (shared_ && Lock(mutex_)) {
     status = shared_->status;
     shared_->status.event = 0;
     ReleaseMutex(mutex_);
+    lastStatus_ = status;
+    lastStatus_.event = 0;
+    freshStatus = true;
   }
   FILETIME creation{}, exit{}, kernel{}, user{};
   uint64_t cpu = 0;
@@ -192,14 +235,29 @@ flutter::EncodableMap VisualizationHost::State() {
   DWORD exitCode = 0;
   if (process_ && !running)
     GetExitCodeProcess(process_, &exitCode);
+  PROCESS_MEMORY_COUNTERS_EX memory{};
+  memory.cb = sizeof(memory);
+  if (process_)
+    GetProcessMemoryInfo(process_,
+                         reinterpret_cast<PROCESS_MEMORY_COUNTERS *>(&memory),
+                         sizeof(memory));
+  JOBOBJECT_EXTENDED_LIMIT_INFORMATION limits{};
+  if (job_)
+    QueryInformationJobObject(job_, JobObjectExtendedLimitInformation, &limits,
+                              sizeof(limits), nullptr);
   return {
       {V("pid"),
        V(static_cast<int64_t>(process_ ? GetProcessId(process_) : 0))},
       {V("exitCode"), V(static_cast<int64_t>(exitCode))},
       {V("running"), V(running)},
+      {V("statusFresh"), V(freshStatus)},
       {V("ready"), V(status.alive != 0 && running)},
       {V("visible"), V(status.visible != 0)},
       {V("fullscreen"), V(status.fullscreen != 0)},
+      {V("keyboardFocused"), V(status.keyboardFocused != 0)},
+      {V("threadFocused"), V(status.threadFocused != 0)},
+      {V("foreground"), V(status.foreground != 0)},
+      {V("embedded"), V(surface_ != nullptr)},
       {V("frames"), V(static_cast<int64_t>(status.frames))},
       {V("pcmFrames"), V(static_cast<int64_t>(status.pcmFrames))},
       {V("hash"), V(static_cast<int64_t>(status.hash & 0x7fffffffffffffffULL))},
@@ -208,6 +266,11 @@ flutter::EncodableMap VisualizationHost::State() {
       {V("cpu100ns"), V(static_cast<int64_t>(cpu))},
       {V("width"), V(static_cast<int>(status.width))},
       {V("height"), V(static_cast<int>(status.height))},
+      {V("renderWidth"), V(static_cast<int>(status.renderWidth))},
+      {V("renderHeight"), V(static_cast<int>(status.renderHeight))},
+      {V("privateBytes"), V(static_cast<int64_t>(memory.PrivateUsage))},
+      {V("peakMemoryBytes"),
+       V(static_cast<int64_t>(limits.PeakProcessMemoryUsed))},
       {V("rate"), V(static_cast<int>(status.rate))},
       {V("outerWidth"), V(static_cast<int>(status.outerWidth))},
       {V("outerHeight"), V(static_cast<int>(status.outerHeight))},

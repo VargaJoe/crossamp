@@ -12,7 +12,7 @@ Current feature status and open acceptance work: [Implementation roadmap](docs/i
 - Local MP3, FLAC, WAV and OGG Vorbis playback through rodio, with pause, seek, stop, volume and a real 10-band equalizer.
 - Typed mixed local/HTTP media/live queues, a separate Add stream dialog, and actual HTTP/HTTPS, ICY and HLS audio playback. See the [qualified support matrix and setup](docs/remote-media-sources.md).
 - Real PCM spectrum: 20 bars with peak hold, skin `viscolor.txt` colors, click to toggle, clearing on pause/stop.
-- Windows MilkDrop visualization window through projectM 4.1.7: licensed starter presets, bounded `.milk`/folder and texture import, fullscreen, favorites, lock and timed random switching. See [architecture, compatibility and validation](docs/community-visualizations.md).
+- Windows MilkDrop through projectM 4.1.7 in a skinned, resizable panel: licensed starter presets, bounded `.milk`/folder and texture import, fullscreen, favorites, lock and timed random switching. Separate skinned preset settings and System Logs join EQ/playlist in snapping and Attach. See [architecture, compatibility and validation](docs/community-visualizations.md).
 - File/folder import, queue reorder/remove, shuffle/repeat and saved queue/preferences. Startup never autoplays.
 - Choose replacement and play, append and play, or append while keeping playback for files, folders and streams; see [source addition modes](docs/source-addition-modes.md).
 - Keyboard/range/multiple playlist selection and batch deletion; resize the playlist width and height from its bottom-right grip.

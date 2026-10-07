@@ -31,6 +31,8 @@ struct Status {
   uint32_t commands, outerWidth, outerHeight, audioActive;
   wchar_t preset[256];
   wchar_t error[1024], gpu[256];
+  uint32_t renderWidth, renderHeight, keyboardFocused, threadFocused,
+      foreground;
 };
 struct Shared {
   uint32_t abi;
@@ -39,5 +41,8 @@ struct Shared {
   uint32_t read, write;
   Command commands[4];
   Status status;
+  uint64_t surface;
+  int surfaceX, surfaceY, surfaceWidth, surfaceHeight;
+  uint32_t surfaceRevision;
 };
 } // namespace visualization
