@@ -288,7 +288,13 @@ class PlayerSession extends ChangeNotifier with WindowListener {
           : {
               'selected': v.selected,
               'choices': [
-                for (final p in v.choices) {'id': p.id, 'title': p.title}
+                for (final p in v.choices)
+                  {
+                    'id': p.id,
+                    'title': p.title,
+                    'label': v.label(p),
+                    'bundled': p.bundled
+                  }
               ],
               'opened': v.opened,
               'locked': v.locked,
@@ -298,6 +304,8 @@ class PlayerSession extends ChangeNotifier with WindowListener {
               'interval': v.interval,
               'favorites': v.favorites.toList(),
               'error': v.error,
+              'importSummary': v.importSummary,
+              'selectedImported': v.current?.bundled == false,
               'gpu': v.state['gpu'],
               'fullscreen': v.state['fullscreen'] == true,
             }
@@ -398,6 +406,9 @@ class PlayerSession extends ChangeNotifier with WindowListener {
         break;
       case 'favorite':
         await v.favorite();
+        break;
+      case 'removeImport':
+        await v.removeImport(args['id'] as String);
         break;
       case 'settings':
         await v.settings(

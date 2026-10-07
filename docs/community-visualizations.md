@@ -278,13 +278,52 @@ routing remain Joe's manual checks. No Rust/audio processing changes were needed
 4. Close the main player; confirm no `crossamp_visualizer` process remains.
    Physical listening and visual taste remain manual acceptance gates.
 
-## Next effect collection
+## User preset library
 
-The [projectM Cream of the Crop collection](https://github.com/projectM-visualizer/presets-cream-of-the-crop)
-and [En D collection](https://github.com/projectM-visualizer/presets-en-d) provide
-waveform/spectrum, particle/grid and tunnel/fractal candidates. These are research
-sources; no extra effects from them were bundled or auditioned in this polish.
-The next milestone can qualify 12 candidates and retain 6–8 effects using the
-exact CrossAmp projectM 4.1.7 build, real processed PCM, idle/fullscreen/resize
-behavior and measured performance. Track each source/author/commit, texture
-dependencies and redistribution permission before adding it to the starter pack.
+Add effects through the preset settings panel's **.milk hozzáadása…** or
+**Presetmappa hozzáadása…** controls. File import discovers PNG/JPEG files beside
+the preset and in its adjacent `textures/` directory. Folder import searches
+the selected folder within the depth/entry limits above. Import the folder that
+contains both presets and their textures, or place required textures in an
+adjacent `textures/` directory. Separate packs with conflicting texture stems
+should be imported separately. ZIP files must first be extracted; AVS, Winamp
+DLLs, executables and other image formats are unsupported.
+
+Each import creates an independent managed copy. Moving or deleting the original
+folder afterwards has no effect on that copy. Repeat imports intentionally add
+another copy; they do not update earlier copies. Equal titles in separate packs
+are shown with **csomag N** labels; IDs and managed filenames remain distinct.
+Package numbers describe the current list and may change after package removal.
+Search filters displayed choices without selecting a preset or changing the
+favorites/navigation list. Letters and arrows in the search field edit text;
+the native shortcuts work when the visualization itself has keyboard focus.
+N/Right means next, P/Left means previous.
+
+The import summary reports added presets and warnings. Unsupported or malformed
+files can be skipped while valid presets are imported; a package/aggregate limit
+violation rejects the import before copying it. The library holds at most 512
+presets in total, including the built-in starter presets. If the whole prepared
+import will not fit, none of it is added. Remove unused imports and retry with a
+smaller folder. Each import has the resource limits documented above; the helper
+also has its own memory/rendering limits.
+
+**Importált preset eltávolítása…** asks for confirmation and removes only that
+preset's managed copy. Textures remain while another preset uses the same package;
+the final removal cleans up the private package. Original files are never deleted.
+Built-in presets cannot be removed here. Selection falls back to a built-in preset
+when the current import is removed, and its favorite entry is removed too. An
+unsaved removal leaves managed files intact. Cleanup errors leave a usable list
+and report the retained files instead of following a replaced link.
+
+At startup, imports are rechecked. A malformed metadata row is skipped without
+hiding later entries; missing/damaged copies remain listed with a repair warning.
+Select another preset, remove the damaged copy, and reimport from a complete source.
+Missing external samplers are rejected at import; active shader compile failures
+are reported by the isolated renderer. Music continues while a good preset is
+selected or the renderer is reopened. Compatibility remains qualified per preset,
+not for every MilkDrop file.
+
+External validation uses the [projectM Cream of the Crop collection](https://github.com/projectM-visualizer/presets-cream-of-the-crop)
+and [En D collection](https://github.com/projectM-visualizer/presets-en-d).
+No community pack is distributed with CrossAmp. Exact source commits, hashes,
+dependencies and Windows results are in [the library validation record](user-preset-library-validation.md).

@@ -4,6 +4,7 @@ import 'dart:io';
 import 'dart:math';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
+import 'package:path/path.dart' as p;
 import 'visualization_library.dart';
 
 class VisualizationService extends ChangeNotifier {
@@ -26,6 +27,7 @@ class VisualizationService extends ChangeNotifier {
   bool _polling = false, _disposed = false, _suspended = false;
   int _generation = 0;
   String? error;
+  String? importSummary;
   String _lastNativeError = '';
   Map<String, dynamic> state = {};
   Timer? _timer;
@@ -47,13 +49,40 @@ class VisualizationService extends ChangeNotifier {
         }
         final data =
             jsonDecode(await storage.readAsString()) as Map<String, dynamic>;
-        for (final value in (data['imports'] as List? ?? []).take(512)) {
-          final preset = VisualizationPreset.fromJson(
-              Map<String, dynamic>.from(value as Map));
-          if (VisualizationLibrary.ownsPath(library.root, preset.path) &&
-              !presets.any((v) => v.id == preset.id)) {
-            presets.add(preset);
+        final savedImports = data['imports'] as List? ?? [];
+        var rejected = max(0, savedImports.length - 512), damaged = 0;
+        final textureChecks = <String, Future<(Set<String>, List<String>)>>{};
+        for (final value in savedImports.take(512)) {
+          try {
+            final preset = VisualizationPreset.fromJson(
+                Map<String, dynamic>.from(value as Map));
+            if (preset.bundled ||
+                !VisualizationLibrary.isManagedPreset(
+                    library.root, preset.path) ||
+                presets.any((v) =>
+                    v.id == preset.id ||
+                    p.equals(v.path, p.normalize(preset.path))) ||
+                presets.length >= VisualizationLibrary.maxPresets) {
+              rejected++;
+              continue;
+            }
+            final warning = await library.managedWarning(preset,
+                textureChecks: textureChecks);
+            if (warning != null) damaged++;
+            presets.add(VisualizationPreset(
+                id: preset.id,
+                title: preset.title,
+                path: p.normalize(preset.path),
+                bundled: false,
+                warning: warning));
+          } catch (_) {
+            rejected++;
           }
+        }
+        if (rejected > 0 || damaged > 0) {
+          error = '$rejected érvénytelen mentett bejegyzés kihagyva; '
+              '$damaged import ellenőrzést igényel. '
+              'Válassz másik presetet, vagy távolítsd el és importáld újra.';
         }
         favorites.addAll(
             (data['favorites'] as List? ?? []).whereType<String>().take(512));
@@ -72,6 +101,7 @@ class VisualizationService extends ChangeNotifier {
       error = 'A mentett vizualizáció-beállítások nem olvashatók: $e';
     }
     if (current == null && presets.isNotEmpty) selected = presets.first.id;
+    favorites.removeWhere((id) => !presets.any((preset) => preset.id == id));
     _timer = Timer.periodic(
         const Duration(milliseconds: 250), (_) => unawaited(poll()));
     notifyListeners();
@@ -194,20 +224,91 @@ class VisualizationService extends ChangeNotifier {
         if (!_disposed) notifyListeners();
       });
   Future<void> importFiles(List<String> paths) => _serial(() async {
-        await _import(await library.importFiles(paths));
+        await _import(await library.importFiles(paths,
+            capacity: VisualizationLibrary.maxPresets - presets.length));
       });
   Future<void> importFolder(String path) => _serial(() async {
-        await _import(await library.importFolder(path));
+        await _import(await library.importFolder(path,
+            capacity: VisualizationLibrary.maxPresets - presets.length));
       });
   Future<void> _import(VisualizationImport result) async {
     for (final preset in result.presets) {
-      if (presets.length >= 512) break;
       if (!presets.any((v) => v.id == preset.id)) presets.add(preset);
     }
     error = result.warnings.isEmpty ? null : result.warnings.join('\n');
+    importSummary = '${result.presets.length} preset hozzáadva; '
+        '${result.warnings.length} figyelmeztetés. '
+        'Az eredeti fájlok változatlanok.';
     await save();
     if (!_disposed) notifyListeners();
   }
+
+  String label(VisualizationPreset preset) {
+    if (preset.bundled) return '${preset.title} · beépített';
+    final packages = <String>[];
+    for (final value in presets.where((v) => !v.bundled)) {
+      final directory = p.dirname(value.path);
+      if (!packages.any((package) => p.equals(package, directory))) {
+        packages.add(directory);
+      }
+    }
+    final index = packages.indexWhere(
+            (package) => p.equals(package, p.dirname(preset.path))) +
+        1;
+    return '${preset.title} · csomag $index';
+  }
+
+  Future<void> removeImport(String id) => _serial(() async {
+        final preset = presets.where((v) => v.id == id).firstOrNull;
+        if (preset == null || preset.bundled) return;
+        final oldPresets = List<VisualizationPreset>.from(presets);
+        final oldFavorites = Set<String>.from(favorites);
+        final oldSelected = selected;
+        presets.remove(preset);
+        favorites.remove(id);
+        if (selected == id) {
+          selected = presets.firstOrNull?.id ?? '';
+        }
+        try {
+          if (opened && oldSelected == id) {
+            if (current == null) {
+              await close();
+            } else {
+              await command(1, path: current!.path);
+            }
+          }
+          // Remove the manifest reference before touching any owned file.
+          await save();
+        } catch (_) {
+          presets = oldPresets;
+          favorites
+            ..clear()
+            ..addAll(oldFavorites);
+          selected = oldSelected;
+          if (opened && oldSelected == id) {
+            try {
+              await command(1, path: preset.path);
+            } catch (e) {
+              showError('Az eltávolítás nem lett mentve; '
+                  'a renderer visszaállítása nem sikerült: $e');
+            }
+          }
+          if (!_disposed) notifyListeners();
+          rethrow;
+        }
+        try {
+          await library.removeManaged(preset,
+              lastInPackage: !presets.any((v) =>
+                  !v.bundled &&
+                  p.equals(p.dirname(v.path), p.dirname(preset.path))));
+          error = null;
+        } catch (e) {
+          showError('A preset a listából eltávolítva; '
+              'a kezelt másolat takarítása nem sikerült: $e');
+        }
+        importSummary = 'Import eltávolítva. Az eredeti forrás változatlan.';
+        if (!_disposed) notifyListeners();
+      });
 
   Future<void> suspend(bool value) async {
     if (_suspended == value) return;

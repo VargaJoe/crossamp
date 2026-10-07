@@ -1,14 +1,52 @@
 import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
+import 'dart:typed_data';
 import 'dart:ui' as ui;
 import 'package:cross_amp/main.dart' as app;
 import 'package:cross_amp/services/player_controller.dart';
 import 'package:cross_amp/services/visualization_service.dart';
 import 'package:cross_amp/src/rust/api/player.dart' as native;
 import 'package:flutter/services.dart';
+import 'package:file_picker/file_picker.dart';
+import 'package:cross_amp/services/visualization_library.dart';
 import 'package:path/path.dart' as p;
 import 'package:window_manager/window_manager.dart';
+
+/// Supplies chosen paths to the production import action. OS-dialog gestures
+/// remain manual; copying, validation, persistence and rendering stay real.
+class _FixturePicker extends FilePicker {
+  _FixturePicker({this.files = const [], this.folder});
+  final List<String> files;
+  final String? folder;
+  @override
+  Future<FilePickerResult?> pickFiles(
+          {String? dialogTitle,
+          String? initialDirectory,
+          FileType type = FileType.any,
+          List<String>? allowedExtensions,
+          Function(FilePickerStatus)? onFileLoading,
+          bool allowCompression = true,
+          int compressionQuality = 30,
+          bool allowMultiple = false,
+          bool withData = false,
+          bool withReadStream = false,
+          bool lockParentWindow = false,
+          bool readSequential = false}) async =>
+      FilePickerResult([
+        for (final path in files)
+          PlatformFile(
+              name: p.basename(path),
+              path: path,
+              size: await File(path).length())
+      ]);
+  @override
+  Future<String?> getDirectoryPath(
+          {String? dialogTitle,
+          bool lockParentWindow = false,
+          String? initialDirectory}) async =>
+      folder;
+}
 
 /// Real production AOT/audio-device/projectM proof. Audio stays muted because
 /// the independent PCM lane is after EQ/balance and before player volume.
@@ -18,6 +56,9 @@ Future<void> main(List<String> arguments) async {
   const root = String.fromEnvironment('CROSSAMP_COMMUNITY_ROOT');
   const http = String.fromEnvironment('CROSSAMP_COMMUNITY_HTTP');
   const https = String.fromEnvironment('CROSSAMP_COMMUNITY_HTTPS');
+  const externalManifest =
+      String.fromEnvironment('CROSSAMP_EXTERNAL_PRESET_MANIFEST');
+  final restarting = arguments.contains('--verify-library-restart');
   const channel = MethodChannel('crossamp/visualizations');
   final session = app.activeSession!;
   final model = session.owner!;
@@ -25,6 +66,8 @@ Future<void> main(List<String> arguments) async {
   final checks = report['checks'] as Map<String, dynamic>;
   final helperPids = <int>{};
   late VisualizationService vis;
+  late VisualizationPreset libraryGood, libraryDamaged;
+  String absentOriginal = '';
   Future<void> delay([int ms = 400]) =>
       Future<void>.delayed(Duration(milliseconds: ms));
   Future<Map<String, dynamic>> state() async {
@@ -221,6 +264,140 @@ Future<void> main(List<String> arguments) async {
     await delay(400);
   }
 
+  Future<void> importAction(String action,
+      {List<String> files = const [], String? folder}) async {
+    final originalPicker = FilePicker.platform;
+    FilePicker.platform = _FixturePicker(files: files, folder: folder);
+    try {
+      await session.visualizationAction(action, const {});
+    } finally {
+      FilePicker.platform = originalPicker;
+    }
+  }
+
+  Future<Map<String, dynamic>> capture(String name) async {
+    Future<Uint8List> frame(String suffix) async {
+      require(p.basename(name) == name, 'Invalid capture name');
+      final file = File(p.join(root, '$name$suffix.bmp'));
+      require(p.isWithin(p.absolute(root), file.absolute.path),
+          'Capture escapes evidence root');
+      if (await file.exists()) await file.delete();
+      await vis.command(6, path: file.path);
+      for (var i = 0; i < 40 && !await file.exists(); i++) {
+        await delay(50);
+      }
+      await delay(100);
+      final bytes = await file.readAsBytes();
+      require(bytes.length > 54 && bytes[0] == 66 && bytes[1] == 77,
+          'Missing fresh native capture: $name');
+      final offset = ByteData.sublistView(bytes).getUint32(10, Endian.little);
+      require(offset == 54 && bytes.length > offset + 4,
+          'Unexpected capture format');
+      return Uint8List.sublistView(bytes, offset);
+    }
+
+    final before = await heard();
+    final first = await frame('-before');
+    await delay(700);
+    final after = await heard();
+    final second = await frame('');
+    final path = p.join(root, '$name.bmp');
+    var changedBytes = 0;
+    var colorsDiffer = false;
+    for (var i = 0; i < first.length && i < second.length; i++) {
+      if (first[i] != second[i]) changedBytes++;
+    }
+    for (var i = 4; i + 2 < second.length; i += 4) {
+      if (second[i] != second[0] ||
+          second[i + 1] != second[1] ||
+          second[i + 2] != second[2]) {
+        colorsDiffer = true;
+        break;
+      }
+    }
+    require(first.length == second.length && changedBytes > 0 && colorsDiffer,
+        'Full framebuffer is static or uniform: $name');
+    return {
+      'before': before,
+      'after': after,
+      'capture': path,
+      'beforeCapture': p.join(root, '$name-before.bmp'),
+      'changedPixelBytes': changedBytes,
+      'nonUniform': colorsDiffer,
+      'hashChanged': before['hash'] != after['hash']
+    };
+  }
+
+  Future<void> auditionExternal() async {
+    if (externalManifest.isEmpty) {
+      checks['externalCandidates'] = {
+        'skipped': 'No external manifest supplied'
+      };
+      return;
+    }
+    final manifest = jsonDecode((await File(externalManifest).readAsString())
+        .replaceFirst(RegExp(r'^\uFEFF'), '')) as Map;
+    final results = <Map<String, dynamic>>[];
+    final coverage = <String>{};
+    var importedExternalFile = false;
+    for (final raw in manifest['candidates'] as List) {
+      final candidate = Map<String, dynamic>.from(raw as Map);
+      final result = <String, dynamic>{'source': candidate};
+      results.add(result);
+      final priorIds = vis.presets.map((v) => v.id).toSet();
+      try {
+        if (!importedExternalFile &&
+            ((candidate['dependencies'] as List?)?.isEmpty ?? true)) {
+          await importAction('importFiles',
+              files: [candidate['local_path'] as String]);
+          result['productionAction'] = 'importFiles';
+          importedExternalFile = true;
+        } else {
+          await importAction('importFolder',
+              folder: candidate['import_directory'] as String);
+          result['productionAction'] = 'importFolder';
+        }
+        final imported =
+            vis.presets.where((v) => !priorIds.contains(v.id)).toList();
+        result['summary'] = vis.importSummary;
+        result['warnings'] = vis.error;
+        require(
+            imported.length == 1, 'Candidate import did not add one preset');
+        final value = imported.single;
+        result['managedPreset'] = value.toJson();
+        await vis.select(value.id);
+        await waitState((s) => s['preset'] == value.path && s['error'] == '',
+            timeout: 5000);
+        result['evidence'] = await capture('external-${candidate['id']}');
+        result['outcome'] = 'rendered';
+        coverage.add(candidate['category'] as String);
+        if ((candidate['active_shader_stages'] as List?)?.isNotEmpty ?? false) {
+          coverage.add('activeShader');
+        }
+        if ((candidate['dependencies'] as List?)?.isNotEmpty ?? false) {
+          coverage.add('textured');
+        }
+      } catch (e) {
+        result['outcome'] = 'unsupported-or-rejected';
+        result['error'] = '$e';
+        result['nativeState'] = await state();
+      }
+      await preset('audio chroma');
+      result['recovery'] = await heard();
+      checks['externalCandidates'] = {
+        'manifest': externalManifest,
+        'results': results,
+        'successfulCoverage': coverage.toList()
+      };
+    }
+    require(
+        coverage.contains('waveform') &&
+            coverage.contains('geometry') &&
+            coverage.contains('activeShader') &&
+            coverage.contains('textured'),
+        'External candidates lack successful waveform/geometry/shader/texture coverage: $coverage');
+  }
+
   Future<void> phase(String label) async {
     final before = await state();
     await File(p.join(root, 'phase.json')).writeAsString(jsonEncode(
@@ -243,12 +420,66 @@ Future<void> main(List<String> arguments) async {
         {'label': 'between', 'mainPid': pid, 'helperPid': after['pid']}));
   }
 
+  Future<void> verifyRestart() async {
+    final expected = jsonDecode(
+            await File(p.join(root, 'restart-expected.json')).readAsString())
+        as Map;
+    require(vis.presets.length == expected['count'],
+        'Restart library count differs');
+    require(vis.selected == expected['selected'], 'Restart selection differs');
+    require(
+        vis.fps == expected['fps'] &&
+            vis.width == expected['width'] &&
+            vis.height == expected['height'],
+        'Restart renderer settings differ');
+    final expectedFavorites = Set<String>.from(expected['favorites'] as List);
+    require(
+        vis.favorites.length == expectedFavorites.length &&
+            vis.favorites.containsAll(expectedFavorites),
+        'Restart favorites differ');
+    require(!await Directory(expected['absentOriginal'] as String).exists(),
+        'Original fixture unexpectedly exists');
+    for (final raw in expected['imports'] as List) {
+      final entry = raw as Map;
+      final value = vis.presets.firstWhere((v) => v.id == entry['id']);
+      require(
+          value.path == entry['path'] &&
+              vis.label(value) == entry['label'] &&
+              await File(value.path).exists(),
+          'Restart managed path/label differs');
+    }
+    final damaged = vis.presets.firstWhere((v) => v.id == expected['damaged']);
+    require(damaged.warning != null && vis.error != null,
+        'Corrupt managed copy has no recovery guidance');
+    checks['recoveryMessage'] = vis.error;
+    checks['restoredSelection'] = vis.selected;
+    checks['restoredFavorites'] = vis.favorites.toList();
+    await model.clear();
+    await model.setVolume(0);
+    await model.addFiles([p.join(root, 'stereo48000.wav')],
+        mode: SourceAddMode.replaceAndPlay);
+    await vis.open();
+    await waitState((s) => s['ready'] == true && s['embedded'] == true);
+    await phase('restart-library-render');
+    checks['persistedGoodRender'] = await capture('restart-library');
+    final good = vis.selected;
+    await vis.removeImport(damaged.id);
+    require(!vis.presets.any((v) => v.id == damaged.id) && vis.selected == good,
+        'Removing corrupt import changed good selection');
+    checks['removeCorruptRecovery'] = await heard();
+  }
+
   try {
     for (var i = 0; i < 100 && session.data.isEmpty; i++) {
       await delay(100);
     }
     vis = session.visualizations!;
     require(vis.presets.length >= 7, 'Missing licensed starter presets');
+    if (restarting) {
+      await verifyRestart();
+      report['passed'] = true;
+      return;
+    }
     model.setScale(1);
     final main1x = await waitMainSize(275, 116);
     await model.clear();
@@ -317,24 +548,82 @@ Future<void> main(List<String> arguments) async {
     checks['presets'] = presets;
     final bundled = p.join(p.dirname(Platform.resolvedExecutable), 'data',
         'visualizations', 'presets');
-    final custom = Directory(p.join(root, 'unicode-import', 'őrült presetek'));
+    final sourcePackage = await Directory(root).createTemp('unicode-import-');
+    final custom = Directory(p.join(sourcePackage.path, 'őrült presetek'));
     await Directory(p.join(custom.path, 'textures')).create(recursive: true);
     await File(p.join(bundled, 'CrossAmp - texture lattice.milk'))
         .copy(p.join(custom.path, 'Saját rács.milk'));
     await File(p.join(bundled, 'textures', 'crossamp_grid.png'))
         .copy(p.join(custom.path, 'textures', 'crossamp_grid.png'));
-    await vis.importFolder(custom.path);
-    await preset('Saját rács');
-    checks['importWithExternalTexture'] = await heard();
+    await File(p.join(bundled, 'CrossAmp - stereo aurora.milk'))
+        .copy(p.join(custom.path, 'Őszi fény.milk'));
+    final priorIds = vis.presets.map((v) => v.id).toSet();
+    await importAction('importFiles',
+        files: [p.join(custom.path, 'Saját rács.milk')]);
+    final single = vis.presets.where((v) => !priorIds.contains(v.id)).single;
+    require(vis.importSummary != null, 'File import has no summary');
+    final singleSummary = vis.importSummary;
+    await importAction('importFolder', folder: custom.path);
+    final folderImports = vis.presets
+        .where((v) => !priorIds.contains(v.id) && v.id != single.id)
+        .toList();
+    require(
+        folderImports.length == 2, 'Folder import did not add both presets');
+    final duplicate = folderImports.firstWhere((v) => v.title == single.title);
+    require(
+        duplicate.id != single.id && vis.label(duplicate) != vis.label(single),
+        'Repeated title/import is not disambiguated');
+    libraryGood = duplicate;
+    libraryDamaged = folderImports.firstWhere((v) => v.id != duplicate.id);
+    absentOriginal = sourcePackage.path;
+    await sourcePackage.rename('${sourcePackage.path}-moved');
+    await vis.select(libraryGood.id);
+    await waitState((s) => s['preset'] == libraryGood.path && s['error'] == '');
+    checks['importWithExternalTexture'] = await capture('imported-managed');
+    checks['productionImportDispatch'] = {
+      'fileSummary': singleSummary,
+      'folderSummary': vis.importSummary,
+      'single': single.toJson(),
+      'folder': folderImports.map((v) => v.toJson()).toList(),
+      'labels': [vis.label(single), vis.label(duplicate)],
+      'originalMovedFrom': absentOriginal
+    };
     await vis.command(6, path: p.join(root, 'imported-texture.bmp'));
     await delay();
+    final rejected = await Directory(root).createTemp('rejected-import-');
+    await File(p.join(rejected.path, 'text.milk'))
+        .writeAsString('not a preset');
+    await File(p.join(rejected.path, 'missing.milk')).writeAsString(
+        'MILKDROP_PRESET_VERSION=201\nPSVERSION_COMP=2\n[preset00]\ncomp_1=`shader_body { ret=tex2D(sampler_absent,uv).rgb; }\n');
+    final oversized = await File(p.join(rejected.path, 'oversized.milk'))
+        .open(mode: FileMode.write);
+    await oversized.truncate(VisualizationLibrary.maxPresetBytes + 1);
+    await oversized.close();
+    final beforeRejected = vis.presets.length;
+    final beforeRejectedPosition = model.playback.positionMs;
+    await importAction('importFolder', folder: rejected.path);
+    require(vis.presets.length == beforeRejected && vis.error != null,
+        'Rejected files became selectable or have no warning');
+    checks['rejectedImports'] = {
+      'summary': vis.importSummary,
+      'warning': vis.error,
+      'playback': await heard()
+    };
+    await model.pollNow();
+    require(model.playback.positionMs > beforeRejectedPosition,
+        'Invalid import stopped playback');
+    await auditionExternal();
     for (final stage in ['comp', 'warp']) {
       final invalid = File(p.join(root, 'broken-$stage.milk'));
       await invalid.writeAsString('MILKDROP_PRESET_VERSION=201\n'
               'PSVERSION_$stage=2\n[preset00]\n${stage}_1=`shader_body { syntax INVALID; }\n'
           .replaceFirst(
               'PSVERSION_$stage', 'PSVERSION_${stage.toUpperCase()}'));
-      await vis.command(1, path: invalid.path);
+      await importAction('importFiles', files: [invalid.path]);
+      final invalidPreset = vis.presets.last;
+      require(invalidPreset.title == 'broken-$stage',
+          'Shader fixture import failed');
+      await vis.select(invalidPreset.id);
       final failed = await waitState((s) => (s['error'] as String).isNotEmpty);
       checks['broken-$stage'] = failed['error'];
       await preset('audio chroma');
@@ -757,6 +1046,24 @@ Future<void> main(List<String> arguments) async {
         'Settings/imports not restored');
     restored.dispose();
     checks['settingsRestored'] = true;
+    await vis.select(libraryGood.id);
+    if (!vis.favorites.contains(libraryGood.id)) await vis.favorite();
+    await vis.save();
+    await File(libraryDamaged.path).writeAsString('corrupt managed copy');
+    await File(p.join(root, 'restart-expected.json')).writeAsString(jsonEncode({
+      'count': vis.presets.length,
+      'selected': vis.selected,
+      'fps': vis.fps,
+      'width': vis.width,
+      'height': vis.height,
+      'favorites': vis.favorites.toList(),
+      'damaged': libraryDamaged.id,
+      'absentOriginal': absentOriginal,
+      'imports': [
+        for (final value in vis.presets.where((v) => !v.bundled))
+          {'id': value.id, 'path': value.path, 'label': vis.label(value)}
+      ]
+    }));
     // Parent's kill-on-close job also covers a renderer still open at shutdown.
     await vis.open();
     await waitState((s) => s['ready'] == true);
@@ -764,8 +1071,10 @@ Future<void> main(List<String> arguments) async {
   } catch (e, stack) {
     report['error'] = '$e';
     report['stack'] = '$stack';
+  } finally {
+    report['helperPids'] = helperPids.toList();
+    await File(p.join(root, restarting ? 'restart-smoke.json' : 'smoke.json'))
+        .writeAsString(jsonEncode(report));
+    await session.closeAll();
   }
-  report['helperPids'] = helperPids.toList();
-  await File(p.join(root, 'smoke.json')).writeAsString(jsonEncode(report));
-  await session.closeAll();
 }

@@ -1,9 +1,11 @@
 import 'dart:ui' as ui;
 
 import 'package:cross_amp/services/skin_service.dart';
+import 'package:cross_amp/ui/auxiliary_content.dart';
 import 'package:cross_amp/ui/skin/classic_auxiliary_panel.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 Widget _host(Widget child, Size size, {GlobalKey? boundary}) => MaterialApp(
@@ -15,6 +17,216 @@ Widget _host(Widget child, Size size, {GlobalKey? boundary}) => MaterialApp(
                 child: SizedBox.fromSize(size: size, child: child)))));
 
 void main() {
+  group('visualization preset library controls', () {
+    const snapshot = <String, dynamic>{
+      'selected': 'import-one',
+      'selectedImported': true,
+      'opened': true,
+      'favorites': ['import-one'],
+      'choices': [
+        {
+          'id': 'bundled',
+          'title': 'Garden',
+          'label': 'Garden',
+          'bundled': true
+        },
+        {
+          'id': 'import-one',
+          'title': 'Waves',
+          'label': 'Waves · csomag 1',
+          'bundled': false,
+        },
+        {
+          'id': 'import-two',
+          'title': 'Waves',
+          'label': 'Waves · csomag 2',
+          'bundled': false,
+        },
+      ],
+    };
+
+    testWidgets('search filters labels and preserves hidden active selection',
+        (tester) async {
+      final commands = <(String, Map<String, dynamic>)>[];
+      await tester.pumpWidget(_host(
+          VisualizationSettingsContent(
+              snapshot: snapshot,
+              onCommand: (op, args) async => commands.add((op, args))),
+          const Size(300, 580)));
+      final search = find.byKey(const ValueKey('visualization-preset-search'));
+      final chooser = find.byKey(const ValueKey('visualization-preset-choice'));
+      await tester.enterText(search, 'GARDEN');
+      await tester.pump();
+      final dropdown = tester.widget<DropdownButton<String>>(chooser);
+      expect(dropdown.items!.map((item) => item.value), ['bundled']);
+      expect(dropdown.value, isNull);
+      expect(find.text('1 / 3 preset'), findsOneWidget);
+      expect(find.text('Aktív preset: Waves · csomag 1'), findsOneWidget);
+      expect(find.text('★ Kedvenc'), findsOneWidget);
+      expect(commands, isEmpty);
+
+      await tester.tap(find.text('Következő'));
+      await tester.pump();
+      expect(commands, hasLength(1));
+      expect(commands.single.$1, 'next');
+      expect(commands.single.$2, {'previous': false});
+      await tester.enterText(search, 'not present');
+      await tester.pump();
+      expect(find.text('0 / 3 preset'), findsOneWidget);
+      expect(find.byKey(const ValueKey('visualization-search-empty')),
+          findsOneWidget);
+      expect(tester.widget<DropdownButton<String>>(chooser).onChanged, isNull);
+      await tester.enterText(search, '');
+      await tester.pump();
+      expect(
+          tester.widget<DropdownButton<String>>(chooser).value, 'import-one');
+      expect(find.byKey(const ValueKey('visualization-hidden-selection')),
+          findsNothing);
+      expect(tester.takeException(), isNull);
+    });
+
+    testWidgets('same-title imports remain distinct and select their own ID',
+        (tester) async {
+      final commands = <(String, Map<String, dynamic>)>[];
+      await tester.pumpWidget(_host(
+          VisualizationSettingsContent(
+              snapshot: snapshot,
+              onCommand: (op, args) async => commands.add((op, args))),
+          const Size(300, 580)));
+      await tester.enterText(
+          find.byKey(const ValueKey('visualization-preset-search')), 'waves');
+      await tester.pump();
+      final chooser = find.byKey(const ValueKey('visualization-preset-choice'));
+      final dropdown = tester.widget<DropdownButton<String>>(chooser);
+      expect(dropdown.items!.map((item) => item.value),
+          ['import-one', 'import-two']);
+      expect(dropdown.items!.map((item) => (item.child as Text).data),
+          ['Waves · csomag 1', 'Waves · csomag 2']);
+      await tester.tap(chooser);
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Waves · csomag 2').last);
+      await tester.pumpAndSettle();
+      expect(commands, hasLength(1));
+      expect(commands.single.$1, 'select');
+      expect(commands.single.$2, {'id': 'import-two'});
+    });
+
+    testWidgets(
+        'search letters and arrow keys do not dispatch renderer commands',
+        (tester) async {
+      final commands = <String>[];
+      await tester.pumpWidget(_host(
+          VisualizationSettingsContent(
+              snapshot: snapshot,
+              onCommand: (op, args) async => commands.add(op)),
+          const Size(300, 580)));
+      final search = find.byKey(const ValueKey('visualization-preset-search'));
+      await tester.enterText(search, 'nprlsf');
+      await tester.sendKeyEvent(LogicalKeyboardKey.arrowLeft);
+      await tester.sendKeyEvent(LogicalKeyboardKey.arrowRight);
+      for (final key in [
+        LogicalKeyboardKey.keyN,
+        LogicalKeyboardKey.keyP,
+        LogicalKeyboardKey.keyR,
+        LogicalKeyboardKey.keyL,
+        LogicalKeyboardKey.keyS,
+        LogicalKeyboardKey.keyF,
+      ]) {
+        await tester.sendKeyEvent(key);
+      }
+      await tester.pump();
+      expect(
+          tester
+              .widget<EditableText>(find.byType(EditableText))
+              .controller
+              .text,
+          'nprlsf');
+      expect(commands, isEmpty);
+      expect(tester.takeException(), isNull);
+    });
+
+    testWidgets(
+        'imported preset removal requires confirmation and supports cancel',
+        (tester) async {
+      final commands = <(String, Map<String, dynamic>)>[];
+      await tester.pumpWidget(_host(
+          VisualizationSettingsContent(
+              snapshot: snapshot,
+              onCommand: (op, args) async => commands.add((op, args))),
+          const Size(300, 580)));
+      final remove = find.byKey(const ValueKey('visualization-remove-import'));
+      await tester.ensureVisible(remove);
+      await tester.tap(remove);
+      await tester.pump();
+      expect(commands, isEmpty);
+      expect(find.textContaining('Az eredeti forrásfájl változatlan marad.'),
+          findsOneWidget);
+      final cancel = find.byKey(const ValueKey('visualization-remove-cancel'));
+      await tester.ensureVisible(cancel);
+      await tester.tap(cancel);
+      await tester.pump();
+      expect(commands, isEmpty);
+      expect(find.byKey(const ValueKey('visualization-remove-confirm')),
+          findsNothing);
+      await tester.ensureVisible(remove);
+      await tester.tap(remove);
+      await tester.pump();
+      final confirm =
+          find.byKey(const ValueKey('visualization-remove-confirm'));
+      await tester.ensureVisible(confirm);
+      await tester.tap(confirm);
+      await tester.pump();
+      expect(commands, hasLength(1));
+      expect(commands.single.$1, 'removeImport');
+      expect(commands.single.$2, {'id': 'import-one'});
+      expect(tester.takeException(), isNull);
+    });
+
+    testWidgets(
+        'selection changes cancel removal and bundled presets cannot remove',
+        (tester) async {
+      final commands = <String>[];
+      Future<void> render(Map<String, dynamic> data) => tester.pumpWidget(_host(
+          VisualizationSettingsContent(
+              snapshot: data, onCommand: (op, args) async => commands.add(op)),
+          const Size(300, 580)));
+      await render(snapshot);
+      final remove = find.byKey(const ValueKey('visualization-remove-import'));
+      await tester.ensureVisible(remove);
+      await tester.tap(remove);
+      await tester.pump();
+      await render({...snapshot, 'selected': 'import-two'});
+      expect(find.byKey(const ValueKey('visualization-remove-confirm')),
+          findsNothing);
+      await render(
+          {...snapshot, 'selected': 'bundled', 'selectedImported': false});
+      expect(remove, findsNothing);
+      expect(commands, isEmpty);
+      expect(tester.takeException(), isNull);
+    });
+
+    testWidgets(
+        'snapshot import summary and shortcut focus help remain readable',
+        (tester) async {
+      const summary = '2 preset hozzáadva. 1 figyelmeztetés: hiányzó textúra.';
+      await tester.pumpWidget(_host(
+          VisualizationSettingsContent(
+              snapshot: {...snapshot, 'importSummary': summary},
+              onCommand: (op, args) async {}),
+          const Size(280, 400)));
+      final summaryWidget =
+          find.byKey(const ValueKey('visualization-import-summary'));
+      await tester.ensureVisible(summaryWidget);
+      expect(tester.widget<SelectableText>(summaryWidget).data, summary);
+      final help = find.textContaining('kattints a vizualizáció ablakába');
+      await tester.ensureVisible(help);
+      expect(help, findsOneWidget);
+      expect(find.textContaining('betűk és nyilak szövegszerkesztésre'),
+          findsOneWidget);
+      expect(tester.takeException(), isNull);
+    });
+  });
+
   test('native viewport helper includes a footer in unscaled logical pixels', () {
     expect(classicAuxiliaryInsets(1), const EdgeInsets.fromLTRB(12, 20, 20, 18));
     expect(classicAuxiliaryInsets(2, footerHeight: 20),

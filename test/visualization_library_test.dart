@@ -421,6 +421,50 @@ void main() {
     expect(list.single.id, 'bundled:Calm.milk');
     await expectNoPackage();
   });
+
+  test('managed removal refuses bundled and foreign paths', () async {
+    final file = await preset('Source.milk');
+    for (final bundled in [false, true]) {
+      await expectLater(
+          library.removeManaged(
+              VisualizationPreset(
+                  id: 'foreign',
+                  title: 'Source',
+                  path: file.path,
+                  bundled: bundled),
+              lastInPackage: true),
+          throwsA(isA<FormatException>()));
+    }
+    expect(await file.exists(), isTrue);
+  });
+
+  test('last-preset cleanup refuses a replaced texture link', () async {
+    final file = await preset('Source.milk');
+    final imported = (await library.importFiles([file.path])).presets.single;
+    final outside = await Directory(p.join(workspace.path, 'outside')).create();
+    final marker =
+        await File(p.join(outside.path, 'marker')).writeAsString('keep');
+    await Link(p.join(p.dirname(imported.path), 'textures'))
+        .create(outside.path);
+    await expectLater(library.removeManaged(imported, lastInPackage: true),
+        throwsA(isA<FormatException>()));
+    expect(await marker.readAsString(), 'keep');
+    expect(await File(imported.path).exists(), isTrue);
+  });
+
+  test('managed integrity detects corrupt copied preset and missing texture',
+      () async {
+    final file = await preset('Source.milk');
+    final imported = (await library.importFiles([file.path])).presets.single;
+    expect(await library.managedWarning(imported), isNull);
+    await File(imported.path).writeAsString('broken');
+    expect(
+        await library.managedWarning(imported), contains('Missing [preset00]'));
+    await File(imported.path)
+        .writeAsString('[preset00]\ncomp_1=tex2D(sampler_missing, uv);\n');
+    expect(await library.managedWarning(imported),
+        contains('Missing external texture'));
+  });
 }
 
 Uint8List _png(int width, int height) {

@@ -84,6 +84,86 @@ class VisualizationLibrary {
   static final _samplers =
       RegExp(r'\bsampler_([a-z_][a-z0-9_]*)\b', caseSensitive: false);
 
+  static bool isManagedPreset(Directory root, String path) {
+    final target = p.normalize(path);
+    final package = p.dirname(target);
+    return ownsPath(root, target) &&
+        p.equals(p.dirname(package), p.normalize(root.absolute.path)) &&
+        p.basename(package).startsWith('package-') &&
+        p.extension(target).toLowerCase() == '.milk';
+  }
+
+  /// Checks an existing managed copy again, including its shared textures.
+  /// A damaged import remains listed so users can remove or reimport it.
+  Future<String?> managedWarning(VisualizationPreset preset,
+      {Map<String, Future<(Set<String>, List<String>)>>? textureChecks}) async {
+    try {
+      if (preset.bundled || !isManagedPreset(root, preset.path)) {
+        throw const FormatException('Invalid managed preset path.');
+      }
+      if (!await File(preset.path).exists()) {
+        return 'A kezelt preset hiányzik; importáld újra.';
+      }
+      Future<(Set<String>, List<String>)> textures() async {
+        final warnings = <String>[];
+        final scan = _Scan(warnings);
+        await scan.fileTextures(p.dirname(preset.path));
+        final prepared = await _prepare(scan, warnings);
+        return (
+          prepared.textures
+              .map((texture) =>
+                  p.basenameWithoutExtension(texture.name).toLowerCase())
+              .toSet(),
+          warnings
+        );
+      }
+
+      final key = p.dirname(preset.path);
+      final checked = await (textureChecks == null
+          ? textures()
+          : textureChecks.putIfAbsent(key, textures));
+      final warnings = <String>[...checked.$2];
+      final bytes = await _readBounded(preset.path, maxPresetBytes);
+      final warning = _validatePreset(bytes, checked.$1);
+      if (warning != null) warnings.add(warning);
+      return warnings.isEmpty ? null : warnings.join('\n');
+    } on FormatException catch (error) {
+      return '${error.message} Importáld újra a csomagot.';
+    } on FileSystemException catch (error) {
+      return 'A kezelt import nem olvasható: ${error.message}. Importáld újra.';
+    }
+  }
+
+  /// Remove only a direct preset file in a private package. Shared textures
+  /// survive until the final preset is removed. Never follows links.
+  Future<void> removeManaged(VisualizationPreset preset,
+      {required bool lastInPackage}) async {
+    final package = p.dirname(p.normalize(preset.path));
+    if (preset.bundled || !isManagedPreset(root, preset.path)) {
+      throw const FormatException('Csak saját importmásolat távolítható el.');
+    }
+    if (lastInPackage) {
+      // Verify each entry first: a replaced texture directory must not be
+      // followed by recursive cleanup, even if the preset itself is plain.
+      final directory = Directory(package);
+      if (!await directory.exists()) return;
+      await for (final entry
+          in directory.list(recursive: true, followLinks: false)) {
+        if (!ownsPath(root, entry.path)) {
+          throw const FormatException('Az importcsomag linket tartalmaz; '
+              'a fájlok biztonsági okból megmaradtak.');
+        }
+      }
+      if (!ownsPath(root, package)) {
+        throw const FormatException('Az importcsomag útvonala megváltozott.');
+      }
+      await directory.delete(recursive: true);
+    } else {
+      final file = File(preset.path);
+      if (await file.exists()) await file.delete();
+    }
+  }
+
   /// Validates persisted paths before passing them back to the engine.
   /// Missing paths may be owned; existing paths must not resolve through links.
   static bool ownsPath(Directory root, String path) {
@@ -128,7 +208,8 @@ class VisualizationLibrary {
     ];
   }
 
-  Future<VisualizationImport> importFiles(List<String> paths) =>
+  Future<VisualizationImport> importFiles(List<String> paths,
+          {int capacity = maxPresets}) =>
       _import((scan) async {
         final parents = <String>{};
         for (final path in paths) {
@@ -142,19 +223,24 @@ class VisualizationLibrary {
         for (final parent in parents) {
           await scan.fileTextures(parent);
         }
-      });
+      }, capacity);
 
-  Future<VisualizationImport> importFolder(String path) =>
-      _import((scan) => scan.folder(path));
+  Future<VisualizationImport> importFolder(String path,
+          {int capacity = maxPresets}) =>
+      _import((scan) => scan.folder(path), capacity);
 
   Future<VisualizationImport> _import(
-      Future<void> Function(_Scan scan) collect) async {
+      Future<void> Function(_Scan scan) collect, int capacity) async {
     final warnings = <String>[];
     Directory? package;
     try {
       final scan = _Scan(warnings);
       await collect(scan);
       final prepared = await _prepare(scan, warnings);
+      if (prepared.presets.length > capacity) {
+        throw FormatException('A presetkönyvtárban még $capacity hely van '
+            '(összesen legfeljebb 512 preset). A csomag nem lett importálva.');
+      }
       if (prepared.presets.isEmpty) {
         if (warnings.isEmpty) {
           warnings.add('No valid .milk presets were found.');

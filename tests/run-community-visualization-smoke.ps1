@@ -2,6 +2,7 @@ param(
     [string]$Flutter,
     [string]$Python,
     [string]$OpenSsl,
+    [string]$ExternalPresetManifest,
     [ValidateRange(1, 600)][int]$TimeoutSeconds = 240
 )
 
@@ -12,6 +13,7 @@ $release = Join-Path $repo 'build/windows/x64/runner/Release'
 $application = Join-Path $release 'cross_amp.exe'
 $renderer = Join-Path $release 'crossamp_visualizer.exe'
 $reportPath = Join-Path $root 'smoke.json'
+$restartReportPath = Join-Path $root 'restart-smoke.json'
 $phasePath = Join-Path $root 'phase.json'
 $telemetryPath = Join-Path $root 'telemetry.json'
 $ffmpeg = Join-Path $repo 'vendor/ffmpeg/ffmpeg.exe'
@@ -23,13 +25,14 @@ $samples = [System.Collections.Generic.List[object]]::new()
 $cpuPrevious = @{}
 $cleanupErrors = [System.Collections.Generic.List[string]]::new()
 $app = $null
+$applications = [System.Collections.Generic.List[object]]::new()
 $buildAttempted = $false
 $mainExitedNaturally = $false
 $normalReleaseRestored = $null
 $failure = $null
 $lastPhase = 'startup'
 $gpuStatus = [ordered]@{ available = $null; counter = '\GPU Engine(*)\Utilization Percentage'; error = $null }
-$lifecycle = [ordered]@{ helperPids = @(); aliveAfterMainExit = @(); allGoneBeforeCleanup = $false; allGoneAfterCleanup = $false }
+$lifecycle = [ordered]@{ helperPids = @(); runs = @(); aliveAfterMainExit = @(); allGoneBeforeCleanup = $false; allGoneAfterCleanup = $false }
 $previousEnvironment = @{}
 foreach ($name in @('CROSSAMP_CA_FILE', 'CROSSAMP_STATE_DIR')) {
     $previousEnvironment[$name] = [Environment]::GetEnvironmentVariable($name, 'Process')
@@ -222,6 +225,17 @@ function Test-LoopbackPort([int]$Port) {
     finally { $client.Dispose() }
 }
 
+function Assert-ReleaseAvailable {
+    foreach ($running in @(Get-Process -Name 'cross_amp' -ErrorAction SilentlyContinue)) {
+        try { $runningPath = $running.Path }
+        catch { throw "Cannot verify running CrossAmp PID $($running.Id). Close CrossAmp before building this smoke test." }
+        if (-not $runningPath) { throw "Cannot verify running CrossAmp PID $($running.Id). Close CrossAmp before building this smoke test." }
+        if ([IO.Path]::GetFullPath($runningPath) -ieq [IO.Path]::GetFullPath($application)) {
+            throw "CrossAmp PID $($running.Id) is using the Release executable. Close it before running this smoke; the runner will not stop your application."
+        }
+    }
+}
+
 function Start-Fixture([int]$Port, [string]$FixtureRoot, [switch]$Tls) {
     New-Item -ItemType Directory -Force -Path $FixtureRoot | Out-Null
     $arguments = @($fixtureScript, '--ffmpeg', $ffmpeg, '--port', "$Port", '--root', $FixtureRoot, '--tls-port', '18786')
@@ -255,6 +269,7 @@ function Start-Fixture([int]$Port, [string]$FixtureRoot, [switch]$Tls) {
 
 Push-Location $repo
 try {
+    Assert-ReleaseAvailable
     $Flutter = Resolve-Tool $Flutter 'flutter' @('C:/Users/varga/dev/flutter/bin/flutter.bat')
     $Python = Resolve-Tool $Python 'python.exe'
     $OpenSsl = Resolve-Tool $OpenSsl 'openssl.exe' @('C:/Portable/apps/PortableGit/usr/bin/openssl.exe', 'C:/Program Files/Git/usr/bin/openssl.exe')
@@ -264,7 +279,7 @@ try {
         if (Test-LoopbackPort $port) { throw "Loopback port $port is already occupied; existing processes will not be stopped" }
     }
     New-Item -ItemType Directory -Force -Path $root, (Join-Path $root 'state'), (Join-Path $root 'tls') | Out-Null
-    foreach ($ownedFile in @($reportPath, $phasePath, $telemetryPath, (Join-Path $root 'state/player.json'), (Join-Path $root 'state/visualizations.json'))) {
+    foreach ($ownedFile in @($reportPath, $restartReportPath, (Join-Path $root 'restart-expected.json'), $phasePath, $telemetryPath, (Join-Path $root 'state/player.json'), (Join-Path $root 'state/visualizations.json'))) {
         if (Test-Path -LiteralPath $ownedFile) { Remove-Item -LiteralPath $ownedFile }
     }
     $fixtureLog = Join-Path $root 'fixture-generation.log'
@@ -306,6 +321,15 @@ try {
     Start-Fixture 18786 (Join-Path $root 'https-fixtures') -Tls
     [Environment]::SetEnvironmentVariable('CROSSAMP_CA_FILE', (Join-Path $tls 'ca.crt'), 'Process')
     [Environment]::SetEnvironmentVariable('CROSSAMP_STATE_DIR', (Join-Path $root 'state'), 'Process')
+    if (-not $ExternalPresetManifest) {
+        $defaultManifest = Join-Path $repo 'build/user-preset-research/candidates.json'
+        if (Test-Path -LiteralPath $defaultManifest -PathType Leaf) { $ExternalPresetManifest = $defaultManifest }
+    }
+    if ($ExternalPresetManifest) {
+        if (-not (Test-Path -LiteralPath $ExternalPresetManifest -PathType Leaf)) { throw "External preset manifest missing: $ExternalPresetManifest" }
+        $ExternalPresetManifest = [IO.Path]::GetFullPath($ExternalPresetManifest)
+    }
+    Assert-ReleaseAvailable
     $buildAttempted = $true
     $flutterArguments = @(
         'build', 'windows', '--release', '--no-pub', '-t', 'tool/community_visualization_smoke.dart',
@@ -313,10 +337,12 @@ try {
         "--dart-define=CROSSAMP_COMMUNITY_ROOT=$root", '--dart-define=CROSSAMP_COMMUNITY_HTTP=http://127.0.0.1:18785',
         '--dart-define=CROSSAMP_COMMUNITY_HTTPS=https://127.0.0.1:18786'
     )
+    if ($ExternalPresetManifest) { $flutterArguments += "--dart-define=CROSSAMP_EXTERNAL_PRESET_MANIFEST=$ExternalPresetManifest" }
     & $Flutter @flutterArguments
     if ($LASTEXITCODE -ne 0) { throw 'Community visualization Release build failed' }
     $process = Start-Process -FilePath $application -WorkingDirectory $release -WindowStyle Hidden -PassThru -RedirectStandardOutput (Join-Path $root 'app.stdout.log') -RedirectStandardError (Join-Path $root 'app.stderr.log')
     $app = Process-Identity $process $application
+    $applications.Add($app)
     $clock = [Diagnostics.Stopwatch]::StartNew()
     $nextSample = 0.0
     while (-not $process.HasExited -and $clock.Elapsed.TotalSeconds -lt $TimeoutSeconds) {
@@ -353,15 +379,54 @@ try {
     } while ([DateTime]::UtcNow -lt $deadline)
     $lifecycle.aliveAfterMainExit = $alive
     $lifecycle.allGoneBeforeCleanup = $alive.Count -eq 0
+    $lifecycle.runs += [pscustomobject]@{ phase = 'initial'; mainPid = $app.Id; exitedNaturally = $mainExitedNaturally; helperPidsStillAlive = $alive }
     if (-not $lifecycle.allGoneBeforeCleanup) { throw "Renderer helper leak after app exit: $($alive -join ', ')" }
     if ($process.ExitCode -ne 0) { throw "Community visualization application exited with code $($process.ExitCode)" }
     if ($report.passed -isnot [bool] -or $report.passed -ne $true) { throw "Community visualization smoke failed: $($report.error)" }
+    if (-not (Test-Path -LiteralPath (Join-Path $root 'restart-expected.json'))) { throw 'First process did not prepare restart expectations' }
+    # Launch the actual application again with the SAME isolated state. Never
+    # substitute a second service instance for persistence across processes.
+    if (Test-Path -LiteralPath $phasePath) { Remove-Item -LiteralPath $phasePath }
+    $process = Start-Process -FilePath $application -ArgumentList '--verify-library-restart' -WorkingDirectory $release -WindowStyle Hidden -PassThru -RedirectStandardOutput (Join-Path $root 'restart.stdout.log') -RedirectStandardError (Join-Path $root 'restart.stderr.log')
+    $app = Process-Identity $process $application
+    $applications.Add($app)
+    $lastPhase = 'restart-startup'
+    $restartClock = [Diagnostics.Stopwatch]::StartNew()
+    while (-not $process.HasExited -and $restartClock.Elapsed.TotalSeconds -lt 60) {
+        if (Test-Path -LiteralPath $phasePath) {
+            try { $phase = Get-Content -LiteralPath $phasePath -Raw | ConvertFrom-Json }
+            catch { $phase = $null }
+            if ($phase) { $lastPhase = [string]$phase.label; Register-Helper ([int]$phase.helperPid) }
+        }
+        if ($clock.Elapsed.TotalMilliseconds -ge $nextSample) {
+            Add-Telemetry $clock.Elapsed.TotalMilliseconds
+            $nextSample = $clock.Elapsed.TotalMilliseconds + 1000
+        }
+        Start-Sleep -Milliseconds 200
+        $process.Refresh()
+    }
+    $mainExitedNaturally = $process.HasExited
+    if (-not $mainExitedNaturally) { throw "Library restart smoke timed out; phase=$lastPhase" }
+    if (-not (Test-Path -LiteralPath $restartReportPath)) { throw 'Library restart produced no restart-smoke.json' }
+    $restartReport = Get-Content -LiteralPath $restartReportPath -Raw | ConvertFrom-Json
+    Collect-HelperIds $restartReport
+    $deadline = [DateTime]::UtcNow.AddSeconds(3)
+    do {
+        $alive = @(Alive-Helpers)
+        if ($alive.Count -eq 0) { break }
+        Start-Sleep -Milliseconds 100
+    } while ([DateTime]::UtcNow -lt $deadline)
+    $lifecycle.aliveAfterMainExit = $alive
+    $lifecycle.allGoneBeforeCleanup = $alive.Count -eq 0
+    $lifecycle.runs += [pscustomobject]@{ phase = 'restart'; mainPid = $app.Id; exitedNaturally = $mainExitedNaturally; helperPidsStillAlive = $alive }
+    if ($alive.Count -gt 0) { throw "Renderer helper leak after restart: $($alive -join ', ')" }
+    if ($process.ExitCode -ne 0 -or $restartReport.passed -ne $true) { throw "Library restart failed (exit $($process.ExitCode)): $($restartReport.error)" }
     Write-Output "Community visualization AOT smoke passed; telemetry: $telemetryPath"
 } catch {
     $failure = $_.Exception.Message
 } finally {
-    if ($app) {
-        try { Stop-OwnedProcess $app } catch { $cleanupErrors.Add($_.Exception.Message) }
+    foreach ($identity in $applications) {
+        try { Stop-OwnedProcess $identity } catch { $cleanupErrors.Add($_.Exception.Message) }
     }
     foreach ($identity in $helpers.Values) {
         try { Stop-OwnedProcess $identity } catch { $cleanupErrors.Add($_.Exception.Message) }
@@ -379,6 +444,8 @@ try {
     }
     if ($buildAttempted) {
         try {
+            if ($cleanupErrors.Count -gt 0) { throw 'Owned-process cleanup did not finish; refusing to rebuild a possibly running Release executable' }
+            Assert-ReleaseAvailable
             & $Flutter build windows --release --no-pub
             $normalReleaseRestored = $LASTEXITCODE -eq 0
             if (-not $normalReleaseRestored) { $cleanupErrors.Add('Normal Release restoration failed') }
@@ -388,6 +455,7 @@ try {
         try {
             [ordered]@{
                 mainPid = if ($app) { $app.Id } else { $null }
+                mainPids = @($applications | ForEach-Object { $_.Id })
                 mainExitedNaturally = $mainExitedNaturally; logicalProcessors = [Environment]::ProcessorCount
                 normalReleaseRestored = $normalReleaseRestored
                 gpuCounter = $gpuStatus; lifecycle = $lifecycle; samples = $samples.ToArray()

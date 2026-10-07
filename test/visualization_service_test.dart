@@ -618,6 +618,165 @@ void main() {
     }
   });
 
+  test('bad saved row cannot hide later valid or damaged imports', () async {
+    final good = await ownedPreset();
+    final missing = VisualizationPreset(
+        id: 'missing',
+        title: 'Missing',
+        path:
+            p.join(library.root.absolute.path, 'package-missing', 'Gone.milk'),
+        bundled: false);
+    await savedSettings({
+      'imports': [42, good.toJson(), missing.toJson()],
+      'selected': good.id,
+      'favorites': [good.id, 'ghost']
+    });
+    await service.initialize();
+    expect(service.current!.id, good.id);
+    expect(service.presets.last.warning, contains('hiányzik'));
+    expect(service.favorites, {good.id});
+    expect(service.error, contains('1 érvénytelen'));
+    expect(service.error, contains('1 import'));
+  });
+
+  test('capacity rejects the whole import before making managed copies',
+      () async {
+    await service.initialize();
+    final folder = await Directory(p.join(workspace.path, 'source')).create();
+    for (var i = 0; i < 2; i++) {
+      await File(p.join(folder.path, '$i.milk')).writeAsString('[preset00]\n');
+    }
+    final bundled = service.presets.first;
+    service.presets = List.generate(
+        511,
+        (i) => VisualizationPreset(
+            id: 'fixture:$i', title: '$i', path: bundled.path, bundled: true));
+    await service.importFolder(folder.path);
+    expect(service.presets, hasLength(511));
+    expect(service.error, contains('még 1 hely'));
+    expect(service.importSummary, startsWith('0 preset'));
+    expect(await library.root.exists(), isFalse);
+    expect(await folder.list().length, 2);
+  });
+
+  test('repeat imports have distinct labels and removal preserves other copies',
+      () async {
+    await service.initialize();
+    final source = await File(p.join(workspace.path, 'Saját.milk'))
+        .writeAsString('[preset00]\nfDecay=0.2\n');
+    await service.importFiles([source.path]);
+    await service.importFiles([source.path]);
+    final imported = service.presets.where((v) => !v.bundled).toList();
+    expect(imported.map((v) => v.id).toSet(), hasLength(2));
+    expect(service.label(imported[0]), isNot(service.label(imported[1])));
+    await service.select(imported.first.id);
+    await service.favorite();
+    await service.open();
+    await service.removeImport(imported.first.id);
+    expect(service.current!.bundled, isTrue);
+    expect(service.favorites, isNot(contains(imported.first.id)));
+    expect(await File(imported.first.path).parent.exists(), isFalse);
+    expect(await File(imported.last.path).exists(), isTrue);
+    expect(await source.readAsString(), '[preset00]\nfDecay=0.2\n');
+    expect((await readSettings())['imports'], [imported.last.toJson()]);
+    expect(commands().last['path'], service.current!.path);
+  });
+
+  test('failed removal persistence preserves managed files and metadata',
+      () async {
+    await service.initialize();
+    final source = await File(p.join(workspace.path, 'Source.milk'))
+        .writeAsString('[preset00]\n');
+    await service.importFiles([source.path]);
+    final imported = service.presets.last;
+    await service.select(imported.id);
+    await service.favorite();
+    await service.open();
+    await storage.delete();
+    await storage.parent.delete();
+    await File(storage.parent.path).writeAsString('blocked');
+    await expectLater(
+        service.removeImport(imported.id), throwsA(isA<FileSystemException>()));
+    expect(service.current!.id, imported.id);
+    expect(service.favorites, contains(imported.id));
+    expect(await File(imported.path).exists(), isTrue);
+    expect(commands().last['path'], imported.path);
+  });
+
+  test('restored normalized package paths keep sibling files on removal',
+      () async {
+    final first = await ownedPreset();
+    final secondPath = p.join(p.dirname(first.path), 'Other.milk');
+    await File(secondPath).writeAsString('[preset00]\n');
+    final second = VisualizationPreset(
+        id: 'other',
+        title: 'Other',
+        path: '${p.dirname(first.path)}${p.separator}.${p.separator}Other.milk',
+        bundled: false);
+    await savedSettings({
+      'imports': [first.toJson(), second.toJson()]
+    });
+    await service.initialize();
+    expect(service.presets.last.path, secondPath);
+    await service.removeImport(first.id);
+    expect(await File(secondPath).exists(), isTrue);
+  });
+
+  test('shared package stays until its last preset is removed', () async {
+    await service.initialize();
+    final source = await Directory(p.join(workspace.path, 'source')).create();
+    for (final name in ['one', 'two']) {
+      await File(p.join(source.path, '$name.milk'))
+          .writeAsString('[preset00]\n');
+    }
+    await service.importFolder(source.path);
+    final imported = service.presets.where((v) => !v.bundled).toList();
+    final package = File(imported.first.path).parent;
+    await service.removeImport(imported.first.id);
+    expect(await package.exists(), isTrue);
+    expect(await File(imported.last.path).exists(), isTrue);
+    await service.removeImport(imported.last.id);
+    expect(await package.exists(), isFalse);
+    expect(await source.list().length, 2);
+  });
+
+  test('last remaining import closes renderer before removing its package',
+      () async {
+    final imported = await ownedPreset();
+    await service.initialize();
+    service.presets = [imported];
+    await service.select(imported.id);
+    await service.open();
+    calls.clear();
+    await service.removeImport(imported.id);
+    expect(service.presets, isEmpty);
+    expect(service.selected, isEmpty);
+    expect(service.opened, isFalse);
+    expect(calls.map((call) => call.method), ['close']);
+    expect(await File(imported.path).parent.exists(), isFalse);
+  });
+
+  test('Windows case aliases retain shared package during removal', () async {
+    if (!Platform.isWindows) return;
+    final first = await ownedPreset();
+    final secondPath = p.join(p.dirname(first.path), 'Other.milk');
+    await File(secondPath).writeAsString('[preset00]\n');
+    final second = VisualizationPreset(
+        id: 'other',
+        title: 'Other',
+        path: secondPath.toLowerCase(),
+        bundled: false);
+    await savedSettings({
+      'imports': [first.toJson(), second.toJson()]
+    });
+    await service.initialize();
+    expect(service.presets.where((v) => !v.bundled), hasLength(2));
+    expect(service.label(first), endsWith('csomag 1'));
+    expect(service.label(second), endsWith('csomag 1'));
+    await service.removeImport(first.id);
+    expect(await File(secondPath).exists(), isTrue);
+  });
+
   test('close cancels an unfinished open before late configuration resumes',
       () async {
     await service.initialize();
@@ -650,7 +809,8 @@ class _DeferredImportLibrary extends VisualizationLibrary {
   final result = Completer<VisualizationImport>();
 
   @override
-  Future<VisualizationImport> importFiles(List<String> paths) {
+  Future<VisualizationImport> importFiles(List<String> paths,
+      {int capacity = VisualizationLibrary.maxPresets}) {
     entered.complete();
     return result.future;
   }
