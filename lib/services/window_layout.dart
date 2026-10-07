@@ -9,11 +9,11 @@ const double maximumPlaylistWidth = 8192;
 /// Keep the title and resize grip reachable on the player's monitor. Cascade
 /// auxiliary panels so opening another one does not cover every title bar.
 Rect initialAuxiliaryBounds(Rect main, Size requested, Rect work,
-    {int cascade = 0}) {
-  final width =
-      requested.width.clamp(400.0, work.width < 400 ? 400.0 : work.width);
-  final height =
-      requested.height.clamp(220.0, work.height < 220 ? 220.0 : work.height);
+    {int cascade = 0, Size minimum = const Size(400, 220)}) {
+  final width = requested.width.clamp(
+      minimum.width, work.width < minimum.width ? minimum.width : work.width);
+  final height = requested.height.clamp(minimum.height,
+      work.height < minimum.height ? minimum.height : work.height);
   final rightSpace = work.right - main.right;
   final preferredX = rightSpace >= width ? main.right : main.left - width;
   final x = (preferredX + cascade * 28).clamp(work.left,
@@ -55,6 +55,103 @@ Size playlistResizeTarget(
             (initialWindowSize.height + delta.dy) / skinScale),
       ) *
       skinScale;
+}
+
+/// Resize from a fixed top-left in the caller's window/pointer coordinate space.
+/// Peer dimensions match anywhere; edge alignment requires overlapping spans.
+/// Compare against the raw requested size each time so leaving the snap band
+/// releases it in either direction without accumulating a sticky snapped size.
+Size snapResizeTarget(Rect initialBounds, Size requested, Iterable<Rect> others,
+    {required Size minimum, required Size maximum, double distance = 12}) {
+  assert(minimum.width.isFinite && minimum.height.isFinite);
+  assert(maximum.width.isFinite && maximum.height.isFinite);
+  assert(minimum.width >= 0 && minimum.height >= 0);
+  assert(maximum.width >= minimum.width && maximum.height >= minimum.height);
+
+  double rawAxis(double requested, double initial, double minimum) =>
+      requested.isFinite
+          ? requested
+          : initial.isFinite && initial >= 0
+              ? initial
+              : minimum;
+
+  final rawWidth = rawAxis(requested.width, initialBounds.width, minimum.width);
+  final rawHeight =
+      rawAxis(requested.height, initialBounds.height, minimum.height);
+  var width = rawWidth.clamp(minimum.width, maximum.width).toDouble();
+  var height = rawHeight.clamp(minimum.height, maximum.height).toDouble();
+  if (!distance.isFinite || distance < 0) return Size(width, height);
+
+  var bestWidthDistance = double.infinity;
+  var bestHeightDistance = double.infinity;
+  var bestWidthPriority = 2;
+  var bestHeightPriority = 2;
+
+  void considerWidth(double candidate, int priority) {
+    if (!candidate.isFinite ||
+        candidate < minimum.width ||
+        candidate > maximum.width) {
+      return;
+    }
+    final delta = (candidate - rawWidth).abs();
+    if (delta <= distance &&
+        (delta < bestWidthDistance ||
+            (delta == bestWidthDistance &&
+                (priority < bestWidthPriority ||
+                    (priority == bestWidthPriority && candidate < width))))) {
+      width = candidate;
+      bestWidthDistance = delta;
+      bestWidthPriority = priority;
+    }
+  }
+
+  void considerHeight(double candidate, int priority) {
+    if (!candidate.isFinite ||
+        candidate < minimum.height ||
+        candidate > maximum.height) {
+      return;
+    }
+    final delta = (candidate - rawHeight).abs();
+    if (delta <= distance &&
+        (delta < bestHeightDistance ||
+            (delta == bestHeightDistance &&
+                (priority < bestHeightPriority ||
+                    (priority == bestHeightPriority && candidate < height))))) {
+      height = candidate;
+      bestHeightDistance = delta;
+      bestHeightPriority = priority;
+    }
+  }
+
+  // Use the constrained raw spans, never a dimension already changed by a snap.
+  final rawRight = initialBounds.left +
+      rawWidth.clamp(minimum.width, maximum.width).toDouble();
+  final rawBottom = initialBounds.top +
+      rawHeight.clamp(minimum.height, maximum.height).toDouble();
+  for (final other in others) {
+    if (!other.left.isFinite ||
+        !other.top.isFinite ||
+        !other.right.isFinite ||
+        !other.bottom.isFinite ||
+        !other.width.isFinite ||
+        !other.height.isFinite ||
+        other.width < 0 ||
+        other.height < 0) {
+      continue;
+    }
+    considerWidth(other.width, 0);
+    considerHeight(other.height, 0);
+    if (initialBounds.top < other.bottom && rawBottom > other.top) {
+      considerWidth(other.left - initialBounds.left, 1);
+      considerWidth(other.right - initialBounds.left, 1);
+    }
+    if (initialBounds.left < other.right && rawRight > other.left) {
+      considerHeight(other.top - initialBounds.top, 1);
+      considerHeight(other.bottom - initialBounds.top, 1);
+    }
+  }
+  return Size(width.clamp(minimum.width, maximum.width).toDouble(),
+      height.clamp(minimum.height, maximum.height).toDouble());
 }
 
 /// Snap only nearby edges with overlapping spans; keep unrelated windows free.

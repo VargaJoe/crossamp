@@ -15,7 +15,7 @@ Current feature status and open acceptance work: [Implementation roadmap](docs/i
 - Windows MilkDrop through projectM 4.1.7 in a skinned, resizable panel: licensed starter presets, bounded `.milk`/folder and texture import, fullscreen, favorites, lock and timed random switching. Separate skinned preset settings and System Logs join EQ/playlist in snapping and Attach. See [architecture, compatibility and validation](docs/community-visualizations.md).
 - File/folder import, queue reorder/remove, shuffle/repeat and saved queue/preferences. Startup never autoplays.
 - Choose replacement and play, append and play, or append while keeping playback for files, folders and streams; see [source addition modes](docs/source-addition-modes.md).
-- Keyboard/range/multiple playlist selection and batch deletion; resize the playlist width and height from its bottom-right grip.
+- Keyboard/range/multiple playlist selection and batch deletion; resize from the bottom-right grip with nearby panel-size and edge snapping. Visualization playback freezes on Pause/Stop and resumes with audio.
 - Winamp M3U/M3U8/PLS import/export preserving repeated entries, real stereo balance and input bitrate/sample-rate/channel indicators. See [classic workflow](docs/classic-workflow.md) and [playlist format rules](docs/playlist-formats.md).
 - Pre-load title, artist, album and duration extraction with filename fallback.
 - Named EQ presets through the EQ window's **PRESETS** menu, including built-in Flat plus save, replace and delete.

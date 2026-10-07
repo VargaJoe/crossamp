@@ -65,8 +65,8 @@ class VisualizationService extends ChangeNotifier {
         random = data['random'] == true;
         locked = data['locked'] == true;
         favoritesOnly = data['favoritesOnly'] == true;
-        width = (data['width'] as num? ?? 800).toInt().clamp(320, 4096);
-        height = (data['height'] as num? ?? 600).toInt().clamp(240, 4096);
+        width = (data['width'] as num? ?? 800).toInt().clamp(275, 4096);
+        height = (data['height'] as num? ?? 600).toInt().clamp(160, 4096);
       }
     } catch (e) {
       error = 'A mentett vizualizáció-beállítások nem olvashatók: $e';

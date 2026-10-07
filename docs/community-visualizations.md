@@ -70,8 +70,12 @@ depend on renderer completion.
 
 Pause, Stop, buffering and disconnected input supply zero PCM once samples are
 older than 100 ms. Source epochs prevent old decoder output from replacing new
-PCM after seek/replacement. Visible idle rendering drops to 5 FPS after a 500 ms
-fresh-audio grace period; hidden or minimized windows produce no frames.
+PCM after seek/replacement. A visible panel renders one quiet frame when input
+stops, then freezes its image and projectM animation. Opening, changing preset,
+resizing, fullscreen and restoring visibility allow one idle preview; capturing
+that image does not advance it. Fresh playing PCM resumes normal rendering.
+Hidden or minimized windows produce no frames. Missed IPC locks preserve the
+last complete PCM snapshot while retaining the same 100 ms expiry.
 The user-selected FPS is a cap, subject to hardware/preset load. Shader failure
 reports a stage-specific error and preserves the previously rendered preset;
 selection can recover. Renderer/context failure reports an error and leaves
@@ -239,6 +243,17 @@ flutter test --concurrency=1
 .\tests\run-community-visualization-smoke.ps1 -Flutter C:\Users\varga\dev\flutter\bin\flutter.bat -TimeoutSeconds 300
 ```
 
+## Accepted-window polish validation — 2026-10-07
+
+321 Flutter tests passed and analysis was clean. The Windows AOT smoke passed
+37 checks, including actual painted-grip snapping to the visible 275×232 playlist
+and release to 310×267. Aurora Pause/Stop, chroma Pause/Stop and buffering retained
+identical frame counters and framebuffer hashes while idle, including captures;
+Aurora resumed with fresh PCM. The 275×232 panel chrome was visually inspected.
+All four helper processes exited before cleanup, no cleanup errors were reported,
+and the ordinary Release executable was restored. Physical mouse drag and keyboard
+routing remain Joe's manual checks. No Rust/audio processing changes were needed.
+
 ## Joe's manual acceptance
 
 ```powershell
@@ -246,7 +261,8 @@ flutter test --concurrency=1
 ```
 
 1. Play music, open Vizualizációk; try aurora, chroma and texture lattice. Confirm
-   response by pausing/resuming; change EQ and stereo balance.
+   response by pausing/resuming; change EQ and stereo balance. Pause and Stop must
+   leave a static image; resuming must animate again.
 2. Drag the visualization's lower-right grip, switch 1x/2x, enter fullscreen from
    its button and F11, then press Escape without another click. Try Aurora too.
    Minimize/restore and Alt-Tab between CrossAmp and another app with EQ/playlist/
@@ -254,7 +270,21 @@ flutter test --concurrency=1
    Open preset settings and System Logs: the main skin must keep its original size.
    Choose settings again while Logs covers it; settings must come to the front.
    Drag/snap the panels, use Attach, then move main and confirm the group follows.
+   Resize near the playlist's width and height: each axis should snap within 12
+   window logical pixels, and release when dragged beyond that band in either
+   direction. The playlist and other resizable tool panels use the same rule.
 3. Add your own `.milk` folder with textures; exercise N/P/R/L/S, favorites-only
    and timed switching. Close/reopen the visualization while music continues.
 4. Close the main player; confirm no `crossamp_visualizer` process remains.
    Physical listening and visual taste remain manual acceptance gates.
+
+## Next effect collection
+
+The [projectM Cream of the Crop collection](https://github.com/projectM-visualizer/presets-cream-of-the-crop)
+and [En D collection](https://github.com/projectM-visualizer/presets-en-d) provide
+waveform/spectrum, particle/grid and tunnel/fractal candidates. These are research
+sources; no extra effects from them were bundled or auditioned in this polish.
+The next milestone can qualify 12 candidates and retain 6–8 effects using the
+exact CrossAmp projectM 4.1.7 build, real processed PCM, idle/fullscreen/resize
+behavior and measured performance. Track each source/author/commit, texture
+dependencies and redistribution permission before adding it to the starter pack.

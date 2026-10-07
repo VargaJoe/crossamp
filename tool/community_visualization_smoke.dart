@@ -72,6 +72,24 @@ Future<void> main(List<String> arguments) async {
     return result;
   }
 
+  Future<Map<String, dynamic>> frozen(String name) async {
+    await waitState((s) => s['audioActive'] == false && s['rms'] == 0);
+    await delay(500);
+    final before = await state();
+    await vis.command(6, path: p.join(root, '$name.bmp'));
+    await delay(1200);
+    final after = await state();
+    require(
+        after['frames'] == before['frames'] &&
+            after['hash'] == before['hash'] &&
+            after['rms'] == 0 &&
+            after['audioActive'] == false,
+        'Idle visualization advanced ($name): $before / $after');
+    require(await File(p.join(root, '$name.bmp')).length() > 54,
+        'Frozen framebuffer capture is missing ($name)');
+    return {'before': before, 'after': after};
+  }
+
   bool near(num actual, num expected, [double tolerance = 1]) =>
       (actual - expected).abs() <= tolerance;
 
@@ -258,6 +276,7 @@ Future<void> main(List<String> arguments) async {
     await delay(1800);
     final pause = await state();
     checks['pause'] = pause;
+    checks['pauseFrozen'] = await frozen('pause-frozen');
     require(tone['hash'] != pause['hash'],
         'Final framebuffer did not react to audio');
     await vis.command(6, path: p.join(root, 'pause.bmp'));
@@ -334,6 +353,27 @@ Future<void> main(List<String> arguments) async {
     require(near(dragged!['width'], 655) && near(dragged['height'], 485),
         'Rendered auxiliary grip did not resize the window');
     checks['auxiliaryGripResize'] = dragged;
+    final peer = await panelBounds('playlist');
+    final sticky = await visualization.invokeMethod<Map>('testResizeGesture', {
+      'dx': (peer['w'] as num).toDouble() + 4 - (dragged['width'] as num),
+      'dy': (peer['h'] as num).toDouble() + 4 - (dragged['height'] as num)
+    });
+    require(
+        near(sticky!['width'], peer['w']) && near(sticky['height'], peer['h']),
+        'Visualization grip did not snap to playlist dimensions: $peer / $sticky');
+    await viewport();
+    await capturePanel('visualization', 'visualization-playlist-size.png');
+    final released = await visualization
+        .invokeMethod<Map>('testResizeGesture', {'dx': 35.0, 'dy': 35.0});
+    require(
+        near(released!['width'], peer['w'] + 35) &&
+            near(released['height'], peer['h'] + 35),
+        'Sticky grip did not release beyond its tolerance: $released');
+    checks['stickyResize'] = {
+      'peer': peer,
+      'snapped': sticky,
+      'released': released
+    };
     await visualization
         .invokeMethod('testAuxiliaryBounds', {'width': 620.0, 'height': 460.0});
     await viewport();
@@ -371,6 +411,16 @@ Future<void> main(List<String> arguments) async {
     }
     checks['fullscreen'] = fullscreens;
     checks['escape'] = escapes;
+    await preset('stereo aurora');
+    await heard();
+    await model.pause();
+    checks['auroraPauseFrozen'] = await frozen('aurora-pause-frozen');
+    await model.play();
+    checks['auroraResume'] = await heard();
+    await model.stop();
+    checks['auroraStopFrozen'] = await frozen('aurora-stop-frozen');
+    await model.play();
+    await heard();
     await preset('audio chroma');
 
     // Large windows retain full output dimensions while projectM renders within
@@ -680,10 +730,12 @@ Future<void> main(List<String> arguments) async {
     await model.stop();
     await waitState((s) => s['rms'] == 0);
     checks['stopZeroPcm'] = true;
+    checks['stopFrozen'] = await frozen('stop-frozen');
     await model.addSource(MediaSource.remote('$http/stall'),
         mode: SourceAddMode.replaceAndPlay);
     await delay(1200);
     require((await state())['rms'] == 0, 'Buffering reused stale PCM');
+    checks['bufferingFrozen'] = await frozen('buffering-frozen');
     await model.stop();
     await model.addSource(MediaSource.remote('$http/disconnect'),
         mode: SourceAddMode.replaceAndPlay);

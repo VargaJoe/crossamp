@@ -93,6 +93,16 @@ void main() {
         reason: 'Expected asynchronous call not reached');
   }
 
+  test('restores a visualization matched to the narrow classic playlist',
+      () async {
+    await savedSettings({'width': 275, 'height': 232});
+    await service.initialize();
+    expect([service.width, service.height], [275, 232]);
+    await service.save();
+    final saved = await readSettings();
+    expect([saved['width'], saved['height']], [275, 232]);
+  });
+
   test('restores owned imports and allowed settings, rejects escaped paths',
       () async {
     final imported = await ownedPreset();
@@ -167,7 +177,7 @@ void main() {
     await service.initialize();
     expect(service.fps, 30);
     expect(service.interval, 30);
-    expect([service.width, service.height], [320, 4096]);
+    expect([service.width, service.height], [275, 4096]);
     expect(service.selected, 'bundled:Alpha.milk');
   });
 

@@ -61,13 +61,47 @@ class PlayerSession extends ChangeNotifier with WindowListener {
       (data['systemLogs'] as List? ?? [])
           .map((e) => Map<String, dynamic>.from(e as Map))
           .toList();
+  static Size minimumAuxiliarySize(String panel) =>
+      panel == 'visualization' ? const Size(275, 160) : const Size(400, 220);
   Size panelSize(String panel) {
     final size = _auxSizes[panel] ??
         (panel == 'visualization'
             ? Size(visualizations?.width.toDouble() ?? 640,
                 visualizations?.height.toDouble() ?? 420)
             : const Size(550, 460));
-    return Size(size.width.clamp(400, 4096), size.height.clamp(220, 4096));
+    final minimum = minimumAuxiliarySize(panel);
+    return Size(size.width.clamp(minimum.width, 4096),
+        size.height.clamp(minimum.height, 4096));
+  }
+
+  /// Snapshot actual visible peer geometry once at the start of a resize.
+  Future<List<Rect>> resizeTargets() async {
+    if (!isMain) {
+      final result = await WindowController.fromWindowId(rootId)
+          .invokeMethod('resizeTargets', {'kind': kind});
+      return (result as List)
+          .map((e) => _rect(Map<String, dynamic>.from(e as Map)))
+          .toList();
+    }
+    return _readResizeTargets(kind);
+  }
+
+  Future<List<Rect>> _readResizeTargets(String resizing) async {
+    final targets = <Rect>[];
+    if (resizing != 'main' && await windowManager.isVisible()) {
+      targets.add(await windowManager.getBounds());
+    }
+    for (final entry in panels.entries.toList()) {
+      if (entry.key == resizing ||
+          !_presentable.contains(entry.key) ||
+          !panelVisible(entry.key)) {
+        continue;
+      }
+      final bounds = Map<String, dynamic>.from(
+          await entry.value.invokeMethod('bounds') as Map);
+      if (bounds['visible'] == true) targets.add(_rect(bounds));
+    }
+    return targets;
   }
 
   Future<SourceAddMode?> Function()? onChooseAddMode;
@@ -106,6 +140,8 @@ class PlayerSession extends ChangeNotifier with WindowListener {
   Timer? _moveTimer, _resizeTimer;
   Offset? _playlistResizeOrigin, _playlistResizePendingPointer;
   Size? _playlistResizeInitialSize;
+  Rect? _playlistResizeBounds;
+  List<Rect> _playlistResizeTargets = const [];
   double _playlistResizeScale = 1;
   int _playlistResizeTicket = 0;
   Future<void>? _playlistResizeStarting,
@@ -428,6 +464,8 @@ class PlayerSession extends ChangeNotifier with WindowListener {
 
   Offset? _auxResizeOrigin, _auxResizePendingPointer;
   Size? _auxResizeInitial;
+  Rect? _auxResizeBounds;
+  List<Rect> _auxResizeTargets = const [];
   int _auxResizeTicket = 0, _auxGeometryDepth = 0;
   Future<void>? _auxResizeStarting, _auxResizeApplying, _auxResizeEnding;
   Future<void> _auxGeometryWrites = Future<void>.value();
@@ -466,9 +504,13 @@ class PlayerSession extends ChangeNotifier with WindowListener {
     final starting = _resizeAuxiliarySafely(() async {
       await previousApply;
       if (!_currentAuxiliaryResize(ticket)) return;
-      final initial = await windowManager.getSize();
+      final initial = await windowManager.getBounds();
       if (!_currentAuxiliaryResize(ticket)) return;
-      _auxResizeInitial = initial;
+      final targets = await resizeTargets();
+      if (!_currentAuxiliaryResize(ticket)) return;
+      _auxResizeInitial = initial.size;
+      _auxResizeBounds = initial;
+      _auxResizeTargets = targets;
       await _applyAuxiliaryResize();
     }());
     _auxResizeStarting = starting;
@@ -523,9 +565,12 @@ class PlayerSession extends ChangeNotifier with WindowListener {
         final delta = _auxResizePendingPointer! - _auxResizeOrigin!;
         _auxResizePendingPointer = null;
         final initial = _auxResizeInitial!;
-        await windowManager.setSize(Size(
-            (initial.width + delta.dx).clamp(400, 4096),
-            (initial.height + delta.dy).clamp(220, 4096)));
+        await windowManager.setSize(snapResizeTarget(
+            _auxResizeBounds!,
+            Size(initial.width + delta.dx, initial.height + delta.dy),
+            _auxResizeTargets,
+            minimum: minimumAuxiliarySize(kind),
+            maximum: const Size(4096, 4096)));
       }
     }();
     late final Future<void> completed;
@@ -702,7 +747,7 @@ class PlayerSession extends ChangeNotifier with WindowListener {
   Future<void> _resizeWindow() async {
     if (!desktop || _disposed || _closing) return;
     if (auxiliary) {
-      await windowManager.setMinimumSize(const Size(400, 220));
+      await windowManager.setMinimumSize(minimumAuxiliarySize(kind));
       await windowManager.setMaximumSize(const Size(4096, 4096));
       await windowManager.setSize(logicalSize);
       await windowManager.setResizable(true);
@@ -841,9 +886,13 @@ class PlayerSession extends ChangeNotifier with WindowListener {
         // A failed previous gesture must not cancel this new gesture.
       }
       if (_disposed || ticket != _playlistResizeTicket) return;
-      final initial = await windowManager.getSize();
+      final initial = await windowManager.getBounds();
       if (_disposed || ticket != _playlistResizeTicket) return;
-      _playlistResizeInitialSize = initial;
+      final targets = await resizeTargets();
+      if (_disposed || ticket != _playlistResizeTicket) return;
+      _playlistResizeInitialSize = initial.size;
+      _playlistResizeBounds = initial;
+      _playlistResizeTargets = targets;
       await _applyPlaylistResize();
     }());
     _playlistResizeStarting = starting;
@@ -916,8 +965,14 @@ class PlayerSession extends ChangeNotifier with WindowListener {
           _playlistResizePendingPointer != null) {
         final pointer = _playlistResizePendingPointer!;
         _playlistResizePendingPointer = null;
-        final size = playlistResizeTarget(_playlistResizeInitialSize!,
+        final requested = playlistResizeTarget(_playlistResizeInitialSize!,
             _playlistResizeOrigin!, pointer, _playlistResizeScale);
+        final size = snapResizeTarget(
+            _playlistResizeBounds!, requested, _playlistResizeTargets,
+            minimum: const Size(classicPanelWidth, classicPanelHeight) *
+                _playlistResizeScale,
+            maximum: const Size(maximumPlaylistWidth, maximumPlaylistHeight) *
+                _playlistResizeScale);
         // One native write in flight; new movement replaces the pending position.
         await windowManager.setSize(size);
       }
@@ -1163,7 +1218,8 @@ class PlayerSession extends ChangeNotifier with WindowListener {
           if (area != null) {
             final work = _rect(Map<String, dynamic>.from(area));
             final bounds = initialAuxiliaryBounds(main, panelSize(panel), work,
-                cascade: auxiliaryKinds.indexOf(panel));
+                cascade: auxiliaryKinds.indexOf(panel),
+                minimum: minimumAuxiliarySize(panel));
             _auxSizes[panel] = bounds.size;
             frames[panel] = bounds;
           }
@@ -1204,6 +1260,11 @@ class PlayerSession extends ChangeNotifier with WindowListener {
           'skinError': skinError,
           'visible': await windowManager.isVisible()
         };
+      case 'resizeTargets':
+        if (!isMain) throw StateError('Resize targets belong to main');
+        return (await _readResizeTargets(args['kind'] as String))
+            .map((r) => {'x': r.left, 'y': r.top, 'w': r.width, 'h': r.height})
+            .toList();
       case 'moved':
         await _acceptMoved(args['kind'] as String, _rect(args),
             snap: args['snap'] == true);
@@ -1432,9 +1493,10 @@ class PlayerSession extends ChangeNotifier with WindowListener {
         case 'auxiliarySize':
           final panel = args['panel'] as String;
           if (!auxiliaryKinds.contains(panel)) break;
+          final minimum = minimumAuxiliarySize(panel);
           _auxSizes[panel] = Size(
-              (args['width'] as num).toDouble().clamp(400, 4096),
-              (args['height'] as num).toDouble().clamp(220, 4096));
+              (args['width'] as num).toDouble().clamp(minimum.width, 4096),
+              (args['height'] as num).toDouble().clamp(minimum.height, 4096));
           if (panel == 'visualization') {
             visualizations!.width = _auxSizes[panel]!.width.round();
             visualizations!.height = _auxSizes[panel]!.height.round();

@@ -20,6 +20,7 @@ HWND surface = nullptr;
 RECT viewport{};
 Status status{};
 bool quit = false, fullscreen = false;
+bool previewPending = true;
 RECT saved{};
 int targetFps = 30;
 int exitCode = 0;
@@ -177,8 +178,17 @@ bool UpdateSurface(HWND candidate, int x, int y, int width, int height) {
     return false;
   }
   const auto previous = surface;
+  const RECT nextViewport =
+      candidate ? RECT{x, y, x + width, y + height} : RECT{};
+  const bool changed = surface != candidate ||
+                       viewport.left != nextViewport.left ||
+                       viewport.top != nextViewport.top ||
+                       viewport.right != nextViewport.right ||
+                       viewport.bottom != nextViewport.bottom;
   surface = candidate;
-  viewport = candidate ? RECT{x, y, x + width, y + height} : RECT{};
+  viewport = nextViewport;
+  if (changed)
+    previewPending = true;
   // Keep the latest panel rectangle while fullscreen. It is applied when the
   // same OpenGL window is reparented back into the panel.
   if (!window || fullscreen)
@@ -351,6 +361,7 @@ void Fullscreen(bool value) {
   }
   fullscreen = value;
   status.fullscreen = value;
+  previewPending = true;
 }
 LRESULT CALLBACK WindowProc(HWND hwnd, UINT message, WPARAM wparam,
                             LPARAM lparam) {
@@ -421,14 +432,35 @@ void Publish() {
     ReleaseMutex(mutex);
   }
 }
-void Capture(const std::wstring &path, int width, int height) {
+bool HashFrame(GLenum buffer) {
+  uint8_t pixels[64 * 64 * 4]{};
+  phase = L"frame hash readback";
+  glBindFramebuffer(GL_READ_FRAMEBUFFER, 0);
+  glReadBuffer(buffer);
+  glReadPixels(std::max(0, static_cast<int>(status.width) / 2 - 32),
+               std::max(0, static_cast<int>(status.height) / 2 - 32),
+               std::min(status.width, 64U), std::min(status.height, 64U),
+               GL_RGBA, GL_UNSIGNED_BYTE, pixels);
+  glReadBuffer(GL_BACK);
+  if (!CheckGl(L"frame hash readback"))
+    return false;
+  uint64_t hash = 1469598103934665603ULL;
+  for (auto pixel : pixels)
+    hash = (hash ^ pixel) * 1099511628211ULL;
+  status.hash = hash;
+  return true;
+}
+void Capture(const std::wstring &path, int width, int height, GLenum buffer) {
   if (width < 1 || height < 1 ||
       static_cast<uint64_t>(width) * height > 16777216) {
     Error(L"A képkocka mérete túl nagy.");
     return;
   }
   std::vector<uint8_t> pixels(static_cast<size_t>(width) * height * 4);
+  glBindFramebuffer(GL_READ_FRAMEBUFFER, 0);
+  glReadBuffer(buffer);
   glReadPixels(0, 0, width, height, 0x80E1, GL_UNSIGNED_BYTE, pixels.data());
+  glReadBuffer(GL_BACK);
   if (!CheckGl(L"capture readback"))
     return;
   BITMAPFILEHEADER file{};
@@ -643,11 +675,14 @@ int Run(HINSTANCE instance, Runtime &runtime) {
     auto renderWidth = status.renderWidth, renderHeight = status.renderHeight;
     status.alive = 1;
     ShowWindow(window, SW_HIDE);
-    uint64_t lastSerial = 0, fpsFrames = 0, lastAudioTick = 0;
+    uint64_t lastSerial = 0, fpsFrames = 0;
+    Pcm pcm{};
+    uint64_t updated = 0;
     auto fpsStart = std::chrono::steady_clock::now();
     auto hashTime = fpsStart;
     std::wstring capturePath;
     bool active = false;
+    bool previousAudioActive = false, previousVisible = false;
     // A process-local high-resolution wait avoids the default 15.6 ms timer
     // rounding without spinning or changing the system-wide timer resolution.
     runtime.frameTimer =
@@ -661,14 +696,15 @@ int Run(HINSTANCE instance, Runtime &runtime) {
         DispatchMessageW(&message);
       }
       Command command{};
-      Pcm pcm{};
-      uint64_t updated = 0;
       HWND nextSurface = surface;
       int nextX = viewport.left, nextY = viewport.top;
       int nextWidth = viewport.right - viewport.left;
       int nextHeight = viewport.bottom - viewport.top;
       auto nextSurfaceRevision = surfaceRevision;
       if (Lock()) {
+        // Retain the last complete mailbox snapshot when the producer holds the
+        // mutex. Its timestamp still expires normally; lock contention alone
+        // must not manufacture a pause and a quiet frame.
         pcm = shared->pcm;
         updated = shared->updated;
         nextSurfaceRevision = shared->surfaceRevision;
@@ -753,6 +789,7 @@ int Run(HINSTANCE instance, Runtime &runtime) {
             else {
               wcsncpy_s(status.preset, command.path, _TRUNCATE);
               status.error[0] = 0;
+              previewPending = true;
               SetWindowTextW(window,
                              (L"CrossAmp · " + path.stem().wstring() +
                               L" | F: teljes képernyő · N/P: preset · R/L/S")
@@ -764,38 +801,46 @@ int Run(HINSTANCE instance, Runtime &runtime) {
       if (quit)
         break;
       phase = L"client size";
+      const auto previousWidth = status.width, previousHeight = status.height;
       UpdateSize();
-      status.audioActive =
-          pcm.playing && pcm.count && GetTickCount64() - updated <= 100;
+      if (previousWidth != status.width || previousHeight != status.height)
+        previewPending = true;
+      const auto audioNow = GetTickCount64();
+      status.audioActive = pcm.playing && pcm.abi == kAbi && pcm.count &&
+                           pcm.count <= 1024 && updated &&
+                           audioNow - updated <= 100;
       status.visible = active && IsWindowVisible(window) && !IsIconic(window) &&
                        !IsIconic(owner);
+      if ((previousAudioActive && !status.audioActive) ||
+          (status.visible && !previousVisible))
+        previewPending = true;
+      previousAudioActive = status.audioActive != 0;
+      previousVisible = status.visible != 0;
+      if (!status.audioActive)
+        status.rms = 0;
       if (quit)
         break;
-      if (status.visible) {
+      if (status.visible && (status.audioActive || previewPending)) {
+        const bool forceHash = previewPending;
         phase = L"PCM delivery";
-        // Never replay an old mailbox frame. Pause/Stop/buffering get real zero
-        // PCM.
-        bool fresh = pcm.playing && pcm.abi == kAbi && pcm.count <= 1024 &&
-                     GetTickCount64() - updated <= 100 &&
-                     pcm.serial != lastSerial;
-        if (fresh && pcm.count) {
+        // Never replay an old mailbox frame. Pause/Stop/buffering deliver one
+        // quiet frame, then leave the displayed image and projectM frozen.
+        if (status.audioActive && pcm.serial != lastSerial) {
           unsigned count = std::min(pcm.count, projectm_pcm_get_max_samples());
           projectm_pcm_add_float(engine, pcm.samples + (pcm.count - count) * 2,
                                  count, PROJECTM_STEREO);
           lastSerial = pcm.serial;
-          lastAudioTick = GetTickCount64();
           status.pcmFrames += count;
           status.rate = pcm.rate;
           double sum = 0;
           for (unsigned i = 0; i < pcm.count * 2; ++i)
             sum += static_cast<double>(pcm.samples[i]) * pcm.samples[i];
           status.rms = std::sqrt(sum / (pcm.count * 2));
-        } else if (!pcm.playing || !pcm.count ||
-                   GetTickCount64() - updated > 100) {
-          float silence[1152]{};
-          projectm_pcm_add_float(
-              engine, silence, projectm_pcm_get_max_samples(), PROJECTM_STEREO);
-          status.rms = 0;
+        } else if (!status.audioActive) {
+          const auto count = projectm_pcm_get_max_samples();
+          std::vector<float> silence(static_cast<size_t>(count) * 2, 0);
+          projectm_pcm_add_float(engine, silence.data(), count,
+                                 PROJECTM_STEREO);
         }
         if (renderWidth != status.renderWidth ||
             renderHeight != status.renderHeight) {
@@ -814,29 +859,18 @@ int Run(HINSTANCE instance, Runtime &runtime) {
         projectm_opengl_render_frame(engine);
         if (!CheckGl(L"projectM frame") || !runtime.presentation.Present())
           break;
-        // Read the presented physical backbuffer, including any upscale.
-        glBindFramebuffer(GL_READ_FRAMEBUFFER, 0);
-        glReadBuffer(GL_BACK);
-        if (frameStart - hashTime > std::chrono::milliseconds(250) ||
+        // Quiet and preview frames must publish their actual hash even inside
+        // the normal readback throttle: there may be no subsequent frame.
+        if (forceHash ||
+            frameStart - hashTime > std::chrono::milliseconds(250) ||
             !capturePath.empty()) {
-          uint8_t pixels[64 * 64 * 4]{};
-          phase = L"frame hash readback";
-          glReadPixels(std::max(0, static_cast<int>(status.width) / 2 - 32),
-                       std::max(0, static_cast<int>(status.height) / 2 - 32),
-                       std::min(status.width, 64U),
-                       std::min(status.height, 64U), GL_RGBA, GL_UNSIGNED_BYTE,
-                       pixels);
-          if (!CheckGl(L"frame hash readback"))
+          if (!HashFrame(GL_BACK))
             break;
-          uint64_t hash = 1469598103934665603ULL;
-          for (auto pixel : pixels)
-            hash = (hash ^ pixel) * 1099511628211ULL;
-          status.hash = hash;
           hashTime = frameStart;
         }
         if (!capturePath.empty()) {
           phase = L"frame capture";
-          Capture(capturePath, status.width, status.height);
+          Capture(capturePath, status.width, status.height, GL_BACK);
           capturePath.clear();
         }
         if (quit)
@@ -844,8 +878,20 @@ int Run(HINSTANCE instance, Runtime &runtime) {
         phase = L"presentation swap";
         if (!Win32Result(SwapBuffers(dc) != FALSE, L"presentation swap"))
           break;
+        previewPending = false;
         ++status.frames;
         ++fpsFrames;
+      } else if (status.visible && !capturePath.empty()) {
+        // With no swap since the last frame, GL_FRONT is the displayed image.
+        // Capturing an idle visualizer must not advance the preset's animation.
+        if (!HashFrame(GL_FRONT))
+          break;
+        hashTime = frameStart;
+        phase = L"frame capture";
+        Capture(capturePath, status.width, status.height, GL_FRONT);
+        capturePath.clear();
+        if (quit)
+          break;
       }
       auto elapsed =
           std::chrono::duration<double>(frameStart - fpsStart).count();
@@ -855,12 +901,10 @@ int Run(HINSTANCE instance, Runtime &runtime) {
         fpsStart = frameStart;
       }
       Publish();
-      const auto period = std::chrono::microseconds(
-          status.visible
-              ? (pcm.playing && GetTickCount64() - lastAudioTick < 500
-                     ? (1000000 + targetFps - 1) / targetFps
-                     : 200000)
-              : 100000);
+      const auto period =
+          std::chrono::microseconds(status.visible && status.audioActive
+                                        ? (1000000 + targetFps - 1) / targetFps
+                                        : 100000);
       phase = L"frame pacing";
       Pace(runtime.frameTimer, frameStart + period);
     }
