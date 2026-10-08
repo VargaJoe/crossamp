@@ -47,7 +47,7 @@ whole document before the caller receives items. Empty ordinary M3U and PLS
 with zero entries are valid; the caller decides whether an empty import replaces
 its queue. Optional vendor comments and PLS metadata are ignored.
 
-Fixtures under `test/fixtures/playlists` cover Joe's Hungarian titles, mixed
+Fixtures under `test/fixtures/playlists` cover Hungarian titles, mixed
 local/HTTP/live entries, out-of-order PLS keys and an HLS manifest. The legacy
 fixture is genuinely Windows-1250 encoded. Run:
 

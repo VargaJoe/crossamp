@@ -1,7 +1,7 @@
 # Classic workflow and Winamp compatibility
 
-Joe's October 3 feedback expands the remote playback milestone to playlist
-document interoperability and classic desktop usability. All changes run in the
+The remote playback follow-up adds playlist document interoperability and
+classic desktop usability. All changes run in the
 canonical checkout and retain one Rust audio owner and one Flutter queue owner.
 
 ## Playlist interaction
@@ -99,7 +99,7 @@ Winamp's help documents balance, playlist selection, M3U/M3U8/PLS saves, global
 hotkeys, ReplayGain, library/history/bookmarks, tagging, podcasts, CD functions
 and visualization presets. [Official desktop help](https://support.winamp.com/winamp-desktop-player-for-windows).
 
-The community visualizations Joe remembers include **AVS** and **MilkDrop**.
+The classic community visualization formats include **AVS** and **MilkDrop**.
 MilkDrop uses editable presets; the author's original implementation/source is
 documented at [Geisswerks](https://www.geisswerks.com/about_milkdrop.html).
 [AVS upstream](https://github.com/grandchild/vis_avs) distinguishes its rendering
@@ -120,7 +120,7 @@ Recommended next slices, based on CrossAmp's current gaps:
 | 2 | Detailed file information, tag editing, sorting | Better organization without a full library database |
 | 2 | Dedicated visualization window with projectM presets | Community visuals while retaining the same audio owner |
 | 3 | Media library/smart views, podcasts, modern skins | Larger independently scoped features |
-| 3 | Video, CD rip/burn, transcoding and device sync | Legacy parity only if Joe needs it |
+| 3 | Video, CD rip/burn, transcoding and device sync | Legacy parity only if required |
 
 Account-based services and untrusted Winamp DLL loading are not implemented by
 this slice. Native Winamp itself is not used as an automated oracle: fixture
@@ -147,7 +147,7 @@ created as the dialog opened, then both restored. The runner rebuilds the ordina
 Release app afterward and resets only its dedicated test preferences on each run.
 Strict diff review, changed-source secret-pattern checks, documentation links and
 PowerShell syntax passed. Physical listening, real Alt+Tab and an actual Winamp
-application roundtrip remain Joe's manual acceptance checks.
+application roundtrip remain manual acceptance checks.
 
 Source-display correction on 2026-10-04: **192 Flutter tests passed**, analysis
 remained clean and the normal Windows Release build passed. New rendered-pixel
@@ -174,7 +174,7 @@ center and four edges, including the local `base-2.91.wsz` fixture. Synthetic an
 built-in cases always run; local WSZ cases skip if that ignored sample is absent.
 There are no Rust changes in this follow-up, so the prior Rust/network
 qualification above remains the native baseline. Framework-injected mouse
-events do not replace Joe's physical drag/listening/Alt+Tab acceptance checks.
+events do not replace physical drag/listening/Alt+Tab acceptance checks.
 
 ```powershell
 flutter test --no-pub
@@ -193,7 +193,7 @@ The strict native lint run uses the established baseline allowances:
 cargo clippy --locked --manifest-path native/Cargo.toml -p rust_lib_cross_amp --all-targets -- -A unexpected_cfgs -A clippy::empty_line_after_doc_comments -A clippy::iter_skip_next -A clippy::manual_is_multiple_of -A clippy::field_reassign_with_default -A clippy::assertions_on_constants -D warnings
 ```
 
-Joe: add three songs; click a row, use arrows/Shift/Ctrl+A, then Delete; verify
+Add three songs; click a row, use arrows/Shift/Ctrl+A, then Delete; verify
 only selected rows disappear. Resize playlist from its corner, shade/unshade,
 restart and verify size. Switch to another application and back; EQ/playlist
 should return together. Try a bad URL: open full error details, close or wait
@@ -202,7 +202,7 @@ stereo headphones and double-click center; check source indicators on mono and
 stereo tracks. Save M3U8/PLS, load into Winamp, save there and reload into CrossAmp;
 include accented titles, a relative path, a live URL and a repeated song.
 
-Focused regression smoke for Joe:
+Focused regression smoke:
 
 1. Load a Winamp skin, drag the playlist bottom-right corner wider/taller and
    smaller at 1x and 2x, then restart. Verify the chosen expanded size returns.

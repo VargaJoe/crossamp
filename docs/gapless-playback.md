@@ -31,7 +31,7 @@ Visualizer regression: six skins and inspected screenshots passed. Final spectru
 
 Two earlier gapless runs measured 1.0673% / 1.2354%; an isolated same-host `27f6e85` develop run measured 0.1954%, with substantially different off-phase CPU costs. These runs pass the existing 3% smoke guard, but **do not establish CPU non-regression or reaffirm Story07's original <1% CPU target**. The known redundant FFT work is fixed; broader process/UI CPU variability remains an explicit validation limitation, not a claim of equivalent performance. Baseline artifacts are retained locally under `build/visualizer-baseline/build/recovery-validation/`.
 
-The historical review found no blocking functional issue for the documented Windows technical gapless baseline. Its merge recommendation covered only that baseline. Joe chose to keep the fix and implement the transition modes on this branch. Current feature readiness and evidence are tracked in [playback transitions](playback-transitions.md); merge and main promotion remain manual.
+The historical review found no blocking functional issue for the documented Windows technical gapless baseline. Its merge recommendation covered only that baseline. The follow-up retained the fix and implemented the transition modes on this branch. Current feature readiness and evidence are tracked in [playback transitions](playback-transitions.md); merge and main promotion remain manual.
 
 The native `gapless_boundary_measurement` compares Original-mode continuous output with individually decoded and resampled reference PCM. Player-inserted silence is measured separately from samples already present in decoded files. Original retains source silence and performs no crossfade; mixing modes have their own numerical and Release tests. No mode infers missing encoder padding metadata.
 
@@ -54,7 +54,7 @@ Native PCM measurement without a physical device:
 cargo test --release --locked --manifest-path native/Cargo.toml -p rust_lib_cross_amp gapless_boundary_measurement -- --nocapture
 ```
 
-## Joe's manual smoke
+## Manual smoke
 
 1. Select **Player menu → Transition between tracks → Original**, then open consecutive tracks from a gapless album and listen across a boundary; check the title, selection and time restart together. Original must be selected explicitly because a missing preference now defaults to Crossfade at 5 seconds.
 2. Toggle repeat and shuffle; try previous/next. Reorder or remove the upcoming track shortly before a boundary.

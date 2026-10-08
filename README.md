@@ -25,6 +25,10 @@ Windows is the validation target for this milestone. Linux runner support is imp
 
 ## Build
 
+Run the build and validation commands in this documentation from the CrossAmp
+workspace root. Keep command-line tools on PATH; the community smoke runner also
+accepts explicit executable paths through `-Flutter`, `-Python` and `-OpenSsl`.
+
 Validated toolchain: Flutter 3.32.1 / Dart 3.8.1, Rust 1.96.0, Visual Studio C++ desktop tools. Generated Flutter Rust Bridge bindings are included (version 2.12.0).
 
 ```powershell
@@ -64,7 +68,7 @@ This checks analysis, Flutter unit/widget tests and Rust workspace tests, stoppi
 - `native/audio_engine/src/player.rs`: streaming playback and equalizer.
 - `native/skin_engine/src/parser.rs`: bounded WSZ archive decoding.
 
-The roadmap and each story distinguish implemented behavior from remaining acceptance work; recovery and spectrum handoffs hold validation evidence. PRs target `develop`; Joe promotes `main` manually after validation.
+The roadmap and each story distinguish implemented behavior from remaining acceptance work; recovery and spectrum handoffs hold validation evidence. PRs target `develop`; the maintainer promotes `main` manually after validation.
 
 ## Android status
 

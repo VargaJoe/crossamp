@@ -10,7 +10,7 @@
 ## User Story
 > As a user, I want gapless playback between tracks and a 10-band equalizer so that my listening experience is smooth and customizable.
 
-**Clarified requirement:** Joe means radio-style continuous listening: remove leading/trailing source silence and overlap adjacent songs, including authored fades. The implemented choices are Original, Crossfade and Beat-synced crossfade. Avoiding a player-added buffering gap remains the baseline in each mode. The [playback transitions handoff](../playback-transitions.md) is the canonical implementation and validation record; the [radio mix plan](../radio-mix-playback-plan.md) retains design history and broader acceptance targets.
+**Clarified requirement:** Radio-style continuous listening is required: remove leading/trailing source silence and overlap adjacent songs, including authored fades. The implemented choices are Original, Crossfade and Beat-synced crossfade. Avoiding a player-added buffering gap remains the baseline in each mode. The [playback transitions handoff](../playback-transitions.md) is the canonical implementation and validation record; the [radio mix plan](../radio-mix-playback-plan.md) retains design history and broader acceptance targets.
 
 ---
 

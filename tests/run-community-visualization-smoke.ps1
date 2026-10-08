@@ -38,17 +38,14 @@ foreach ($name in @('CROSSAMP_CA_FILE', 'CROSSAMP_STATE_DIR')) {
     $previousEnvironment[$name] = [Environment]::GetEnvironmentVariable($name, 'Process')
 }
 
-function Resolve-Tool([string]$Requested, [string]$Name, [string[]]$Fallbacks = @()) {
+function Resolve-Tool([string]$Requested, [string]$Name) {
     if ($Requested) {
         if (-not (Test-Path -LiteralPath $Requested -PathType Leaf)) { throw "Tool not found: $Requested" }
         return [IO.Path]::GetFullPath($Requested)
     }
     $command = Get-Command $Name -ErrorAction SilentlyContinue
     if ($command) { return $command.Source }
-    foreach ($candidate in $Fallbacks) {
-        if (Test-Path -LiteralPath $candidate -PathType Leaf) { return $candidate }
-    }
-    throw "Required tool not found: $Name"
+    throw "Required tool not found: $Name. Add it to PATH or pass its executable path with the corresponding tool parameter."
 }
 
 function Invoke-Logged([string]$Executable, [string[]]$Arguments, [string]$Log) {
@@ -270,9 +267,9 @@ function Start-Fixture([int]$Port, [string]$FixtureRoot, [switch]$Tls) {
 Push-Location $repo
 try {
     Assert-ReleaseAvailable
-    $Flutter = Resolve-Tool $Flutter 'flutter' @('C:/Users/varga/dev/flutter/bin/flutter.bat')
+    $Flutter = Resolve-Tool $Flutter 'flutter'
     $Python = Resolve-Tool $Python 'python.exe'
-    $OpenSsl = Resolve-Tool $OpenSsl 'openssl.exe' @('C:/Portable/apps/PortableGit/usr/bin/openssl.exe', 'C:/Program Files/Git/usr/bin/openssl.exe')
+    $OpenSsl = Resolve-Tool $OpenSsl 'openssl.exe'
     if (-not (Test-Path -LiteralPath $ffmpeg)) { throw 'Run tests/setup-remote-backend.ps1 before this smoke test' }
     if (-not (Test-Path -LiteralPath (Join-Path $repo 'tool/community_visualization_smoke.dart'))) { throw 'Community visualization harness is not ready' }
     foreach ($port in @(18785, 18786)) {

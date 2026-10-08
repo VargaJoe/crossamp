@@ -8,12 +8,15 @@ Windows audio/render path. No external preset or texture is tracked or bundled.
 
 ## Reproduce
 
+Run these commands from the CrossAmp workspace root with Flutter, Python and
+OpenSSL on PATH. If a tool is outside PATH, pass its executable path with
+`-Flutter`, `-Python` or `-OpenSsl` to the smoke runner.
+
 ```powershell
-cd D:\dev\gitjoe\crossamp
 .\tests\setup-user-preset-examples.ps1
 flutter analyze
 flutter test
-.\tests\run-community-visualization-smoke.ps1 -Flutter C:\Users\varga\dev\flutter\bin\flutter.bat -TimeoutSeconds 360
+.\tests\run-community-visualization-smoke.ps1 -TimeoutSeconds 360
 ```
 
 The example setup fetches six unchanged `.milk` files and one JPEG from pinned
@@ -68,9 +71,8 @@ qualifies these files on this DLL/GPU, not every file in either collection.
 
 Clean `flutter analyze`; **338 Flutter tests passed**. The full Windows AOT
 smoke passed **40 initial checks** and the separate actual-process restart passed.
-The two application PIDs were 27956 and 12732; all five owned renderer PIDs
-(30472, 38740, 43944, 48076, 51236) exited before cleanup. No cleanup errors;
-ordinary Release restoration succeeded. Backend `-CheckOnly` independently
+Both application processes and all five owned renderer processes exited before
+cleanup. No cleanup errors; ordinary Release restoration succeeded. Backend `-CheckOnly` independently
 confirmed the exact version/revision above.
 
 The first external example uses the production file-import action; the other

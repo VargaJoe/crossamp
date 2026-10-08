@@ -117,9 +117,9 @@ A new native visualization regression produces nonzero bands at source 530 ms af
 
 The final actual Windows Release radio probe passes all six mode runs without fallback on the reliable rhythm fixture, overlap pause/seek/stop, repeat fallback, checked menus, auxiliary preferences and EQ/spectrum. Auto follows the two quiet endings at **5,094 / 6,084 ms** while retaining the interior pause; shutdown is **30 ms**. Output is muted; this verifies the device/bridge path, not physical listening.
 
-The final Original-mode WAV/FLAC/MP3/OGG measurement again reports zero player-added samples. The actual gapless Release test passes sequence, queue edits/removal, shuffle/repeat, next/previous, pause/seek/stop and EQ/spectrum. Three EQ/playlist open-hide-reopen runs pass with 17/10/16 ms shutdown. The normal Release executable is restored in the sole checkout, `D:/dev/gitjoe/crossamp`.
+The final Original-mode WAV/FLAC/MP3/OGG measurement again reports zero player-added samples. The actual gapless Release test passes sequence, queue edits/removal, shuffle/repeat, next/previous, pause/seek/stop and EQ/spectrum. Three EQ/playlist open-hide-reopen runs pass with 17/10/16 ms shutdown. The normal Release executable is restored in the CrossAmp workspace.
 
-Review recommendation: **ready to merge PR #7 into develop**; no blocking code finding remains after the fixes and verification. Joe performs the merge. This is distinct from physical-listening/release qualification and the unfinished named-EQ-preset scope.
+Review recommendation: **ready to merge PR #7 into develop**; no blocking code finding remains after the fixes and verification. The maintainer performs the merge. This is distinct from physical-listening/release qualification and the unfinished named-EQ-preset scope.
 
 Logs: `build/recovery-validation/pr-review-tests.log`, `pr-review-dsp-release.log`, `pr-review-radio-release.log`, `pr-review-gapless-release.log` and `pr-review-panels-release.log`.
 ## Code map

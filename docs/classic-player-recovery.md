@@ -16,10 +16,14 @@ A helyi MP3/FLAC/WAV/OGG Vorbis fájlok megnyithatók és könyvtárból hozzáa
 
 ## Ellenőrző parancsok
 
+Futtasd a parancsokat a CrossAmp workspace gyökeréből. A tesztutak az aktuális könyvtárból származnak.
+
 ```powershell
 .\tests\run-tests.ps1
 cargo test --manifest-path native/Cargo.toml -p rust_lib_cross_amp native_device_load_seek_stop_and_eof_round_trip -- --ignored
-flutter drive --driver=test_driver/integration_test.dart --target=integration_test/skin_validation_test.dart -d windows --no-pub --dart-define=CROSSAMP_TEST=true --dart-define=CROSSAMP_AUDIT_ROOT=D:/dev/gitjoe/crossamp --dart-define=CROSSAMP_TEST_SUPPORT=D:/dev/gitjoe/crossamp/build/recovery-test-state
+$workspaceRoot = (Get-Location).Path
+$testSupport = Join-Path $workspaceRoot 'build/recovery-test-state'
+flutter drive --driver=test_driver/integration_test.dart --target=integration_test/skin_validation_test.dart -d windows --no-pub --dart-define=CROSSAMP_TEST=true "--dart-define=CROSSAMP_AUDIT_ROOT=$workspaceRoot" "--dart-define=CROSSAMP_TEST_SUPPORT=$testSupport"
 flutter build windows --release
 ```
 
@@ -27,7 +31,7 @@ Az integrációs teszt a `sample` könyvtár hat helyi WSZ fájlját használja,
 
 Képek és jelentések: `build/recovery-validation/`. A tesztek után a normál alkalmazást újra kell buildelni, mert a drive tesztfelületre építi ugyanazt a debug EXE-t. A teljes Release könyvtár szükséges a futtatáshoz.
 
-## Joe manuális próbája
+## Manuális próba
 
 1. Indítsd a `build/windows/x64/runner/Release/cross_amp.exe` fájlt.
 2. Jobb klikk → Load skin (vagy Ctrl+K): válassz egy WSZ-t. Nézd meg a gombokat, számokat, EQ-t és playlistet, majd válts másik skinre.
@@ -54,7 +58,7 @@ A vizuális mintaképek és a lejátszás automatizált ellenőrzése elkészül
 
 ## Release regresszió javítása
 
-Joe visszajelzése alapján külön AOT/Release próbát adtunk hozzá. A korábbi debug E2E nem igazolta a Release gyermekablakok indulását: az isolate a natív plugin regisztrálása előtt hívhatta a getWindowDefinition metódust. Most a MissingPluginException esetén korlátos újrapróbálás várja meg a regisztrálást; más hibákat nem nyel el.
+A manuális visszajelzés alapján külön AOT/Release próbát adtunk hozzá. A korábbi debug E2E nem igazolta a Release gyermekablakok indulását: az isolate a natív plugin regisztrálása előtt hívhatta a getWindowDefinition metódust. Most a MissingPluginException esetén korlátos újrapróbálás várja meg a regisztrálást; más hibákat nem nyel el.
 
 A főablak bezárása nem vár a gyermekablakok Dart-csatornáira. Az audio megállítása és a beállítások mentése legfeljebb két másodpercet kap. Windows alatt a natív runner ezután lezárja a saját folyamatát, kihagyva a több Flutter-engine 6–7 másodpercig akadó destruktorait. A mentés és a hang leállítása ezt megelőzi; a folyamat erőforrásait a Windows felszabadítja. A panelek saját X gombja továbbra is csak elrejti az adott panelt.
 

@@ -237,10 +237,13 @@ removed the helper. These are short measurements, not sustained playback benchma
 The host now retains its last complete status on a missed bounded IPC lock instead
 of inventing a zero/reset snapshot, and never replays a cached navigation event.
 
+Run from the CrossAmp workspace root with Flutter, Python and OpenSSL on PATH.
+For tools outside PATH, pass `-Flutter`, `-Python` or `-OpenSsl` to the runner.
+
 ```powershell
 flutter analyze
 flutter test --concurrency=1
-.\tests\run-community-visualization-smoke.ps1 -Flutter C:\Users\varga\dev\flutter\bin\flutter.bat -TimeoutSeconds 300
+.\tests\run-community-visualization-smoke.ps1 -TimeoutSeconds 300
 ```
 
 ## Accepted-window polish validation — 2026-10-07
@@ -252,9 +255,9 @@ identical frame counters and framebuffer hashes while idle, including captures;
 Aurora resumed with fresh PCM. The 275×232 panel chrome was visually inspected.
 All four helper processes exited before cleanup, no cleanup errors were reported,
 and the ordinary Release executable was restored. Physical mouse drag and keyboard
-routing remain Joe's manual checks. No Rust/audio processing changes were needed.
+routing remain manual checks. No Rust/audio processing changes were needed.
 
-## Joe's manual acceptance
+## Manual acceptance
 
 ```powershell
 .\build\windows\x64\runner\Release\cross_amp.exe

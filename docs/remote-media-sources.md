@@ -1,6 +1,6 @@
 # Remote media sources
 
-Windows source playback adds `LocalFile`, `HttpMedia` and `LiveStream` to one editable playback queue. The player's **Open media** button first offers **Open audio files**, **Add music folder**, **Open playlist**, or **Stream hozzáadása / Add stream…**; the player menu provides the same actions. An empty queue's Play button also offers this source chooser. The queue's ADD menu provides the stream action too. Choose HTTP media for finite files and Live radio / HLS for a station or live playlist. The Windows file dialog's `Files (*.mp3, *.flac, *.wav, *.ogg)` dropdown filters local formats; enter URLs in CrossAmp's Add stream dialog. `icy://` input is normalized to HTTP; ICY metadata is removed by the decoder, not played as audio. Existing queue session restoration understands both typed sources and legacy local paths; the initial remote slice excluded playlist documents. Joe explicitly added Winamp M3U/M3U8/PLS import/export on October 3; see [classic workflow](classic-workflow.md) and [playlist formats](playlist-formats.md). Account/provider integration remains deferred.
+Windows source playback adds `LocalFile`, `HttpMedia` and `LiveStream` to one editable playback queue. The player's **Open media** button first offers **Open audio files**, **Add music folder**, **Open playlist**, or **Stream hozzáadása / Add stream…**; the player menu provides the same actions. An empty queue's Play button also offers this source chooser. The queue's ADD menu provides the stream action too. Choose HTTP media for finite files and Live radio / HLS for a station or live playlist. The Windows file dialog's `Files (*.mp3, *.flac, *.wav, *.ogg)` dropdown filters local formats; enter URLs in CrossAmp's Add stream dialog. `icy://` input is normalized to HTTP; ICY metadata is removed by the decoder, not played as audio. Existing queue session restoration understands both typed sources and legacy local paths; the initial remote slice excluded playlist documents. The playlist milestone added Winamp M3U/M3U8/PLS import/export; see [classic workflow](classic-workflow.md) and [playlist formats](playlist-formats.md). Account/provider integration remains deferred.
 
 ## Architecture decision
 
@@ -48,7 +48,7 @@ These rows describe actual fixture decoding and source control, not a claim abou
 | HTTP→HTTPS redirect; nested HTTPS HLS segment | Trusted certificate plays, untrusted certificate rejected | Recoverable error for invalid trust | Every request verified |
 | 404, disconnect, stalled body, forbidden nested file URL | Terminal errors, timeout, cancellation | UI stays responsive; Next usable | No busy retry |
 
-Other codecs/containers, adaptive multi-rendition HLS, encrypted HLS, DRM, authenticated services and long-duration public-station reliability are not qualified by this matrix. Public music listening remains Joe's acceptance check; automated device runs are muted. ICY station-title display is not added; the UI uses a safe source title.
+Other codecs/containers, adaptive multi-rendition HLS, encrypted HLS, DRM, authenticated services and long-duration public-station reliability are not qualified by this matrix. Public music listening remains a manual acceptance check; automated device runs are muted. ICY station-title display is not added; the UI uses a safe source title.
 
 ## Reproduce validation
 
@@ -77,7 +77,7 @@ The fixture runner generates deterministic sine audio and real MP3/FLAC/Vorbis/A
 
 For the real Flutter AOT/bridge/device path, start the fixture server below and run `./tests/run-remote-release-smoke.ps1` in another terminal. The smoke mutes output and restores the ordinary Release application afterward. It checks remote PCM in EQ/spectrum, seek, live pause/play/navigation/stop, stalled Stop, failed URL and progression into live HLS.
 
-## Joe's manual smoke
+## Manual smoke
 
 ```powershell
 python tests/remote_fixture_server.py --ffmpeg vendor/ffmpeg/ffmpeg.exe
