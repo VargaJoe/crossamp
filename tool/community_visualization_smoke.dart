@@ -120,6 +120,8 @@ Future<void> main(List<String> arguments) async {
         s['visible'] == true && s['audioActive'] == false && s['rms'] == 0);
     await delay(500);
     final before = await state();
+    require(before['surfaceClipsChildren'] == true,
+        'Flutter host can overwrite the native child ($name): $before');
     final file = File(p.join(root, '$name.bmp'));
     if (await file.exists()) await file.delete();
     await vis.command(6, path: file.path);
@@ -129,6 +131,7 @@ Future<void> main(List<String> arguments) async {
       after = await state();
       require(
           after['visible'] == true &&
+              after['surfaceClipsChildren'] == true &&
               after['rms'] == 0 &&
               after['audioActive'] == false &&
               after['pcmFrames'] == before['pcmFrames'],
@@ -295,6 +298,8 @@ Future<void> main(List<String> arguments) async {
         s['outerWidth'] == expectedWidth &&
         s['outerHeight'] == expectedHeight &&
         s['error'] == '');
+    require(renderer['surfaceClipsChildren'] == true,
+        'Embedded viewport is not protected from Flutter repaint: $renderer');
     return {
       'bounds': bounds,
       'scale': session.scale,

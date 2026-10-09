@@ -456,3 +456,23 @@ also close each window with its X and reopen the menu to check its state. Select
 Play restores music response. Minimize/restore and hide/reopen the visualization.
 Physical native-popup painting, mouse focus and subjective flicker assessment
 remain manual checks.
+
+## Embedded presentation
+
+The Flutter surface hosting projectM excludes native children from its paint
+region (`WS_CLIPCHILDREN`). Without this flag, UI snapshot updates could paint
+the black backing over a valid visualization between swaps, including at zero
+audio input. The native frame itself remained intact. Parent clipping preserves
+continuous zero-input rendering without changing preset equations or adding
+audio noise. Native viewport smoke checks verify the actual host window flag.
+
+The live embedded `CrossAmp - texture lattice` comparison recorded 10 completely
+black frames in 90 display samples before parent clipping and none in the next
+90 with clipping enabled. Its 36 independent native back-buffer captures were
+nonblack with zero PCM throughout. The updated Windows AOT run passed all 45
+initial and 7 restart checks, including parent clipping during inactive rendering
+and after viewport/fullscreen changes; all 375 Flutter tests and analysis passed.
+
+Manual: select `CrossAmp - texture lattice`, stop playback and watch the embedded
+panel for several seconds. It should show a stable grid without black flashes.
+Repeat after resizing, fullscreen/return, and hiding/reopening the panel.

@@ -138,6 +138,16 @@ bool VisualizationHost::Bind(HWND surface, int x, int y, int width,
   if (!IsWindow(surface) || pid != GetCurrentProcessId() || width < 1 ||
       height < 1 || width > 8192 || height > 8192 || x < 0 || y < 0)
     return false;
+  // Flutter repaints the black panel backing when its snapshot changes. Exclude
+  // the native child from that paint, or it overwrites a valid projectM frame
+  // until the next swap. Clipping on the child alone cannot protect it.
+  const LONG_PTR style = GetWindowLongPtr(surface, GWL_STYLE);
+  if (!(style & WS_CLIPCHILDREN)) {
+    SetLastError(ERROR_SUCCESS);
+    if (!SetWindowLongPtr(surface, GWL_STYLE, style | WS_CLIPCHILDREN) &&
+        GetLastError() != ERROR_SUCCESS)
+      return false;
+  }
   if (shared_ && !Lock(mutex_))
     return false;
   surface_ = surface;
@@ -261,6 +271,9 @@ flutter::EncodableMap VisualizationHost::State() {
       {V("threadFocused"), V(status.threadFocused != 0)},
       {V("foreground"), V(status.foreground != 0)},
       {V("embedded"), V(surface_ != nullptr)},
+      {V("surfaceClipsChildren"),
+       V(surface_ && IsWindow(surface_) &&
+         (GetWindowLongPtr(surface_, GWL_STYLE) & WS_CLIPCHILDREN) != 0)},
       {V("frames"), V(static_cast<int64_t>(status.frames))},
       {V("pcmFrames"), V(static_cast<int64_t>(status.pcmFrames))},
       {V("hash"), V(static_cast<int64_t>(status.hash & 0x7fffffffffffffffULL))},
