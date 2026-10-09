@@ -245,6 +245,18 @@ and eight final-framebuffer WGL cases passed, including strict rejection and
 scalar/vector Boolean one/zero output. All five unchanged reported presets
 rendered in an owned standalone helper with the final DLL, advancing frames and
 explicit test PCM and producing changing nonblack captures. This probe is
-separate from real decoded playback. The updated 11-preset AOT manifest is ready;
-the integrated Windows AOT run and normal Release rebuild are pending until the
-running player releases its executable and DLLs.
+separate from real decoded playback. The integrated Windows AOT run at source
+checkpoint `7bf9a9c` passed 45 initial checks and seven checks in a separately
+restarted application. All 11 comparison inputs (six pinned references and the
+five unchanged reported presets) rendered with advancing real decoded PCM and
+changing, nonuniform final-frame captures. Menu toggles, zero-input animation,
+hidden/dialog/minimized suspension, imports/removal/persistence, shader recovery,
+local and remote playback, EQ/balance/FFT and renderer lifecycle passed again.
+The time-driven empty-playlist captures differed in 37,727 pixel bytes with zero
+RMS and an unchanged decoded PCM counter.
+
+All seven owned helpers exited before cleanup; there were no cleanup errors. The
+ordinary Release entrypoint was restored with the v4 DLL hash above. Evidence
+remains ignored under `build/community-validation/`; the integrated build log is
+`build/log-shader-native.log`. Scrolling gestures are covered by widget tests;
+physical desktop interaction and subjective visual quality remain manual.
