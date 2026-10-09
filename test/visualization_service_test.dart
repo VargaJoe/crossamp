@@ -596,6 +596,77 @@ void main() {
     expect(commands(), isEmpty);
   });
 
+  test('import progress is published and cancel is not queued behind import',
+      () async {
+    await service.initialize();
+    final input = await File(p.join(workspace.path, 'New.milk'))
+        .writeAsString('[preset00]\n');
+    final states = <bool>[];
+    service.addListener(() {
+      states.add(service.importing);
+      if (service.importing &&
+          service.importProgress == 'Import előkészítése…') {
+        service.cancelImport();
+      }
+    });
+    await service.importFiles([input.path]);
+    expect(states, contains(true));
+    expect(states.last, isFalse);
+    expect(service.importProgress, isNull);
+    expect(service.importSummary, contains('megszakítva'));
+    expect(service.presets.every((v) => v.bundled), isTrue);
+    expect(await library.root.exists(), isFalse);
+    expect(await input.readAsString(), '[preset00]\n');
+  });
+
+  test('cancel is unavailable once an import starts saving', () async {
+    await service.initialize();
+    final input = await File(p.join(workspace.path, 'Saved.milk'))
+        .writeAsString('[preset00]\n');
+    var savingObserved = false;
+    service.addListener(() {
+      if (service.importing && !service.canCancelImport) {
+        savingObserved = true;
+        service.cancelImport();
+        expect(service.importProgress, 'Import mentése…');
+      }
+    });
+    await service.importFiles([input.path]);
+    expect(savingObserved, isTrue);
+    expect(service.presets.where((v) => !v.bundled), hasLength(1));
+    expect((await readSettings())['imports'], hasLength(1));
+    expect(service.importSummary, startsWith('1 preset'));
+  });
+
+  test('an import finishing after disposal does not save settings', () async {
+    service.dispose();
+    final delayedLibrary = _DeferredImportLibrary(library);
+    service = VisualizationService(
+        storage: storage, library: delayedLibrary, channel: channel);
+    await service.initialize();
+    final importing = service.importFiles(['pending.milk']);
+    await delayedLibrary.entered.future;
+    service.dispose();
+    disposed = true;
+    delayedLibrary.result
+        .complete(VisualizationImport(presets: [], warnings: []));
+    await importing;
+    expect(await storage.exists(), isFalse);
+    expect(service.presets.every((v) => v.bundled), isTrue);
+  });
+
+  test('new imports are visible when favorites-only was selected', () async {
+    await service.initialize();
+    await service.settings(onlyFavorites: true);
+    final input = await File(p.join(workspace.path, 'New.milk'))
+        .writeAsString('[preset00]\n');
+    await service.importFiles([input.path]);
+    expect(service.favoritesOnly, isFalse);
+    expect(service.choices.any((v) => !v.bundled), isTrue);
+    expect(service.importing, isFalse);
+    expect(service.importProgress, isNull);
+  });
+
   test('close does not wait for an unfinished import', () async {
     service.dispose();
     final delayedLibrary = _DeferredImportLibrary(library);
@@ -654,7 +725,8 @@ void main() {
     await service.importFolder(folder.path);
     expect(service.presets, hasLength(511));
     expect(service.error, contains('még 1 hely'));
-    expect(service.importSummary, startsWith('0 preset'));
+    expect(service.importSummary, contains('Nem lett preset hozzáadva'));
+    expect(service.importSummary, contains('még 1 hely'));
     expect(await library.root.exists(), isFalse);
     expect(await folder.list().length, 2);
   });
@@ -810,7 +882,9 @@ class _DeferredImportLibrary extends VisualizationLibrary {
 
   @override
   Future<VisualizationImport> importFiles(List<String> paths,
-      {int capacity = VisualizationLibrary.maxPresets}) {
+      {int capacity = VisualizationLibrary.maxPresets,
+      void Function(String)? onProgress,
+      bool Function()? isCancelled}) {
     entered.complete();
     return result.future;
   }

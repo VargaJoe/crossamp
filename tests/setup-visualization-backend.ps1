@@ -14,5 +14,5 @@ if (-not $Python) {
 $arguments = @((Join-Path $PSScriptRoot 'setup_visualization_backend.py'), '--jobs', $Jobs)
 if ($CheckOnly) { $arguments += '--check-only' }
 & $Python @arguments
-if ($LASTEXITCODE -ne 0) { throw "projectM backend setup failed (exit $LASTEXITCODE). See build/projectm-4.1.7/setup.log." }
-Write-Output "projectM backend ready: $(Join-Path $repo 'build/projectm-4.1.7/install')"
+if ($LASTEXITCODE -ne 0) { throw "projectM backend setup failed (exit $LASTEXITCODE). See build/projectm-4.1.8/setup.log." }
+Write-Output "projectM backend ready: $(Join-Path $repo 'build/projectm-4.1.8/install')"

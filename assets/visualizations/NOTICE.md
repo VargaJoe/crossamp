@@ -18,9 +18,10 @@ No file-specific license exception appears in these selected files. The full
 | `260-compshader-noise_lq.milk` | Upstream composite shader candidate; not shader-qualified | projectM Team, LGPL-2.1-or-later — [source](https://github.com/projectM-visualizer/projectm/blob/e0b0a967f0ffd7d332106c366668ed271718472b/presets/tests/260-compshader-noise_lq.milk) |
 | `300-beatdetect-bassmidtreb.milk` | Bass, mid and treble analysis | projectM Team, LGPL-2.1-or-later — [source](https://github.com/projectM-visualizer/projectm/blob/e0b0a967f0ffd7d332106c366668ed271718472b/presets/tests/300-beatdetect-bassmidtreb.milk) |
 
-The library is pinned to [projectM 4.1.7](https://github.com/projectM-visualizer/projectm/releases/tag/v4.1.7),
-commit `e0b0a967f0ffd7d332106c366668ed271718472b`. The native Windows helper
-and libprojectM share GLEW 2.2.0 through `glew32.dll`. The helper must initialize
+The unchanged bundled preset files are pinned to [projectM 4.1.7](https://github.com/projectM-visualizer/projectm/releases/tag/v4.1.7),
+commit `e0b0a967f0ffd7d332106c366668ed271718472b`. The native Windows runtime uses
+[projectM 4.1.8](https://github.com/projectM-visualizer/projectm/releases/tag/v4.1.8),
+commit `4967dc003e5206d7df3ff447287f7609c47d2343`. The helper and libprojectM share GLEW 2.2.0 through `glew32.dll`. The helper must initialize
 GLEW after making its WGL context current and before creating projectM.
 
 The unchanged `260-compshader-noise_lq.milk` contains composite shader text but
@@ -31,10 +32,14 @@ texture execution. Shader integration tests must activate the metadata in their
 own derived test input without rewriting this original asset.
 
 Crossamp applies the strict shader error patch documented in
-`tests/patches/README.md` to a separate derived projectM source tree. It turns four silent composite/warp
+[the strict shader patch](../../tests/patches/README.md) to a separate derived projectM source tree. It turns four silent composite/warp
 shader fallbacks into stage-specific exceptions handled by the existing preset
 failure callback. The original archive, C API version and preset assets remain
-unchanged. The runtime VCS identifier carries `+crossamp-strict-shaders-v1`.
+unchanged. The extended patch retains the first HLSL parser cause and transpiled
+source line before the full shader source. It also keeps random-image choices
+shared across shader stages while resolving each sampler alias and texture prefix
+with its own wrap/filter settings. The runtime VCS identifier carries
+`+crossamp-strict-shaders-v3`.
 
 ## Library dependency notices
 
@@ -76,9 +81,9 @@ Keep `projectM-4.dll` and `glew32.dll` replaceable, provide prominent library an
 license notices, and permit modification and reverse engineering for debugging
 those modifications. Supply the complete corresponding library source and build
 materials, including modifications, through the same distribution location as
-the DLLs. The checksum-verified `libprojectM-4.1.7.tar.gz`, `glew-2.2.0.tgz`, and
+the DLLs. The checksum-verified `libprojectM-4.1.8.tar.gz`, `glew-2.2.0.tgz`, and
 the repository's `tests/setup_visualization_backend.py`, and the exact
-`tests/patches/projectm-4.1.7-strict-shader-errors.patch` provide the dependency
+`tests/patches/projectm-4.1.8-strict-shader-errors.patch` provide the dependency
 sources, Crossamp modification and build recipe. The setup installs a complete
 rebuildable bundle in `install/share/source/projectM/`; include it and all
 component notices with the binary distribution.

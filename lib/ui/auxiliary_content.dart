@@ -84,9 +84,10 @@ class VisualizationSettingsContent extends StatefulWidget {
 class _VisualizationSettingsContentState
     extends State<VisualizationSettingsContent> {
   int _pending = 0;
-  bool _closing = false;
+  bool _closing = false, _pickingImport = false;
   String? _error;
   String _search = '';
+  final _searchController = TextEditingController();
   String? _removeCandidate;
 
   @override
@@ -102,6 +103,11 @@ class _VisualizationSettingsContentState
     setState(() {
       _pending++;
       if (op == 'close') _closing = true;
+      if (op == 'importFiles' || op == 'importFolder') {
+        _pickingImport = true;
+        _search = '';
+        _searchController.clear();
+      }
       _error = null;
     });
     try {
@@ -113,9 +119,18 @@ class _VisualizationSettingsContentState
         setState(() {
           _pending--;
           if (op == 'close') _closing = false;
+          if (op == 'importFiles' || op == 'importFolder') {
+            _pickingImport = false;
+          }
         });
       }
     }
+  }
+
+  @override
+  void dispose() {
+    _searchController.dispose();
+    super.dispose();
   }
 
   @override
@@ -152,7 +167,7 @@ class _VisualizationSettingsContentState
     final favorite = data['favorites'] is Iterable &&
         (data['favorites'] as Iterable).take(512).contains(selected);
     final opened = data['opened'] == true;
-    final busy = _pending > 0;
+    final busy = _pending > 0 || data['importing'] == true;
     final error = _error ?? _bounded(data['error']);
     final fps = [15, 30, 60].contains(data['fps']) ? data['fps'] as int : 30;
     final interval = [10, 30, 60, 120, 300].contains(data['interval'])
@@ -207,8 +222,42 @@ class _VisualizationSettingsContentState
                   : '${filtered.length} / ${choices.length} preset'),
             ]),
             const SizedBox(height: 6),
+            Wrap(spacing: 4, runSpacing: 4, children: [
+              button('.milk hozzáadása…', 'importFiles', enabled: !busy),
+              button('Presetmappa hozzáadása…', 'importFolder', enabled: !busy),
+              if (data['importing'] == true && data['canCancelImport'] == true)
+                button('Import megszakítása', 'cancelImport'),
+            ]),
+            if (_pickingImport || data['importing'] == true) ...[
+              const LinearProgressIndicator(),
+              Padding(
+                padding: const EdgeInsets.only(top: 6),
+                child: Text(
+                    _bounded(data['importProgress']).isNotEmpty
+                        ? _bounded(data['importProgress'])
+                        : 'Fájlválasztás vagy importálás folyamatban…',
+                    key: const ValueKey('visualization-import-progress'),
+                    style: const TextStyle(fontSize: 11)),
+              ),
+            ],
+            if (_bounded(data['importSummary']).isNotEmpty)
+              Padding(
+                padding: const EdgeInsets.only(top: 6),
+                child: SelectableText(_bounded(data['importSummary']),
+                    key: const ValueKey('visualization-import-summary'),
+                    style: const TextStyle(fontSize: 11, height: 1.4)),
+              ),
+            const Padding(
+                padding: EdgeInsets.only(top: 6),
+                child: Text(
+                    'Legfeljebb 512 preset a beépítettekkel együtt. '
+                    'Nagy csomagból válassz kisebb almappát vagy .milk fájlokat.',
+                    style: TextStyle(fontSize: 11))),
+            const SizedBox(height: 6),
             TextField(
               key: const ValueKey('visualization-preset-search'),
+              controller: _searchController,
+              enabled: !busy,
               style: TextStyle(
                   color: widget.skin?.playlistCurrent ?? _silver, fontSize: 12),
               decoration: const InputDecoration(
@@ -309,18 +358,6 @@ class _VisualizationSettingsContentState
                             unawaited(_run('settings', {'frameRate': value}))),
               ]),
             ]),
-            const SizedBox(height: 10),
-            Wrap(spacing: 4, runSpacing: 4, children: [
-              button('.milk hozzáadása…', 'importFiles', enabled: !busy),
-              button('Presetmappa hozzáadása…', 'importFolder', enabled: !busy),
-            ]),
-            if (_bounded(data['importSummary']).isNotEmpty)
-              Padding(
-                padding: const EdgeInsets.only(top: 8),
-                child: SelectableText(_bounded(data['importSummary']),
-                    key: const ValueKey('visualization-import-summary'),
-                    style: const TextStyle(fontSize: 11, height: 1.4)),
-              ),
             if (removable)
               Padding(
                 padding: const EdgeInsets.only(top: 8),
@@ -459,27 +496,33 @@ class _SystemLogsContentState extends State<SystemLogsContent> {
       widget.skin,
       Padding(
         padding: const EdgeInsets.all(8),
-        child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-          Wrap(spacing: 6, runSpacing: 4, crossAxisAlignment: WrapCrossAlignment.center,
+        child:
+            Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+          Wrap(
+              spacing: 6,
+              runSpacing: 4,
+              crossAxisAlignment: WrapCrossAlignment.center,
               children: [
-            Text('${entries.length} bejegyzés'),
-            TextButton(
-                onPressed: _busy || entries.isEmpty
-                    ? null
-                    : () => unawaited(_run(() async {
-                          if (widget.onCopy != null) {
-                            await widget.onCopy!(text);
-                          } else {
-                            await Clipboard.setData(ClipboardData(text: text));
-                          }
-                        })),
-                child: const Text('Másolás')),
-            TextButton(
-                onPressed: _busy || widget.onClear == null || entries.isEmpty
-                    ? null
-                    : () => unawaited(_run(widget.onClear!)),
-                child: const Text('Törlés')),
-          ]),
+                Text('${entries.length} bejegyzés'),
+                TextButton(
+                    onPressed: _busy || entries.isEmpty
+                        ? null
+                        : () => unawaited(_run(() async {
+                              if (widget.onCopy != null) {
+                                await widget.onCopy!(text);
+                              } else {
+                                await Clipboard.setData(
+                                    ClipboardData(text: text));
+                              }
+                            })),
+                    child: const Text('Másolás')),
+                TextButton(
+                    onPressed:
+                        _busy || widget.onClear == null || entries.isEmpty
+                            ? null
+                            : () => unawaited(_run(widget.onClear!)),
+                    child: const Text('Törlés')),
+              ]),
           if (_error != null)
             Padding(
                 padding: const EdgeInsets.only(top: 6),

@@ -312,6 +312,9 @@ pub(crate) struct Stream {
     offset: usize,
     silence_remaining: usize,
     silence_is_underrun: bool,
+    // Counts inserted silence, never decoded zero-valued musical samples.
+    // The post-EQ tap reads this once per capture buffer to reject underruns.
+    synthetic_samples: Arc<AtomicU64>,
     worker: std::thread::Thread,
 }
 impl Track {
@@ -344,6 +347,10 @@ impl Drop for Stream {
     }
 }
 impl Stream {
+    pub(crate) fn synthetic_samples(&self) -> Arc<AtomicU64> {
+        self.synthetic_samples.clone()
+    }
+
     #[cfg(test)]
     pub fn prepare(
         path: &str,
@@ -452,6 +459,7 @@ impl Stream {
                 offset: 0,
                 silence_remaining: 0,
                 silence_is_underrun: false,
+                synthetic_samples: Arc::new(AtomicU64::new(0)),
                 worker: worker.clone(),
             },
             Control { shared, worker },
@@ -628,12 +636,14 @@ impl Iterator for Stream {
         }
         if self.silence_remaining > 0 {
             self.silence_remaining -= 1;
+            self.synthetic_samples.fetch_add(1, Ordering::Relaxed);
             if self.silence_is_underrun {
                 self.shared.underruns.fetch_add(1, Ordering::Relaxed);
             }
             return Some(0.);
         }
         if self.shared.paused.load(Ordering::Acquire) && self.offset % CHANNELS as usize == 0 {
+            self.synthetic_samples.fetch_add(1, Ordering::Relaxed);
             self.silence_remaining = CHANNELS as usize - 1;
             self.silence_is_underrun = false;
             return Some(0.);
@@ -644,12 +654,14 @@ impl Iterator for Stream {
             .is_none_or(|chunk| self.offset == chunk.pcm.len())
         {
             let Ok(mut state) = self.shared.state.try_lock() else {
+                self.synthetic_samples.fetch_add(1, Ordering::Relaxed);
                 self.shared.underruns.fetch_add(1, Ordering::Relaxed);
                 self.silence_remaining = CHANNELS as usize - 1;
                 self.silence_is_underrun = true;
                 return Some(0.);
             };
             if self.shared.paused.load(Ordering::Acquire) {
+                self.synthetic_samples.fetch_add(1, Ordering::Relaxed);
                 self.silence_remaining = CHANNELS as usize - 1;
                 self.silence_is_underrun = false;
                 return Some(0.);
@@ -691,6 +703,7 @@ impl Iterator for Stream {
                 }
                 None if state.ended => return None,
                 None => {
+                    self.synthetic_samples.fetch_add(1, Ordering::Relaxed);
                     self.shared.underruns.fetch_add(1, Ordering::Relaxed);
                     self.silence_remaining = CHANNELS as usize - 1;
                     self.silence_is_underrun = true;
@@ -819,6 +832,174 @@ mod tests {
             0,
         )
         .unwrap()
+    }
+
+    #[test]
+    fn community_capture_gate_tracks_real_stream_samples_and_mixed_buffers() {
+        let fixture = WavFixture::new(RATE, CHANNELS, RATE);
+        let mut wav = std::fs::read(&fixture.path).unwrap();
+        wav[44..].fill(0);
+        std::fs::write(&fixture.path, wav).unwrap();
+        let (stream, control) = start(vec![fixture.path.clone()]);
+        let shared = stream.shared.clone();
+        let counter = stream.synthetic_samples();
+        let mut tap = crate::visualizer::Analyzed::new(stream, Arc::default())
+            .with_synthetic_samples(counter.clone());
+        for _ in 0..2048 {
+            assert_eq!(tap.next(), Some(0.));
+        }
+        assert_eq!(
+            tap.community_publications(),
+            1,
+            "decoded silence is fresh audio"
+        );
+        // Half a capture is decoded silence, then the queue lock forces the
+        // actual Stream underrun path for the other half and a whole buffer.
+        for _ in 0..1024 {
+            assert_eq!(tap.next(), Some(0.));
+        }
+        {
+            let _blocked_decoder_queue = shared.state.lock().unwrap();
+            for _ in 0..3072 {
+                assert_eq!(tap.next(), Some(0.));
+            }
+        }
+        assert_eq!(counter.load(Ordering::Relaxed), 3072);
+        assert_eq!(
+            tap.community_publications(),
+            1,
+            "mixed and underrun buffers are not fresh PCM"
+        );
+        for _ in 0..2048 {
+            assert_eq!(tap.next(), Some(0.));
+        }
+        assert_eq!(
+            tap.community_publications(),
+            2,
+            "decoded audio resumes immediately at a valid buffer"
+        );
+        control.set_paused(true);
+        for _ in 0..2048 {
+            assert_eq!(tap.next(), Some(0.));
+        }
+        assert_eq!(
+            tap.community_publications(),
+            2,
+            "inserted pause silence is not decoded audio"
+        );
+        control.set_paused(false);
+        for _ in 0..2048 {
+            assert_eq!(tap.next(), Some(0.));
+        }
+        assert_eq!(tap.community_publications(), 3);
+    }
+
+    #[test]
+    #[ignore = "FFI lane is process-global; run this filter alone with --ignored --test-threads=1"]
+    fn community_lane_rejects_real_stream_underruns_but_keeps_decoded_silence() {
+        use crate::community_pcm::{
+            crossamp_visualization_enable, crossamp_visualization_pcm, transport, CommunityPcm,
+        };
+        use crate::visualizer::Analyzed;
+
+        let fixture = WavFixture::new(RATE, CHANNELS, RATE);
+        let mut wav = std::fs::read(&fixture.path).unwrap();
+        wav[44..].fill(0); // A real WAV decoder produces legitimate silent PCM.
+        std::fs::write(&fixture.path, wav).unwrap();
+        let (stream, _control) = start(vec![fixture.path.clone()]);
+        let shared = stream.shared.clone();
+        let counter = stream.synthetic_samples();
+        let mut tap = Analyzed::new(stream, Arc::default()).with_synthetic_samples(counter.clone());
+        let mut frame = CommunityPcm {
+            abi: 0,
+            count: 0,
+            rate: 0,
+            playing: 0,
+            serial: 0,
+            pcm: [0.; 2048],
+        };
+        crossamp_visualization_enable(1);
+        transport(true);
+        for _ in 0..2048 {
+            assert_eq!(tap.next(), Some(0.));
+        }
+        unsafe {
+            crossamp_visualization_pcm(&mut frame);
+        }
+        assert_eq!((frame.playing, frame.count, frame.rate), (1, 1024, RATE));
+        assert!(frame.pcm.iter().all(|sample| *sample == 0.));
+        let serial = frame.serial;
+
+        // At this exact chunk boundary, holding the queue mutex forces the real
+        // callback's try_lock underrun path without a network or scheduler race.
+        {
+            let _blocked_decoder_queue = shared.state.lock().unwrap();
+            for _ in 0..2048 {
+                assert_eq!(tap.next(), Some(0.));
+            }
+            assert_eq!(shared.underruns.load(Ordering::Relaxed), 2048);
+            assert_eq!(counter.load(Ordering::Relaxed), 2048);
+            unsafe {
+                crossamp_visualization_pcm(&mut frame);
+            }
+            assert_eq!(frame.serial, serial, "underrun must not renew the PCM lane");
+            std::thread::sleep(Duration::from_millis(120));
+            for _ in 0..2048 {
+                assert_eq!(tap.next(), Some(0.));
+            }
+            unsafe {
+                crossamp_visualization_pcm(&mut frame);
+            }
+            assert_eq!(
+                frame.count, 0,
+                "expired PCM must stay inactive while buffering"
+            );
+        }
+        for _ in 0..2048 {
+            assert_eq!(tap.next(), Some(0.));
+        }
+        unsafe {
+            crossamp_visualization_pcm(&mut frame);
+        }
+        assert_eq!(
+            frame.count, 1024,
+            "valid decoded silence resumes publication"
+        );
+        assert!(frame.serial > serial);
+
+        // A new source owns a new lane epoch. An old callback cannot refresh it.
+        let replacement = WavFixture::new(RATE, CHANNELS, RATE);
+        let (new_stream, _new_control) = start(vec![replacement.path.clone()]);
+        let new_counter = new_stream.synthetic_samples();
+        let mut new_tap =
+            Analyzed::new(new_stream, Arc::default()).with_synthetic_samples(new_counter);
+        for _ in 0..2048 {
+            assert_eq!(tap.next(), Some(0.));
+        }
+        unsafe {
+            crossamp_visualization_pcm(&mut frame);
+        }
+        assert_eq!(
+            frame.count, 0,
+            "old source cannot republish after replacement"
+        );
+        for _ in 0..2048 {
+            assert!(new_tap.next().is_some());
+        }
+        unsafe {
+            crossamp_visualization_pcm(&mut frame);
+        }
+        assert_eq!(frame.count, 1024);
+        assert_eq!(&frame.pcm[..2], &[0.25, -0.5]);
+        transport(false);
+        for _ in 0..2048 {
+            assert!(new_tap.next().is_some());
+        }
+        unsafe {
+            crossamp_visualization_pcm(&mut frame);
+        }
+        assert_eq!((frame.playing, frame.count), (0, 0));
+        crossamp_visualization_enable(0);
     }
     fn reference(path: &str) -> Vec<f32> {
         uniform(crate::player::open_decoder(path).unwrap()).collect()

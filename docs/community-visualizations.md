@@ -45,7 +45,7 @@ an epoch and capture timestamp. The audio producer uses `try_lock` and drops a
 frame on contention. It performs no IPC, allocation, file access, decoder,
 shader or GPU work. A runner-owned thread polls the C ABI every 4 ms and copies
 to fixed shared memory under a 2 ms IPC mutex limit. The helper takes the latest
-unseen serial and supplies at most 480 frames/channel, the pinned public C API
+unseen serial and supplies at most 576 frames/channel, the pinned public C API
 limit. This bounded sampling suits projectM's analysis; it is not a lossless
 audio recording interface.
 
@@ -75,7 +75,9 @@ stops, then freezes its image and projectM animation. Opening, changing preset,
 resizing, fullscreen and restoring visibility allow one idle preview; capturing
 that image does not advance it. Fresh playing PCM resumes normal rendering.
 Hidden or minimized windows produce no frames. Missed IPC locks preserve the
-last complete PCM snapshot while retaining the same 100 ms expiry.
+last complete PCM snapshot while retaining the same 100 ms expiry. The capture
+rejects buffers containing synthetic decoder-underrun or paused silence;
+genuine decoded silent audio remains fresh input.
 The user-selected FPS is a cap, subject to hardware/preset load. Shader failure
 reports a stage-specific error and preserves the previously rendered preset;
 selection can recover. Renderer/context failure reports an error and leaves
@@ -97,8 +99,22 @@ No Winamp DLL, external executable, online pack or AVS host is loaded.
 ProjectM supports many MilkDrop equations and translates active MilkDrop 2 HLSL
 shaders. Full community compatibility is not promised. External PNG/JPEG samplers
 must resolve from the copied package's `textures/` directory; unsupported texture
-formats or incomplete packs need user correction. Shader metadata matters:
-`MILKDROP_PRESET_VERSION` and `PSVERSION[_COMP/_WARP]` must activate the shader.
+formats or incomplete packs need user correction. `sampler_rand00` through
+`sampler_rand15` need at least one PNG/JPEG in that directory;
+`sampler_rand00_leaves` needs an image whose filename starts with `leaves`.
+An empty random pool produces an import warning and cannot render that active
+shader. Built-in noise samplers do not need this pool.
+
+For a large downloaded pack, create a small working folder containing the chosen
+`.milk` files and a `textures/` subfolder with a bounded selection of the pack's
+PNG/JPEG images. Import that working folder. Keep the original pack intact;
+importing the whole archive is outside the limits above. Import makes a private
+copy, so adding images to the source later requires reimporting the presets.
+
+Shader metadata matters:
+`MILKDROP_PRESET_VERSION` and `PSVERSION[_COMP/_WARP]` must activate the shader. MilkDrop encodes Shader Model 2.0/2.x/3.0 as
+`PSVERSION` 2/3/4; 0 explicitly disables a stage. Version 200 uses the common
+field (default 2); version 201+ uses stage-specific fields (each default 2).
 The unchanged upstream 260 regression lacks it and is excluded from the selectable
 starter list. Its mere load does not prove shader execution.
 
@@ -114,7 +130,7 @@ starter list. Its mere load does not prove shader execution.
 | Imported copy: Saját rács | Unicode path, copied external texture, actual rendering | MIT fixture |
 | Malformed active composite / warp | Stage error callback, subsequent good preset recovers | Fixture only |
 
-Validation is Windows x64, WGL/OpenGL 3.3, projectM 4.1.7 with the small strict
+Validation is Windows x64, WGL/OpenGL 3.3, projectM 4.1.8 with the small strict
 shader-error patch. Linux/macOS/Android rendering is not implemented by this
 feature. Only the documented formats/presets have been qualified.
 
@@ -122,14 +138,18 @@ feature. Only the documented formats/presets have been qualified.
 
 Run `tests/setup-visualization-backend.ps1` before building Windows. Python 3.12+,
 Visual Studio 2022 C++ desktop tools and CMake are required. The recipe verifies
-SHA-256-pinned official projectM 4.1.7 and GLEW 2.2.0 source releases and verifies
+SHA-256-pinned official projectM 4.1.8 and GLEW 2.2.0 source releases and verifies
 cached source bytes. It derives a separate patched source tree, preserving
 unexpected local edits rather than overwriting them. `-CheckOnly` verifies an
 existing DLL installation and the API/revision/max-PCM metadata.
 
 The exact patch changes four silent warp/composite shader catches into messages
-through the existing failure callback. The runtime revision is
-`e0b0a967f0ffd7d332106c366668ed271718472b+crossamp-strict-shaders-v1`.
+through the existing failure callback and retains the first parser cause and
+transpiled-source line ahead of the shader source. Random texture slots keep one
+chosen image across warp/composite stages, with each sampler retaining its own
+name and filtering/wrapping; qualified random prefixes resolve from the pool.
+The runtime revision is
+`4967dc003e5206d7df3ff447287f7609c47d2343+crossamp-strict-shaders-v3`.
 See [patch provenance](../tests/patches/README.md).
 
 Distribute the entire `build/windows/x64/runner/Release` directory, including

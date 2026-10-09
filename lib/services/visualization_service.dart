@@ -28,6 +28,9 @@ class VisualizationService extends ChangeNotifier {
   int _generation = 0;
   String? error;
   String? importSummary;
+  String? importProgress;
+  bool importing = false, canCancelImport = false, _importCancelled = false;
+  DateTime? _lastImportProgress;
   String _lastNativeError = '';
   Map<String, dynamic> state = {};
   Timer? _timer;
@@ -223,22 +226,82 @@ class VisualizationService extends ChangeNotifier {
         await save();
         if (!_disposed) notifyListeners();
       });
-  Future<void> importFiles(List<String> paths) => _serial(() async {
-        await _import(await library.importFiles(paths,
-            capacity: VisualizationLibrary.maxPresets - presets.length));
-      });
-  Future<void> importFolder(String path) => _serial(() async {
-        await _import(await library.importFolder(path,
-            capacity: VisualizationLibrary.maxPresets - presets.length));
+  Future<void> importFiles(List<String> paths) =>
+      _runImport((progress, cancelled) => library.importFiles(paths,
+          capacity: VisualizationLibrary.maxPresets - presets.length,
+          onProgress: progress,
+          isCancelled: cancelled));
+
+  Future<void> importFolder(String path) =>
+      _runImport((progress, cancelled) => library.importFolder(path,
+          capacity: VisualizationLibrary.maxPresets - presets.length,
+          onProgress: progress,
+          isCancelled: cancelled));
+
+  void cancelImport() {
+    if (!importing || !canCancelImport) return;
+    _importCancelled = true;
+    importProgress = 'Import megszakítása…';
+    if (!_disposed) notifyListeners();
+  }
+
+  void _reportImportProgress(String text) {
+    if (_disposed || _importCancelled) return;
+    final now = DateTime.now();
+    if (_lastImportProgress != null &&
+        now.difference(_lastImportProgress!).inMilliseconds < 200) {
+      return;
+    }
+    _lastImportProgress = now;
+    importProgress = text;
+    notifyListeners();
+  }
+
+  Future<void> _runImport(
+          Future<VisualizationImport> Function(
+                  void Function(String), bool Function())
+              prepare) =>
+      _serial(() async {
+        importing = true;
+        canCancelImport = true;
+        _importCancelled = false;
+        _lastImportProgress = null;
+        importProgress = 'Import előkészítése…';
+        importSummary = null;
+        error = null;
+        notifyListeners();
+        try {
+          final result = await prepare(
+              _reportImportProgress, () => _importCancelled || _disposed);
+          canCancelImport = false;
+          importProgress = 'Import mentése…';
+          if (!_disposed) {
+            notifyListeners();
+            if (!_disposed) await _import(result);
+          }
+        } catch (_) {
+          importSummary =
+              'Az import nem sikerült. Az eredeti fájlok változatlanok.';
+          rethrow;
+        } finally {
+          importing = false;
+          canCancelImport = false;
+          importProgress = null;
+          if (!_disposed) notifyListeners();
+        }
       });
   Future<void> _import(VisualizationImport result) async {
     for (final preset in result.presets) {
       if (!presets.any((v) => v.id == preset.id)) presets.add(preset);
     }
     error = result.warnings.isEmpty ? null : result.warnings.join('\n');
-    importSummary = '${result.presets.length} preset hozzáadva; '
-        '${result.warnings.length} figyelmeztetés. '
-        'Az eredeti fájlok változatlanok.';
+    if (result.presets.isNotEmpty) favoritesOnly = false;
+    importSummary = result.presets.isEmpty
+        ? 'Nem lett preset hozzáadva. '
+            '${result.warnings.isEmpty ? 'Nem található használható .milk fájl.' : result.warnings.first}'
+        : '${result.presets.length} preset hozzáadva; '
+            '${result.warnings.length} figyelmeztetés. Válassz egyet a listából. '
+            'Az eredeti fájlok változatlanok.';
     await save();
     if (!_disposed) notifyListeners();
   }

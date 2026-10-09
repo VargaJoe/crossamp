@@ -126,11 +126,11 @@ install(FILES "${AOT_LIBRARY}" DESTINATION "${INSTALL_BUNDLE_DATA_DIR}"
   COMPONENT Runtime)
 
 install(TARGETS crossamp_visualizer RUNTIME DESTINATION "${CMAKE_INSTALL_PREFIX}" COMPONENT Runtime)
-install(FILES "${CMAKE_SOURCE_DIR}/../build/projectm-4.1.7/install/bin/projectM-4.dll" DESTINATION "${INSTALL_BUNDLE_LIB_DIR}" COMPONENT Runtime)
+install(FILES "${CMAKE_SOURCE_DIR}/../build/projectm-4.1.8/install/bin/projectM-4.dll" DESTINATION "${INSTALL_BUNDLE_LIB_DIR}" COMPONENT Runtime)
 
-install(FILES "${CMAKE_SOURCE_DIR}/../build/projectm-4.1.7/install/bin/glew32.dll" DESTINATION "${INSTALL_BUNDLE_LIB_DIR}" COMPONENT Runtime)
+install(FILES "${CMAKE_SOURCE_DIR}/../build/projectm-4.1.8/install/bin/glew32.dll" DESTINATION "${INSTALL_BUNDLE_LIB_DIR}" COMPONENT Runtime)
 
 install(DIRECTORY "${CMAKE_SOURCE_DIR}/../assets/visualizations/" DESTINATION "${INSTALL_BUNDLE_DATA_DIR}/visualizations" COMPONENT Runtime)
-install(DIRECTORY "${CMAKE_SOURCE_DIR}/../build/projectm-4.1.7/install/share/licenses/projectM/" DESTINATION "${INSTALL_BUNDLE_DATA_DIR}/projectM" COMPONENT Runtime)
+install(DIRECTORY "${CMAKE_SOURCE_DIR}/../build/projectm-4.1.8/install/share/licenses/projectM/" DESTINATION "${INSTALL_BUNDLE_DATA_DIR}/projectM" COMPONENT Runtime)
 
-install(DIRECTORY "${CMAKE_SOURCE_DIR}/../build/projectm-4.1.7/install/share/source/projectM/" DESTINATION "${INSTALL_BUNDLE_DATA_DIR}/projectM-source" COMPONENT Runtime)
+install(DIRECTORY "${CMAKE_SOURCE_DIR}/../build/projectm-4.1.8/install/share/source/projectM/" DESTINATION "${INSTALL_BUNDLE_DATA_DIR}/projectM-source" COMPONENT Runtime)

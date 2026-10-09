@@ -132,3 +132,75 @@ Evidence remains ignored under `build/community-validation/`: `smoke.json`,
    in search and use arrows there. Exercise mouse dragging and Alt-Tab. Native
    message dispatch passed automatically; physical foreground routing, OS chooser
    gestures, mouse behavior, listening and subjective visual quality remain manual.
+
+
+## MilkDrop import follow-up — 2026-10-09
+
+The current Windows runtime is projectM 4.1.8, GLEW 2.2.0, PCM maximum
+576 frames/channel. Revision:
+`4967dc003e5206d7df3ff447287f7609c47d2343+crossamp-strict-shaders-v3`.
+The tested and restored Release `projectM-4.dll` SHA-256 is
+`ab0ce88acd8b5accc495ee8e6684f90c2415f7be5c40f0fd30ef425a77a79ee2`.
+[The pinned patch and provenance](../tests/patches/README.md) preserve strict
+shader rejection, expose the first parser cause/transpiled line before the full
+source, and resolve random texture aliases across shader stages without changing
+preset bytes. A real WGL regression fails on v2 and passes on v3; qualified/plain
+aliases and prefix filtering render, while missing prefixes/empty pools reject.
+
+Single-file imports skip unrelated sibling presets during texture scanning.
+Imports show progress, permit cancellation before saving, reset filters to reveal
+new entries, and display the critical limit/error reason near the import controls.
+MilkDrop PSVERSION 4 is correctly recognized as the encoded Shader Model 3.0.
+Active `sampler_rand00`–`sampler_rand15` and `texsize_rand00`–`texsize_rand15` need
+a copied PNG/JPEG texture pool; import now explains missing pools and prefixes.
+The 512-preset library and existing texture/file/depth bounds remain in place.
+
+Final validation: 354 Flutter tests and clean analysis; Rust workspace
+114 passed / 19 opt-in ignored, plus the isolated real Stream/FFI capture regression
+passed. Rust formatting passed; Clippy retained its existing 8 library / 15 test
+warnings. Native tokenizer/parser and WGL random-sampler regressions passed.
+The PCM capture rejects buffers containing synthetic pause/decoder-underrun
+silence while preserving real decoded silent audio and source-epoch protection.
+
+The full Windows AOT smoke passed 40 initial checks and five checks in a second
+actual application process. Its controlled manifest asserts all 32 outcomes:
+
+| Inputs | Actually rendered | Expected rejections |
+| --- | ---: | ---: |
+| Six pinned external reference presets | 6 | 0 |
+| Thirteen local preset copies, no image pool | 3 | 10 |
+| The same thirteen unchanged presets, one real pack JPEG | 13 | 0 |
+
+Every successful render used fresh PCM and fresh, nonuniform, changing full-frame
+BMP payloads. Each rejected input identified an undeclared random texture symbol
+in the native diagnostic, and every candidate recovered to good rendering/fresh
+PCM. Buffering now yields inactive audio and an unchanged image/frame counter;
+decoded audio resumes normally. Restart/persistence, imported textures, shader
+error recovery, EQ/balance/FFT, local and remote streams, lifecycle/fullscreen and
+helper-crash isolation passed again. All five owned helpers exited before cleanup;
+no cleanup errors; ordinary Release restored. Original local preset SHA-256
+values were unchanged. These local assets remain ignored and are not distributed.
+
+Run from the CrossAmp workspace root:
+
+```powershell
+.\tests\setup-visualization-backend.ps1
+.\tests\run-visualization-parser-tests.ps1
+flutter analyze
+flutter test
+cargo test --manifest-path native/Cargo.toml --workspace
+cargo test --manifest-path native/Cargo.toml -p rust_lib_cross_amp gapless::tests::community_lane_rejects_real_stream_underruns_but_keeps_decoded_silence -- --exact --ignored --test-threads=1
+.\tests\run-community-visualization-smoke.ps1 -TimeoutSeconds 600
+```
+
+The smoke accepts an optional ignored local comparison manifest through
+`-ExternalPresetManifest`; it can assert `expected_outcome` and
+`expected_error_contains` per candidate. Detailed reports/captures stay in
+`build/community-validation/`; comparison inputs in
+`build/local-preset-qualification/`; final test logs use `build/preset-import-*.log`.
+
+For a downloaded megapack, import a small working folder containing chosen
+`.milk` files and a `textures/` subfolder with bounded PNG/JPEG images. Images
+added to the original source after an earlier import require reimporting the
+presets, because managed copies are independent. Actual OS chooser gestures,
+foreground interaction, listening and subjective visual quality remain manual.

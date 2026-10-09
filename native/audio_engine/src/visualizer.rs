@@ -178,6 +178,10 @@ pub(crate) struct Analyzed<S> {
     rate: u32,
     generation: u64,
     community_epoch: u64,
+    synthetic_samples: Option<Arc<AtomicU64>>,
+    last_synthetic_samples: u64,
+    #[cfg(test)]
+    community_publications: u64,
 }
 impl<S: Source<Item = f32>> Analyzed<S> {
     pub(crate) fn new(source: S, capture: Arc<Capture>) -> Self {
@@ -187,12 +191,27 @@ impl<S: Source<Item = f32>> Analyzed<S> {
             rate: source.sample_rate().get(),
             generation: capture.generation.load(Ordering::Acquire),
             community_epoch: crate::community_pcm::new_source(),
+            synthetic_samples: None,
+            last_synthetic_samples: 0,
+            #[cfg(test)]
+            community_publications: 0,
             source,
             capture,
             pcm: [[0.; SIZE]; CHANNELS],
             channel: 0,
             frames: 0,
         }
+    }
+
+    pub(crate) fn with_synthetic_samples(mut self, counter: Arc<AtomicU64>) -> Self {
+        self.last_synthetic_samples = counter.load(Ordering::Relaxed);
+        self.synthetic_samples = Some(counter);
+        self
+    }
+
+    #[cfg(test)]
+    pub(crate) fn community_publications(&self) -> u64 {
+        self.community_publications
     }
 }
 impl<S: Source<Item = f32>> Iterator for Analyzed<S> {
@@ -225,13 +244,28 @@ impl<S: Source<Item = f32>> Iterator for Analyzed<S> {
             self.channel = 0;
             self.frames += 1;
             if self.frames == self.frame_size {
-                crate::community_pcm::publish(
-                    &self.pcm,
-                    self.frames,
-                    self.channels,
-                    self.rate,
-                    self.community_epoch,
-                );
+                let synthetic_samples = self
+                    .synthetic_samples
+                    .as_ref()
+                    .map_or(0, |counter| counter.load(Ordering::Relaxed));
+                // Equalized consumes exactly one Stream sample per next().
+                // Skip any capture containing inserted pause/underrun silence,
+                // while allowing genuine decoded silence. No IPC or blocking
+                // work is added to the callback, and FFT capture is unchanged.
+                if synthetic_samples == self.last_synthetic_samples {
+                    #[cfg(test)]
+                    {
+                        self.community_publications += 1;
+                    }
+                    crate::community_pcm::publish(
+                        &self.pcm,
+                        self.frames,
+                        self.channels,
+                        self.rate,
+                        self.community_epoch,
+                    );
+                }
+                self.last_synthetic_samples = synthetic_samples;
                 if let Ok(mut slot) = self.capture.frame.try_lock() {
                     slot.pcm = self.pcm;
                     slot.channels = self.channels.min(CHANNELS);

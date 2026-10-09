@@ -1,0 +1,37 @@
+{
+  "upstream_commit": "4967dc003e5206d7df3ff447287f7609c47d2343",
+  "vcs_suffix": "+crossamp-strict-shaders-v3",
+  "patch_sha256": "644bc6050c83a21636c2655ad71e9f6b698c5e5805eec2c080e2d30bf3ca0296",
+  "files": [
+    {
+      "file": "src/libprojectM/MilkdropPreset/FinalComposite.cpp",
+      "original_sha256": "a01e1f60a8a8ba94bc9cd763b99e7cd6340821dba22bc4d1148c45d6a314c8ce",
+      "patched_sha256": "435a653fcbdf87a7da6fcff43f92858dbd7a9c6e9ebb91daa1d35f06846da111"
+    },
+    {
+      "file": "src/libprojectM/MilkdropPreset/PerPixelMesh.cpp",
+      "original_sha256": "00d028b8a37e47224216187ad8351fd340ad133f0ffeb5cbc6037c6615afa441",
+      "patched_sha256": "b641020738122fc38d37acb4ef14aad719b4623f195da30952d04990fc548e65"
+    },
+    {
+      "file": "vendor/hlslparser/src/HLSLTokenizer.h",
+      "original_sha256": "c19e697544e212cb9d0b742c16d3d2012dbd3a51d6598a6d0798bc8a405792f8",
+      "patched_sha256": "8cffec3ab2d4dcd992e84bb9192a5bd8f8096f3e13918bdeb93211aea1cfa4b7"
+    },
+    {
+      "file": "vendor/hlslparser/src/HLSLTokenizer.cpp",
+      "original_sha256": "b325a941b63331dcc4a122882118d7fa7461bd200828bf780bca19adfaae1638",
+      "patched_sha256": "0e998fbf5f611b6777820fb9ffb400984902d0e5f4830efbf59270b1f5790dab"
+    },
+    {
+      "file": "vendor/hlslparser/src/HLSLParser.h",
+      "original_sha256": "9ada3521ee02ea7f6fbe602f5df66853948e60731bcc57432635df9444a7872c",
+      "patched_sha256": "9d8a85b8e92d294b92fb065c78f3059ce1633c79c7fb308b106917e599330efb"
+    },
+    {
+      "file": "src/libprojectM/MilkdropPreset/MilkdropShader.cpp",
+      "original_sha256": "e1080bb9ce57d7f3d05a298dc7e51f0932ecfb265117371ad4399d56f8e43f0e",
+      "patched_sha256": "e9481bf14223efa06fd0c9cd664f1c937302d92fdb2e8ac9a740b9f7bea69c20"
+    }
+  ]
+}

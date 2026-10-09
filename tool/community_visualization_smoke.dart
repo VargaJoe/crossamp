@@ -344,6 +344,10 @@ Future<void> main(List<String> arguments) async {
       final candidate = Map<String, dynamic>.from(raw as Map);
       final result = <String, dynamic>{'source': candidate};
       results.add(result);
+      // Each candidate gets fresh decoded audio even in long manifests.
+      await model.addFiles([p.join(root, 'stereo48000.wav')],
+          mode: SourceAddMode.replaceAndPlay);
+      await heard();
       final priorIds = vis.presets.map((v) => v.id).toSet();
       try {
         if (!importedExternalFile &&
@@ -389,6 +393,16 @@ Future<void> main(List<String> arguments) async {
         'results': results,
         'successfulCoverage': coverage.toList()
       };
+      final expected = candidate['expected_outcome'];
+      if (expected != null) {
+        require(result['outcome'] == expected,
+            'Unexpected candidate outcome: ${candidate['id']}');
+      }
+      final expectedError = candidate['expected_error_contains'];
+      if (expectedError != null) {
+        require('${result['nativeState']?['error']}'.contains('$expectedError'),
+            'Expected native diagnostic is missing: ${candidate['id']}');
+      }
     }
     require(
         coverage.contains('waveform') &&
@@ -613,6 +627,9 @@ Future<void> main(List<String> arguments) async {
     require(model.playback.positionMs > beforeRejectedPosition,
         'Invalid import stopped playback');
     await auditionExternal();
+    await model.addFiles([p.join(root, 'stereo48000.wav')],
+        mode: SourceAddMode.replaceAndPlay);
+    await heard();
     for (final stage in ['comp', 'warp']) {
       final invalid = File(p.join(root, 'broken-$stage.milk'));
       await invalid.writeAsString('MILKDROP_PRESET_VERSION=201\n'

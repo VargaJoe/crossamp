@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:ui' as ui;
 
 import 'package:cross_amp/services/skin_service.dart';
@@ -44,6 +45,64 @@ void main() {
         },
       ],
     };
+
+    testWidgets('import progress and result are visible before scrolling',
+        (tester) async {
+      final commands = <String>[];
+      Future<void> render(Map<String, dynamic> data) => tester.pumpWidget(_host(
+          VisualizationSettingsContent(
+              snapshot: data, onCommand: (op, args) async => commands.add(op)),
+          const Size(300, 350)));
+      await render({
+        ...snapshot,
+        'importing': true,
+        'canCancelImport': true,
+        'importProgress': 'Mappa átvizsgálása: 64 bejegyzés, 1 preset.'
+      });
+      final progress =
+          find.byKey(const ValueKey('visualization-import-progress'));
+      expect(progress.hitTestable(), findsOneWidget);
+      expect(find.byType(LinearProgressIndicator), findsOneWidget);
+      final cancel = find.text('Import megszakítása');
+      expect(cancel.hitTestable(), findsOneWidget);
+      await tester.tap(cancel);
+      await tester.pump();
+      expect(commands, ['cancelImport']);
+      await render({
+        ...snapshot,
+        'importSummary': 'Nem lett preset hozzáadva. Válassz kisebb almappát.'
+      });
+      expect(
+          find
+              .byKey(const ValueKey('visualization-import-summary'))
+              .hitTestable(),
+          findsOneWidget);
+      expect(find.byType(LinearProgressIndicator), findsNothing);
+    });
+
+    testWidgets('import clears the visible search and shows pending selection',
+        (tester) async {
+      final done = Completer<void>();
+      await tester.pumpWidget(_host(
+          VisualizationSettingsContent(
+              snapshot: snapshot, onCommand: (op, args) => done.future),
+          const Size(300, 500)));
+      final search = find.byKey(const ValueKey('visualization-preset-search'));
+      await tester.enterText(search, 'nothing');
+      await tester.tap(find.text('.milk hozzáadása…'));
+      await tester.pump();
+      expect(tester.widget<TextField>(search).controller!.text, isEmpty);
+      expect(
+          find
+              .byKey(const ValueKey('visualization-import-progress'))
+              .hitTestable(),
+          findsOneWidget);
+      expect(tester.widget<TextField>(search).enabled, isFalse);
+      done.complete();
+      await tester.pump();
+      expect(find.byKey(const ValueKey('visualization-import-progress')),
+          findsNothing);
+    });
 
     testWidgets('search filters labels and preserves hidden active selection',
         (tester) async {
@@ -227,8 +286,10 @@ void main() {
     });
   });
 
-  test('native viewport helper includes a footer in unscaled logical pixels', () {
-    expect(classicAuxiliaryInsets(1), const EdgeInsets.fromLTRB(12, 20, 20, 18));
+  test('native viewport helper includes a footer in unscaled logical pixels',
+      () {
+    expect(
+        classicAuxiliaryInsets(1), const EdgeInsets.fromLTRB(12, 20, 20, 18));
     expect(classicAuxiliaryInsets(2, footerHeight: 20),
         const EdgeInsets.fromLTRB(24, 40, 40, 56));
   });
@@ -253,9 +314,10 @@ void main() {
           ),
           size));
       final inset = classicAuxiliaryInsets(scale, footerHeight: 20);
-      expect(tester.getRect(find.byKey(child)),
-          Rect.fromLTRB(inset.left, inset.top, 600 - inset.right,
-              400 - inset.bottom));
+      expect(
+          tester.getRect(find.byKey(child)),
+          Rect.fromLTRB(
+              inset.left, inset.top, 600 - inset.right, 400 - inset.bottom));
       expect(tester.getSize(find.byKey(footer)).height, 20);
       expect(tester.getRect(find.byKey(footer)).bottom, 400 - 18 * scale);
       expect(tester.widget<Text>(find.text('Readable')).style!.fontSize, 12);
@@ -263,7 +325,8 @@ void main() {
       expect(tester.takeException(), isNull);
     });
 
-    testWidgets('resize uses global pointer positions and ends once at ${scale}x',
+    testWidgets(
+        'resize uses global pointer positions and ends once at ${scale}x',
         (tester) async {
       final events = <(String, Offset?)>[];
       await tester.pumpWidget(_host(
@@ -277,7 +340,8 @@ void main() {
             child: const SizedBox.expand(),
           ),
           const Size(420, 260)));
-      final down = tester.getCenter(find.byKey(const ValueKey('auxiliary-resize')));
+      final down =
+          tester.getCenter(find.byKey(const ValueKey('auxiliary-resize')));
       final gesture = await tester.startGesture(down,
           pointer: 7, kind: ui.PointerDeviceKind.mouse);
       expect(events, [('start', down)]);
@@ -293,7 +357,8 @@ void main() {
     });
   }
 
-  testWidgets('drag and close use their own regions; no footer leaves full client',
+  testWidgets(
+      'drag and close use their own regions; no footer leaves full client',
       (tester) async {
     var moves = 0;
     var closes = 0;
@@ -314,7 +379,8 @@ void main() {
         const Rect.fromLTRB(12, 20, 400, 242));
   });
 
-  testWidgets('skinned tiles omit the PLAYLIST caption and action sprite regions',
+  testWidgets(
+      'skinned tiles omit the PLAYLIST caption and action sprite regions',
       (tester) async {
     final image = _atlas();
     addTearDown(image.dispose);
@@ -341,9 +407,9 @@ void main() {
             child: const SizedBox.expand()),
         const Size(420, 260),
         boundary: boundary));
-    final rendered = (boundary.currentContext!.findRenderObject()!
-            as RenderRepaintBoundary)
-        .toImageSync();
+    final rendered =
+        (boundary.currentContext!.findRenderObject()! as RenderRepaintBoundary)
+            .toImageSync();
     final bytes = (await tester.runAsync(
         () => rendered.toByteData(format: ui.ImageByteFormat.rawRgba)))!;
     rendered.dispose();
@@ -363,7 +429,8 @@ void main() {
           (bytes.getUint8(i + 1) << 8) |
           bytes.getUint8(i + 2);
       expect(rgb == 0xff0000 || rgb == 0xff00ff, isFalse,
-          reason: 'Caption/action sprite poison appeared in the auxiliary frame');
+          reason:
+              'Caption/action sprite poison appeared in the auxiliary frame');
     }
   });
 }

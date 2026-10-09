@@ -1,0 +1,175 @@
+--- a/src/libprojectM/MilkdropPreset/FinalComposite.cpp
++++ b/src/libprojectM/MilkdropPreset/FinalComposite.cpp
+@@ -3,6 +3,7 @@
+ #include "PresetState.hpp"
+ 
+ #include <cstddef>
++#include <stdexcept>
+ 
+ #ifdef MILKDROP_PRESET_DEBUG
+ #include <iostream>
+@@ -54,15 +55,7 @@
+             }
+             catch (Renderer::ShaderException& ex)
+             {
+-#ifdef MILKDROP_PRESET_DEBUG
+-                std::cerr << "[Composite Shader] Error loading composite warp shader code:" << ex.message() << std::endl;
+-                std::cerr << "[Composite Shader] Using fallback shader." << std::endl;
+-#else
+-                (void)ex; // silence unused parameter warning
+-#endif
+-                // Fall back to default shader
+-                m_compositeShader = std::make_unique<MilkdropShader>(MilkdropShader::ShaderType::CompositeShader);
+-                m_compositeShader->LoadCode(defaultCompositeShader);
++                throw std::runtime_error("Composite shader source: " + ex.message());
+             }
+         }
+         else
+@@ -100,16 +93,7 @@
+         }
+         catch (Renderer::ShaderException& ex)
+         {
+-#ifdef MILKDROP_PRESET_DEBUG
+-            std::cerr << "[Composite Shader] Error compiling composite warp shader code:" << ex.message() << std::endl;
+-            std::cerr << "[Composite Shader] Using fallback shader." << std::endl;
+-#else
+-                (void)ex; // silence unused parameter warning
+-#endif
+-            // Fall back to default shader
+-            m_compositeShader = std::make_unique<MilkdropShader>(MilkdropShader::ShaderType::CompositeShader);
+-            m_compositeShader->LoadCode(defaultCompositeShader);
+-            m_compositeShader->LoadTexturesAndCompile(presetState);
++            throw std::runtime_error("Composite shader compilation: " + ex.message());
+         }
+     }
+ }
+--- a/src/libprojectM/MilkdropPreset/PerPixelMesh.cpp
++++ b/src/libprojectM/MilkdropPreset/PerPixelMesh.cpp
+@@ -8,6 +8,7 @@
+ 
+ #include <algorithm>
+ #include <cmath>
++#include <stdexcept>
+ 
+ #ifdef MILKDROP_PRESET_DEBUG
+ #include <iostream>
+@@ -77,12 +78,7 @@
+             }
+             catch (Renderer::ShaderException& ex)
+             {
+-#ifdef MILKDROP_PRESET_DEBUG
+-                std::cerr << "[Warp Shader] Error loading warp shader code:" << ex.message() << std::endl;
+-#else
+-                (void)ex; // silence unused parameter warning
+-#endif
+-                m_warpShader.reset();
++                throw std::runtime_error("Warp shader source: " + ex.message());
+             }
+         }
+     }
+@@ -101,12 +97,7 @@
+         }
+         catch (Renderer::ShaderException& ex)
+         {
+-#ifdef MILKDROP_PRESET_DEBUG
+-            std::cerr << "[Warp Shader] Error compiling warp shader code:" << ex.message() << std::endl;
+-#else
+-            (void)ex; // silence unused parameter warning
+-#endif
+-            m_warpShader.reset();
++            throw std::runtime_error("Warp shader compilation: " + ex.message());
+         }
+     }
+ }
+--- a/vendor/hlslparser/src/HLSLTokenizer.h
++++ b/vendor/hlslparser/src/HLSLTokenizer.h
+@@ -184,6 +184,9 @@
+     is included. Only the first error reported will be output. */
+     void Error(const char* format, ...);
+ 
++    const char* GetErrorMessage() const { return m_errorMessage; }
++    int GetErrorLine() const { return m_errorLine; }
++
+     /** Gets a human readable text description of the specified token. */
+     static void GetTokenName(int token, char buffer[s_maxIdentifier]);
+ 
+@@ -211,6 +214,8 @@
+     const char*         m_bufferEnd;
+     int                 m_lineNumber;
+     bool                m_error;
++    char                m_errorMessage[1024]{};
++    int                 m_errorLine{0};
+ 
+     int                 m_token;
+     float               m_fValue;
+--- a/vendor/hlslparser/src/HLSLTokenizer.cpp
++++ b/vendor/hlslparser/src/HLSLTokenizer.cpp
+@@ -625,12 +625,14 @@
+     m_error = true;
+ 
+ 
+-    char buffer[1024];
++    char buffer[1024]{};
+     va_list args;
+     va_start(args, format);
+     vsnprintf(buffer, sizeof(buffer) - 1, format, args);
+     va_end(args);
+ 
++    snprintf(m_errorMessage, sizeof(m_errorMessage), "%s", buffer);
++    m_errorLine = m_tokenLineNumber;
+     Log_Error("%s(%d) : %s\n", m_fileName, m_lineNumber, buffer);
+ } 
+ 
+--- a/vendor/hlslparser/src/HLSLParser.h
++++ b/vendor/hlslparser/src/HLSLParser.h
+@@ -31,6 +31,8 @@
+     HLSLParser(Allocator* allocator, HLSLTree *tree);
+ 
+     bool Parse(const char *fileName, const char *buffer, size_t length);
++    const char* GetErrorMessage() const { return m_tokenizer.GetErrorMessage(); }
++    int GetErrorLine() const { return m_tokenizer.GetErrorLine(); }
+     bool ApplyPreprocessor(const char* fileName, const char* buffer, size_t length, std::string & sourcePreprocessed);
+ 
+ private:
+--- a/src/libprojectM/MilkdropPreset/MilkdropShader.cpp
++++ b/src/libprojectM/MilkdropPreset/MilkdropShader.cpp
+@@ -116,19 +116,20 @@
+ 
+             if (randomSlot >= 0 && randomSlot <= 15)
+             {
+-                if (presetState.randomTextureDescriptors.find(randomSlot) != presetState.randomTextureDescriptors.end())
++                auto cached = presetState.randomTextureDescriptors.find(randomSlot);
++                if (cached == presetState.randomTextureDescriptors.end())
+                 {
+-                    // Use existing texture descriptor.
+-                    m_textureSamplerDescriptors.push_back(presetState.randomTextureDescriptors.at(randomSlot));
+-                    continue;
++                    // Select by the unqualified name so a rand00_prefix pool is filtered correctly.
++                    auto selected = presetState.renderContext.textureManager->GetRandomTexture(baseName);
++                    cached = presetState.randomTextureDescriptors.emplace(randomSlot, std::move(selected)).first;
+                 }
+ 
+-                // Slot empty, request a new random texture.
+-                auto desc = presetState.renderContext.textureManager->GetRandomTexture(name);
+-
+-                // Also store a copy in preset state!
+-                presetState.randomTextureDescriptors.insert({randomSlot, desc});
+-
++                // Share the chosen image across stages, but each reference keeps its own
++                // sampler name, texsize name, and qualified wrap/filter settings.
++                Renderer::TextureSamplerDescriptor desc(cached->second.Texture(),
++                                                        presetState.renderContext.textureManager->GetSampler(name),
++                                                        name,
++                                                        baseName);
+                 m_textureSamplerDescriptors.push_back(std::move(desc));
+                 continue;
+             }
+@@ -664,7 +665,7 @@
+     // First, parse HLSL into a tree
+     if (!parser.Parse("", sourcePreprocessed.c_str(), sourcePreprocessed.size()))
+     {
+-        throw Renderer::ShaderException("Error translating HLSL " + shaderTypeString + " shader: HLSL parsing failed.\nSource:\n" + sourcePreprocessed);
++        throw Renderer::ShaderException("Error translating HLSL " + shaderTypeString + " shader: HLSL parsing failed at transpiled line " + std::to_string(parser.GetErrorLine()) + ": " + parser.GetErrorMessage() + "\nSource:\n" + sourcePreprocessed);
+     }
+ 
+     // Then generate GLSL from the resulting parser tree

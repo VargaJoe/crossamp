@@ -81,8 +81,9 @@ class VisualizationLibrary {
   static const _textureExtensions = {'.png', '.jpg', '.jpeg'};
   static final _binaryControls =
       RegExp(r'[\x00-\x08\x0b\x0c\x0e-\x1f\x7f-\x9f]');
-  static final _samplers =
-      RegExp(r'\bsampler_([a-z_][a-z0-9_]*)\b', caseSensitive: false);
+  static final _textureReferences = RegExp(
+      r'\b(?:sampler|texsize)_([a-z_][a-z0-9_]*)\b',
+      caseSensitive: false);
 
   static bool isManagedPreset(Directory root, String path) {
     final target = p.normalize(path);
@@ -209,7 +210,9 @@ class VisualizationLibrary {
   }
 
   Future<VisualizationImport> importFiles(List<String> paths,
-          {int capacity = maxPresets}) =>
+          {int capacity = maxPresets,
+          void Function(String)? onProgress,
+          bool Function()? isCancelled}) =>
       _import((scan) async {
         final parents = <String>{};
         for (final path in paths) {
@@ -223,19 +226,27 @@ class VisualizationLibrary {
         for (final parent in parents) {
           await scan.fileTextures(parent);
         }
-      }, capacity);
+      }, capacity, onProgress: onProgress, isCancelled: isCancelled);
 
   Future<VisualizationImport> importFolder(String path,
-          {int capacity = maxPresets}) =>
-      _import((scan) => scan.folder(path), capacity);
+          {int capacity = maxPresets,
+          void Function(String)? onProgress,
+          bool Function()? isCancelled}) =>
+      _import((scan) => scan.folder(path), capacity,
+          onProgress: onProgress, isCancelled: isCancelled);
 
   Future<VisualizationImport> _import(
-      Future<void> Function(_Scan scan) collect, int capacity) async {
+      Future<void> Function(_Scan scan) collect, int capacity,
+      {void Function(String)? onProgress, bool Function()? isCancelled}) async {
     final warnings = <String>[];
     Directory? package;
     try {
-      final scan = _Scan(warnings);
+      final scan =
+          _Scan(warnings, onProgress: onProgress, isCancelled: isCancelled);
+      scan.report('Mappa átvizsgálása…');
+      scan.checkCancelled();
       await collect(scan);
+      scan.checkCancelled();
       final prepared = await _prepare(scan, warnings);
       if (prepared.presets.length > capacity) {
         throw FormatException('A presetkönyvtárban még $capacity hely van '
@@ -247,6 +258,8 @@ class VisualizationLibrary {
         }
         return VisualizationImport(presets: [], warnings: warnings);
       }
+      scan.checkCancelled();
+      scan.report('Ellenőrzött presetek másolása…');
       var existingParent = root.absolute.path;
       while (await FileSystemEntity.type(existingParent, followLinks: false) ==
           FileSystemEntityType.notFound) {
@@ -265,11 +278,16 @@ class VisualizationLibrary {
       final textures = Directory(p.join(package.path, 'textures'));
       if (prepared.textures.isNotEmpty) await textures.create();
       for (final texture in prepared.textures) {
+        scan.checkCancelled();
         await File(p.join(textures.path, texture.name))
             .writeAsBytes(texture.bytes, flush: true);
       }
       final presets = <VisualizationPreset>[];
       for (var i = 0; i < prepared.presets.length; i++) {
+        scan.checkCancelled();
+        if (i % 16 == 0) {
+          scan.report('Másolás: $i / ${prepared.presets.length} preset.');
+        }
         final preset = prepared.presets[i];
         final title = p.basenameWithoutExtension(preset.path);
         final path = p.normalize(p.absolute(p.join(
@@ -286,9 +304,10 @@ class VisualizationLibrary {
           warning: preset.warning,
         ));
       }
+      scan.checkCancelled();
       return VisualizationImport(presets: presets, warnings: warnings);
     } on FormatException catch (error) {
-      warnings.add(error.message);
+      warnings.insert(0, error.message);
     } on FileSystemException catch (error) {
       warnings.add('Import failed: ${error.message}');
     }
@@ -305,6 +324,9 @@ class VisualizationLibrary {
   }
 
   Future<_Prepared> _prepare(_Scan scan, List<String> warnings) async {
+    scan.checkCancelled();
+    scan.report(
+        'Ellenőrzés: ${scan.presets.length} preset, ${scan.textures.length} textúra.');
     scan.presets.sort();
     scan.textures.sort();
     if (scan.presets.length > maxPresets) {
@@ -314,9 +336,11 @@ class VisualizationLibrary {
       throw const FormatException('At most 64 texture files can be imported.');
     }
     final presetSizes = await _sizes(
-        scan.presets, maxPresetBytes, maxTotalPresetBytes, 'Preset', warnings);
+        scan.presets, maxPresetBytes, maxTotalPresetBytes, 'Preset', warnings,
+        checkCancelled: scan.checkCancelled);
     final textureSizes = await _sizes(scan.textures, maxTextureBytes,
-        maxTotalTextureBytes, 'Texture', warnings);
+        maxTotalTextureBytes, 'Texture', warnings,
+        checkCancelled: scan.checkCancelled);
     final names = <String>{};
     for (final path in textureSizes.keys) {
       // projectM looks textures up by stem; foo.jpg and foo.png also collide.
@@ -329,6 +353,7 @@ class VisualizationLibrary {
     var pixels = 0;
     var textureBytes = 0;
     for (final path in textureSizes.keys) {
+      scan.checkCancelled();
       try {
         final bytes = await _readBounded(path, maxTextureBytes);
         textureBytes += bytes.length;
@@ -366,6 +391,11 @@ class VisualizationLibrary {
     final presets = <_Preset>[];
     var presetBytes = 0;
     for (final path in presetSizes.keys) {
+      scan.checkCancelled();
+      if (presets.length % 16 == 0) {
+        scan.report(
+            'Presetek ellenőrzése: ${presets.length} / ${presetSizes.length}.');
+      }
       try {
         final bytes = await _readBounded(path, maxPresetBytes);
         presetBytes += bytes.length;
@@ -388,10 +418,12 @@ class VisualizationLibrary {
   }
 
   static Future<Map<String, int>> _sizes(List<String> paths, int perFile,
-      int aggregate, String kind, List<String> warnings) async {
+      int aggregate, String kind, List<String> warnings,
+      {void Function()? checkCancelled}) async {
     final sizes = <String, int>{};
     var total = 0;
     for (final path in paths) {
+      checkCancelled?.call();
       try {
         if (!await _plainPath(path)) {
           warnings.add('${p.basename(path)}: Links are not imported.');
@@ -459,33 +491,8 @@ class VisualizationLibrary {
     final shaderText = text
         .replaceAll(RegExp(r'/\*[\s\S]*?\*/'), '')
         .replaceAll(RegExp(r'//[^\r\n]*'), '');
-    final missing = <String>{};
-    for (final match in _samplers.allMatches(shaderText)) {
-      var name = match.group(1)!.toLowerCase();
-      name = name.replaceFirst(RegExp(r'^(?:fc|fw|pc|pw)_'), '');
-      if (name == 'main' ||
-          RegExp(r'^blur[1-3]$').hasMatch(name) ||
-          RegExp(r'^noise(?:_[a-z0-9_]+)?$').hasMatch(name) ||
-          RegExp(r'^noisevol(?:_[a-z0-9_]+)?$').hasMatch(name) ||
-          RegExp(r'^rand\d*$').hasMatch(name)) {
-        continue;
-      }
-      if (!textures.contains(name)) missing.add(name);
-    }
-    if (missing.isNotEmpty) {
-      throw FormatException('Missing external texture: ${missing.join(', ')}.');
-    }
-    final shaderStages = <String>[];
-    for (final stage in ['warp', 'comp']) {
-      if (RegExp('^\\s*${stage}_\\d+\\s*=',
-              multiLine: true, caseSensitive: false)
-          .hasMatch(shaderText)) {
-        shaderStages.add(stage);
-      }
-    }
-    if (shaderStages.isEmpty) return null;
     int? field(String name) {
-      final match = RegExp('^\\s*$name\\s*=\\s*(\\d+)\\s*\$',
+      final match = RegExp('^\\s*$name\\s*=\\s*(-?\\d+)\\s*\$',
               multiLine: true, caseSensitive: false)
           .firstMatch(shaderText);
       return int.tryParse(match?.group(1) ?? '');
@@ -493,13 +500,69 @@ class VisualizationLibrary {
 
     final version = field('MILKDROP_PRESET_VERSION');
     final common = field('PSVERSION');
-    final validPs = shaderStages.every((stage) {
-      final ps = field('PSVERSION_${stage.toUpperCase()}') ?? common;
-      return ps == 2 || ps == 3;
-    });
+    int resolveStageVersion(String stage) {
+      if (version == null || version < 200) return 0;
+      return version == 200
+          ? common ?? 2
+          : field('PSVERSION_${stage.toUpperCase()}') ?? 2;
+    }
+
+    final stageVersions = {
+      for (final stage in ['warp', 'comp']) stage: resolveStageVersion(stage),
+    };
+    int stageVersion(String stage) => stageVersions[stage]!;
+
+    final shaderLines = RegExp(r'^\s*(warp|comp)_\d+\s*=(.*)$',
+            multiLine: true, caseSensitive: false)
+        .allMatches(shaderText)
+        .toList();
+    final shaderStages =
+        shaderLines.map((line) => line.group(1)!.toLowerCase()).toSet();
+    // Only stages projectM actually enables need external samplers. Disabled
+    // or legacy shader text remains unchanged in the imported source bytes.
+    final activeShader = shaderLines
+        .where((line) => stageVersion(line.group(1)!.toLowerCase()) > 0)
+        .map((line) => line.group(2)!)
+        .join('\n');
+    final missing = <String>{};
+    final missingRandomPools = <String>{};
+    for (final match in _textureReferences.allMatches(activeShader)) {
+      var name = match.group(1)!.toLowerCase();
+      name = name.replaceFirst(RegExp(r'^(?:fc|fw|pc|pw)_'), '');
+      final random =
+          RegExp(r'^rand(?:0[0-9]|1[0-5])(?:_([a-z0-9_]+))?$').firstMatch(name);
+      if (random != null) {
+        final prefix = random.group(1) ?? '';
+        if (!textures.any((texture) => texture.startsWith(prefix))) {
+          missingRandomPools.add(name);
+        }
+        continue;
+      }
+      if (name == 'main' ||
+          RegExp(r'^blur[1-3]$').hasMatch(name) ||
+          RegExp(r'^noise(?:_[a-z0-9_]+)?$').hasMatch(name) ||
+          RegExp(r'^noisevol(?:_[a-z0-9_]+)?$').hasMatch(name)) {
+        continue;
+      }
+      if (!textures.contains(name)) missing.add(name);
+    }
+    if (missing.isNotEmpty) {
+      throw FormatException('Missing external texture: ${missing.join(', ')}.');
+    }
+    if (shaderStages.isEmpty) return null;
+    // MilkDrop encodes Shader Model 2.0/2.x/3.0 as 2/3/4. Version 200
+    // uses the common field; 201+ uses per-stage fields defaulting to 2.
+    final validPs = shaderStages
+        .every((stage) => const {0, 2, 3, 4}.contains(stageVersion(stage)));
     if (version == null || version < 200 || !validPs) {
-      return 'Shader declarations lack MilkDrop >=200 / valid PSVERSION '
-          'metadata; shader rendering is not guaranteed.';
+      return 'A shaderhez MilkDrop 200+ és támogatott PSVERSION (0/2/3/4) '
+          'jelölés szükséges. A preset megjelenése eltérhet.';
+    }
+    if (missingRandomPools.isNotEmpty) {
+      return 'Hiányzó véletlen textúrakészlet: '
+          '${missingRandomPools.take(8).join(', ')}. '
+          'Tegyél PNG/JPEG képeket a kiválasztott presetmappa textures almappájába, '
+          'majd importáld újra. A rand00_név samplerekhez név kezdetű kép kell.';
     }
     return null;
   }
@@ -646,8 +709,23 @@ class VisualizationLibrary {
 }
 
 class _Scan {
-  _Scan(this.warnings);
+  _Scan(this.warnings, {this.onProgress, this.isCancelled});
   final List<String> warnings;
+  final void Function(String)? onProgress;
+  final bool Function()? isCancelled;
+
+  void checkCancelled() {
+    if (isCancelled?.call() == true) {
+      throw const _LimitException(
+          'Import megszakítva. Nem lett preset hozzáadva.');
+    }
+  }
+
+  void report(String text) {
+    checkCancelled();
+    onProgress?.call(text);
+  }
+
   final List<String> presets = [];
   final List<String> textures = [];
   final Set<String> _visited = {};
@@ -656,6 +734,7 @@ class _Scan {
   final Set<String> _scannedFolders = {};
 
   Future<bool> selectedPreset(String path) async {
+    checkCancelled();
     final absolute = p.normalize(p.absolute(path));
     try {
       if (p.extension(path).toLowerCase() != '.milk' ||
@@ -677,7 +756,8 @@ class _Scan {
   void _addPreset(String path) {
     if (_presetPaths.add(path)) presets.add(path);
     if (presets.length > VisualizationLibrary.maxPresets) {
-      throw const _LimitException('At most 512 presets can be imported.');
+      throw const _LimitException('Legfeljebb 512 preset importálható. '
+          'Válassz kisebb almappát vagy néhány .milk fájlt; a csomag nem lett importálva.');
     }
   }
 
@@ -707,13 +787,39 @@ class _Scan {
       return;
     }
     if (!_scannedFolders.add(p.normalize(p.absolute(path)))) return;
+    var enumerated = 0;
     await for (final entry in Directory(path).list(followLinks: false)) {
+      checkCancelled();
+      enumerated++;
+      if (enumerated % 64 == 0) {
+        report(
+            'Mappa átvizsgálása: $enumerated bejegyzés, ${presets.length} preset.');
+      }
+      final extension = p.extension(entry.path).toLowerCase();
+      // A selected file needs sibling images and the adjacent textures folder,
+      // not path checks for every unrelated preset in a large collection.
+      if (siblingsOnly &&
+          !VisualizationLibrary._textureExtensions.contains(extension) &&
+          p.basename(entry.path).toLowerCase() != 'textures') {
+        continue;
+      }
       final absolute = p.normalize(entry.absolute.path);
       if (_visited.add(absolute) &&
           _visited.length > VisualizationLibrary.maxVisitedEntries) {
         throw const _LimitException('Folder scan exceeds 4096 entries.');
       }
-      final type = await FileSystemEntity.type(absolute, followLinks: false);
+      final type = entry is Directory
+          ? FileSystemEntityType.directory
+          : entry is File
+              ? FileSystemEntityType.file
+              : FileSystemEntityType.link;
+      // Irrelevant ordinary files still count towards a folder scan's bound,
+      // but do not need expensive canonical-path I/O.
+      if (type == FileSystemEntityType.file &&
+          !(includePresets && extension == '.milk') &&
+          !VisualizationLibrary._textureExtensions.contains(extension)) {
+        continue;
+      }
       if (type == FileSystemEntityType.link ||
           !await VisualizationLibrary._plainPath(absolute)) {
         warnings.add('${p.basename(absolute)}: Links are not imported.');
@@ -724,7 +830,6 @@ class _Scan {
           await _folder(absolute, depth + 1, includePresets: includePresets);
         }
       } else if (type == FileSystemEntityType.file) {
-        final extension = p.extension(absolute).toLowerCase();
         if (includePresets && extension == '.milk') _addPreset(absolute);
         if (VisualizationLibrary._textureExtensions.contains(extension)) {
           _addTexture(absolute);

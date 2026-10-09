@@ -305,6 +305,9 @@ class PlayerSession extends ChangeNotifier with WindowListener {
               'favorites': v.favorites.toList(),
               'error': v.error,
               'importSummary': v.importSummary,
+              'importProgress': v.importProgress,
+              'importing': v.importing,
+              'canCancelImport': v.canCancelImport,
               'selectedImported': v.current?.bundled == false,
               'gpu': v.state['gpu'],
               'fullscreen': v.state['fullscreen'] == true,
@@ -417,6 +420,9 @@ class PlayerSession extends ChangeNotifier with WindowListener {
             onlyFavorites: args['onlyFavorites'] as bool?,
             seconds: args['seconds'] as int?,
             frameRate: args['frameRate'] as int?);
+        break;
+      case 'cancelImport':
+        v.cancelImport();
         break;
       case 'importFiles':
         final result = await FilePicker.platform.pickFiles(

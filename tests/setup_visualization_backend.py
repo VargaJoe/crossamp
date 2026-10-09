@@ -14,14 +14,14 @@ import urllib.request
 
 
 REPO = Path(__file__).resolve().parent.parent
-ROOT = REPO / "build" / "projectm-4.1.7"
-VERSION = (4, 1, 7)
-COMMIT = "e0b0a967f0ffd7d332106c366668ed271718472b"
-REVISION = COMMIT + "+crossamp-strict-shaders-v1"
-PATCH = REPO / "tests/patches/projectm-4.1.7-strict-shader-errors.patch"
-PATCH_SHA256 = "eb99fdd08ee0c7c2c5e5070b69ab0bda4ba8c20d2b0af78e33e24dfaa5efd385"
-DERIVED_SOURCE = ROOT / "libprojectM-4.1.7-crossamp-strict-shaders-v1"
-PROJECTM_BUILD = ROOT / "projectm-strict-shaders-v1-build"
+ROOT = REPO / "build" / "projectm-4.1.8"
+VERSION = (4, 1, 8)
+COMMIT = "4967dc003e5206d7df3ff447287f7609c47d2343"
+REVISION = COMMIT + "+crossamp-strict-shaders-v3"
+PATCH = REPO / "tests/patches/projectm-4.1.8-strict-shader-errors.patch"
+PATCH_SHA256 = "644bc6050c83a21636c2655ad71e9f6b698c5e5805eec2c080e2d30bf3ca0296"
+DERIVED_SOURCE = ROOT / "libprojectM-4.1.8-crossamp-strict-shaders-v3"
+PROJECTM_BUILD = ROOT / "projectm-strict-shaders-v3-build"
 PATCHED_FILES = {
     "src/libprojectM/MilkdropPreset/FinalComposite.cpp": (
         "a01e1f60a8a8ba94bc9cd763b99e7cd6340821dba22bc4d1148c45d6a314c8ce",
@@ -31,13 +31,29 @@ PATCHED_FILES = {
         "00d028b8a37e47224216187ad8351fd340ad133f0ffeb5cbc6037c6615afa441",
         "b641020738122fc38d37acb4ef14aad719b4623f195da30952d04990fc548e65",
     ),
+    "vendor/hlslparser/src/HLSLTokenizer.h": (
+        "c19e697544e212cb9d0b742c16d3d2012dbd3a51d6598a6d0798bc8a405792f8",
+        "8cffec3ab2d4dcd992e84bb9192a5bd8f8096f3e13918bdeb93211aea1cfa4b7",
+    ),
+    "vendor/hlslparser/src/HLSLTokenizer.cpp": (
+        "b325a941b63331dcc4a122882118d7fa7461bd200828bf780bca19adfaae1638",
+        "0e998fbf5f611b6777820fb9ffb400984902d0e5f4830efbf59270b1f5790dab",
+    ),
+    "vendor/hlslparser/src/HLSLParser.h": (
+        "9ada3521ee02ea7f6fbe602f5df66853948e60731bcc57432635df9444a7872c",
+        "9d8a85b8e92d294b92fb065c78f3059ce1633c79c7fb308b106917e599330efb",
+    ),
+    "src/libprojectM/MilkdropPreset/MilkdropShader.cpp": (
+        "e1080bb9ce57d7f3d05a298dc7e51f0932ecfb265117371ad4399d56f8e43f0e",
+        "e9481bf14223efa06fd0c9cd664f1c937302d92fdb2e8ac9a740b9f7bea69c20",
+    ),
 }
 SOURCES = (
     (
-        "libprojectM-4.1.7.tar.gz",
-        "libprojectM-4.1.7",
-        "https://github.com/projectM-visualizer/projectm/releases/download/v4.1.7/libprojectM-4.1.7.tar.gz",
-        "16e4610b4d58981f7a2351faa58d507d3f40163a7b26ba81e19aec928c66641f",
+        "libprojectM-4.1.8.tar.gz",
+        "libprojectM-4.1.8",
+        "https://github.com/projectM-visualizer/projectm/releases/download/v4.1.8/libprojectM-4.1.8.tar.gz",
+        "f72135e8b8e5fd807f908537255b41ac7ba4830309265e830cb756535487239e",
     ),
     (
         "glew-2.2.0.tgz",
@@ -208,7 +224,7 @@ def build(jobs):
     shutil.copytree(REPO / "assets/visualizations/licenses", ROOT / "install/share/licenses/projectM/licenses", dirs_exist_ok=True)
     shutil.copyfile(REPO / "assets/visualizations/NOTICE.md", ROOT / "install/share/licenses/projectM/NOTICE.md")
     source_materials = ROOT / "install/share/source/projectM"
-    source_archives = source_materials / "build/projectm-4.1.7"
+    source_archives = source_materials / "build/projectm-4.1.8"
     source_tests = source_materials / "tests"
     source_patches = source_tests / "patches"
     source_assets = source_materials / "assets/visualizations"
@@ -221,6 +237,8 @@ def build(jobs):
     shutil.copyfile(REPO / "tests/patches/README.md", source_patches / "README.md")
     shutil.copyfile(Path(__file__), source_tests / Path(__file__).name)
     shutil.copyfile(REPO / "tests/setup-visualization-backend.ps1", source_tests / "setup-visualization-backend.ps1")
+    shutil.copyfile(REPO / "tests/run-visualization-parser-tests.ps1", source_tests / "run-visualization-parser-tests.ps1")
+    shutil.copytree(REPO / "tests/native/visualization-parser", source_tests / "native/visualization-parser", dirs_exist_ok=True)
     shutil.copytree(REPO / "assets/visualizations/licenses", source_assets / "licenses", dirs_exist_ok=True)
     shutil.copyfile(REPO / "assets/visualizations/NOTICE.md", source_assets / "NOTICE.md")
 
@@ -248,9 +266,9 @@ def check_library():
         library.projectm_free_string(revision)
     library.projectm_pcm_get_max_samples.restype = ctypes.c_uint
     maximum = library.projectm_pcm_get_max_samples()
-    if actual_version != VERSION or actual_revision != REVISION or maximum != 480 or glew_version != "2.2.0":
+    if actual_version != VERSION or actual_revision != REVISION or maximum != 576 or glew_version != "2.2.0":
         raise RuntimeError(f"Unexpected native API: projectM {actual_version}, {actual_revision}, PCM {maximum}, GLEW {glew_version}")
-    print(f"projectM 4.1.7 / shared GLEW {glew_version} x64 loaded; revision {actual_revision}; PCM maximum {maximum} frames/channel")
+    print(f"projectM 4.1.8 / shared GLEW {glew_version} x64 loaded; revision {actual_revision}; PCM maximum {maximum} frames/channel")
     print("Native rendering requires the separate WGL integration smoke check.")
 
 
