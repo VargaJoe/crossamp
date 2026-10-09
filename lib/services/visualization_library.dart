@@ -12,6 +12,8 @@ class VisualizationPreset {
     required this.path,
     required this.bundled,
     this.warning,
+    this.packageName,
+    this.importedAt,
   });
 
   final String id;
@@ -19,6 +21,8 @@ class VisualizationPreset {
   final String path;
   final bool bundled;
   final String? warning;
+  final String? packageName;
+  final DateTime? importedAt;
 
   Map<String, dynamic> toJson() => {
         'id': id,
@@ -26,6 +30,9 @@ class VisualizationPreset {
         'path': path,
         'bundled': bundled,
         if (warning != null) 'warning': warning,
+        if (packageName != null) 'packageName': packageName,
+        if (importedAt != null)
+          'importedAt': importedAt!.toUtc().toIso8601String(),
       };
 
   factory VisualizationPreset.fromJson(Map<String, dynamic> json) {
@@ -38,12 +45,26 @@ class VisualizationPreset {
         (json['warning'] != null && json['warning'] is! String)) {
       throw const FormatException('Invalid visualization metadata.');
     }
+    final packageName = json['packageName'];
+    final importedAt = json['importedAt'];
+    if ((packageName != null &&
+            (packageName is! String ||
+                packageName.isEmpty ||
+                packageName.length > 256 ||
+                RegExp(r'[\/\\\x00-\x1f\x7f]').hasMatch(packageName))) ||
+        (importedAt != null &&
+            (importedAt is! String || DateTime.tryParse(importedAt) == null))) {
+      throw const FormatException('Invalid import package metadata.');
+    }
     return VisualizationPreset(
       id: json['id'] as String,
       title: json['title'] as String,
       path: json['path'] as String,
       bundled: json['bundled'] as bool,
       warning: json['warning'] as String?,
+      packageName: packageName as String?,
+      importedAt:
+          importedAt == null ? null : DateTime.parse(importedAt as String),
     );
   }
 }
@@ -226,18 +247,33 @@ class VisualizationLibrary {
         for (final parent in parents) {
           await scan.fileTextures(parent);
         }
-      }, capacity, onProgress: onProgress, isCancelled: isCancelled);
+      }, capacity,
+          packageName: paths.isEmpty
+              ? 'Kijelölt fájlok'
+              : paths
+                          .map((path) => p.dirname(p.absolute(path)))
+                          .toSet()
+                          .length ==
+                      1
+                  ? p.basename(p.dirname(p.absolute(paths.first)))
+                  : 'Kijelölt fájlok',
+          onProgress: onProgress,
+          isCancelled: isCancelled);
 
   Future<VisualizationImport> importFolder(String path,
           {int capacity = maxPresets,
           void Function(String)? onProgress,
           bool Function()? isCancelled}) =>
       _import((scan) => scan.folder(path), capacity,
-          onProgress: onProgress, isCancelled: isCancelled);
+          packageName: p.basename(p.normalize(p.absolute(path))),
+          onProgress: onProgress,
+          isCancelled: isCancelled);
 
   Future<VisualizationImport> _import(
       Future<void> Function(_Scan scan) collect, int capacity,
-      {void Function(String)? onProgress, bool Function()? isCancelled}) async {
+      {required String packageName,
+      void Function(String)? onProgress,
+      bool Function()? isCancelled}) async {
     final warnings = <String>[];
     Directory? package;
     try {
@@ -283,6 +319,10 @@ class VisualizationLibrary {
             .writeAsBytes(texture.bytes, flush: true);
       }
       final presets = <VisualizationPreset>[];
+      final importedAt = DateTime.now().toUtc();
+      // Persist only a display name, never the original source directory.
+      final safeName =
+          packageName.replaceAll(RegExp(r'[\/\\\x00-\x1f\x7f]'), '').trim();
       for (var i = 0; i < prepared.presets.length; i++) {
         scan.checkCancelled();
         if (i % 16 == 0) {
@@ -302,6 +342,10 @@ class VisualizationLibrary {
           path: path,
           bundled: false,
           warning: preset.warning,
+          packageName: safeName.isEmpty
+              ? 'Import'
+              : safeName.substring(0, safeName.length.clamp(0, 256)),
+          importedAt: importedAt,
         ));
       }
       scan.checkCancelled();

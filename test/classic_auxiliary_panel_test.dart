@@ -24,6 +24,19 @@ void main() {
       'selectedImported': true,
       'opened': true,
       'favorites': ['import-one'],
+      'importedCount': 2,
+      'importPackages': [
+        {
+          'id': 'package-one',
+          'label': 'Ocean · 2026-10-09 10:20 · pkg-one',
+          'count': 1,
+        },
+        {
+          'id': 'package-two',
+          'label': 'Ocean · 2026-10-09 10:21 · pkg-two',
+          'count': 1,
+        },
+      ],
       'choices': [
         {
           'id': 'bundled',
@@ -45,6 +58,13 @@ void main() {
         },
       ],
     };
+
+    void expectRemoval(List<(String, Map<String, dynamic>)> commands,
+        String operation, Map<String, dynamic> arguments) {
+      expect(commands, hasLength(1));
+      expect(commands.single.$1, operation);
+      expect(commands.single.$2, arguments);
+    }
 
     testWidgets('import progress and result are visible before scrolling',
         (tester) async {
@@ -260,6 +280,279 @@ void main() {
       await render(
           {...snapshot, 'selected': 'bundled', 'selectedImported': false});
       expect(remove, findsNothing);
+      expect(commands, isEmpty);
+      expect(tester.takeException(), isNull);
+    });
+
+    testWidgets(
+        'package removal confirms its full label and count and supports cancel',
+        (tester) async {
+      final commands = <(String, Map<String, dynamic>)>[];
+      await tester.pumpWidget(_host(
+          VisualizationSettingsContent(
+              snapshot: snapshot,
+              onCommand: (op, args) async => commands.add((op, args))),
+          const Size(300, 580)));
+      final chooser =
+          find.byKey(const ValueKey('visualization-import-package-choice'));
+      await tester.ensureVisible(chooser);
+      await tester.tap(chooser);
+      await tester.pumpAndSettle();
+      await tester
+          .tap(find.text('Ocean · 2026-10-09 10:21 · pkg-two · 1 preset').last);
+      await tester.pumpAndSettle();
+      final remove = find.byKey(const ValueKey('visualization-remove-package'));
+      await tester.ensureVisible(remove);
+      await tester.tap(remove);
+      await tester.pump();
+      expect(commands, isEmpty);
+      final summary = tester.widget<Text>(
+          find.byKey(const ValueKey('visualization-bulk-remove-summary')));
+      expect(summary.data, contains('Ocean · 2026-10-09 10:21 · pkg-two'));
+      expect(summary.data, contains('1 preset eltávolítása'));
+      expect(summary.data, contains('A beépített presetek és az eredeti'));
+      final cancel =
+          find.byKey(const ValueKey('visualization-bulk-remove-cancel'));
+      await tester.ensureVisible(cancel);
+      await tester.tap(cancel);
+      await tester.pump();
+      expect(commands, isEmpty);
+      expect(find.byKey(const ValueKey('visualization-bulk-remove-confirm')),
+          findsNothing);
+      await tester.ensureVisible(remove);
+      await tester.tap(remove);
+      await tester.pump();
+      final confirm =
+          find.byKey(const ValueKey('visualization-bulk-remove-confirm'));
+      await tester.ensureVisible(confirm);
+      await tester.tap(confirm);
+      await tester.pump();
+      expectRemoval(
+          commands, 'removePackage', {'id': 'package-two', 'expectedCount': 1});
+      expect(tester.takeException(), isNull);
+    });
+
+    testWidgets('all imported removal supports cancel and sends full count',
+        (tester) async {
+      final commands = <(String, Map<String, dynamic>)>[];
+      await tester.pumpWidget(_host(
+          VisualizationSettingsContent(
+              snapshot: snapshot,
+              onCommand: (op, args) async => commands.add((op, args))),
+          const Size(300, 580)));
+      final remove =
+          find.byKey(const ValueKey('visualization-remove-all-imports'));
+      await tester.ensureVisible(remove);
+      await tester.tap(remove);
+      await tester.pump();
+      final summary = tester.widget<Text>(
+          find.byKey(const ValueKey('visualization-bulk-remove-summary')));
+      expect(summary.data, contains('Összes importált preset'));
+      expect(summary.data, contains('2 preset eltávolítása'));
+      final cancel =
+          find.byKey(const ValueKey('visualization-bulk-remove-cancel'));
+      await tester.ensureVisible(cancel);
+      await tester.tap(cancel);
+      await tester.pump();
+      expect(commands, isEmpty);
+      await tester.ensureVisible(remove);
+      await tester.tap(remove);
+      await tester.pump();
+      final confirm =
+          find.byKey(const ValueKey('visualization-bulk-remove-confirm'));
+      await tester.ensureVisible(confirm);
+      await tester.tap(confirm);
+      await tester.pump();
+      expectRemoval(commands, 'removeAllImports', {'expectedCount': 2});
+      expect(tester.takeException(), isNull);
+    });
+
+    testWidgets('bulk controls ignore active built-in and preset filters',
+        (tester) async {
+      final commands = <(String, Map<String, dynamic>)>[];
+      await tester.pumpWidget(_host(
+          VisualizationSettingsContent(snapshot: {
+            ...snapshot,
+            'selected': 'bundled',
+            'selectedImported': false,
+            'favoritesOnly': true,
+            'choices': [(snapshot['choices'] as List).first],
+          }, onCommand: (op, args) async => commands.add((op, args))),
+          const Size(300, 580)));
+      await tester.enterText(
+          find.byKey(const ValueKey('visualization-preset-search')), 'missing');
+      await tester.pump();
+      expect(find.byKey(const ValueKey('visualization-search-empty')),
+          findsOneWidget);
+      expect(find.byKey(const ValueKey('visualization-remove-import')),
+          findsNothing);
+      final chooser = tester.widget<DropdownButton<String>>(
+          find.byKey(const ValueKey('visualization-import-package-choice')));
+      expect(chooser.items!.map((item) => item.value),
+          ['package-one', 'package-two']);
+      expect(chooser.onChanged, isNotNull);
+      final packageRemove =
+          find.byKey(const ValueKey('visualization-remove-package'));
+      expect(tester.widget<TextButton>(packageRemove).onPressed, isNotNull);
+      final remove =
+          find.byKey(const ValueKey('visualization-remove-all-imports'));
+      await tester.ensureVisible(remove);
+      await tester.tap(remove);
+      await tester.pump();
+      final confirm =
+          find.byKey(const ValueKey('visualization-bulk-remove-confirm'));
+      await tester.ensureVisible(confirm);
+      await tester.tap(confirm);
+      await tester.pump();
+      expectRemoval(commands, 'removeAllImports', {'expectedCount': 2});
+      expect(tester.takeException(), isNull);
+    });
+
+    testWidgets('busy state guards bulk actions and prevents repeated removal',
+        (tester) async {
+      final commands = <(String, Map<String, dynamic>)>[];
+      final done = Completer<void>();
+      Future<void> render(Map<String, dynamic> data) => tester.pumpWidget(_host(
+          VisualizationSettingsContent(
+              snapshot: data,
+              onCommand: (op, args) {
+                commands.add((op, args));
+                return done.future;
+              }),
+          const Size(300, 580)));
+      await render({...snapshot, 'importing': true});
+      final packageRemove =
+          find.byKey(const ValueKey('visualization-remove-package'));
+      final allRemove =
+          find.byKey(const ValueKey('visualization-remove-all-imports'));
+      final chooser =
+          find.byKey(const ValueKey('visualization-import-package-choice'));
+      expect(tester.widget<TextButton>(packageRemove).onPressed, isNull);
+      expect(tester.widget<TextButton>(allRemove).onPressed, isNull);
+      expect(tester.widget<DropdownButton<String>>(chooser).onChanged, isNull);
+      await render(snapshot);
+      await tester.ensureVisible(packageRemove);
+      await tester.tap(packageRemove);
+      await tester.pump();
+      final confirm =
+          find.byKey(const ValueKey('visualization-bulk-remove-confirm'));
+      await render({...snapshot, 'importing': true});
+      expect(tester.widget<TextButton>(confirm).onPressed, isNull);
+      expect(
+          tester
+              .widget<TextButton>(find
+                  .byKey(const ValueKey('visualization-bulk-remove-cancel')))
+              .onPressed,
+          isNull);
+      expect(commands, isEmpty);
+      await render(snapshot);
+      await tester.ensureVisible(confirm);
+      await tester.tap(confirm);
+      await tester.pump();
+      expectRemoval(
+          commands, 'removePackage', {'id': 'package-one', 'expectedCount': 1});
+      expect(tester.widget<TextButton>(packageRemove).onPressed, isNull);
+      expect(tester.widget<TextButton>(allRemove).onPressed, isNull);
+      expect(tester.widget<DropdownButton<String>>(chooser).onChanged, isNull);
+      done.complete();
+      await tester.pump();
+      expect(tester.widget<TextButton>(packageRemove).onPressed, isNotNull);
+      expect(tester.takeException(), isNull);
+    });
+
+    testWidgets('changed count or package scope invalidates bulk confirmation',
+        (tester) async {
+      final commands = <String>[];
+      Future<void> render(Map<String, dynamic> data) => tester.pumpWidget(_host(
+          VisualizationSettingsContent(
+              snapshot: data, onCommand: (op, args) async => commands.add(op)),
+          const Size(300, 580)));
+      Future<void> request(String key) async {
+        final button = find.byKey(ValueKey(key));
+        await tester.ensureVisible(button);
+        await tester.tap(button);
+        await tester.pump();
+      }
+
+      final confirm =
+          find.byKey(const ValueKey('visualization-bulk-remove-confirm'));
+      await render(snapshot);
+      await request('visualization-remove-package');
+      final changed = {
+        ...snapshot,
+        'importedCount': 3,
+        'importPackages': [
+          {
+            'id': 'package-one',
+            'label': 'Ocean · 2026-10-09 10:20 · pkg-one',
+            'count': 2
+          },
+          (snapshot['importPackages'] as List).last,
+        ],
+      };
+      await render(changed);
+      expect(confirm, findsNothing);
+      await request('visualization-remove-package');
+      await render({
+        ...changed,
+        'importPackages': [
+          {
+            'id': 'package-one',
+            'label': 'Ocean javítva · 2026-10-09 10:20 · pkg-one',
+            'count': 2,
+          },
+          (snapshot['importPackages'] as List).last,
+        ],
+      });
+      expect(confirm, findsNothing);
+      await request('visualization-remove-all-imports');
+      await render(snapshot);
+      expect(confirm, findsNothing);
+      await request('visualization-remove-all-imports');
+      // Same total cannot authorize deleting a newly substituted package.
+      await render({
+        ...snapshot,
+        'importPackages': [
+          (snapshot['importPackages'] as List).first,
+          {
+            'id': 'package-three',
+            'label': 'Ocean · 2026-10-09 11:00 · pkg-three',
+            'count': 1
+          },
+        ],
+      });
+      expect(confirm, findsNothing);
+      await request('visualization-remove-package');
+      await render({...snapshot, 'importPackages': [], 'importedCount': 0});
+      expect(confirm, findsNothing);
+      expect(find.byKey(const ValueKey('visualization-remove-all-imports')),
+          findsNothing);
+      expect(commands, isEmpty);
+      expect(tester.takeException(), isNull);
+    });
+
+    testWidgets('choosing another package invalidates its confirmation',
+        (tester) async {
+      final commands = <String>[];
+      await tester.pumpWidget(_host(
+          VisualizationSettingsContent(
+              snapshot: snapshot,
+              onCommand: (op, args) async => commands.add(op)),
+          const Size(300, 580)));
+      final remove = find.byKey(const ValueKey('visualization-remove-package'));
+      await tester.ensureVisible(remove);
+      await tester.tap(remove);
+      await tester.pump();
+      final chooser =
+          find.byKey(const ValueKey('visualization-import-package-choice'));
+      await tester.ensureVisible(chooser);
+      await tester.tap(chooser);
+      await tester.pumpAndSettle();
+      await tester
+          .tap(find.text('Ocean · 2026-10-09 10:21 · pkg-two · 1 preset').last);
+      await tester.pumpAndSettle();
+      expect(find.byKey(const ValueKey('visualization-bulk-remove-confirm')),
+          findsNothing);
       expect(commands, isEmpty);
       expect(tester.takeException(), isNull);
     });

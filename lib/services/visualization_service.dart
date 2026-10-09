@@ -24,7 +24,10 @@ class VisualizationService extends ChangeNotifier {
   String selected = '';
   int fps = 30, interval = 30, width = 800, height = 600;
   bool random = false, locked = false, favoritesOnly = false, opened = false;
-  bool _polling = false, _disposed = false, _suspended = false;
+  bool _polling = false,
+      _disposed = false,
+      _suspended = false,
+      _removing = false;
   int _generation = 0;
   String? error;
   String? importSummary;
@@ -77,7 +80,9 @@ class VisualizationService extends ChangeNotifier {
                 title: preset.title,
                 path: p.normalize(preset.path),
                 bundled: false,
-                warning: warning));
+                warning: warning,
+                packageName: preset.packageName,
+                importedAt: preset.importedAt));
           } catch (_) {
             rejected++;
           }
@@ -126,29 +131,36 @@ class VisualizationService extends ChangeNotifier {
     return result;
   }
 
-  Future<void> command(int op, {int a = 0, int b = 0, String path = ''}) =>
-      _channel.invokeMethod<void>(
+  Future<int?> _sendCommand(int op, {int a = 0, int b = 0, String path = ''}) =>
+      _channel.invokeMethod<int>(
           'command', {'op': op, 'a': a, 'b': b, 'path': path});
+  Future<void> command(int op, {int a = 0, int b = 0, String path = ''}) async {
+    await _sendCommand(op, a: a, b: b, path: path);
+  }
+
   Future<void> open() {
     final generation = ++_generation;
-    return _serial(() async {
-      if (generation != _generation) return;
-      await beforeOpen?.call();
-      if (_disposed || generation != _generation) return;
-      await _channel.invokeMethod<void>('open');
-      if (_disposed || generation != _generation) return;
-      opened = true;
-      error = null;
-      await command(3, a: width, b: height);
-      if (_disposed || generation != _generation) return;
-      await command(5, a: fps);
-      if (_disposed || generation != _generation) return;
-      if (current != null) await command(1, path: current!.path);
-      if (_disposed || generation != _generation) return;
-      await command(4, a: _suspended ? 0 : 1);
-      _switched = DateTime.now();
-      if (!_disposed) notifyListeners();
-    });
+    return _serial(() => _openNow(generation));
+  }
+
+  // Also used by removal rollback while already holding the serial queue.
+  Future<void> _openNow(int generation) async {
+    if (generation != _generation) return;
+    await beforeOpen?.call();
+    if (_disposed || generation != _generation) return;
+    await _channel.invokeMethod<void>('open');
+    if (_disposed || generation != _generation) return;
+    opened = true;
+    error = null;
+    await command(3, a: width, b: height);
+    if (_disposed || generation != _generation) return;
+    await command(5, a: fps);
+    if (_disposed || generation != _generation) return;
+    if (current != null) await command(1, path: current!.path);
+    if (_disposed || generation != _generation) return;
+    await command(4, a: _suspended ? 0 : 1);
+    _switched = DateTime.now();
+    if (!_disposed) notifyListeners();
   }
 
   Future<void> close() async {
@@ -306,72 +318,192 @@ class VisualizationService extends ChangeNotifier {
     if (!_disposed) notifyListeners();
   }
 
-  String label(VisualizationPreset preset) {
-    if (preset.bundled) return '${preset.title} · beépített';
-    final packages = <String>[];
-    for (final value in presets.where((v) => !v.bundled)) {
-      final directory = p.dirname(value.path);
-      if (!packages.any((package) => p.equals(package, directory))) {
-        packages.add(directory);
-      }
-    }
-    final index = packages.indexWhere(
-            (package) => p.equals(package, p.dirname(preset.path))) +
-        1;
-    return '${preset.title} · csomag $index';
+  String packageId(VisualizationPreset preset) {
+    final id = p.basename(p.dirname(p.normalize(preset.path)));
+    return Platform.isWindows ? id.toLowerCase() : id;
   }
 
+  String _packageLabel(VisualizationPreset preset) {
+    final id = packageId(preset);
+    final name = preset.packageName ?? 'Korábbi import';
+    final date = preset.importedAt?.toLocal();
+    if (date == null) return '$name · $id';
+    String two(int value) => value.toString().padLeft(2, '0');
+    return '$name · ${date.year}.${two(date.month)}.${two(date.day)} '
+        '${two(date.hour)}:${two(date.minute)} · $id';
+  }
+
+  List<Map<String, dynamic>> get importPackages {
+    final groups = <String, Map<String, dynamic>>{};
+    for (final preset in presets.where((v) => !v.bundled)) {
+      final id = packageId(preset);
+      final group = groups.putIfAbsent(
+          id, () => {'id': id, 'label': _packageLabel(preset), 'count': 0});
+      group['count'] = (group['count'] as int) + 1;
+    }
+    return groups.values.toList();
+  }
+
+  int get importedCount => presets.where((v) => !v.bundled).length;
+
+  String label(VisualizationPreset preset) => preset.bundled
+      ? '${preset.title} · beépített'
+      : '${preset.title} · ${_packageLabel(preset)}';
+
   Future<void> removeImport(String id) => _serial(() async {
-        final preset = presets.where((v) => v.id == id).firstOrNull;
-        if (preset == null || preset.bundled) return;
-        final oldPresets = List<VisualizationPreset>.from(presets);
-        final oldFavorites = Set<String>.from(favorites);
-        final oldSelected = selected;
-        presets.remove(preset);
-        favorites.remove(id);
-        if (selected == id) {
-          selected = presets.firstOrNull?.id ?? '';
-        }
-        try {
-          if (opened && oldSelected == id) {
-            if (current == null) {
-              await close();
-            } else {
-              await command(1, path: current!.path);
-            }
-          }
-          // Remove the manifest reference before touching any owned file.
-          await save();
-        } catch (_) {
-          presets = oldPresets;
-          favorites
-            ..clear()
-            ..addAll(oldFavorites);
-          selected = oldSelected;
-          if (opened && oldSelected == id) {
-            try {
-              await command(1, path: preset.path);
-            } catch (e) {
-              showError('Az eltávolítás nem lett mentve; '
-                  'a renderer visszaállítása nem sikerült: $e');
-            }
-          }
-          if (!_disposed) notifyListeners();
-          rethrow;
-        }
-        try {
-          await library.removeManaged(preset,
-              lastInPackage: !presets.any((v) =>
-                  !v.bundled &&
-                  p.equals(p.dirname(v.path), p.dirname(preset.path))));
-          error = null;
-        } catch (e) {
-          showError('A preset a listából eltávolítva; '
-              'a kezelt másolat takarítása nem sikerült: $e');
-        }
-        importSummary = 'Import eltávolítva. Az eredeti forrás változatlan.';
-        if (!_disposed) notifyListeners();
+        final targets = presets.where((v) => !v.bundled && v.id == id).toList();
+        await _removeImports(targets);
       });
+
+  Future<void> removePackage(String id, {required int expectedCount}) =>
+      _serial(() async {
+        final targets =
+            presets.where((v) => !v.bundled && packageId(v) == id).toList();
+        _checkRemovalCount(targets.length, expectedCount);
+        await _removeImports(targets);
+      });
+
+  Future<void> removeAllImports({required int expectedCount}) =>
+      _serial(() async {
+        final targets = presets.where((v) => !v.bundled).toList();
+        _checkRemovalCount(targets.length, expectedCount);
+        await _removeImports(targets);
+      });
+
+  void _checkRemovalCount(int count, int expectedCount) {
+    if (count != expectedCount || expectedCount < 1) {
+      throw const FormatException(
+          'Az importkönyvtár megváltozott. Erősítsd meg újra az eltávolítást.');
+    }
+  }
+
+  Future<void> _removeImports(List<VisualizationPreset> targets) async {
+    if (targets.isEmpty) return;
+    _removing = true;
+    try {
+      await _removeImportsNow(targets);
+    } finally {
+      _removing = false;
+    }
+  }
+
+  Future<void> _waitForPreset(String path, int? sequence) async {
+    if (sequence == null) {
+      throw StateError('A vizualizáció nem igazolta vissza a váltóparancsot.');
+    }
+    final generation = _generation;
+    final deadline = DateTime.now().add(const Duration(seconds: 5));
+    while (!_disposed &&
+        opened &&
+        generation == _generation &&
+        DateTime.now().isBefore(deadline)) {
+      final snapshot = Map<String, dynamic>.from(
+          await _channel.invokeMethod<Map>('state') ?? {});
+      if (_disposed || !opened || generation != _generation) break;
+      if (snapshot['running'] == false) break;
+      final processed = snapshot['commands'];
+      // Both native counters are uint32_t. Handle wrap without accepting an
+      // older snapshot that happens to show the same fallback preset path.
+      final acknowledged = processed is int &&
+          ((processed - sequence) & 0xffffffff) < 0x80000000;
+      if (acknowledged &&
+          snapshot['preset'] is String &&
+          p.equals(snapshot['preset'] as String, path) &&
+          snapshot['ready'] == true &&
+          (snapshot['error'] as String? ?? '').isEmpty) {
+        return;
+      }
+      await Future<void>.delayed(const Duration(milliseconds: 50));
+    }
+    throw StateError('A vizualizáció nem váltott át. Az importok megmaradtak.');
+  }
+
+  Future<void> _removeImportsNow(List<VisualizationPreset> targets) async {
+    final ids = targets.map((v) => v.id).toSet();
+    final oldPresets = List<VisualizationPreset>.from(presets);
+    final oldFavorites = Set<String>.from(favorites);
+    final oldSelected = selected;
+    final oldFavoritesOnly = favoritesOnly;
+    final oldOpened = opened;
+    presets.removeWhere((v) => !v.bundled && ids.contains(v.id));
+    favorites.removeAll(ids);
+    final switching = ids.contains(selected);
+    if (switching) {
+      selected = presets.where((v) => v.bundled).firstOrNull?.id ??
+          presets.firstOrNull?.id ??
+          '';
+      favoritesOnly = false;
+    }
+    try {
+      if (opened && switching) {
+        if (current == null) {
+          // Close synchronously, but persist only once in this transaction.
+          ++_generation;
+          opened = false;
+          await _channel.invokeMethod<void>('close');
+        } else {
+          final sequence = await _sendCommand(1, path: current!.path);
+          // Native command success acknowledges enqueue, not completed load.
+          await _waitForPreset(current!.path, sequence);
+        }
+      }
+      // Commit references first. A failed save never deletes managed files.
+      await save();
+    } catch (_) {
+      presets = oldPresets;
+      favorites
+        ..clear()
+        ..addAll(oldFavorites);
+      selected = oldSelected;
+      favoritesOnly = oldFavoritesOnly;
+      if (oldOpened && switching) {
+        try {
+          if (!opened) {
+            await _openNow(++_generation);
+          } else {
+            await command(1, path: current!.path);
+          }
+        } catch (error) {
+          showError('Az eltávolítás nem lett mentve; '
+              'a renderer visszaállítása nem sikerült: $error');
+        }
+      }
+      if (!_disposed) notifyListeners();
+      rethrow;
+    }
+    final failures = <String>[];
+    final packages = <String, List<VisualizationPreset>>{};
+    for (final preset in targets) {
+      packages.putIfAbsent(packageId(preset), () => []).add(preset);
+    }
+    for (final group in packages.values) {
+      final remaining = presets.any((v) =>
+          !v.bundled &&
+          p.equals(p.dirname(v.path), p.dirname(group.first.path)));
+      try {
+        if (!remaining) {
+          // Clean a whole package and its shared images only once.
+          await library.removeManaged(group.first, lastInPackage: true);
+        } else {
+          for (final preset in group) {
+            await library.removeManaged(preset, lastInPackage: false);
+          }
+        }
+      } catch (error) {
+        failures.add('${packageId(group.first)}: $error');
+      }
+    }
+    if (failures.isEmpty) {
+      error = null;
+    } else {
+      showError('Az importok a listából eltávolítva; '
+          'egyes kezelt másolatok takarítása nem sikerült: '
+          '${failures.join('\n')}');
+    }
+    importSummary = '${targets.length} importált preset eltávolítva. '
+        'Az eredeti források és a beépített presetek változatlanok.';
+    if (!_disposed) notifyListeners();
+  }
 
   Future<void> suspend(bool value) async {
     if (_suspended == value) return;
@@ -386,13 +518,15 @@ class VisualizationService extends ChangeNotifier {
   }
 
   Future<void> poll() async {
-    if (_disposed || _polling || !opened) return;
+    if (_disposed || _polling || _removing || !opened) return;
     _polling = true;
     final generation = _generation;
     try {
       final snapshot = Map<String, dynamic>.from(
           await _channel.invokeMethod<Map>('state') ?? {});
-      if (_disposed || !opened || generation != _generation) return;
+      if (_disposed || _removing || !opened || generation != _generation) {
+        return;
+      }
       state = snapshot;
       final nativeError = state['error'] as String? ?? '';
       if (nativeError.isNotEmpty) {

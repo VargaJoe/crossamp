@@ -481,6 +481,38 @@ Future<void> main(List<String> arguments) async {
     require(!vis.presets.any((v) => v.id == damaged.id) && vis.selected == good,
         'Removing corrupt import changed good selection');
     checks['removeCorruptRecovery'] = await heard();
+    final managedPackages = vis.importPackages
+        .map((v) => Directory(p.join(vis.library.root.path, v['id'] as String)))
+        .toList();
+    final count = vis.importedCount;
+    await session
+        .visualizationAction('removeAllImports', {'expectedCount': count});
+    require(vis.importedCount == 0 && vis.presets.every((v) => v.bundled),
+        'Bulk removal left custom presets or removed built-ins');
+    require(
+        vis.current!.bundled &&
+            vis.favorites.every((id) => vis.presets.any((v) => v.id == id)),
+        'Bulk removal retained custom selection/favorites');
+    for (final package in managedPackages) {
+      require(
+          !await package.exists(), 'Bulk removal retained a managed package');
+    }
+    await waitState(
+        (s) => s['preset'] == vis.current!.path && s['error'] == '');
+    checks['allImportsRemovedAfterRestart'] = {
+      'removed': count,
+      'fallbackRender': await capture('restart-bulk-fallback')
+    };
+    final clean =
+        VisualizationService(storage: vis.storage, library: vis.library);
+    try {
+      await clean.initialize();
+      require(clean.importedCount == 0 && clean.current!.bundled,
+          'Bulk removal did not persist');
+    } finally {
+      clean.dispose();
+    }
+    checks['allImportsRemovalPersisted'] = true;
   }
 
   try {
@@ -604,6 +636,27 @@ Future<void> main(List<String> arguments) async {
     };
     await vis.command(6, path: p.join(root, 'imported-texture.bmp'));
     await delay();
+    final movedCustom = p.join('${sourcePackage.path}-moved', 'őrült presetek');
+    final beforeBulk = vis.importedCount;
+    await importAction('importFolder', folder: movedCustom);
+    final bulkPreset = vis.presets.last;
+    final bulkPackage = File(bulkPreset.path).parent;
+    await vis.select(bulkPreset.id);
+    await waitState((s) => s['preset'] == bulkPreset.path && s['error'] == '');
+    await session.visualizationAction(
+        'removePackage', {'id': vis.packageId(bulkPreset), 'expectedCount': 2});
+    require(vis.importedCount == beforeBulk && !await bulkPackage.exists(),
+        'Package removal did not clean only its own import');
+    require(
+        await File(libraryGood.path).exists() &&
+            await File(libraryDamaged.path).exists(),
+        'Package removal deleted another import');
+    require(await Directory(movedCustom).list().length == 3,
+        'Package removal modified source files');
+    await waitState(
+        (s) => s['preset'] == vis.current!.path && s['error'] == '');
+    checks['packageRemovalWithActivePreset'] =
+        await capture('package-removal-fallback');
     final rejected = await Directory(root).createTemp('rejected-import-');
     await File(p.join(rejected.path, 'text.milk'))
         .writeAsString('not a preset');

@@ -315,8 +315,9 @@ DLLs, executables and other image formats are unsupported.
 Each import creates an independent managed copy. Moving or deleting the original
 folder afterwards has no effect on that copy. Repeat imports intentionally add
 another copy; they do not update earlier copies. Equal titles in separate packs
-are shown with **csomag N** labels; IDs and managed filenames remain distinct.
-Package numbers describe the current list and may change after package removal.
+are shown with the source folder's basename, import date/time and a distinct
+package identifier. Only the display basename is saved, not the original source
+directory. Older imports use **Korábbi import** plus their package identifier.
 Search filters displayed choices without selecting a preset or changing the
 favorites/navigation list. Letters and arrows in the search field edit text;
 the native shortcuts work when the visualization itself has keyboard focus.
@@ -337,6 +338,68 @@ Built-in presets cannot be removed here. Selection falls back to a built-in pres
 when the current import is removed, and its favorite entry is removed too. An
 unsaved removal leaves managed files intact. Cleanup errors leave a usable list
 and report the retained files instead of following a replaced link.
+
+**Importcsomag eltávolítása…** removes all remaining presets in the chosen import
+and its shared textures. **Összes importált preset eltávolítása…** removes every
+custom import. The package selector and these actions remain available regardless
+of the current preset, search or favorites filter. Confirmation shows the package
+name and preset count; a changed library invalidates the confirmation. Both actions
+preserve built-ins and original downloads. Removing the active import switches to
+a built-in preset without changing music playback. Settings are saved before
+managed files are cleaned; failed saves restore the prior selection and favorites.
+The active renderer must acknowledge processing the specific replacement command
+and loading its preset before the previous package is cleaned. A cached matching
+path alone is insufficient. A failed or timed-out switch preserves the import.
+
+### Texture lookup and source layouts
+
+The preset requests images by name, such as `sampler_leaf` for `leaf.png` or
+`leaf.jpg`, or by a random slot such as `sampler_rand03`. Random slots use the
+available image pool; one test image can make a preset load, but does not reproduce
+the visual variety of the original pack. Named images must retain their expected
+filename stems. Internal noise samplers do not require external image files.
+
+Both extracted layouts work when **Presetmappa hozzáadása…** selects their common
+root (shown here as `SmallPack`):
+
+```text
+SmallPack/                 SmallPack/
+  effect.milk               presets/
+  textures/                   effect.milk
+    leaf.jpg                textures/
+                              leaf.jpg
+```
+
+The importer searches inside the selected root only. Choosing just `presets/`
+does not search its parent's sibling `textures/` directory. File import searches
+beside selected files and in a `textures/` subfolder of that same directory. The
+renderer searches the managed package's `textures/` folder after import; it never
+needs to find the original layout again. Add required images before importing and
+reimport earlier incomplete copies. For a large collection, prepare a small folder
+with selected `.milk` files and a bounded image selection; importing thousands of
+textures or the entire collection exceeds the documented limits.
+
+### Bulk removal validation — 2026-10-09
+
+371 Flutter tests passed and `flutter analyze` was clean. The Windows AOT smoke
+passed 41 initial checks and 7 checks in a separate restarted process. The new
+checks remove an active two-preset package with shared textures while preserving
+another copy and the original source, then remove all 10 remaining custom presets
+after restart. Both operations resume nonuniform, changing native frames with
+fresh decoded PCM; the final empty custom library survives settings reload.
+The normal Release entrypoint was restored and all five owned helpers exited
+before cleanup. These checks use isolated application state.
+
+For a manual check, start the normal Release from the workspace root:
+
+```powershell
+.\build\windows\x64\runner\Release\cross_amp.exe
+```
+
+Import a small complete folder twice. Remove one import package and confirm the
+second copy still works. Remove all imports and confirm built-ins remain and music
+continues. Restart and confirm custom presets stay removed. The original folder
+must still contain its presets and images.
 
 At startup, imports are rechecked. A malformed metadata row is skipped without
 hiding later entries; missing/damaged copies remain listed with a repair warning.

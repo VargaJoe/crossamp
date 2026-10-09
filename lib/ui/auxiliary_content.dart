@@ -89,6 +89,41 @@ class _VisualizationSettingsContentState
   String _search = '';
   final _searchController = TextEditingController();
   String? _removeCandidate;
+  String? _packageSelection;
+  (String?, String, int)? _bulkRemoveCandidate;
+
+  List<(String, String, int)> _packages(Map<String, dynamic> data) {
+    final seen = <String>{};
+    return [
+      for (final item in (data['importPackages'] is List
+              ? data['importPackages'] as List
+              : [])
+          .take(512))
+        if (item is Map &&
+            item['id'] is String &&
+            (item['id'] as String).isNotEmpty &&
+            item['count'] is int &&
+            (item['count'] as int) > 0 &&
+            seen.add(item['id'] as String))
+          (
+            item['id'] as String,
+            _bounded(item['label'], 512),
+            item['count'] as int
+          ),
+    ];
+  }
+
+  bool _sameImportScope(
+      Map<String, dynamic> before, Map<String, dynamic> after) {
+    if (before['importedCount'] != after['importedCount']) return false;
+    final previous = _packages(before);
+    final current = _packages(after);
+    if (previous.length != current.length) return false;
+    for (var i = 0; i < previous.length; i++) {
+      if (previous[i] != current[i]) return false;
+    }
+    return true;
+  }
 
   @override
   void didUpdateWidget(covariant VisualizationSettingsContent oldWidget) {
@@ -96,6 +131,13 @@ class _VisualizationSettingsContentState
     if (widget.snapshot['selected'] != oldWidget.snapshot['selected'] ||
         widget.snapshot['selectedImported'] != true) {
       _removeCandidate = null;
+    }
+    if (!_sameImportScope(oldWidget.snapshot, widget.snapshot)) {
+      _bulkRemoveCandidate = null;
+    }
+    if (!_packages(widget.snapshot)
+        .any((package) => package.$1 == _packageSelection)) {
+      _packageSelection = null;
     }
   }
 
@@ -164,6 +206,15 @@ class _VisualizationSettingsContentState
     final selectedVisible = filtered.any((choice) => choice.$1 == selected);
     final removable =
         data['selectedImported'] == true && selectedChoices.isNotEmpty;
+    final packages = _packages(data);
+    final packageId =
+        _packageSelection ?? (packages.isEmpty ? null : packages.first.$1);
+    final selectedPackages =
+        packages.where((package) => package.$1 == packageId);
+    final selectedPackage =
+        selectedPackages.isEmpty ? null : selectedPackages.first;
+    final importedCount =
+        data['importedCount'] is int ? data['importedCount'] as int : 0;
     final favorite = data['favorites'] is Iterable &&
         (data['favorites'] as Iterable).take(512).contains(selected);
     final opened = data['opened'] == true;
@@ -401,12 +452,104 @@ class _VisualizationSettingsContentState
                           key: const ValueKey('visualization-remove-import'),
                           onPressed: busy
                               ? null
-                              : () =>
-                                  setState(() => _removeCandidate = selected),
+                              : () => setState(() {
+                                    _bulkRemoveCandidate = null;
+                                    _removeCandidate = selected;
+                                  }),
                           child: const Text('Importált preset eltávolítása…'),
                         ),
                       ),
               ),
+            if (packages.isNotEmpty || importedCount > 0) ...[
+              const SizedBox(height: 8),
+              const Text('Importcsomag:'),
+              DropdownButton<String>(
+                key: const ValueKey('visualization-import-package-choice'),
+                isExpanded: true,
+                isDense: true,
+                value: packageId,
+                hint: const Text('Importcsomag kiválasztása'),
+                style: TextStyle(
+                    color: widget.skin?.playlistCurrent ?? _silver,
+                    fontSize: 12,
+                    height: 1.2),
+                items: [
+                  for (final package in packages)
+                    DropdownMenuItem(
+                        value: package.$1,
+                        child: Text('${package.$2} · ${package.$3} preset',
+                            maxLines: 1, overflow: TextOverflow.ellipsis)),
+                ],
+                onChanged: busy || packages.isEmpty
+                    ? null
+                    : (id) => setState(() {
+                          _packageSelection = id;
+                          _bulkRemoveCandidate = null;
+                        }),
+              ),
+              Wrap(spacing: 4, runSpacing: 4, children: [
+                TextButton(
+                  key: const ValueKey('visualization-remove-package'),
+                  onPressed: busy || selectedPackage == null
+                      ? null
+                      : () => setState(() {
+                            _removeCandidate = null;
+                            _bulkRemoveCandidate = selectedPackage;
+                          }),
+                  child: const Text('Importcsomag eltávolítása…'),
+                ),
+                TextButton(
+                  key: const ValueKey('visualization-remove-all-imports'),
+                  onPressed: busy || importedCount <= 0
+                      ? null
+                      : () => setState(() {
+                            _removeCandidate = null;
+                            _bulkRemoveCandidate = (
+                              null,
+                              'Összes importált preset',
+                              importedCount
+                            );
+                          }),
+                  child: const Text('Összes importált preset eltávolítása…'),
+                ),
+              ]),
+              if (_bulkRemoveCandidate case final candidate?) ...[
+                const SizedBox(height: 4),
+                Text(
+                    '${candidate.$1 == null ? 'Eltávolítod az összes importált presetet?' : 'Eltávolítod ezt az importcsomagot?'}\n'
+                    '${candidate.$2}\n'
+                    '${candidate.$3} preset eltávolítása a könyvtárból.\n'
+                    'A beépített presetek és az eredeti forrásfájlok változatlanok maradnak.',
+                    key: const ValueKey('visualization-bulk-remove-summary')),
+                const SizedBox(height: 4),
+                Wrap(spacing: 4, runSpacing: 4, children: [
+                  TextButton(
+                    key: const ValueKey('visualization-bulk-remove-confirm'),
+                    onPressed: busy
+                        ? null
+                        : () {
+                            setState(() => _bulkRemoveCandidate = null);
+                            unawaited(_run(
+                                candidate.$1 == null
+                                    ? 'removeAllImports'
+                                    : 'removePackage',
+                                {
+                                  if (candidate.$1 != null) 'id': candidate.$1,
+                                  'expectedCount': candidate.$3,
+                                }));
+                          },
+                    child: const Text('Eltávolítás megerősítése'),
+                  ),
+                  TextButton(
+                    key: const ValueKey('visualization-bulk-remove-cancel'),
+                    onPressed: busy
+                        ? null
+                        : () => setState(() => _bulkRemoveCandidate = null),
+                    child: const Text('Mégse'),
+                  ),
+                ]),
+              ],
+            ],
             const SizedBox(height: 10),
             Wrap(spacing: 4, runSpacing: 4, children: [
               button('Megnyitás', 'open', enabled: !opened && !busy),

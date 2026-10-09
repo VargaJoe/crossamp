@@ -188,7 +188,7 @@ void VisualizationHost::Close() {
   lastStatus_ = {};
 }
 bool VisualizationHost::Send(visualization::Op op, int a, int b,
-                             const std::wstring &path) {
+                             const std::wstring &path, uint32_t *sequence) {
   if (!shared_ || !process_ ||
       WaitForSingleObject(process_, 0) != WAIT_TIMEOUT ||
       path.size() >= 32768 || !Lock(mutex_))
@@ -206,6 +206,9 @@ bool VisualizationHost::Send(visualization::Op op, int a, int b,
     command.b = b;
     wcscpy_s(command.path, path.c_str());
     ++shared_->write;
+    // The renderer publishes status.commands after processing this queue slot.
+    if (sequence)
+      *sequence = shared_->write;
   }
   ReleaseMutex(mutex_);
   return available;
@@ -275,7 +278,7 @@ flutter::EncodableMap VisualizationHost::State() {
       {V("outerWidth"), V(static_cast<int>(status.outerWidth))},
       {V("outerHeight"), V(static_cast<int>(status.outerHeight))},
       {V("audioActive"), V(status.audioActive != 0)},
-      {V("commands"), V(static_cast<int>(status.commands))},
+      {V("commands"), V(static_cast<int64_t>(status.commands))},
       {V("preset"), V(Utf8(status.preset))},
       {V("event"), V(static_cast<int>(status.event))},
       {V("gpu"), V(Utf8(status.gpu))},

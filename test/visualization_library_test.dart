@@ -80,6 +80,51 @@ void main() {
   });
 
   test(
+      'folder import stores only a basename and timestamp and accepts legacy metadata',
+      () async {
+    await preset('One.milk');
+    final result = await library.importFolder(source.path);
+    final item = result.presets.single;
+    expect(item.packageName, 'source');
+    expect(item.importedAt, isNotNull);
+    expect(item.toJson()['packageName'], isNot(contains(workspace.path)));
+    final legacy = item.toJson()
+      ..remove('packageName')
+      ..remove('importedAt');
+    expect(VisualizationPreset.fromJson(legacy).packageName, isNull);
+    for (final name in ['../source', r'C:\private\source', 'bad\nname']) {
+      expect(
+          () => VisualizationPreset.fromJson(
+              {...item.toJson(), 'packageName': name}),
+          throwsFormatException);
+    }
+    expect(
+        () => VisualizationPreset.fromJson(
+            {...item.toJson(), 'importedAt': 'broken'}),
+        throwsFormatException);
+  });
+
+  test(
+      'common pack root discovers sibling presets and textures but presets-only does not ascend',
+      () async {
+    await preset('presets/One.milk',
+        'MILKDROP_PRESET_VERSION=201\nPSVERSION_COMP=2\ncomp_1=`ret=tex2D(sampler_leaf,uv).xyz;\n');
+    await texture('textures/leaf.png');
+    final rootImport = await library.importFolder(source.path);
+    expect(rootImport.presets, hasLength(1));
+    expect(rootImport.warnings, isEmpty);
+    expect(
+        await File(p.join(p.dirname(rootImport.presets.single.path), 'textures',
+                'leaf.png'))
+            .exists(),
+        isTrue);
+    final presetsOnly =
+        await library.importFolder(p.join(source.path, 'presets'));
+    expect(presetsOnly.presets, isEmpty);
+    expect(presetsOnly.warnings.join(' '), contains('leaf'));
+  });
+
+  test(
       'imports a depth-four folder with shared recursively discovered textures',
       () async {
     await preset(

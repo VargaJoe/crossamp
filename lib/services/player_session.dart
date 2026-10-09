@@ -309,6 +309,8 @@ class PlayerSession extends ChangeNotifier with WindowListener {
               'importing': v.importing,
               'canCancelImport': v.canCancelImport,
               'selectedImported': v.current?.bundled == false,
+              'importPackages': v.importPackages,
+              'importedCount': v.importedCount,
               'gpu': v.state['gpu'],
               'fullscreen': v.state['fullscreen'] == true,
             }
@@ -412,6 +414,13 @@ class PlayerSession extends ChangeNotifier with WindowListener {
         break;
       case 'removeImport':
         await v.removeImport(args['id'] as String);
+        break;
+      case 'removePackage':
+        await v.removePackage(args['id'] as String,
+            expectedCount: args['expectedCount'] as int);
+        break;
+      case 'removeAllImports':
+        await v.removeAllImports(expectedCount: args['expectedCount'] as int);
         break;
       case 'settings':
         await v.settings(

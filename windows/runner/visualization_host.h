@@ -12,7 +12,8 @@ public:
   ~VisualizationHost() { Close(); }
   bool Open(std::string &error);
   void Close();
-  bool Send(visualization::Op op, int a, int b, const std::wstring &path);
+  bool Send(visualization::Op op, int a, int b, const std::wstring &path,
+            uint32_t *sequence = nullptr);
   flutter::EncodableMap State();
   bool Bind(HWND surface, int x, int y, int width, int height);
 
