@@ -100,7 +100,8 @@ Missing texture, malformed text and a >1 MiB preset were rejected with an import
 summary while playback advanced. Imported invalid active warp/composite shaders
 produced native stage diagnostics; subsequent good selection rendered again.
 Existing real local/HTTP/HTTPS/ICY/HLS PCM, EQ/balance plus independent FFT,
-Pause/Stop/buffering freeze and resume, grip resize, 1×/2× skin scale, fullscreen,
+At this earlier checkpoint, Pause/Stop/buffering freeze and resume, grip resize,
+1×/2× skin scale, fullscreen,
 native F11/Escape message dispatch, close/reopen and owned-helper crash recovery
 passed again. No audio-engine, projectM patch or native-renderer source changed.
 
@@ -126,7 +127,10 @@ Evidence remains ignored under `build/community-validation/`: `smoke.json`,
 2. Close CrossAmp; rename the original source folder; reopen. Verify selection,
    favorites and rendering. Confirm imported-preset removal leaves originals and
    other presets intact. Remove/reimport a deliberately incomplete test copy.
-3. Listen while changing EQ/balance; Pause/Stop must freeze and Play must resume.
+3. Listen while changing EQ/balance. Under the current policy, Pause/Stop keep the
+   visible preset animating with zero input; Play restores its audio response.
+   Hidden/minimized panels must stop rendering. See the current
+   [visualization behavior](community-visualizations.md).
    Resize, fullscreen, close/reopen; music should continue normally.
 4. Physically click the renderer and try N/P/arrows/R/L/S/F/F11/Escape, then type
    in search and use arrows there. Exercise mouse dragging and Alt-Tab. Native

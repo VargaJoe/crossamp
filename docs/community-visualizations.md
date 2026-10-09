@@ -1,7 +1,7 @@
 # Community MilkDrop visualizations
 
 Windows x64 has a separate resizable visualization window. Open **Player menu →
-Vizualizációk — ablak**, or use **Vizualizációk — presetek és beállítások** to
+Visualisation**, or use **Visualization Settings** to
 choose presets and import `.milk` files or folders. Import copies the preset
 and supported textures into application support; the original stays unchanged.
 The window's close button leaves music playing. Reopen it through the player menu.
@@ -11,6 +11,10 @@ group movement as the equalizer and playlist. Settings and message details leave
 the main player's dimensions unchanged. Logs include playback, EQ/balance changes,
 transition messages and renderer diagnostics; the bounded session log can be copied
 or cleared and is not persisted.
+The player menu keeps **Equalizer**, **Playlist**, **Visualisation**,
+**Visualization Settings** and **System Logs** together between separators.
+Each checkbox reflects its window's current visibility and toggles it open or
+closed; closing these windows leaves playback running.
 
 | Control | Action |
 | --- | --- |
@@ -70,10 +74,15 @@ depend on renderer completion.
 
 Pause, Stop, buffering and disconnected input supply zero PCM once samples are
 older than 100 ms. Source epochs prevent old decoder output from replacing new
-PCM after seek/replacement. A visible panel renders one quiet frame when input
-stops, then freezes its image and projectM animation. Opening, changing preset,
-resizing, fullscreen and restoring visibility allow one idle preview; capturing
-that image does not advance it. Fresh playing PCM resumes normal rendering.
+PCM after seek/replacement. A visible panel continues rendering at the selected
+FPS with zero PCM on every inactive frame, including an empty playlist. This
+keeps time-driven preset animation moving without artificial audio noise or
+replaying the last mailbox samples. `audioActive` remains false, RMS remains zero
+and the real decoded `pcmFrames` counter does not advance. Audio-only presets
+can remain visually static with zero input; visible frame advancement is the
+general contract. Opening, changing preset, resizing, fullscreen and restoring
+visibility continue rendering, and captures save the current rendered frame.
+Fresh playing PCM resumes normal audio response.
 Hidden or minimized windows produce no frames. Missed IPC locks preserve the
 last complete PCM snapshot while retaining the same 100 ms expiry. The capture
 rejects buffers containing synthetic decoder-underrun or paused silence;
@@ -171,6 +180,14 @@ builds a temporary production entrypoint, mutes output, runs the full PCM→proj
 default-framebuffer path, saves BMP evidence and JSON metrics, checks helper
 PIDs after shutdown and restores the ordinary Release build in `finally`.
 The audio-chroma tone/pause comparison contains no time-driven animation.
+Transport checks sample Pause, Stop, buffering and disconnect with advancing
+visible frames, inactive zero RMS and an unchanged decoded PCM counter. The
+empty-playlist `101-per_frame` check additionally compares two native BMPs to
+prove its time-driven border animates with genuine zero audio input. Hidden
+dialog and minimized lifecycle checks retain their no-frame contract.
+The menu smoke checks the checkbox group and calls every production menu item
+callback to open/close its native panel, verifies the updated checkmark and
+restores the initial window visibility. Physical popup painting remains manual.
 `tool/community_visualization_smoke.dart` checks navigation, lock/timed switching,
 favorites, settings restart, imported textures, invalid shader recovery,
 native F11/Escape messages, resize/minimize/reopen, dialogs, audio transport,
@@ -266,11 +283,13 @@ flutter test --concurrency=1
 .\tests\run-community-visualization-smoke.ps1 -TimeoutSeconds 300
 ```
 
-## Accepted-window polish validation — 2026-10-07
+## Historical accepted-window polish validation — 2026-10-07
 
 321 Flutter tests passed and analysis was clean. The Windows AOT smoke passed
 37 checks, including actual painted-grip snapping to the visible 275×232 playlist
-and release to 310×267. Aurora Pause/Stop, chroma Pause/Stop and buffering retained
+and release to 310×267. Under the then-current idle-freeze behavior (superseded
+by visible zero-input animation), Aurora Pause/Stop, chroma Pause/Stop and
+buffering retained
 identical frame counters and framebuffer hashes while idle, including captures;
 Aurora resumed with fresh PCM. The 275×232 panel chrome was visually inspected.
 All four helper processes exited before cleanup, no cleanup errors were reported,
@@ -283,9 +302,11 @@ routing remain manual checks. No Rust/audio processing changes were needed.
 .\build\windows\x64\runner\Release\cross_amp.exe
 ```
 
-1. Play music, open Vizualizációk; try aurora, chroma and texture lattice. Confirm
-   response by pausing/resuming; change EQ and stereo balance. Pause and Stop must
-   leave a static image; resuming must animate again.
+1. Play music, open Visualisation; try aurora, chroma and texture lattice. Confirm
+   response by pausing/resuming; change EQ and stereo balance. Pause, Stop and an
+   empty playlist must keep time-driven animation running with zero audio input.
+   Try `101-per_frame` for an obvious time-driven border; audio-only presets may
+   settle to a static image. Resume must restore the music response.
 2. Drag the visualization's lower-right grip, switch 1x/2x, enter fullscreen from
    its button and F11, then press Escape without another click. Try Aurora too.
    Minimize/restore and Alt-Tab between CrossAmp and another app with EQ/playlist/
@@ -413,3 +434,25 @@ External validation uses the [projectM Cream of the Crop collection](https://git
 and [En D collection](https://github.com/projectM-visualizer/presets-en-d).
 No community pack is distributed with CrossAmp. Exact source commits, hashes,
 dependencies and Windows results are in [the library validation record](user-preset-library-validation.md).
+
+## Window menu and zero-input animation validation — 2026-10-09
+
+375 Flutter tests passed and analysis was clean. The final Windows AOT run passed
+45 initial checks and 7 checks in a separate restarted process. Every production
+window-menu callback opened and closed its native panel with the corresponding
+checkbox state; the test restored the initial visibility of all five windows.
+
+Pause, Stop, buffering, disconnect and an empty playlist kept visible frames
+advancing with inactive zero RMS and unchanged decoded PCM consumption. Two
+empty-playlist captures of `101-per_frame` differed in 38,236 pixel bytes while
+remaining nonuniform, proving time-driven animation with zero audio input. This
+does not require every audio-driven preset to look animated at zero input.
+Hidden/dialog/minimized no-frame checks still passed. Seven owned helpers exited
+before cleanup, cleanup reported no errors, and the normal Release was restored.
+
+Manual: open the player menu and click each of the five window checkboxes twice;
+also close each window with its X and reopen the menu to check its state. Select
+`101-per_frame`, Pause, Stop and clear the playlist; its border should keep moving.
+Play restores music response. Minimize/restore and hide/reopen the visualization.
+Physical native-popup painting, mouse focus and subjective flicker assessment
+remain manual checks.

@@ -115,21 +115,31 @@ Future<void> main(List<String> arguments) async {
     return result;
   }
 
-  Future<Map<String, dynamic>> frozen(String name) async {
-    await waitState((s) => s['audioActive'] == false && s['rms'] == 0);
+  Future<Map<String, dynamic>> idleRendering(String name) async {
+    await waitState((s) =>
+        s['visible'] == true && s['audioActive'] == false && s['rms'] == 0);
     await delay(500);
     final before = await state();
-    await vis.command(6, path: p.join(root, '$name.bmp'));
-    await delay(1200);
-    final after = await state();
-    require(
-        after['frames'] == before['frames'] &&
-            after['hash'] == before['hash'] &&
-            after['rms'] == 0 &&
-            after['audioActive'] == false,
-        'Idle visualization advanced ($name): $before / $after');
-    require(await File(p.join(root, '$name.bmp')).length() > 54,
-        'Frozen framebuffer capture is missing ($name)');
+    final file = File(p.join(root, '$name.bmp'));
+    if (await file.exists()) await file.delete();
+    await vis.command(6, path: file.path);
+    var after = before;
+    for (var i = 0; i < 12; i++) {
+      await delay(100);
+      after = await state();
+      require(
+          after['visible'] == true &&
+              after['rms'] == 0 &&
+              after['audioActive'] == false &&
+              after['pcmFrames'] == before['pcmFrames'],
+          'Idle visualization consumed audio ($name): $before / $after');
+    }
+    require(after['frames'] >= before['frames'] + 5,
+        'Visible zero-input rendering stopped ($name): $before / $after');
+    require(await file.length() > 54,
+        'Zero-input framebuffer capture is missing ($name)');
+    // An arbitrary preset can be static at zero input. Frame advancement and
+    // the separate time-driven preset capture prove different properties.
     return {'before': before, 'after': after};
   }
 
@@ -156,6 +166,74 @@ Future<void> main(List<String> arguments) async {
       await delay(50);
     }
     throw StateError('$kind window timeout: $value');
+  }
+
+  Future<void> verifyWindowMenu() async {
+    const labels = {
+      'Equalizer': 'equalizer',
+      'Playlist': 'playlist',
+      'Visualisation': 'visualization',
+      'Visualization Settings': 'visualizationSettings',
+      'System Logs': 'systemLogs'
+    };
+    final items = session.buildMenu().items!;
+    final start = items.indexWhere((item) => item.label == labels.keys.first);
+    require(start > 0 && start + labels.length < items.length,
+        'Window menu group is missing');
+    require(
+        items[start - 1].type == 'separator' &&
+            items[start + labels.length].type == 'separator',
+        'Window menu group is not separated');
+    for (var i = 0; i < labels.length; i++) {
+      require(
+          items[start + i].label == labels.keys.elementAt(i) &&
+              items[start + i].type == 'checkbox',
+          'Window menu group order/type is incorrect');
+    }
+    menuItem(String label) =>
+        session.buildMenu().items!.singleWhere((item) => item.label == label);
+    final initial = {
+      for (final entry in labels.entries)
+        entry.key: session.panelVisible(entry.value)
+    };
+    final evidence = <String, dynamic>{};
+    Future<Map<String, dynamic>> clickAndWait(
+        String label, String panel, bool visible) async {
+      final item = menuItem(label);
+      item.onClick!(item);
+      final clock = Stopwatch()..start();
+      while (clock.elapsedMilliseconds < 12000 &&
+          (session.panelVisible(panel) != visible ||
+              (menuItem(label).checked == true) != visible)) {
+        await delay(50);
+      }
+      require(
+          session.panelVisible(panel) == visible &&
+              (menuItem(label).checked == true) == visible,
+          'Menu checkbox did not reflect $panel visibility=$visible');
+      if (panel == 'visualization' && visible) {
+        await waitState((s) => s['ready'] == true && s['visible'] == true);
+      }
+      return waitPanelBounds(panel, (b) => b['visible'] == visible);
+    }
+
+    for (final entry in labels.entries) {
+      if (session.panelVisible(entry.value)) {
+        await clickAndWait(entry.key, entry.value, false);
+      }
+      final opened = await clickAndWait(entry.key, entry.value, true);
+      final closed = await clickAndWait(entry.key, entry.value, false);
+      evidence[entry.key] = {'opened': opened, 'closed': closed};
+    }
+    for (final entry in labels.entries) {
+      if (initial[entry.key] == true) {
+        await clickAndWait(entry.key, entry.value, true);
+      }
+      require(session.panelVisible(entry.value) == initial[entry.key],
+          'Menu smoke changed initial ${entry.key} visibility');
+    }
+    await waitState((s) => s['ready'] == true && s['visible'] == true);
+    checks['windowMenuCheckboxGroupAndToggle'] = evidence;
   }
 
   Future<ui.Rect> waitMainSize(double width, double height) async {
@@ -275,7 +353,24 @@ Future<void> main(List<String> arguments) async {
     }
   }
 
-  Future<Map<String, dynamic>> capture(String name) async {
+  Future<Map<String, dynamic>> capture(String name,
+      {bool zeroAudio = false}) async {
+    final baseline = zeroAudio
+        ? await waitState((s) =>
+            s['visible'] == true && s['audioActive'] == false && s['rms'] == 0)
+        : null;
+    Future<Map<String, dynamic>> observed() async {
+      if (!zeroAudio) return heard();
+      final value = await state();
+      require(
+          value['visible'] == true &&
+              value['audioActive'] == false &&
+              value['rms'] == 0 &&
+              value['pcmFrames'] == baseline!['pcmFrames'],
+          'Zero-input capture consumed audio: $name / $value');
+      return value;
+    }
+
     Future<Uint8List> frame(String suffix) async {
       require(p.basename(name) == name, 'Invalid capture name');
       final file = File(p.join(root, '$name$suffix.bmp'));
@@ -285,6 +380,7 @@ Future<void> main(List<String> arguments) async {
       await vis.command(6, path: file.path);
       for (var i = 0; i < 40 && !await file.exists(); i++) {
         await delay(50);
+        if (zeroAudio) await observed();
       }
       await delay(100);
       final bytes = await file.readAsBytes();
@@ -296,11 +392,19 @@ Future<void> main(List<String> arguments) async {
       return Uint8List.sublistView(bytes, offset);
     }
 
-    final before = await heard();
+    final before = await observed();
     final first = await frame('-before');
-    await delay(700);
-    final after = await heard();
+    for (var i = 0; i < 7; i++) {
+      await delay(100);
+      if (zeroAudio) await observed();
+    }
+    final after = await observed();
     final second = await frame('');
+    if (zeroAudio) {
+      await observed();
+      require(after['frames'] > before['frames'],
+          'Zero-input animation did not render frames: $name');
+    }
     final path = p.join(root, '$name.bmp');
     var changedBytes = 0;
     var colorsDiffer = false;
@@ -324,6 +428,7 @@ Future<void> main(List<String> arguments) async {
       'beforeCapture': p.join(root, '$name-before.bmp'),
       'changedPixelBytes': changedBytes,
       'nonUniform': colorsDiffer,
+      'zeroAudio': zeroAudio,
       'hashChanged': before['hash'] != after['hash']
     };
   }
@@ -541,6 +646,7 @@ Future<void> main(List<String> arguments) async {
     await waitState((s) =>
         s['ready'] == true && s['visible'] == true && s['embedded'] == true);
     await waitPanelBounds('visualization', (b) => b['visible'] == true);
+    await verifyWindowMenu();
     require((await windowManager.getBounds()) == main1x,
         'Opening visualization changed the classic main window');
     await delay(1600);
@@ -553,7 +659,7 @@ Future<void> main(List<String> arguments) async {
     await delay(1800);
     final pause = await state();
     checks['pause'] = pause;
-    checks['pauseFrozen'] = await frozen('pause-frozen');
+    checks['pauseZeroInputRendering'] = await idleRendering('pause-zero-input');
     require(tone['hash'] != pause['hash'],
         'Final framebuffer did not react to audio');
     await vis.command(6, path: p.join(root, 'pause.bmp'));
@@ -773,12 +879,21 @@ Future<void> main(List<String> arguments) async {
     await preset('stereo aurora');
     await heard();
     await model.pause();
-    checks['auroraPauseFrozen'] = await frozen('aurora-pause-frozen');
+    checks['auroraPauseZeroInputRendering'] =
+        await idleRendering('aurora-pause-zero-input');
     await model.play();
     checks['auroraResume'] = await heard();
     await model.stop();
-    checks['auroraStopFrozen'] = await frozen('aurora-stop-frozen');
-    await model.play();
+    checks['auroraStopZeroInputRendering'] =
+        await idleRendering('aurora-stop-zero-input');
+    await model.clear();
+    await preset('101-per_frame');
+    checks['noMusicZeroInputRendering'] =
+        await idleRendering('no-music-zero-input');
+    checks['noMusicTimeDrivenAnimation'] =
+        await capture('no-music-time-driven', zeroAudio: true);
+    await model.addFiles([p.join(root, 'stereo48000.wav')],
+        mode: SourceAddMode.replaceAndPlay);
     await heard();
     await preset('audio chroma');
 
@@ -1089,18 +1204,21 @@ Future<void> main(List<String> arguments) async {
     await model.stop();
     await waitState((s) => s['rms'] == 0);
     checks['stopZeroPcm'] = true;
-    checks['stopFrozen'] = await frozen('stop-frozen');
+    checks['stopZeroInputRendering'] = await idleRendering('stop-zero-input');
     await model.addSource(MediaSource.remote('$http/stall'),
         mode: SourceAddMode.replaceAndPlay);
     await delay(1200);
     require((await state())['rms'] == 0, 'Buffering reused stale PCM');
-    checks['bufferingFrozen'] = await frozen('buffering-frozen');
+    checks['bufferingZeroInputRendering'] =
+        await idleRendering('buffering-zero-input');
     await model.stop();
     await model.addSource(MediaSource.remote('$http/disconnect'),
         mode: SourceAddMode.replaceAndPlay);
     await waitModel((s) => s.status == 'stopped' || s.error != null);
     await waitState((s) => s['rms'] == 0);
     checks['bufferingDisconnectZeroPcm'] = true;
+    checks['disconnectZeroInputRendering'] =
+        await idleRendering('disconnect-zero-input');
     await vis.close();
     await vis.save();
     final restored =
