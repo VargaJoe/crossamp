@@ -323,10 +323,14 @@ impl Engine {
         player.pause();
         player.set_volume(self.snapshot.volume as f32);
         self.visualizer.capture = Arc::default();
-        player.append(crate::visualizer::Analyzed::new(
-            Equalized::new(source, self.equalizer.clone()),
-            self.visualizer.capture.clone(),
-        ));
+        let synthetic_samples = source.synthetic_samples();
+        player.append(
+            crate::visualizer::Analyzed::new(
+                Equalized::new(source, self.equalizer.clone()),
+                self.visualizer.capture.clone(),
+            )
+            .with_synthetic_samples(synthetic_samples),
+        );
         self.player = Some(player);
         self.adopt_prepared_control(control);
         Ok(())

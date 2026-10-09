@@ -144,8 +144,9 @@ bool FlutterWindow::OnCreate() {
       std::wstring path; auto found=args->find(V("path"));
       if(found != args->end()) { if(auto value=std::get_if<std::string>(&found->second)) { int size=MultiByteToWideChar(CP_UTF8,0,value->c_str(),-1,nullptr,0); if(size > 0 && size <= 32768) { path.resize(static_cast<size_t>(size)); MultiByteToWideChar(CP_UTF8,0,value->c_str(),-1,path.data(),size); path.pop_back(); } } }
       int op=number("op",0);
-      if(op < 1 || op > 8 || !visualization_->Send(static_cast<visualization::Op>(op),number("a",0),number("b",0),path)) result->Error("busy","A vizualizáció nem érhető el vagy foglalt. Próbáld újra.");
-      else result->Success();
+      uint32_t sequence = 0;
+      if(op < 1 || op > 8 || !visualization_->Send(static_cast<visualization::Op>(op),number("a",0),number("b",0),path,&sequence)) result->Error("busy","A vizualizáció nem érhető el vagy foglalt. Próbáld újra.");
+      else result->Success(V(static_cast<int64_t>(sequence)));
     } else result->NotImplemented();
   });
   classicOwner = GetHandle();

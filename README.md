@@ -12,10 +12,10 @@ Current feature status and open acceptance work: [Implementation roadmap](docs/i
 - Local MP3, FLAC, WAV and OGG Vorbis playback through rodio, with pause, seek, stop, volume and a real 10-band equalizer.
 - Typed mixed local/HTTP media/live queues, a separate Add stream dialog, and actual HTTP/HTTPS, ICY and HLS audio playback. See the [qualified support matrix and setup](docs/remote-media-sources.md).
 - Real PCM spectrum: 20 bars with peak hold, skin `viscolor.txt` colors, click to toggle, clearing on pause/stop.
-- Windows MilkDrop through projectM 4.1.7 in a skinned, resizable panel: licensed starter presets, bounded `.milk`/folder and texture import, fullscreen, favorites, lock and timed random switching. Separate skinned preset settings and System Logs join EQ/playlist in snapping and Attach. See [architecture, compatibility and validation](docs/community-visualizations.md).
+- Windows MilkDrop through projectM 4.1.8 in a skinned, resizable panel: licensed starter presets, bounded `.milk`/folder and texture import, fullscreen, favorites, lock and timed random switching. Separate skinned preset settings and System Logs join EQ/playlist in snapping and Attach. See [architecture, compatibility and validation](docs/community-visualizations.md).
 - File/folder import, queue reorder/remove, shuffle/repeat and saved queue/preferences. Startup never autoplays.
 - Choose replacement and play, append and play, or append while keeping playback for files, folders and streams; see [source addition modes](docs/source-addition-modes.md).
-- Keyboard/range/multiple playlist selection and batch deletion; resize from the bottom-right grip with nearby panel-size and edge snapping. Visualization playback freezes on Pause/Stop and resumes with audio.
+- Keyboard/range/multiple playlist selection and batch deletion; resize from the bottom-right grip with nearby panel-size and edge snapping. Visible visualizations keep animating with zero audio input on Pause/Stop; hidden or minimized panels stop rendering. The player menu groups all five windows as checked open/close toggles.
 - Winamp M3U/M3U8/PLS import/export preserving repeated entries, real stereo balance and input bitrate/sample-rate/channel indicators. See [classic workflow](docs/classic-workflow.md) and [playlist format rules](docs/playlist-formats.md).
 - Pre-load title, artist, album and duration extraction with filename fallback.
 - Named EQ presets through the EQ window's **PRESETS** menu, including built-in Flat plus save, replace and delete.
@@ -24,6 +24,10 @@ Current feature status and open acceptance work: [Implementation roadmap](docs/i
 Windows is the validation target for this milestone. Linux runner support is implemented but not validated on Linux. Android and macOS are not validated. Technical gapless playback and radio-style transitions are implemented; [gapless evidence and codec limits](docs/gapless-playback.md) distinguish inserted silence from source padding. See the [playback transitions handoff](docs/playback-transitions.md) for silence removal, overlap, beat synchronization and current validation evidence. Physical music listening and broader performance qualification remain pending. Modern Winamp skins (`.wal`), account-based streaming services and AI features remain future work. Compatibility is checked against six local classic skins; arbitrary skin compatibility is not guaranteed.
 
 ## Build
+
+Run the build and validation commands in this documentation from the CrossAmp
+workspace root. Keep command-line tools on PATH; the community smoke runner also
+accepts explicit executable paths through `-Flutter`, `-Python` and `-OpenSsl`.
 
 Validated toolchain: Flutter 3.32.1 / Dart 3.8.1, Rust 1.96.0, Visual Studio C++ desktop tools. Generated Flutter Rust Bridge bindings are included (version 2.12.0).
 
@@ -64,7 +68,7 @@ This checks analysis, Flutter unit/widget tests and Rust workspace tests, stoppi
 - `native/audio_engine/src/player.rs`: streaming playback and equalizer.
 - `native/skin_engine/src/parser.rs`: bounded WSZ archive decoding.
 
-The roadmap and each story distinguish implemented behavior from remaining acceptance work; recovery and spectrum handoffs hold validation evidence. PRs target `develop`; Joe promotes `main` manually after validation.
+The roadmap and each story distinguish implemented behavior from remaining acceptance work; recovery and spectrum handoffs hold validation evidence. PRs target `develop`; the maintainer promotes `main` manually after validation.
 
 ## Android status
 

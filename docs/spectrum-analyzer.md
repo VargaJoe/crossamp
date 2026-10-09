@@ -36,7 +36,7 @@ cargo test --release --manifest-path native/Cargo.toml -p rust_lib_cross_amp cap
 
 The Release smoke requires a working Windows audio output and the local `sample/*.wsz` fixtures. It plays generated audio muted, uses real Rust/bridge/UI code, and isolates state under `build/`. The normal Release app is rebuilt in `finally`. CPU uses process CPU time divided by wall time and logical processor count. The separate native benchmark accounts for capture cost excluded by UI on/off comparison.
 
-## Joe's manual check and merge order
+## Manual check and merge order
 
 1. Run `build/windows/x64/runner/Release/cross_amp.exe`; open local music and observe moving bars.
 2. Pause/stop must clear bars; resume and click off/on. Change EQ while playing and listen for clean playback.

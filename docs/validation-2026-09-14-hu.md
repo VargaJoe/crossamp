@@ -132,7 +132,7 @@ A generált bindingok nélkül a kézzel írt alkalmazás- és natív kód csak 
 
 Teljes technológiaváltást akkor érdemes újranyitni, ha egy kötelező szolgáltatás támogatott SDK-ja nem illeszthető a célplatformokba, vagy a valós audio/platformpróba alapvető akadályt mutat. A mostani bizonyítékok ilyet nem mutatnak.
 
-## Reprodukció Joe számára
+## Reprodukció
 
 A repó gyökeréből, PowerShellben:
 

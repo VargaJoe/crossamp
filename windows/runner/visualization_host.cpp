@@ -138,6 +138,16 @@ bool VisualizationHost::Bind(HWND surface, int x, int y, int width,
   if (!IsWindow(surface) || pid != GetCurrentProcessId() || width < 1 ||
       height < 1 || width > 8192 || height > 8192 || x < 0 || y < 0)
     return false;
+  // Flutter repaints the black panel backing when its snapshot changes. Exclude
+  // the native child from that paint, or it overwrites a valid projectM frame
+  // until the next swap. Clipping on the child alone cannot protect it.
+  const LONG_PTR style = GetWindowLongPtr(surface, GWL_STYLE);
+  if (!(style & WS_CLIPCHILDREN)) {
+    SetLastError(ERROR_SUCCESS);
+    if (!SetWindowLongPtr(surface, GWL_STYLE, style | WS_CLIPCHILDREN) &&
+        GetLastError() != ERROR_SUCCESS)
+      return false;
+  }
   if (shared_ && !Lock(mutex_))
     return false;
   surface_ = surface;
@@ -188,7 +198,7 @@ void VisualizationHost::Close() {
   lastStatus_ = {};
 }
 bool VisualizationHost::Send(visualization::Op op, int a, int b,
-                             const std::wstring &path) {
+                             const std::wstring &path, uint32_t *sequence) {
   if (!shared_ || !process_ ||
       WaitForSingleObject(process_, 0) != WAIT_TIMEOUT ||
       path.size() >= 32768 || !Lock(mutex_))
@@ -206,6 +216,9 @@ bool VisualizationHost::Send(visualization::Op op, int a, int b,
     command.b = b;
     wcscpy_s(command.path, path.c_str());
     ++shared_->write;
+    // The renderer publishes status.commands after processing this queue slot.
+    if (sequence)
+      *sequence = shared_->write;
   }
   ReleaseMutex(mutex_);
   return available;
@@ -258,6 +271,9 @@ flutter::EncodableMap VisualizationHost::State() {
       {V("threadFocused"), V(status.threadFocused != 0)},
       {V("foreground"), V(status.foreground != 0)},
       {V("embedded"), V(surface_ != nullptr)},
+      {V("surfaceClipsChildren"),
+       V(surface_ && IsWindow(surface_) &&
+         (GetWindowLongPtr(surface_, GWL_STYLE) & WS_CLIPCHILDREN) != 0)},
       {V("frames"), V(static_cast<int64_t>(status.frames))},
       {V("pcmFrames"), V(static_cast<int64_t>(status.pcmFrames))},
       {V("hash"), V(static_cast<int64_t>(status.hash & 0x7fffffffffffffffULL))},
@@ -275,7 +291,7 @@ flutter::EncodableMap VisualizationHost::State() {
       {V("outerWidth"), V(static_cast<int>(status.outerWidth))},
       {V("outerHeight"), V(static_cast<int>(status.outerHeight))},
       {V("audioActive"), V(status.audioActive != 0)},
-      {V("commands"), V(static_cast<int>(status.commands))},
+      {V("commands"), V(static_cast<int64_t>(status.commands))},
       {V("preset"), V(Utf8(status.preset))},
       {V("event"), V(static_cast<int>(status.event))},
       {V("gpu"), V(Utf8(status.gpu))},

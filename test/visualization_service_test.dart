@@ -44,12 +44,22 @@ void main() {
       'running': true,
       'visible': true,
       'audioActive': false,
+      'ready': true,
+      'error': '',
+      'commands': 0,
       'outerWidth': 800,
       'outerHeight': 600,
     };
     messenger.setMockMethodCallHandler(channel, (call) async {
       calls.add(call);
       if (behavior != null) return await behavior!(call);
+      if (call.method == 'command' && (call.arguments as Map)['op'] == 1) {
+        nativeState['preset'] = (call.arguments as Map)['path'];
+      }
+      if (call.method == 'command') {
+        nativeState['commands'] = (nativeState['commands'] as int) + 1;
+        return nativeState['commands'];
+      }
       return call.method == 'state' ? nativeState : null;
     });
   });
@@ -394,6 +404,74 @@ void main() {
     expect(service.error, isNull);
   });
 
+  test('queued preset does not inherit the previous native load error',
+      () async {
+    await service.initialize();
+    await service.open();
+    final errors = <Object>[];
+    service.onError = errors.add;
+    nativeState['error'] = 'previous shader failed';
+    await service.poll();
+    final sequence = (nativeState['commands'] as int) + 1;
+    behavior = (call) async => call.method == 'state'
+        ? nativeState
+        : call.method == 'command'
+            ? sequence
+            : null;
+    final beta = service.presets.firstWhere((v) => v.title == 'Beta');
+    await service.select(beta.id);
+    await service.poll();
+    expect(service.current, beta);
+    expect(service.error, isNull);
+    expect(errors, ['previous shader failed']);
+    nativeState
+        .addAll({'commands': sequence, 'preset': beta.path, 'error': ''});
+    await service.poll();
+    expect(service.error, isNull);
+    expect(errors, ['previous shader failed']);
+  });
+
+  test(
+      'new load error is reported only after its command including uint32 wrap',
+      () async {
+    await service.initialize();
+    await service.open();
+    final errors = <Object>[];
+    service.onError = errors.add;
+    nativeState.addAll({'commands': 0xffffffff, 'error': 'previous error'});
+    behavior = (call) async => call.method == 'state'
+        ? nativeState
+        : call.method == 'command'
+            ? 0
+            : null;
+    await service.select(service.presets.last.id);
+    await service.poll();
+    expect(service.error, isNull);
+    expect(errors, isEmpty);
+    nativeState.addAll({'commands': 0, 'error': 'new preset shader failed'});
+    await service.poll();
+    await service.poll();
+    expect(service.error, 'new preset shader failed');
+    expect(errors, ['new preset shader failed']);
+  });
+
+  test('renderer exit remains visible while a preset command is pending',
+      () async {
+    await service.initialize();
+    await service.open();
+    final sequence = (nativeState['commands'] as int) + 1;
+    behavior = (call) async => call.method == 'state'
+        ? nativeState
+        : call.method == 'command'
+            ? sequence
+            : null;
+    await service.select(service.presets.last.id);
+    nativeState.addAll({'running': false, 'error': 'renderer exited'});
+    await service.poll();
+    expect(service.error, 'renderer exited');
+    expect(service.opened, isFalse);
+  });
+
   test('failed open does not poison the command queue or prevent recovery',
       () async {
     await service.initialize();
@@ -596,6 +674,77 @@ void main() {
     expect(commands(), isEmpty);
   });
 
+  test('import progress is published and cancel is not queued behind import',
+      () async {
+    await service.initialize();
+    final input = await File(p.join(workspace.path, 'New.milk'))
+        .writeAsString('[preset00]\n');
+    final states = <bool>[];
+    service.addListener(() {
+      states.add(service.importing);
+      if (service.importing &&
+          service.importProgress == 'Import előkészítése…') {
+        service.cancelImport();
+      }
+    });
+    await service.importFiles([input.path]);
+    expect(states, contains(true));
+    expect(states.last, isFalse);
+    expect(service.importProgress, isNull);
+    expect(service.importSummary, contains('megszakítva'));
+    expect(service.presets.every((v) => v.bundled), isTrue);
+    expect(await library.root.exists(), isFalse);
+    expect(await input.readAsString(), '[preset00]\n');
+  });
+
+  test('cancel is unavailable once an import starts saving', () async {
+    await service.initialize();
+    final input = await File(p.join(workspace.path, 'Saved.milk'))
+        .writeAsString('[preset00]\n');
+    var savingObserved = false;
+    service.addListener(() {
+      if (service.importing && !service.canCancelImport) {
+        savingObserved = true;
+        service.cancelImport();
+        expect(service.importProgress, 'Import mentése…');
+      }
+    });
+    await service.importFiles([input.path]);
+    expect(savingObserved, isTrue);
+    expect(service.presets.where((v) => !v.bundled), hasLength(1));
+    expect((await readSettings())['imports'], hasLength(1));
+    expect(service.importSummary, startsWith('1 preset'));
+  });
+
+  test('an import finishing after disposal does not save settings', () async {
+    service.dispose();
+    final delayedLibrary = _DeferredImportLibrary(library);
+    service = VisualizationService(
+        storage: storage, library: delayedLibrary, channel: channel);
+    await service.initialize();
+    final importing = service.importFiles(['pending.milk']);
+    await delayedLibrary.entered.future;
+    service.dispose();
+    disposed = true;
+    delayedLibrary.result
+        .complete(VisualizationImport(presets: [], warnings: []));
+    await importing;
+    expect(await storage.exists(), isFalse);
+    expect(service.presets.every((v) => v.bundled), isTrue);
+  });
+
+  test('new imports are visible when favorites-only was selected', () async {
+    await service.initialize();
+    await service.settings(onlyFavorites: true);
+    final input = await File(p.join(workspace.path, 'New.milk'))
+        .writeAsString('[preset00]\n');
+    await service.importFiles([input.path]);
+    expect(service.favoritesOnly, isFalse);
+    expect(service.choices.any((v) => !v.bundled), isTrue);
+    expect(service.importing, isFalse);
+    expect(service.importProgress, isNull);
+  });
+
   test('close does not wait for an unfinished import', () async {
     service.dispose();
     final delayedLibrary = _DeferredImportLibrary(library);
@@ -616,6 +765,400 @@ void main() {
           .complete(VisualizationImport(presets: [], warnings: []));
       await importing.catchError((Object _) {});
     }
+  });
+
+  test('bad saved row cannot hide later valid or damaged imports', () async {
+    final good = await ownedPreset();
+    final missing = VisualizationPreset(
+        id: 'missing',
+        title: 'Missing',
+        path:
+            p.join(library.root.absolute.path, 'package-missing', 'Gone.milk'),
+        bundled: false);
+    await savedSettings({
+      'imports': [42, good.toJson(), missing.toJson()],
+      'selected': good.id,
+      'favorites': [good.id, 'ghost']
+    });
+    await service.initialize();
+    expect(service.current!.id, good.id);
+    expect(service.presets.last.warning, contains('hiányzik'));
+    expect(service.favorites, {good.id});
+    expect(service.error, contains('1 érvénytelen'));
+    expect(service.error, contains('1 import'));
+  });
+
+  test('capacity rejects the whole import before making managed copies',
+      () async {
+    await service.initialize();
+    final folder = await Directory(p.join(workspace.path, 'source')).create();
+    for (var i = 0; i < 2; i++) {
+      await File(p.join(folder.path, '$i.milk')).writeAsString('[preset00]\n');
+    }
+    final bundled = service.presets.first;
+    service.presets = List.generate(
+        511,
+        (i) => VisualizationPreset(
+            id: 'fixture:$i', title: '$i', path: bundled.path, bundled: true));
+    await service.importFolder(folder.path);
+    expect(service.presets, hasLength(511));
+    expect(service.error, contains('még 1 hely'));
+    expect(service.importSummary, contains('Nem lett preset hozzáadva'));
+    expect(service.importSummary, contains('még 1 hely'));
+    expect(await library.root.exists(), isFalse);
+    expect(await folder.list().length, 2);
+  });
+
+  test('repeat imports have distinct labels and removal preserves other copies',
+      () async {
+    await service.initialize();
+    final source = await File(p.join(workspace.path, 'Saját.milk'))
+        .writeAsString('[preset00]\nfDecay=0.2\n');
+    await service.importFiles([source.path]);
+    await service.importFiles([source.path]);
+    final imported = service.presets.where((v) => !v.bundled).toList();
+    expect(imported.map((v) => v.id).toSet(), hasLength(2));
+    expect(service.label(imported[0]), isNot(service.label(imported[1])));
+    await service.select(imported.first.id);
+    await service.favorite();
+    await service.open();
+    await service.removeImport(imported.first.id);
+    expect(service.current!.bundled, isTrue);
+    expect(service.favorites, isNot(contains(imported.first.id)));
+    expect(await File(imported.first.path).parent.exists(), isFalse);
+    expect(await File(imported.last.path).exists(), isTrue);
+    expect(await source.readAsString(), '[preset00]\nfDecay=0.2\n');
+    expect((await readSettings())['imports'], [imported.last.toJson()]);
+    expect(commands().last['path'], service.current!.path);
+  });
+
+  test('failed removal persistence preserves managed files and metadata',
+      () async {
+    await service.initialize();
+    final source = await File(p.join(workspace.path, 'Source.milk'))
+        .writeAsString('[preset00]\n');
+    await service.importFiles([source.path]);
+    final imported = service.presets.last;
+    await service.select(imported.id);
+    await service.favorite();
+    await service.open();
+    await storage.delete();
+    await storage.parent.delete();
+    await File(storage.parent.path).writeAsString('blocked');
+    await expectLater(
+        service.removeImport(imported.id), throwsA(isA<FileSystemException>()));
+    expect(service.current!.id, imported.id);
+    expect(service.favorites, contains(imported.id));
+    expect(await File(imported.path).exists(), isTrue);
+    expect(commands().last['path'], imported.path);
+  });
+
+  test('restored normalized package paths keep sibling files on removal',
+      () async {
+    final first = await ownedPreset();
+    final secondPath = p.join(p.dirname(first.path), 'Other.milk');
+    await File(secondPath).writeAsString('[preset00]\n');
+    final second = VisualizationPreset(
+        id: 'other',
+        title: 'Other',
+        path: '${p.dirname(first.path)}${p.separator}.${p.separator}Other.milk',
+        bundled: false);
+    await savedSettings({
+      'imports': [first.toJson(), second.toJson()]
+    });
+    await service.initialize();
+    expect(service.presets.last.path, secondPath);
+    await service.removeImport(first.id);
+    expect(await File(secondPath).exists(), isTrue);
+  });
+
+  test('shared package stays until its last preset is removed', () async {
+    await service.initialize();
+    final source = await Directory(p.join(workspace.path, 'source')).create();
+    for (final name in ['one', 'two']) {
+      await File(p.join(source.path, '$name.milk'))
+          .writeAsString('[preset00]\n');
+    }
+    await service.importFolder(source.path);
+    final imported = service.presets.where((v) => !v.bundled).toList();
+    final package = File(imported.first.path).parent;
+    await service.removeImport(imported.first.id);
+    expect(await package.exists(), isTrue);
+    expect(await File(imported.last.path).exists(), isTrue);
+    await service.removeImport(imported.last.id);
+    expect(await package.exists(), isFalse);
+    expect(await source.list().length, 2);
+  });
+
+  test('last remaining import closes renderer before removing its package',
+      () async {
+    final imported = await ownedPreset();
+    await service.initialize();
+    service.presets = [imported];
+    await service.select(imported.id);
+    await service.open();
+    calls.clear();
+    await service.removeImport(imported.id);
+    expect(service.presets, isEmpty);
+    expect(service.selected, isEmpty);
+    expect(service.opened, isFalse);
+    expect(calls.map((call) => call.method), ['close']);
+    expect(await File(imported.path).parent.exists(), isFalse);
+  });
+
+  test('Windows case aliases retain shared package during removal', () async {
+    if (!Platform.isWindows) return;
+    final first = await ownedPreset();
+    final secondPath = p.join(p.dirname(first.path), 'Other.milk');
+    await File(secondPath).writeAsString('[preset00]\n');
+    final second = VisualizationPreset(
+        id: 'other',
+        title: 'Other',
+        path: secondPath.toLowerCase(),
+        bundled: false);
+    await savedSettings({
+      'imports': [first.toJson(), second.toJson()]
+    });
+    await service.initialize();
+    expect(service.presets.where((v) => !v.bundled), hasLength(2));
+    expect(service.label(first), contains('Korábbi import'));
+    expect(service.packageId(first), service.packageId(second));
+    expect(service.importPackages.single['count'], 2);
+    await service.removeImport(first.id);
+    expect(await File(secondPath).exists(), isTrue);
+  });
+
+  test('package removal deletes shared images and keeps a repeated import',
+      () async {
+    await service.initialize();
+    final source =
+        await Directory(p.join(workspace.path, 'Small pack')).create();
+    for (final name in ['One', 'Two']) {
+      await File(p.join(source.path, '$name.milk'))
+          .writeAsString('[preset00]\n');
+    }
+    await service.importFolder(source.path);
+    await service.importFolder(source.path);
+    final groups = service.importPackages;
+    expect(groups, hasLength(2));
+    expect(groups.first['label'], contains('Small pack'));
+    expect(groups.first['label'], isNot(groups.last['label']));
+    final first = service.presets.firstWhere((v) => !v.bundled);
+    final package = File(first.path).parent;
+    final texture = File(p.join(package.path, 'textures', 'shared.png'));
+    await texture.parent.create();
+    await texture.writeAsBytes([1, 2, 3]);
+    await service.select(first.id);
+    await service.favorite();
+    await service.settings(onlyFavorites: true);
+    await service.open();
+    calls.clear();
+    await service.removePackage(groups.first['id'] as String, expectedCount: 2);
+    expect(await package.exists(), isFalse);
+    expect(service.importedCount, 2);
+    expect(service.importPackages.single['id'], groups.last['id']);
+    expect(service.current!.bundled, isTrue);
+    expect(service.favorites, isEmpty);
+    expect(service.favoritesOnly, isFalse);
+    expect(commands(), hasLength(1));
+    expect(commands().single['path'], service.current!.path);
+    expect(await source.list().length, 2);
+    final restored = VisualizationService(
+        storage: storage, library: library, channel: channel);
+    try {
+      await restored.initialize();
+      expect(restored.importedCount, 2);
+      expect(restored.importPackages, service.importPackages);
+    } finally {
+      restored.dispose();
+    }
+  });
+
+  test(
+      'all removal preserves built-ins and does not switch an unrelated current preset',
+      () async {
+    await service.initialize();
+    final source = await File(p.join(workspace.path, 'One.milk'))
+        .writeAsString('[preset00]\n');
+    await service.importFiles([source.path]);
+    await service.importFiles([source.path]);
+    await service.open();
+    final selectedBefore = service.selected;
+    calls.clear();
+    await service.removeAllImports(expectedCount: 2);
+    expect(service.presets, hasLength(3));
+    expect(service.presets.every((v) => v.bundled), isTrue);
+    expect(service.selected, selectedBefore);
+    expect(commands(), isEmpty);
+    expect(service.importPackages, isEmpty);
+    expect((await readSettings())['imports'], isEmpty);
+    expect(await library.root.list().length, 0);
+    expect(await source.exists(), isTrue);
+  });
+
+  test(
+      'bulk removal rejects stale counts and unknown package ids before changing state',
+      () async {
+    await service.initialize();
+    final source = await File(p.join(workspace.path, 'One.milk'))
+        .writeAsString('[preset00]\n');
+    await service.importFiles([source.path]);
+    final first = service.presets.last;
+    await expectLater(
+        service.removePackage(service.packageId(first), expectedCount: 2),
+        throwsFormatException);
+    await expectLater(
+        service.removePackage('package-unknown', expectedCount: 1),
+        throwsFormatException);
+    await expectLater(
+        service.removeAllImports(expectedCount: 0), throwsFormatException);
+    expect(service.importedCount, 1);
+    expect(await File(first.path).exists(), isTrue);
+    expect((await readSettings())['imports'], hasLength(1));
+  });
+
+  test(
+      'bulk save failure restores active selection, favorites and every owned file',
+      () async {
+    await service.initialize();
+    final source = await File(p.join(workspace.path, 'One.milk'))
+        .writeAsString('[preset00]\n');
+    await service.importFiles([source.path]);
+    await service.importFiles([source.path]);
+    final first = service.presets.last;
+    await service.select(first.id);
+    await service.favorite();
+    await service.settings(onlyFavorites: true);
+    await service.open();
+    await storage.delete();
+    await storage.parent.delete();
+    await File(storage.parent.path).writeAsString('blocked');
+    await expectLater(service.removeAllImports(expectedCount: 2),
+        throwsA(isA<FileSystemException>()));
+    expect(service.importedCount, 2);
+    expect(service.current!.id, first.id);
+    expect(service.favoritesOnly, isTrue);
+    expect(service.favorites, {first.id});
+    for (final preset in service.presets.where((v) => !v.bundled)) {
+      expect(await File(preset.path).exists(), isTrue);
+    }
+    expect(commands().last['path'], first.path);
+  });
+
+  test('all removal closes renderer when no built-in or custom preset remains',
+      () async {
+    final imported = await ownedPreset();
+    await service.initialize();
+    service.presets = [imported];
+    await service.select(imported.id);
+    await service.open();
+    calls.clear();
+    await service.removeAllImports(expectedCount: 1);
+    expect(service.opened, isFalse);
+    expect(service.selected, isEmpty);
+    expect(calls.map((call) => call.method), ['close']);
+    expect(await File(imported.path).parent.exists(), isFalse);
+  });
+
+  test('last-import failed save reopens without deadlocking the serial queue',
+      () async {
+    final imported = await ownedPreset();
+    await service.initialize();
+    service.presets = [imported];
+    await service.select(imported.id);
+    await service.open();
+    await storage.delete();
+    await storage.parent.delete();
+    await File(storage.parent.path).writeAsString('blocked');
+    await expectLater(
+        service
+            .removeAllImports(expectedCount: 1)
+            .timeout(const Duration(seconds: 2)),
+        throwsA(isA<FileSystemException>()));
+    expect(service.current!.id, imported.id);
+    expect(service.opened, isTrue);
+    expect(await File(imported.path).exists(), isTrue);
+    await File(storage.parent.path).delete();
+    await service.select(imported.id).timeout(const Duration(seconds: 2));
+    expect(commands().last['path'], imported.path);
+  });
+
+  test(
+      'active removal retains old files until the native fallback is acknowledged',
+      () async {
+    await service.initialize();
+    final source = await File(p.join(workspace.path, 'One.milk'))
+        .writeAsString('[preset00]\n');
+    await service.importFiles([source.path]);
+    final imported = service.presets.last;
+    await service.select(imported.id);
+    await service.open();
+    final fallback = service.presets.first.path;
+    var acknowledged = false;
+    behavior = (call) async {
+      if (call.method == 'state') {
+        return {
+          ...nativeState,
+          'preset': acknowledged ? fallback : imported.path
+        };
+      }
+      if (call.method == 'command') return nativeState['commands'];
+      return null;
+    };
+    final removal = service.removeAllImports(expectedCount: 1);
+    await until(() => calls.any((call) => call.method == 'state'));
+    expect(await File(imported.path).exists(), isTrue);
+    expect((await readSettings())['imports'], hasLength(1));
+    acknowledged = true;
+    await removal;
+    expect(await File(imported.path).parent.exists(), isFalse);
+    expect(service.current!.bundled, isTrue);
+  });
+
+  test('failed native fallback preserves import manifest and files', () async {
+    await service.initialize();
+    final source = await File(p.join(workspace.path, 'One.milk'))
+        .writeAsString('[preset00]\n');
+    await service.importFiles([source.path]);
+    final imported = service.presets.last;
+    await service.select(imported.id);
+    await service.open();
+    behavior = (call) async => call.method == 'state'
+        ? {'running': false}
+        : call.method == 'command'
+            ? 100
+            : null;
+    await expectLater(
+        service.removeAllImports(expectedCount: 1), throwsStateError);
+    expect(service.selected, imported.id);
+    expect(await File(imported.path).exists(), isTrue);
+    expect((await readSettings())['imports'], hasLength(1));
+  });
+
+  test('stale matching fallback status cannot acknowledge a queued removal',
+      () async {
+    await service.initialize();
+    final source = await File(p.join(workspace.path, 'One.milk'))
+        .writeAsString('[preset00]\n');
+    await service.importFiles([source.path]);
+    final imported = service.presets.last;
+    await service.select(imported.id);
+    await service.open();
+    final fallback = service.presets.first.path;
+    var processed = 5;
+    behavior = (call) async => call.method == 'command'
+        ? 6
+        : call.method == 'state'
+            ? {...nativeState, 'commands': processed, 'preset': fallback}
+            : null;
+    calls.clear();
+    final removal = service.removeAllImports(expectedCount: 1);
+    await until(() => calls.any((call) => call.method == 'state'));
+    expect(await File(imported.path).exists(), isTrue);
+    expect((await readSettings())['imports'], hasLength(1));
+    processed = 6;
+    await removal;
+    expect(await File(imported.path).parent.exists(), isFalse);
   });
 
   test('close cancels an unfinished open before late configuration resumes',
@@ -650,7 +1193,10 @@ class _DeferredImportLibrary extends VisualizationLibrary {
   final result = Completer<VisualizationImport>();
 
   @override
-  Future<VisualizationImport> importFiles(List<String> paths) {
+  Future<VisualizationImport> importFiles(List<String> paths,
+      {int capacity = VisualizationLibrary.maxPresets,
+      void Function(String)? onProgress,
+      bool Function()? isCancelled}) {
     entered.complete();
     return result.future;
   }

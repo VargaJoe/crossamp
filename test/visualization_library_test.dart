@@ -80,6 +80,51 @@ void main() {
   });
 
   test(
+      'folder import stores only a basename and timestamp and accepts legacy metadata',
+      () async {
+    await preset('One.milk');
+    final result = await library.importFolder(source.path);
+    final item = result.presets.single;
+    expect(item.packageName, 'source');
+    expect(item.importedAt, isNotNull);
+    expect(item.toJson()['packageName'], isNot(contains(workspace.path)));
+    final legacy = item.toJson()
+      ..remove('packageName')
+      ..remove('importedAt');
+    expect(VisualizationPreset.fromJson(legacy).packageName, isNull);
+    for (final name in ['../source', r'C:\private\source', 'bad\nname']) {
+      expect(
+          () => VisualizationPreset.fromJson(
+              {...item.toJson(), 'packageName': name}),
+          throwsFormatException);
+    }
+    expect(
+        () => VisualizationPreset.fromJson(
+            {...item.toJson(), 'importedAt': 'broken'}),
+        throwsFormatException);
+  });
+
+  test(
+      'common pack root discovers sibling presets and textures but presets-only does not ascend',
+      () async {
+    await preset('presets/One.milk',
+        'MILKDROP_PRESET_VERSION=201\nPSVERSION_COMP=2\ncomp_1=`ret=tex2D(sampler_leaf,uv).xyz;\n');
+    await texture('textures/leaf.png');
+    final rootImport = await library.importFolder(source.path);
+    expect(rootImport.presets, hasLength(1));
+    expect(rootImport.warnings, isEmpty);
+    expect(
+        await File(p.join(p.dirname(rootImport.presets.single.path), 'textures',
+                'leaf.png'))
+            .exists(),
+        isTrue);
+    final presetsOnly =
+        await library.importFolder(p.join(source.path, 'presets'));
+    expect(presetsOnly.presets, isEmpty);
+    expect(presetsOnly.warnings.join(' '), contains('leaf'));
+  });
+
+  test(
       'imports a depth-four folder with shared recursively discovered textures',
       () async {
     await preset(
@@ -128,8 +173,8 @@ void main() {
       'valid files recover beside missing textures, invalid headers and binary',
       () async {
     await preset('Good.milk');
-    await preset(
-        'Missing.milk', 'comp_1=`ret=tex2D(sampler_fw_unavailable,uv).xyz;\n');
+    await preset('Missing.milk',
+        'MILKDROP_PRESET_VERSION=201\ncomp_1=`ret=tex2D(sampler_fw_unavailable,uv).xyz;\n');
     await File(p.join(source.path, 'Wrong.milk')).writeAsString('[other]\nx=1');
     await File(p.join(source.path, 'Binary.milk'))
         .writeAsBytes([...utf8.encode('[preset00]\n'), 0, 255]);
@@ -152,18 +197,128 @@ void main() {
             'comp_5=`// tex2D(sampler_missing_example,uv)\n');
     final result = await library.importFolder(source.path);
     expect(result.presets.single.warning, contains('PSVERSION'));
-    expect(
-        result.warnings.single, contains('shader rendering is not guaranteed'));
+    expect(result.warnings.single, contains('preset megjelenése eltérhet'));
+  });
+
+  test(
+      'active random samplers warn about an empty pool without altering source',
+      () async {
+    final file = await preset(
+        'Random.milk',
+        'MILKDROP_PRESET_VERSION=201\nPSVERSION_WARP=4\n'
+            'warp_1=`ret=tex2D(sampler_fw_rand00,uv).rgb;\n');
+    final bytes = await file.readAsBytes();
+    final result = await library.importFiles([file.path]);
+    expect(result.presets, hasLength(1));
+    expect(result.warnings.single, contains('véletlen textúrakészlet'));
+    expect(result.warnings.single, contains('textures almappájába'));
+    expect(await File(result.presets.single.path).readAsBytes(), bytes);
+    await texture('textures/pool.png');
+    final complete = await library.importFiles([file.path]);
+    expect(complete.warnings, isEmpty);
+  });
+
+  test('random texsize references also require a texture pool', () async {
+    final file = await preset(
+        'SizeOnly.milk',
+        'MILKDROP_PRESET_VERSION=201\n'
+            'warp_1=`ret=texsize_rand01.xyz;\n');
+    final empty = await library.importFiles([file.path]);
+    expect(empty.presets, hasLength(1));
+    expect(empty.warnings.single, contains('rand01'));
+    await texture('textures/pool.png');
+    final complete = await library.importFiles([file.path]);
+    expect(complete.warnings, isEmpty);
+  });
+
+  test('random texture prefixes require a matching pool image', () async {
+    final file = await preset(
+        'Prefix.milk',
+        'MILKDROP_PRESET_VERSION=201\n'
+            'comp_1=`ret=tex2D(sampler_fc_rand03_leaves,uv).rgb;\n');
+    await texture('textures/other.png');
+    final incomplete = await library.importFiles([file.path]);
+    expect(incomplete.presets, hasLength(1));
+    expect(incomplete.warnings.single, contains('rand03_leaves'));
+    await texture('textures/leaves_green.png');
+    final complete = await library.importFiles([file.path]);
+    expect(complete.warnings, isEmpty);
+  });
+
+  test('disabled random sampler does not require an image pool', () async {
+    final file = await preset(
+        'DisabledRandom.milk',
+        'MILKDROP_PRESET_VERSION=201\nPSVERSION_WARP=0\n'
+            'warp_1=`ret=tex2D(sampler_rand00,uv).rgb;\n');
+    final result = await library.importFiles([file.path]);
+    expect(result.warnings, isEmpty);
   });
 
   test('invalid stage shader versions are warned even with modern version',
       () async {
     await preset(
         'WrongPS.milk',
-        'MILKDROP_PRESET_VERSION=201\nPSVERSION_WARP=4\n'
+        'MILKDROP_PRESET_VERSION=201\nPSVERSION_WARP=5\n'
             'PSVERSION_COMP=3\nwarp_1=`shader_body\ncomp_1=`shader_body\n');
     final result = await library.importFolder(source.path);
     expect(result.presets.single.warning, isNotNull);
+  });
+
+  for (final metadata in [
+    'MILKDROP_PRESET_VERSION=201\nPSVERSION_WARP=4\nPSVERSION_COMP=4\n',
+    'MILKDROP_PRESET_VERSION=200\nPSVERSION=4\n',
+    'MILKDROP_PRESET_VERSION=201\nPSVERSION=99\n',
+    'MILKDROP_PRESET_VERSION=201\nPSVERSION_WARP=0\nPSVERSION_COMP=0\n',
+  ]) {
+    test('MilkDrop shader defaults and encoded models: $metadata', () async {
+      final file = await preset('Modern.milk',
+          '${metadata}warp_1=`shader_body\ncomp_1=`shader_body\n');
+      final bytes = await file.readAsBytes();
+      final result = await library.importFiles([file.path]);
+      expect(result.warnings, isEmpty);
+      expect(result.presets.single.warning, isNull);
+      expect(await File(result.presets.single.path).readAsBytes(), bytes);
+    });
+  }
+
+  test('disabled warp ignores its missing texture while active comp is checked',
+      () async {
+    await preset(
+        'Disabled.milk',
+        'MILKDROP_PRESET_VERSION=201\nPSVERSION_WARP=0\nPSVERSION_COMP=4\n'
+            'warp_1=`ret=tex2D(sampler_missing_disabled,uv).xyz;\n'
+            'comp_1=`ret=tex2D(sampler_main,uv).xyz;\n');
+    final result = await library.importFolder(source.path);
+    expect(result.presets.single.warning, isNull);
+    expect(result.warnings, isEmpty);
+    final file = await preset(
+        'Active.milk',
+        'MILKDROP_PRESET_VERSION=201\nPSVERSION_WARP=4\n'
+            'warp_1=`ret=tex2D(sampler_missing_active,uv).xyz;\n');
+    final active = await library.importFiles([file.path]);
+    expect(active.presets, isEmpty);
+    expect(active.warnings.single, contains('missing_active'));
+  });
+
+  test('cancel while copying rolls back the package and preserves sources',
+      () async {
+    final first = await preset('First.milk');
+    await preset('Second.milk');
+    final before = await first.readAsBytes();
+    var cancelled = false;
+    final stages = <String>[];
+    final result = await library.importFolder(source.path,
+        onProgress: (text) {
+          stages.add(text);
+          if (text.startsWith('Másolás:')) cancelled = true;
+        },
+        isCancelled: () => cancelled);
+    expect(result.presets, isEmpty);
+    expect(result.warnings.first, contains('megszakítva'));
+    expect(stages.any((text) => text.startsWith('Ellenőrzés:')), isTrue);
+    await expectNoPackage();
+    expect(await first.readAsBytes(), before);
+    expect(await source.list().length, 2);
   });
 
   test('depth-five structure aborts the complete import before copying',
@@ -196,6 +351,16 @@ void main() {
     expect(result.presets, isEmpty);
     expect(result.warnings.join('\n'), contains('4096'));
     await expectNoPackage();
+    final image = await texture('Leaf.png');
+    final selected = File(p.join(source.path, 'Good.milk'));
+    final single = await library.importFiles([selected.path]);
+    expect(single.presets.single.title, 'Good');
+    expect(single.warnings, isEmpty);
+    expect(
+        await File(p.join(
+                p.dirname(single.presets.single.path), 'textures', 'Leaf.png'))
+            .readAsBytes(),
+        await image.readAsBytes());
   }, timeout: const Timeout(Duration(minutes: 5)));
 
   test('overlarge single preset is skipped while the valid preset is imported',
@@ -248,8 +413,8 @@ void main() {
   test('malformed and huge PNGs are rejected from headers without decoding',
       () async {
     await preset('Good.milk');
-    await preset(
-        'UsesHuge.milk', 'comp_1=`ret=tex2D(sampler_fw_huge,uv).xyz;\n');
+    await preset('UsesHuge.milk',
+        'MILKDROP_PRESET_VERSION=201\ncomp_1=`ret=tex2D(sampler_fw_huge,uv).xyz;\n');
     await texture('Huge.png', 4097, 1);
     await File(p.join(source.path, 'Broken.png'))
         .writeAsBytes(_png(1, 1).sublist(0, 30));
@@ -420,6 +585,50 @@ void main() {
     expect(list.single.path, bundled.absolute.path);
     expect(list.single.id, 'bundled:Calm.milk');
     await expectNoPackage();
+  });
+
+  test('managed removal refuses bundled and foreign paths', () async {
+    final file = await preset('Source.milk');
+    for (final bundled in [false, true]) {
+      await expectLater(
+          library.removeManaged(
+              VisualizationPreset(
+                  id: 'foreign',
+                  title: 'Source',
+                  path: file.path,
+                  bundled: bundled),
+              lastInPackage: true),
+          throwsA(isA<FormatException>()));
+    }
+    expect(await file.exists(), isTrue);
+  });
+
+  test('last-preset cleanup refuses a replaced texture link', () async {
+    final file = await preset('Source.milk');
+    final imported = (await library.importFiles([file.path])).presets.single;
+    final outside = await Directory(p.join(workspace.path, 'outside')).create();
+    final marker =
+        await File(p.join(outside.path, 'marker')).writeAsString('keep');
+    await Link(p.join(p.dirname(imported.path), 'textures'))
+        .create(outside.path);
+    await expectLater(library.removeManaged(imported, lastInPackage: true),
+        throwsA(isA<FormatException>()));
+    expect(await marker.readAsString(), 'keep');
+    expect(await File(imported.path).exists(), isTrue);
+  });
+
+  test('managed integrity detects corrupt copied preset and missing texture',
+      () async {
+    final file = await preset('Source.milk');
+    final imported = (await library.importFiles([file.path])).presets.single;
+    expect(await library.managedWarning(imported), isNull);
+    await File(imported.path).writeAsString('broken');
+    expect(
+        await library.managedWarning(imported), contains('Missing [preset00]'));
+    await File(imported.path).writeAsString(
+        '[preset00]\nMILKDROP_PRESET_VERSION=201\ncomp_1=tex2D(sampler_missing, uv);\n');
+    expect(await library.managedWarning(imported),
+        contains('Missing external texture'));
   });
 }
 

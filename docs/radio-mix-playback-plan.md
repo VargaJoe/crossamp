@@ -1,6 +1,6 @@
 # Story06 — radio-style continuous playback plan
 
-Status: **implemented in source; acceptance qualification remains partial**. Continues on `feature/story06-gapless`, PR #7 targeting `develop`. On 2026-09-20 Joe approved three selectable modes, including actual beat synchronization. This document retains design history and broader acceptance targets. [Playback transitions](playback-transitions.md) is the canonical implementation and current evidence handoff. Physical music listening and broader performance qualification remain pending; target numbers below are not automatically measured results.
+Status: **implemented in source; acceptance qualification remains partial**. Continues on `feature/story06-gapless`, PR #7 targeting `develop`. The agreed scope includes three selectable modes, including actual beat synchronization. This document retains design history and broader acceptance targets. [Playback transitions](playback-transitions.md) is the canonical implementation and current evidence handoff. Physical music listening and broader performance qualification remain pending; target numbers below are not automatically measured results.
 
 ## User-visible outcome
 
@@ -74,7 +74,7 @@ Checkpoints 1–3 are implemented with the rolling-analysis adjustment above and
 1. **Native contract and analysis prototype:** configuration/state types, playback occurrence identity, edge detector with fixtures and cancellable bounded rolling analysis. No full-file analysis cache is used. Keep measured startup/I/O/CPU results separate from broader targets.
 2. **Audible native transition:** bounded two-source PCM mixing, exact source clock handover, all transport/queue invalidation semantics, deterministic rendered-output tests. Preserve the existing Original-mode gapless tests. Commit the working native slice.
 3. **Product controls:** generated bridge, controller persistence/migration, menu and cross-window state, source-time display and fallback explanation. Test missing/corrupt settings and native errors. Commit the usable Windows feature.
-4. **Release validation and handoff:** real device smoke, rendered-output evidence, listening, six-skin/panel regressions and controlled performance comparison. Update Story06/roadmap, PR scope and merge recommendation only from those results. Commit final evidence; Joe merges manually.
+4. **Release validation and handoff:** real device smoke, rendered-output evidence, listening, six-skin/panel regressions and controlled performance comparison. Update Story06/roadmap, PR scope and merge recommendation only from those results. Commit final evidence; the maintainer merges manually.
 
 Named EQ presets remained separate from this transition slice and were completed in the later foundation-completion change. Android, streaming and other platform validation are outside this Windows feature slice.
 

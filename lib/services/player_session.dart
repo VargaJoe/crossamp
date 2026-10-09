@@ -288,7 +288,13 @@ class PlayerSession extends ChangeNotifier with WindowListener {
           : {
               'selected': v.selected,
               'choices': [
-                for (final p in v.choices) {'id': p.id, 'title': p.title}
+                for (final p in v.choices)
+                  {
+                    'id': p.id,
+                    'title': p.title,
+                    'label': v.label(p),
+                    'bundled': p.bundled
+                  }
               ],
               'opened': v.opened,
               'locked': v.locked,
@@ -298,6 +304,13 @@ class PlayerSession extends ChangeNotifier with WindowListener {
               'interval': v.interval,
               'favorites': v.favorites.toList(),
               'error': v.error,
+              'importSummary': v.importSummary,
+              'importProgress': v.importProgress,
+              'importing': v.importing,
+              'canCancelImport': v.canCancelImport,
+              'selectedImported': v.current?.bundled == false,
+              'importPackages': v.importPackages,
+              'importedCount': v.importedCount,
               'gpu': v.state['gpu'],
               'fullscreen': v.state['fullscreen'] == true,
             }
@@ -337,6 +350,26 @@ class PlayerSession extends ChangeNotifier with WindowListener {
     _notify();
     await _syncPanels();
     await _raiseAuxiliary(panel);
+  }
+
+  Future<void> _hideAuxiliary(String panel) async {
+    _auxVisible[panel] = false;
+    _raiseRequested.remove(panel);
+    if (panel == 'visualization') await visualizations?.close();
+    data = _sessionState();
+    _broadcast();
+    await _syncPanels();
+    _notify();
+  }
+
+  Future<void> _toggleAuxiliary(String panel) async {
+    if (_auxVisible[panel] == true) {
+      await _hideAuxiliary(panel);
+    } else if (panel == 'visualization') {
+      await visualizations?.open();
+    } else {
+      await showAuxiliary(panel);
+    }
   }
 
   Future<void> _raiseAuxiliary(String panel) async {
@@ -399,6 +432,16 @@ class PlayerSession extends ChangeNotifier with WindowListener {
       case 'favorite':
         await v.favorite();
         break;
+      case 'removeImport':
+        await v.removeImport(args['id'] as String);
+        break;
+      case 'removePackage':
+        await v.removePackage(args['id'] as String,
+            expectedCount: args['expectedCount'] as int);
+        break;
+      case 'removeAllImports':
+        await v.removeAllImports(expectedCount: args['expectedCount'] as int);
+        break;
       case 'settings':
         await v.settings(
             pin: args['pin'] as bool?,
@@ -406,6 +449,9 @@ class PlayerSession extends ChangeNotifier with WindowListener {
             onlyFavorites: args['onlyFavorites'] as bool?,
             seconds: args['seconds'] as int?,
             frameRate: args['frameRate'] as int?);
+        break;
+      case 'cancelImport':
+        v.cancelImport();
         break;
       case 'importFiles':
         final result = await FilePicker.platform.pickFiles(
@@ -1473,16 +1519,16 @@ class PlayerSession extends ChangeNotifier with WindowListener {
       }
       switch (op) {
         case 'visualization':
-          await visualizations?.open();
+          await _toggleAuxiliary('visualization');
           break;
         case 'visualizationSettings':
-          await showAuxiliary('visualizationSettings');
+          await _toggleAuxiliary('visualizationSettings');
           break;
         case 'showAuxiliary':
           await showAuxiliary(args['panel'] as String);
           break;
         case 'systemLogs':
-          await showAuxiliary('systemLogs');
+          await _toggleAuxiliary('systemLogs');
           break;
         case 'clearLogs':
           systemLog.clear();
@@ -1653,12 +1699,7 @@ class PlayerSession extends ChangeNotifier with WindowListener {
         case 'hide':
           final panel = args['panel'] as String;
           if (auxiliaryKinds.contains(panel)) {
-            _auxVisible[panel] = false;
-            if (panel == 'visualization') await visualizations?.close();
-            data = _sessionState();
-            _broadcast();
-            await _syncPanels();
-            _notify();
+            await _hideAuxiliary(panel);
           } else {
             owner!.setPanel(panel, false);
           }
@@ -1876,12 +1917,6 @@ class PlayerSession extends ChangeNotifier with WindowListener {
     return menus.Menu(items: [
       ...buildSourceMenu().items!,
       item('Save playlist (M3U8 / M3U / PLS)...', 'savePlaylist'),
-      if (Platform.isWindows) ...[
-        item('Vizualizációk — ablak', 'visualization'),
-        item('Vizualizációk — presetek és beállítások...',
-            'visualizationSettings'),
-      ],
-      item('System logs — üzenetek és események...', 'systemLogs'),
       if (data['latestError'] != null)
         item('Last error details...', 'lastError'),
       if (data['latestTransitionNotice'] != null)
@@ -1924,6 +1959,22 @@ class PlayerSession extends ChangeNotifier with WindowListener {
           label: 'Playlist',
           checked: flag('playlistVisible'),
           onClick: (_) => command('playlist')),
+      if (Platform.isWindows) ...[
+        menus.MenuItem.checkbox(
+            label: 'Visualisation',
+            checked: (data['auxVisible'] as Map?)?['visualization'] == true,
+            onClick: (_) => command('visualization')),
+        menus.MenuItem.checkbox(
+            label: 'Visualization Settings',
+            checked:
+                (data['auxVisible'] as Map?)?['visualizationSettings'] == true,
+            onClick: (_) => command('visualizationSettings')),
+      ],
+      menus.MenuItem.checkbox(
+          label: 'System Logs',
+          checked: (data['auxVisible'] as Map?)?['systemLogs'] == true,
+          onClick: (_) => command('systemLogs')),
+      menus.MenuItem.separator(),
       item('Attach panels', 'attach'),
       item(scale == 1 ? 'Double size (2x)' : 'Original size (1x)', 'scale',
           {'value': scale == 1 ? 2 : 1}),

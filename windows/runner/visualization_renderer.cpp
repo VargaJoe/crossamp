@@ -681,6 +681,8 @@ int Run(HINSTANCE instance, Runtime &runtime) {
     auto fpsStart = std::chrono::steady_clock::now();
     auto hashTime = fpsStart;
     std::wstring capturePath;
+    const auto silenceFrames = projectm_pcm_get_max_samples();
+    const std::vector<float> silence(static_cast<size_t>(silenceFrames) * 2, 0);
     bool active = false;
     bool previousAudioActive = false, previousVisible = false;
     // A process-local high-resolution wait avoids the default 15.6 ms timer
@@ -704,7 +706,7 @@ int Run(HINSTANCE instance, Runtime &runtime) {
       if (Lock()) {
         // Retain the last complete mailbox snapshot when the producer holds the
         // mutex. Its timestamp still expires normally; lock contention alone
-        // must not manufacture a pause and a quiet frame.
+        // must not manufacture an audio-inactive state.
         pcm = shared->pcm;
         updated = shared->updated;
         nextSurfaceRevision = shared->surfaceRevision;
@@ -820,11 +822,11 @@ int Run(HINSTANCE instance, Runtime &runtime) {
         status.rms = 0;
       if (quit)
         break;
-      if (status.visible && (status.audioActive || previewPending)) {
+      if (status.visible) {
         const bool forceHash = previewPending;
         phase = L"PCM delivery";
-        // Never replay an old mailbox frame. Pause/Stop/buffering deliver one
-        // quiet frame, then leave the displayed image and projectM frozen.
+        // Never replay an old mailbox frame. Visible idle frames receive only
+        // zero input so time-driven animation continues without invented audio.
         if (status.audioActive && pcm.serial != lastSerial) {
           unsigned count = std::min(pcm.count, projectm_pcm_get_max_samples());
           projectm_pcm_add_float(engine, pcm.samples + (pcm.count - count) * 2,
@@ -837,9 +839,7 @@ int Run(HINSTANCE instance, Runtime &runtime) {
             sum += static_cast<double>(pcm.samples[i]) * pcm.samples[i];
           status.rms = std::sqrt(sum / (pcm.count * 2));
         } else if (!status.audioActive) {
-          const auto count = projectm_pcm_get_max_samples();
-          std::vector<float> silence(static_cast<size_t>(count) * 2, 0);
-          projectm_pcm_add_float(engine, silence.data(), count,
+          projectm_pcm_add_float(engine, silence.data(), silenceFrames,
                                  PROJECTM_STEREO);
         }
         if (renderWidth != status.renderWidth ||
@@ -859,8 +859,8 @@ int Run(HINSTANCE instance, Runtime &runtime) {
         projectm_opengl_render_frame(engine);
         if (!CheckGl(L"projectM frame") || !runtime.presentation.Present())
           break;
-        // Quiet and preview frames must publish their actual hash even inside
-        // the normal readback throttle: there may be no subsequent frame.
+        // State changes and captures publish their actual hash even inside
+        // the normal readback throttle.
         if (forceHash ||
             frameStart - hashTime > std::chrono::milliseconds(250) ||
             !capturePath.empty()) {
@@ -881,17 +881,6 @@ int Run(HINSTANCE instance, Runtime &runtime) {
         previewPending = false;
         ++status.frames;
         ++fpsFrames;
-      } else if (status.visible && !capturePath.empty()) {
-        // With no swap since the last frame, GL_FRONT is the displayed image.
-        // Capturing an idle visualizer must not advance the preset's animation.
-        if (!HashFrame(GL_FRONT))
-          break;
-        hashTime = frameStart;
-        phase = L"frame capture";
-        Capture(capturePath, status.width, status.height, GL_FRONT);
-        capturePath.clear();
-        if (quit)
-          break;
       }
       auto elapsed =
           std::chrono::duration<double>(frameStart - fpsStart).count();
@@ -902,7 +891,7 @@ int Run(HINSTANCE instance, Runtime &runtime) {
       }
       Publish();
       const auto period =
-          std::chrono::microseconds(status.visible && status.audioActive
+          std::chrono::microseconds(status.visible
                                         ? (1000000 + targetFps - 1) / targetFps
                                         : 100000);
       phase = L"frame pacing";
