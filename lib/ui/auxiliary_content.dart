@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:flutter/material.dart';
+import 'package:flutter/rendering.dart' show ScrollDirection;
 import 'package:flutter/services.dart';
 
 import '../services/skin_service.dart';
@@ -609,6 +610,84 @@ class SystemLogsContent extends StatefulWidget {
 class _SystemLogsContentState extends State<SystemLogsContent> {
   bool _busy = false;
   String? _error;
+  final _scroll = ScrollController();
+  List<Map<String, dynamic>>? _pausedEntries;
+  bool _tailScheduled = false;
+  bool _jumpingToTail = false;
+  bool _following = true;
+
+  List<Map<String, dynamic>> _boundedEntries(
+          List<Map<String, dynamic>> entries) =>
+      entries
+          .skip(entries.length > 1000 ? entries.length - 1000 : 0)
+          .toList(growable: false);
+
+  @override
+  void initState() {
+    super.initState();
+    _scheduleTail();
+  }
+
+  @override
+  void didUpdateWidget(covariant SystemLogsContent oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (widget.entries.isEmpty) {
+      _following = true;
+      _pausedEntries = null;
+    }
+    if (_following) _scheduleTail();
+  }
+
+  void _scheduleTail() {
+    if (_tailScheduled) return;
+    _tailScheduled = true;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      _tailScheduled = false;
+      if (mounted && _following && _scroll.hasClients) {
+        _jumpingToTail = true;
+        try {
+          _scroll.jumpTo(_scroll.position.maxScrollExtent);
+        } finally {
+          _jumpingToTail = false;
+        }
+      }
+    });
+  }
+
+  void _follow(bool value) {
+    if (_following == value) return;
+    setState(() {
+      _following = value;
+      _pausedEntries = value
+          ? null
+          : _boundedEntries(widget.entries)
+              .map(Map<String, dynamic>.of)
+              .toList(growable: false);
+    });
+    if (value) _scheduleTail();
+  }
+
+  bool _onScroll(ScrollNotification notification) {
+    if (notification.depth != 0 || _jumpingToTail) return false;
+    if (notification is UserScrollNotification &&
+        notification.direction != ScrollDirection.idle) {
+      _follow(notification.direction != ScrollDirection.forward &&
+          notification.metrics.extentAfter <= 2);
+    } else if (notification is ScrollUpdateNotification) {
+      _follow(notification.metrics.extentAfter <= 2);
+    } else if (notification is ScrollEndNotification &&
+        !_following &&
+        notification.metrics.extentAfter <= 2) {
+      _follow(true);
+    }
+    return false;
+  }
+
+  @override
+  void dispose() {
+    _scroll.dispose();
+    super.dispose();
+  }
 
   Future<void> _run(Future<void> Function() action) async {
     setState(() {
@@ -626,9 +705,7 @@ class _SystemLogsContentState extends State<SystemLogsContent> {
 
   @override
   Widget build(BuildContext context) {
-    final entries = widget.entries
-        .skip(widget.entries.length > 1000 ? widget.entries.length - 1000 : 0)
-        .toList(growable: false);
+    final entries = _boundedEntries(_pausedEntries ?? widget.entries);
     final text = entries.map((entry) {
       return '${_bounded(entry['time'], 40)} '
           '[${_bounded(entry['level'], 16).toUpperCase()}] '
@@ -647,6 +724,10 @@ class _SystemLogsContentState extends State<SystemLogsContent> {
               crossAxisAlignment: WrapCrossAlignment.center,
               children: [
                 Text('${entries.length} bejegyzés'),
+                TextButton(
+                    key: const ValueKey('system-log-follow'),
+                    onPressed: () => _follow(!_following),
+                    child: Text(_following ? 'Szünet' : 'Folytatás')),
                 TextButton(
                     onPressed: _busy || entries.isEmpty
                         ? null
@@ -678,17 +759,22 @@ class _SystemLogsContentState extends State<SystemLogsContent> {
                 color: widget.skin?.playlistBackground ?? _background,
                 border: Border.all(color: _silver.withValues(alpha: 0.3)),
               ),
-              child: SingleChildScrollView(
-                padding: const EdgeInsets.all(6),
-                child: Align(
-                  alignment: Alignment.topLeft,
-                  child: SelectableText(
-                    entries.isEmpty ? 'Nincs naplóbejegyzés.' : text,
-                    style: TextStyle(
-                        color: widget.skin?.playlistCurrent ?? _silver,
-                        fontFamily: 'monospace',
-                        fontSize: 12,
-                        height: 1.4),
+              child: NotificationListener<ScrollNotification>(
+                onNotification: _onScroll,
+                child: SingleChildScrollView(
+                  key: const ValueKey('system-log-scroll'),
+                  controller: _scroll,
+                  padding: const EdgeInsets.all(6),
+                  child: Align(
+                    alignment: Alignment.topLeft,
+                    child: SelectableText(
+                      entries.isEmpty ? 'Nincs naplóbejegyzés.' : text,
+                      style: TextStyle(
+                          color: widget.skin?.playlistCurrent ?? _silver,
+                          fontFamily: 'monospace',
+                          fontSize: 12,
+                          height: 1.4),
+                    ),
                   ),
                 ),
               ),

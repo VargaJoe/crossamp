@@ -35,6 +35,7 @@ class VisualizationService extends ChangeNotifier {
   bool importing = false, canCancelImport = false, _importCancelled = false;
   DateTime? _lastImportProgress;
   String _lastNativeError = '';
+  int? _pendingPresetSequence;
   Map<String, dynamic> state = {};
   Timer? _timer;
   DateTime _switched = DateTime.now();
@@ -135,7 +136,8 @@ class VisualizationService extends ChangeNotifier {
       _channel.invokeMethod<int>(
           'command', {'op': op, 'a': a, 'b': b, 'path': path});
   Future<void> command(int op, {int a = 0, int b = 0, String path = ''}) async {
-    await _sendCommand(op, a: a, b: b, path: path);
+    final sequence = await _sendCommand(op, a: a, b: b, path: path);
+    if (op == 1) _pendingPresetSequence = sequence;
   }
 
   Future<void> open() {
@@ -152,6 +154,8 @@ class VisualizationService extends ChangeNotifier {
     if (_disposed || generation != _generation) return;
     opened = true;
     error = null;
+    state = {};
+    _pendingPresetSequence = null;
     await command(3, a: width, b: height);
     if (_disposed || generation != _generation) return;
     await command(5, a: fps);
@@ -166,6 +170,7 @@ class VisualizationService extends ChangeNotifier {
   Future<void> close() async {
     ++_generation;
     opened = false;
+    _pendingPresetSequence = null;
     try {
       await _channel.invokeMethod<void>('close');
       await save();
@@ -528,13 +533,23 @@ class VisualizationService extends ChangeNotifier {
         return;
       }
       state = snapshot;
-      final nativeError = state['error'] as String? ?? '';
-      if (nativeError.isNotEmpty) {
-        showError(nativeError);
-      } else if (error == _lastNativeError) {
-        error = current?.warning;
+      final processed = state['commands'];
+      final sequence = _pendingPresetSequence;
+      // A poll can arrive while a new preset is queued but not loaded. Its
+      // error belongs to the preceding command, not the newly selected title.
+      final presetAcknowledged = sequence == null ||
+          (processed is int &&
+              ((processed - sequence) & 0xffffffff) < 0x80000000);
+      if (presetAcknowledged || state['running'] == false) {
+        _pendingPresetSequence = null;
+        final nativeError = state['error'] as String? ?? '';
+        if (nativeError.isNotEmpty) {
+          showError(nativeError);
+        } else if (error == _lastNativeError) {
+          error = current?.warning;
+        }
+        _lastNativeError = nativeError;
       }
-      _lastNativeError = nativeError;
       if (state['running'] == false) {
         ++_generation;
         opened = false;

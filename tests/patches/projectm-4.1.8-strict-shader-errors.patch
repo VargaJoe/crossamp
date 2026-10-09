@@ -173,3 +173,57 @@
      }
  
      // Then generate GLSL from the resulting parser tree
+--- a/vendor/hlslparser/src/GLSLGenerator.cpp
++++ b/vendor/hlslparser/src/GLSLGenerator.cpp
+@@ -40,7 +40,12 @@
+         "dFdx",
+         "dFdy",
+         "filter",
+-		"main",
++        "main",
++        // Valid HLSL user functions can conflict with GLSL noise overloads.
++        "noise1",
++        "noise2",
++        "noise3",
++        "noise4",
+     };
+ 
+ static const char* GetTypeName(const HLSLType& type)
+@@ -976,9 +981,25 @@
+                 return;
+             }
+             m_writer.Write("clamp(");
++            HLSLBaseType baseType = argument[0]->expressionType.baseType;
++            // HLSL permits Boolean inputs via the selected float overload.
++            // GLSL clamp requires the corresponding numeric conversion.
++            const bool booleanInput = baseType >= HLSLBaseType_Bool && baseType <= HLSLBaseType_Bool4;
++            if (booleanInput)
++            {
++                OutputCast(functionCall->function->argument->type);
++                m_writer.Write("(");
++            }
+             OutputExpression(argument[0]);
+-            HLSLBaseType baseType = argument[0]->expressionType.baseType;
++            if (booleanInput)
++            {
++                m_writer.Write(")");
++            }
+             switch (baseType) {
++            case HLSLBaseType_Bool:
++            case HLSLBaseType_Bool2:
++            case HLSLBaseType_Bool3:
++            case HLSLBaseType_Bool4:
+             case HLSLBaseType_Float:
+             case HLSLBaseType_Float2:
+             case HLSLBaseType_Float3:
+--- a/vendor/hlslparser/src/GLSLGenerator.h
++++ b/vendor/hlslparser/src/GLSLGenerator.h
+@@ -131,7 +131,7 @@
+ 
+ private:
+ 
+-    static const int    s_numReservedWords = 9;
++    static const int    s_numReservedWords = 13;
+     static const char*  s_reservedWord[s_numReservedWords];
+ 
+     CodeWriter          m_writer;

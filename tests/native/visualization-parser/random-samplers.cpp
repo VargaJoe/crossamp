@@ -92,7 +92,7 @@ std::string Preset(const std::string& warpSampler, const std::string& compSample
 }
 
 void Check(const std::filesystem::path& pool, const std::string& preset,
-           const std::string& label, bool valid) {
+           const std::string& label, bool valid, bool expectMagenta = false) {
   Engine engine;
   engine.Create(pool);
   projectm_load_preset_data(engine.handle, preset.c_str(), false);
@@ -106,19 +106,30 @@ void Check(const std::filesystem::path& pool, const std::string& preset,
   Require(engine.error.empty(), label + ": " + engine.error.substr(0, 400));
   std::vector<unsigned char> pixels(32 * 32 * 4);
   for (int frame = 0; frame < 3; ++frame) projectm_opengl_render_frame(engine.handle);
+  // projectM restores the draw target but leaves an intermediate read FBO bound.
+  // Read the final composite output rather than a warp/feedback texture.
+  glBindFramebuffer(GL_READ_FRAMEBUFFER, 0);
+  glReadBuffer(GL_BACK);
   glReadPixels(0, 0, 32, 32, GL_RGBA, GL_UNSIGNED_BYTE, pixels.data());
   Require(glGetError() == GL_NO_ERROR, label + ": OpenGL render/readback error");
   bool colored = false;
   for (size_t i = 0; i < pixels.size(); i += 4)
     colored = colored || pixels[i] || pixels[i + 1] || pixels[i + 2];
   Require(colored, label + ": rendered output is black");
+  if (expectMagenta) {
+    const size_t center = (16 * 32 + 16) * 4;
+    Require(pixels[center] >= 250 && pixels[center + 1] <= 2 && pixels[center + 2] >= 250,
+            label + ": Boolean true/false conversion did not render numeric one/zero: " +
+                std::to_string(pixels[center]) + "," + std::to_string(pixels[center + 1]) + "," +
+                std::to_string(pixels[center + 2]));
+  }
   std::cout << "PASS: " << label << " renders across warp/composite\n";
 }
 }
 
 int main(int argc, char** argv) {
   try {
-    Require(argc == 2, "Pass an ignored output directory for the generated PNG fixture");
+    Require(argc == 2 || argc == 3, "Pass an ignored output directory for the generated PNG fixture");
     std::filesystem::path root(argv[1]);
     auto pool = root / "textures";
     auto empty = root / "empty";
@@ -132,6 +143,27 @@ int main(int argc, char** argv) {
     Require(image.good(), "Generated PNG write failed");
     Context context;
     context.Create();
+    auto compatibility = [&](const std::string& code) {
+      return "MILKDROP_PRESET_VERSION=201\nPSVERSION_COMP=4\n[preset00]\n" + code;
+    };
+    const auto noise = compatibility(
+        "comp_1=`float2 noise3(float2 x) {return x;}\n"
+        "comp_2=`float noise2(float2 x) {return x.x;}\n"
+        "comp_3=`shader_body {ret=float3(noise3(uv),noise2(uv));}\n");
+    const auto boolean = compatibility(
+        "comp_1=`shader_body {float4 mask=saturate(float4(uv,0.5,1.0)>0.25);\n"
+        "comp_2=`ret=float3(saturate(uv.x>0.25),mask.y,mask.z);}\n");
+    const auto explicitBoolean = compatibility(
+        "comp_1=`shader_body {float2 mask=saturate((bool2)float2(0.0,1.0));\n"
+        "comp_2=`ret=float3(saturate((bool)1.0),saturate((bool)0.0)+mask.x,mask.y);}\n");
+    if (argc == 3) {
+      std::string mode(argv[2]);
+      Require(mode == "--noise" || mode == "--bool" || mode == "--explicit-bool",
+              "Unknown compatibility regression");
+      Check(pool, mode == "--noise" ? noise : mode == "--bool" ? boolean : explicitBoolean,
+            mode, true, mode == "--explicit-bool");
+      return 0;
+    }
     Check(pool, Preset("fc_rand00", "rand00"), "clamped warp/plain composite alias", true);
     Check(pool, Preset("fc_rand00", "pw_rand00"), "clamped warp/point wrapped composite alias", true);
     Check(pool, Preset("fc_rand00_fixture", "rand00_fixture", "rand00_fixture"),
@@ -139,6 +171,9 @@ int main(int argc, char** argv) {
     Check(pool, Preset("fc_rand00_missing", "rand00_missing", "rand00_missing"),
           "unmatched qualified prefix", false);
     Check(empty, Preset("fc_rand00", "rand00"), "empty random texture pool", false);
+    Check(pool, noise, "user functions matching GLSL noise builtins", true);
+    Check(pool, boolean, "scalar/vector Boolean saturate conversion", true);
+    Check(pool, explicitBoolean, "explicit scalar/vector Boolean saturate casts", true, true);
     return 0;
   } catch (const std::exception& error) {
     std::cerr << "FAIL: " << error.what() << '\n';

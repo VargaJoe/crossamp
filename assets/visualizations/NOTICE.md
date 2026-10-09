@@ -39,7 +39,10 @@ unchanged. The extended patch retains the first HLSL parser cause and transpiled
 source line before the full shader source. It also keeps random-image choices
 shared across shader stages while resolving each sampler alias and texture prefix
 with its own wrap/filter settings. The runtime VCS identifier carries
-`+crossamp-strict-shaders-v3`.
+`+crossamp-strict-shaders-v4`. The generator remaps HLSL user identifiers
+`noise1` through `noise4` to avoid GLSL built-in collisions, and explicitly
+converts Boolean `saturate` inputs to the selected float overload, preserving
+both comparison expressions and explicit Boolean casts.
 
 ## Library dependency notices
 

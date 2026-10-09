@@ -1,7 +1,7 @@
 {
   "upstream_commit": "4967dc003e5206d7df3ff447287f7609c47d2343",
-  "vcs_suffix": "+crossamp-strict-shaders-v3",
-  "patch_sha256": "644bc6050c83a21636c2655ad71e9f6b698c5e5805eec2c080e2d30bf3ca0296",
+  "vcs_suffix": "+crossamp-strict-shaders-v4",
+  "patch_sha256": "81547abd073f59bffe276a9aea7708c0dab9a023f48ba5c931b3098f6ed3b540",
   "files": [
     {
       "file": "src/libprojectM/MilkdropPreset/FinalComposite.cpp",
@@ -32,6 +32,16 @@
       "file": "src/libprojectM/MilkdropPreset/MilkdropShader.cpp",
       "original_sha256": "e1080bb9ce57d7f3d05a298dc7e51f0932ecfb265117371ad4399d56f8e43f0e",
       "patched_sha256": "e9481bf14223efa06fd0c9cd664f1c937302d92fdb2e8ac9a740b9f7bea69c20"
+    },
+    {
+      "file": "vendor/hlslparser/src/GLSLGenerator.cpp",
+      "original_sha256": "5c7c9d85b342c4a571f605802682a5969f13f4522160aa60ce7fe75366d4af64",
+      "patched_sha256": "0ea6b6db51866f4e972b904d423362037d0dc500a91c966ddd07fce62aa379a0"
+    },
+    {
+      "file": "vendor/hlslparser/src/GLSLGenerator.h",
+      "original_sha256": "81df14e659afc4b740d4951593eeb58f15fef678abe8d88ebbb807b090da633c",
+      "patched_sha256": "dff5d53b8f2f8f1f6b7c0011efeeec192fce835cd119885df02fb5f231eb1fb3"
     }
   ]
 }

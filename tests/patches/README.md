@@ -1,4 +1,4 @@
-# projectM strict shader errors, version 3
+# projectM strict shader errors, version 4
 
 The source release is projectM 4.1.8, commit
 `4967dc003e5206d7df3ff447287f7609c47d2343`:
@@ -6,7 +6,7 @@ https://github.com/projectM-visualizer/projectm/releases/tag/v4.1.8
 
 Crossamp's modification is the exact, checksum-pinned unified diff
 `projectm-4.1.8-strict-shader-errors.patch`. Its canonical LF SHA-256 is
-`644bc6050c83a21636c2655ad71e9f6b698c5e5805eec2c080e2d30bf3ca0296`.
+`81547abd073f59bffe276a9aea7708c0dab9a023f48ba5c931b3098f6ed3b540`.
 The accompanying JSON records all changed files' original and derived SHA-256.
 The local modification was made for Crossamp on 2026-10-04 and extended on 2026-10-09 and retains
 projectM's LGPL-2.1-or-later terms.
@@ -36,6 +36,14 @@ qualified wrap/filter settings. Pool selection uses the unqualified random name
 so `fc_rand00_prefix` filters the `prefix` pool correctly. This fixes valid shader
 aliases without supplying fallback textures or accepting invalid shaders.
 
+The GLSL generator also remaps HLSL user identifiers `noise1` through `noise4`
+so their signatures cannot collide with GLSL built-ins. Boolean `saturate` inputs
+are explicitly converted through the parser-selected float overload before
+clamping; scalar and vector inputs preserve HLSL zero/one semantics. The native
+WGL regressions compile and render both cases, alongside the cache-alias checks.
+Explicit scalar/vector Boolean casts retain the outer numeric constructor;
+a constant framebuffer regression checks true/false as numeric one/zero.
+
 No equation parsing, supported version selection, or public C ABI is changed.
 In particular, shader text without active
 `PSVERSION` / `PSVERSION_WARP` / `PSVERSION_COMP` metadata can still be ignored by
@@ -44,14 +52,14 @@ to load. The original `260-compshader-noise_lq.milk` regression file lacks this
 metadata and is not shader-qualified by merely loading its unchanged bytes.
 
 The recipe verifies the two original release archives and source caches first.
-It derives a separate `build/projectm-4.1.8/libprojectM-4.1.8-crossamp-strict-shaders-v3`
+It derives a separate `build/projectm-4.1.8/libprojectM-4.1.8-crossamp-strict-shaders-v4-final`
 directory, applies the exact patch with context and output checksums, and verifies
 all cached derived files before modifying any of them. Unexpected additions or
 local modifications stop the build and remain available for inspection. The
 original archive and extracted source are never patched or deleted.
 
 The C API version stays 4.1.8. Runtime VCS metadata is
-`4967dc003e5206d7df3ff447287f7609c47d2343+crossamp-strict-shaders-v3`, so the
+`4967dc003e5206d7df3ff447287f7609c47d2343+crossamp-strict-shaders-v4`, so the
 modified library is clearly distinguishable from the upstream release.
 
 Run `tests/setup-visualization-backend.ps1`; use `-CheckOnly` to verify an

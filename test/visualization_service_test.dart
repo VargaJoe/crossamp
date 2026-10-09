@@ -404,6 +404,74 @@ void main() {
     expect(service.error, isNull);
   });
 
+  test('queued preset does not inherit the previous native load error',
+      () async {
+    await service.initialize();
+    await service.open();
+    final errors = <Object>[];
+    service.onError = errors.add;
+    nativeState['error'] = 'previous shader failed';
+    await service.poll();
+    final sequence = (nativeState['commands'] as int) + 1;
+    behavior = (call) async => call.method == 'state'
+        ? nativeState
+        : call.method == 'command'
+            ? sequence
+            : null;
+    final beta = service.presets.firstWhere((v) => v.title == 'Beta');
+    await service.select(beta.id);
+    await service.poll();
+    expect(service.current, beta);
+    expect(service.error, isNull);
+    expect(errors, ['previous shader failed']);
+    nativeState
+        .addAll({'commands': sequence, 'preset': beta.path, 'error': ''});
+    await service.poll();
+    expect(service.error, isNull);
+    expect(errors, ['previous shader failed']);
+  });
+
+  test(
+      'new load error is reported only after its command including uint32 wrap',
+      () async {
+    await service.initialize();
+    await service.open();
+    final errors = <Object>[];
+    service.onError = errors.add;
+    nativeState.addAll({'commands': 0xffffffff, 'error': 'previous error'});
+    behavior = (call) async => call.method == 'state'
+        ? nativeState
+        : call.method == 'command'
+            ? 0
+            : null;
+    await service.select(service.presets.last.id);
+    await service.poll();
+    expect(service.error, isNull);
+    expect(errors, isEmpty);
+    nativeState.addAll({'commands': 0, 'error': 'new preset shader failed'});
+    await service.poll();
+    await service.poll();
+    expect(service.error, 'new preset shader failed');
+    expect(errors, ['new preset shader failed']);
+  });
+
+  test('renderer exit remains visible while a preset command is pending',
+      () async {
+    await service.initialize();
+    await service.open();
+    final sequence = (nativeState['commands'] as int) + 1;
+    behavior = (call) async => call.method == 'state'
+        ? nativeState
+        : call.method == 'command'
+            ? sequence
+            : null;
+    await service.select(service.presets.last.id);
+    nativeState.addAll({'running': false, 'error': 'renderer exited'});
+    await service.poll();
+    expect(service.error, 'renderer exited');
+    expect(service.opened, isFalse);
+  });
+
   test('failed open does not poison the command queue or prevent recovery',
       () async {
     await service.initialize();

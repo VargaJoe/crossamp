@@ -17,11 +17,11 @@ REPO = Path(__file__).resolve().parent.parent
 ROOT = REPO / "build" / "projectm-4.1.8"
 VERSION = (4, 1, 8)
 COMMIT = "4967dc003e5206d7df3ff447287f7609c47d2343"
-REVISION = COMMIT + "+crossamp-strict-shaders-v3"
+REVISION = COMMIT + "+crossamp-strict-shaders-v4"
 PATCH = REPO / "tests/patches/projectm-4.1.8-strict-shader-errors.patch"
-PATCH_SHA256 = "644bc6050c83a21636c2655ad71e9f6b698c5e5805eec2c080e2d30bf3ca0296"
-DERIVED_SOURCE = ROOT / "libprojectM-4.1.8-crossamp-strict-shaders-v3"
-PROJECTM_BUILD = ROOT / "projectm-strict-shaders-v3-build"
+PATCH_SHA256 = "81547abd073f59bffe276a9aea7708c0dab9a023f48ba5c931b3098f6ed3b540"
+DERIVED_SOURCE = ROOT / "libprojectM-4.1.8-crossamp-strict-shaders-v4-final"
+PROJECTM_BUILD = ROOT / "projectm-strict-shaders-v4-final-build"
 PATCHED_FILES = {
     "src/libprojectM/MilkdropPreset/FinalComposite.cpp": (
         "a01e1f60a8a8ba94bc9cd763b99e7cd6340821dba22bc4d1148c45d6a314c8ce",
@@ -46,6 +46,14 @@ PATCHED_FILES = {
     "src/libprojectM/MilkdropPreset/MilkdropShader.cpp": (
         "e1080bb9ce57d7f3d05a298dc7e51f0932ecfb265117371ad4399d56f8e43f0e",
         "e9481bf14223efa06fd0c9cd664f1c937302d92fdb2e8ac9a740b9f7bea69c20",
+    ),
+    "vendor/hlslparser/src/GLSLGenerator.cpp": (
+        "5c7c9d85b342c4a571f605802682a5969f13f4522160aa60ce7fe75366d4af64",
+        "0ea6b6db51866f4e972b904d423362037d0dc500a91c966ddd07fce62aa379a0",
+    ),
+    "vendor/hlslparser/src/GLSLGenerator.h": (
+        "81df14e659afc4b740d4951593eeb58f15fef678abe8d88ebbb807b090da633c",
+        "dff5d53b8f2f8f1f6b7c0011efeeec192fce835cd119885df02fb5f231eb1fb3",
     ),
 }
 SOURCES = (

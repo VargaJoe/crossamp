@@ -158,7 +158,7 @@ transpiled-source line ahead of the shader source. Random texture slots keep one
 chosen image across warp/composite stages, with each sampler retaining its own
 name and filtering/wrapping; qualified random prefixes resolve from the pool.
 The runtime revision is
-`4967dc003e5206d7df3ff447287f7609c47d2343+crossamp-strict-shaders-v3`.
+`4967dc003e5206d7df3ff447287f7609c47d2343+crossamp-strict-shaders-v4`.
 See [patch provenance](../tests/patches/README.md).
 
 Distribute the entire `build/windows/x64/runner/Release` directory, including
@@ -476,3 +476,25 @@ and after viewport/fullscreen changes; all 375 Flutter tests and analysis passed
 Manual: select `CrossAmp - texture lattice`, stop playback and watch the embedded
 panel for several seconds. It should show a stable grid without black flashes.
 Repeat after resizing, fullscreen/return, and hiding/reopening the panel.
+
+## System Logs following
+
+System Logs opens at the latest entry and follows new rows by default. Scrolling
+to older text pauses the displayed snapshot, so incoming entries and bounded-log
+rollover cannot move or replace the text being read. Logging continues in the
+background. Scrolling to the bottom resumes live following and jumps to the
+current latest entry. The `Szünet` and `Folytatás` buttons provide explicit control.
+
+`Másolás` copies the displayed snapshot, including while paused. `Törlés` clears
+the session log and restores following. The snapshot and row/message limits stay
+bounded; pausing does not create an unbounded secondary log.
+
+Preset errors also wait for acknowledgement of the newly queued load command.
+A stale error from the preceding native snapshot must not be reported under a
+newly selected preset's title. Acknowledged load failures and renderer exits are
+still shown. Command-counter wrap is handled without accepting an older snapshot.
+
+Manual: open System Logs, generate entries by changing presets, and check that
+the latest row remains visible. Scroll upward, generate more entries, and verify
+that the displayed text stays fixed. Scroll to the bottom or click `Folytatás` to
+see the current tail; pause and copy, then clear and confirm following resumes.

@@ -1,5 +1,6 @@
 #include <HLSLParser.h>
 #include <HLSLTokenizer.h>
+#include <GLSLGenerator.h>
 #include <cstring>
 #include <iostream>
 #include <iterator>
@@ -35,7 +36,7 @@ void Tests() {
 }
 }
 
-int main(int argc, char**) {
+int main(int argc, char** argv) {
   try {
     if (argc == 1) { Tests(); return 0; }
     std::string source(std::istreambuf_iterator<char>(std::cin), {});
@@ -47,6 +48,17 @@ int main(int argc, char**) {
         !parser.Parse("diagnostic.hlsl", processed.data(), processed.size())) {
       std::cout << "FAIL line " << parser.GetErrorLine() << ": " << parser.GetErrorMessage() << '\n';
       return 2;
+    }
+    if (std::string(argv[1]) == "--glsl") {
+      M4::GLSLGenerator generator;
+      if (!generator.Generate(&tree, M4::GLSLGenerator::Target_FragmentShader,
+              M4::GLSLGenerator::Version_330, "PS",
+              M4::GLSLGenerator::Options(M4::GLSLGenerator::Flag_AlternateNanPropagation))) {
+        std::cerr << "FAIL: GLSL generation\n";
+        return 3;
+      }
+      std::cout << generator.GetResult();
+      return 0;
     }
     std::cout << "PASS: HLSL parsed\n";
     return 0;

@@ -140,10 +140,10 @@ Evidence remains ignored under `build/community-validation/`: `smoke.json`,
 
 ## MilkDrop import follow-up — 2026-10-09
 
-The current Windows runtime is projectM 4.1.8, GLEW 2.2.0, PCM maximum
+The runtime used for this initial qualification was projectM 4.1.8, GLEW 2.2.0, PCM maximum
 576 frames/channel. Revision:
 `4967dc003e5206d7df3ff447287f7609c47d2343+crossamp-strict-shaders-v3`.
-The tested and restored Release `projectM-4.dll` SHA-256 is
+The tested and restored Release `projectM-4.dll` SHA-256 at that milestone was
 `ab0ce88acd8b5accc495ee8e6684f90c2415f7be5c40f0fd30ef425a77a79ee2`.
 [The pinned patch and provenance](../tests/patches/README.md) preserve strict
 shader rejection, expose the first parser cause/transpiled line before the full
@@ -208,3 +208,43 @@ For a downloaded megapack, import a small working folder containing chosen
 added to the original source after an earlier import require reimporting the
 presets, because managed copies are independent. Actual OS chooser gestures,
 foreground interaction, listening and subjective visual quality remain manual.
+
+## GLSL compatibility and log following — 2026-10-09
+
+The pinned projectM revision is now
+`4967dc003e5206d7df3ff447287f7609c47d2343+crossamp-strict-shaders-v4`.
+The dependency DLL SHA-256 is
+`1851cbca0f4a2de65c1d991f0c5aedd6bb48ed48319569b73312e0d5da64ff67`;
+the canonical patch SHA-256 is
+`81547abd073f59bffe276a9aea7708c0dab9a023f48ba5c931b3098f6ed3b540`.
+The original upstream archive and imported preset bytes remain unchanged.
+
+`martin - glassworks 2` and `martin - glassworks 3` define HLSL `noise3`
+functions whose return types conflict with GLSL built-ins. The generator uses its
+existing collision-aware identifier mapping for `noise1` through `noise4`.
+`martin - enlighten me` uses Boolean input to `saturate`; the generator now retains
+an explicit conversion to the selected float overload, including when the input
+contains its own Boolean cast. Generated scalar/vector regression inputs verify
+true/false conversion to numeric one/zero; invalid shaders remain rejected.
+
+The unchanged `martin - juggernaut` and `martin - fulldome (flexis fractal distortion)`
+already loaded in the isolated v3 renderer. Their apparent prior error association
+was caused by a poll receiving the preceding load error before the newly selected
+preset command was acknowledged. The service now waits for that acknowledgement
+before attributing a load error, handles counter wrap, and still exposes process
+death during a pending load.
+
+System Logs follows the tail by default and freezes a bounded reading snapshot
+on older navigation. New entries continue collecting; bottom scrolling or
+`Folytatás` restores the live tail. Copy uses the displayed snapshot; clear
+restores following. Five widget tests exercise navigation, rollover, copy/clear
+and lifecycle; three service tests cover pending errors, wrap and process exit.
+
+Validation: 383 Flutter tests passed and analysis was clean. The native parser
+and eight final-framebuffer WGL cases passed, including strict rejection and
+scalar/vector Boolean one/zero output. All five unchanged reported presets
+rendered in an owned standalone helper with the final DLL, advancing frames and
+explicit test PCM and producing changing nonblack captures. This probe is
+separate from real decoded playback. The updated 11-preset AOT manifest is ready;
+the integrated Windows AOT run and normal Release rebuild are pending until the
+running player releases its executable and DLLs.

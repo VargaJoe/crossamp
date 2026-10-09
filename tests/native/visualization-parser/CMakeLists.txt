@@ -7,6 +7,8 @@ endif()
 set(PARSER_SOURCE "${PROJECTM_SOURCE}/vendor/hlslparser/src")
 add_executable(visualization_parser_diagnostics
   diagnostics.cpp
+  "${PARSER_SOURCE}/CodeWriter.cpp"
+  "${PARSER_SOURCE}/GLSLGenerator.cpp"
   "${PARSER_SOURCE}/Engine.cpp"
   "${PARSER_SOURCE}/HLSLParser.cpp"
   "${PARSER_SOURCE}/HLSLTokenizer.cpp"
