@@ -7,6 +7,7 @@ Joe confirmed audible native playback. Original base/Bento panels and ordinary,
 warp/composite and external-texture presets ran on its Mali-G57 MC2/GLES 3.2 GPU.
 Joe accepted the complete landscape player and finger-operated Play/Pause/seek;
 the original EQ and playlist were also accepted as visible and usable by finger.
+Joe also accepted the separate landscape main/preset views.
 Headphone disconnection paused playback without unsolicited resume.
 **The full acceptance gate remains partial:** small title controls, optional focus
 zoom/panning and the complete paired Windows panel/control comparison still need
@@ -57,7 +58,7 @@ Local validation on 2026-10-10: clean Flutter analysis; 414 passing Flutter test
 clean Rust formatting; strict GLES/JNI build and receipt verification.
 The integrated Rust/Flutter/Kotlin/CMake ARM64 Release APK builds successfully.
 It is 26,636,500 bytes (25.4 MiB), minSdk 29/targetSdk 35, ARM64 only. APK SHA-256:
-`245c9a9638c2b68b44f1748ecdd4fa42539ef061eb96e054f3f1979e1216a889`.
+`9540d6aafb58d4ba434c911fcf2d96b8ddf16e1975496fbbbae9cf2810eb5a3e`.
 All six native libraries are packaged; JNI/PCM exports are present; 21 bundled
 preset/texture/notice assets match source bytes. ZIP 16 KiB alignment verification
 passes. Historical Windows counts are not Android evidence.
@@ -121,7 +122,9 @@ reachable. The visualization choice shows only the selected preset in the availa
 safe body; it never splits landscape space with the player. Player or system Back
 returns to main. Visualization settings provide preset selection. Ordinary rotation
 to landscape also defaults to main, including under a menu/EQ/playlist route.
-Explicit fullscreen routes manage their own orientation. Cancelled pending opens
+Preset fullscreen has no app controls or Back overlay: Android system Back
+returns to the prior view and restores the unrestricted orientation/system UI
+policy. Explicit fullscreen routes manage their own orientation. Cancelled pending opens
 cannot select the view later or restart hidden rendering.
 SafeArea, actual constraints and system navigation/font scaling drive the host;
 skin text retains its original source-pixel layout.
@@ -276,7 +279,7 @@ System Back retained the same process/audio owner and advanced the playing
 position from 2.6 to 22.4 s without a reload. The normal view used the OS's
 available landscape orientation after restoring the unrestricted policy.
 
-The final landscape APK (`245c9a…a889`) installed with data retained and cold-started
+The landscape-composition checkpoint (`245c9a…a889`) installed with data retained and cold-started
 stopped. The base skin’s complete main is the default. Explicit visualization shows
 only the original Jc warp/composite preset on a 2,175 × 900 render viewport, with
 no main/EQ/playlist sharing its body. Two captures changed 1,944,436 of 1,957,500
@@ -291,15 +294,28 @@ afterward. System rotation on this phone from portrait player/visualization to
 landscape returned to the complete main. Paused position 43,318 ms remained fixed
 through rotation and Home/reopen. The original system rotation policy was restored.
 These are short bounded checks, not an exhaustive resource/leak qualification.
-A final visible-Jc snapshot showed CPU 48.2% of one core, PSS 309,171 KiB
+At that checkpoint, a visible-Jc snapshot showed CPU 48.2% of one core, PSS 309,171 KiB
 (about 302 MiB), RSS 410,848 KiB (about 401 MiB).
+
+After Joe accepted the separate landscape views, he requested removing the
+preset fullscreen app Back button. The installed follow-up APK (9540d6a…5a3e)
+shows only the original preset throughout the safe body, without any app overlay.
+Actual Motorola system Back restored the normal view/system bars while the same
+track advanced from 52,739 to 65,928 ms in the same process; one projectM
+and one AudioTrack thread were observed. A second Back returned to the main.
+Clean analysis and all 414 Flutter tests passed again, including fullscreen
+safe-body/no-overlay and system-Back policy restoration checks. The five native
+runtime libraries are byte-identical to the earlier backend receipt; all 21
+bundled assets match source bytes and all six native ZIP entries remain 16 KiB
+aligned. Windows runtime checks above belong to the preceding implementation
+checkpoints; this follow-up changes only the Android Flutter fullscreen route.
 
 The following four-preset/texture/shader, PCM, performance and background checks
 were recorded on earlier APK checkpoints in this session, before the final
 landscape composition change. The projectM/PCM backend is unchanged. Notification
 transport/seek, SAF playlist roundtrip and competing-player focus were exercised
 on the earlier whole-player checkpoint (`c1a08…`). These results are distinct
-from the final `245c9a…` Jc/view/rotation measurements above.
+from the `245c9a…` landscape Jc/view/rotation measurements above.
 
 Earlier native viewport captures, excluding player text and system bars:
 
@@ -383,7 +399,9 @@ Record actual usable dp and insets from **Phone proof details** as well.
    Choose a preset in Visualization settings; Player/system Back restores main.
 3. During music rotate, focus/back, player/visualizer, fullscreen/back and reopen
    the Activity. Expect position continuity, no new loading/autoplay or duplicate
-   audio. Fullscreen requests landscape and restores the previous orientation
+   audio. Preset fullscreen shows no app Back button; use Android system Back
+   (reveal the system navigation bar or use its back gesture as needed).
+   Fullscreen requests landscape and restores the previous orientation
    rule on exit; an ignored OS preference still fits the real available window.
 4. Select ordinary, active warp/composite and external-texture presets from
    unchanged files. Capture two visibly different frames per preset with matching
@@ -413,7 +431,9 @@ Installed/audio/SAF/original-panel and bounded preset/texture/PCM/GLES gates now
 have actual Motorola evidence above. Joe accepted whole-player fullscreen
 Play/Pause/seek and original EQ/playlist usability, and confirmed headphone
 route-loss pause without auto-resume. The requested landscape separation has
-real-device captures/Back/rotation evidence; its human acceptance is pending.
+real-device captures/Back/rotation evidence and Joe's human acceptance.
+The fullscreen preset app Back overlay was subsequently removed and system Back
+was verified on the same phone.
 Remaining checks are small title controls and optional focus/panning comfort,
 broader rotation/reopen resource qualification and complete manual two-skin
 panel/control comparison. Both skins now have actual Windows main/EQ/playlist

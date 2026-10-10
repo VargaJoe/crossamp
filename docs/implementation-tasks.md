@@ -20,7 +20,7 @@ Updated on **2026-10-10** for the [Android original skin and MilkDrop implementa
 | [Story 08 – Streaming Service Integration](stories/story08-streaming-integration.md) | Not started | Provider feasibility, OAuth and playback integration |
 | [Story 09 – Offline Voice Commands](stories/story09-offline-voice-commands.md) | Not started | Voice recognition and controls |
 | [Story 10 – AI Smart Shuffle](stories/story10-ai-smart-shuffle.md) | Not started | AI selection and evaluation |
-| [Story 11 – Android original skin and MilkDrop proof](stories/story11-android-mobile-port.md) | Partial — bounded moto g72 device proof recorded | Finish full paired pointer/visual comparison, small title/focus comfort and broader lifecycle checks; final landscape human acceptance pending |
+| [Story 11 – Android original skin and MilkDrop proof](stories/story11-android-mobile-port.md) | Partial — bounded moto g72 device proof recorded | Finish full paired pointer/visual comparison, small title/focus comfort and broader lifecycle checks |
 
 ## Platform validation
 
@@ -29,7 +29,7 @@ Updated on **2026-10-10** for the [Android original skin and MilkDrop implementa
 | Windows | Recovery playback/window integration, Story07 spectrum and Story06 native gapless Release checks. See handoffs. |
 | Linux | Runner source exists; current runtime/audio validation pending. |
 | macOS | No validated current build/runtime. |
-| Android | ARM64 APK installed on moto g72 / Android 13 / API 33 / Mali-G57 MC2 GLES 3.2. Audible original-skin playback, unchanged SAF copies, four PCM-fed GLES presets, short background/lock controls and fullscreen/Back evidenced. Whole-player fullscreen and original EQ/playlist touch plus headphone route-loss pause accepted. Landscape main/preset separation, three view cycles, rotation and Home/reopen evidenced; small title/focus comfort, broader lifecycle, final landscape human acceptance, 16 KiB devices and other phones remain pending; see the [handoff](android-phone-proof.md). |
+| Android | ARM64 APK installed on moto g72 / Android 13 / API 33 / Mali-G57 MC2 GLES 3.2. Audible original-skin playback, unchanged SAF copies, four PCM-fed GLES presets, short background/lock controls and fullscreen/Back evidenced. Whole-player fullscreen and original EQ/playlist touch plus headphone route-loss pause accepted. Landscape main/preset separation, three view cycles, rotation and Home/reopen evidenced; landscape views accepted; small title/focus comfort, broader lifecycle, 16 KiB devices and other phones remain pending; see the [handoff](android-phone-proof.md). |
 
 ## Planning order
 
@@ -287,7 +287,10 @@ Windows base/Bento main/EQ/playlist renders and native EQ gain/reset passed; ful
 manual pointer/visual comparison remains open. Landscape defaults to main; explicit
 visualization fills its safe body without the main. Three real view cycles, rotation
 and Home/reopen retain position/process with one observed renderer/audio thread.
-Final landscape human acceptance and small title/focus comfort remain pending.
+Joe accepted the separate landscape views. The follow-up removes the preset
+fullscreen app Back overlay; actual system Back retained music/process and
+restored normal view/system UI. All 414 tests and analysis passed again.
+Small title/focus comfort remains pending.
 Historical touch-scale and APK-size proposals are superseded by the unchanged
 original asset requirement.
 
@@ -307,7 +310,7 @@ establish long stability, 16 KiB support, other-phone support or preset universa
 |---|---|---|
 | 11.1 | Android Flutter target scaffold | ✅ |
 | 11.2 | ARM64 Rust/Flutter/Kotlin APK and strict projectM GLES compilation | ✅ |
-| 11.3 | Original main Play/Pause/seek and EQ/playlist accepted; landscape main/preset separation evidenced; small title/focus and final landscape acceptance pending | 🔄 |
+| 11.3 | Original main Play/Pause/seek and EQ/playlist accepted; landscape main/preset separation evidenced; landscape views accepted; small title/focus pending | 🔄 |
 | 11.4 | Same owner through fullscreen/Back, three view cycles, rotation, Home/reopen and short background/lock; broader lifecycle checks pending | 🔄 |
 | 11.5 | Actual notification transport/seek, competing media-focus pause and human headphone route-loss pause evidenced; broader interruptions unqualified | 🔄 |
 | 11.6 | SAF audio import (three files), unchanged skin/preset/texture copies with SHA-256 receipts; foreground service | ✅ |

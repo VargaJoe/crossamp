@@ -172,20 +172,12 @@ class _MobileSkinCompositionState extends State<MobileSkinComposition> {
           builder: (_) => Scaffold(
               backgroundColor: Colors.black,
               body: SafeArea(
-                  child: Stack(children: [
-                Positioned.fill(
-                    child: AnimatedBuilder(
-                        animation: widget.animation,
-                        builder: (context, _) =>
-                            widget.visualizationBuilder(context))),
-                Positioned(
-                    top: 0,
-                    left: 0,
-                    child: IconButton.filledTonal(
-                        tooltip: 'Return to player',
-                        onPressed: () => Navigator.of(context).pop(),
-                        icon: const Icon(Icons.arrow_back))),
-              ])))));
+                  child: SizedBox.expand(
+                      key: const Key('mobile-fullscreen-visualization-surface'),
+                      child: AnimatedBuilder(
+                          animation: widget.animation,
+                          builder: (context, _) =>
+                              widget.visualizationBuilder(context)))))));
     } finally {
       try {
         await SystemChrome.setPreferredOrientations([]);

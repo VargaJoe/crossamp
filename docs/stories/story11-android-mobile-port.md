@@ -108,18 +108,24 @@ Landscape now defaults to the complete original main. Explicit visualization
 shows only the preset across the available safe body; settings select the preset,
 and Player/Back returns to main. Menu/EQ/playlist-covered rotation also defaults
 to main; delayed opens can be cancelled without reviving hidden rendering. Actual
-Motorola captures show a 2,175 × 900 Jc render with 1,944,436 changing pixels and
+Landscape-checkpoint (`245c9a…`) Motorola captures show a 2,175 × 900 Jc render with 1,944,436 changing pixels and
 fresh decoded PCM. Three view cycles, paused rotation and Home/reopen retained
 the process/position with one observed projectM and AudioTrack thread. Broader
-resource qualification and human acceptance of this landscape correction remain open.
+resource qualification remains open. Joe accepted the separate landscape views.
+The follow-up removes the preset fullscreen app Back overlay; actual Android
+system Back restored the normal view with the same track/process and advancing
+position (52.7→65.9 s). Fullscreen fills its safe body, retains the owner and
+restores the unrestricted orientation/system UI policy. Analysis and all 414
+Flutter tests passed again. Native runtime bytes and bundled original assets
+remain unchanged; the previous Windows checkpoints above remain separate.
 
 The installed APK is 26,636,500 bytes, SHA-256
-`245c9a9638c2b68b44f1748ecdd4fa42539ef061eb96e054f3f1979e1216a889`.
+`9540d6aafb58d4ba434c911fcf2d96b8ddf16e1975496fbbbae9cf2810eb5a3e`.
 Build, asset-copy, device and control evidence are summarized in the
 [phone proof handoff](../android-phone-proof.md).
 
 Small title/focus comfort, complete paired Windows pointer/visual comparison,
-broader lifecycle/resource checks, final landscape human acceptance and 16 KiB devices,
+broader lifecycle/resource checks and 16 KiB devices,
 other phones and broader preset compatibility remain unqualified. API29 minimum
 and ARM64/GLES3 are build constraints, not all-device support guarantees. The
 acceptance gates above remain the full target; these bounded results do not

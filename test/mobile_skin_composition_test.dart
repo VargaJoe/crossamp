@@ -684,10 +684,10 @@ void main() {
       orientationEntered.complete();
       await routeFrame(tester);
       expect(find.byTooltip('Return to player', skipOffstage: false),
-          findsOneWidget);
+          visualizationFullscreen ? findsNothing : findsOneWidget);
       expect(find.byType(MobileFullscreenPlayerPage, skipOffstage: false),
           visualizationFullscreen ? findsNothing : findsOneWidget);
-      await tester.tap(find.byTooltip('Return to player'));
+      await tester.binding.handlePopRoute();
       await routeFrame(tester);
       expect(find.byTooltip('Return to player', skipOffstage: false),
           findsNothing);
@@ -789,8 +789,15 @@ void main() {
           'DeviceOrientation.landscapeLeft',
           'DeviceOrientation.landscapeRight'
         ]);
-    expect(find.byTooltip('Return to player'), findsOneWidget);
-    await tester.tap(find.byTooltip('Return to player'));
+    expect(find.byTooltip('Return to player'), findsNothing);
+    final surface =
+        find.byKey(const Key('mobile-fullscreen-visualization-surface'));
+    // No app controls cover the preset. Fill the actual safe body even when
+    // the OS ignores the requested landscape orientation.
+    expect(tester.getRect(surface), const Rect.fromLTRB(12, 24, 352, 784));
+    expect(find.descendant(of: surface, matching: find.byType(IconButton)),
+        findsNothing);
+    await tester.binding.handlePopRoute();
     await routeFrame(tester);
     expect(fixture.fullscreen, [true, false]);
     expect(
