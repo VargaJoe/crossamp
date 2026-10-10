@@ -2,10 +2,8 @@ import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
 
-/// A magnified view of the same pixel-art panel. At the initial 6x zoom even
-/// the original 8px-wide playlist scrollbar is 48dp wide. Its hit region stays
-/// exactly aligned with the visible skin. Move-view mode avoids slider/scroll
-/// gesture competition when moving between distant controls.
+/// An auxiliary panel starts fully visible at a uniform fit. Zoom and view
+/// movement are optional; reset always restores the complete original panel.
 class MobileSkinFocusPage extends StatefulWidget {
   const MobileSkinFocusPage({
     super.key,
@@ -13,14 +11,12 @@ class MobileSkinFocusPage extends StatefulWidget {
     required this.animation,
     required this.panelBuilder,
     required this.logicalSize,
-    this.initialAnchor,
   });
 
   final String title;
   final Listenable animation;
   final WidgetBuilder panelBuilder;
   final Size Function() logicalSize;
-  final Offset Function()? initialAnchor;
 
   @override
   State<MobileSkinFocusPage> createState() => _MobileSkinFocusPageState();
@@ -31,26 +27,25 @@ class _MobileSkinFocusPageState extends State<MobileSkinFocusPage> {
   bool _moveView = false, _initialized = false;
   Size _viewport = Size.zero;
   Size? _lastLogicalSize;
+  Size? _lastViewport;
 
   Size get _logicalSize => widget.logicalSize();
   double get _fit => math.min(_viewport.width / _logicalSize.width,
       _viewport.height / _logicalSize.height);
-  Offset get _initialAnchor =>
-      widget.initialAnchor?.call() ??
-      Offset(_logicalSize.width / 2, _logicalSize.height / 2);
 
   void _zoom(double scale, {Offset? anchor}) {
     final oldScale = _transform.value.getMaxScaleOnAxis();
     final center = Offset(_viewport.width / 2, _viewport.height / 2);
     final scene = anchor ?? _transform.toScene(center);
-    final next = scale.clamp(math.min(_fit, 6), 12.0).toDouble();
+    final next = scale.clamp(_fit, math.max(_fit, 12.0)).toDouble();
     _transform.value = Matrix4.identity()
       ..translate(center.dx - scene.dx * next, center.dy - scene.dy * next)
       ..scale(next);
     if (oldScale != next && mounted) setState(() {});
   }
 
-  void _reset() => _zoom(6, anchor: _initialAnchor);
+  void _reset() => _zoom(_fit,
+      anchor: Offset(_logicalSize.width / 2, _logicalSize.height / 2));
 
   @override
   void dispose() {
@@ -96,22 +91,23 @@ class _MobileSkinFocusPageState extends State<MobileSkinFocusPage> {
                                     _logicalSize.height / 2)),
                             icon: const Icon(Icons.fit_screen)),
                         IconButton(
-                            tooltip: 'Reset touch zoom',
+                            tooltip: 'Reset to entire panel',
                             onPressed: _reset,
                             icon: const Icon(Icons.center_focus_strong)),
                       ])))),
           body: SafeArea(child: LayoutBuilder(builder: (context, constraints) {
             _viewport = constraints.biggest;
             final size = _logicalSize;
-            if ((!_initialized || _lastLogicalSize != size) &&
+            if ((!_initialized ||
+                    _lastLogicalSize != size ||
+                    _lastViewport != _viewport) &&
                 !_viewport.isEmpty) {
-              final scale =
-                  _initialized ? _transform.value.getMaxScaleOnAxis() : 6.0;
               _initialized = true;
               _lastLogicalSize = size;
+              _lastViewport = _viewport;
               WidgetsBinding.instance.addPostFrameCallback((_) {
                 if (mounted && _logicalSize == size) {
-                  _zoom(scale, anchor: _initialAnchor);
+                  _reset();
                 }
               });
             }
@@ -122,8 +118,8 @@ class _MobileSkinFocusPageState extends State<MobileSkinFocusPage> {
                     constrained: false,
                     alignment: Alignment.topLeft,
                     boundaryMargin: const EdgeInsets.all(80),
-                    minScale: math.min(_fit, 6),
-                    maxScale: 12,
+                    minScale: _fit,
+                    maxScale: math.max(_fit, 12),
                     panEnabled: _moveView,
                     child: IgnorePointer(
                         ignoring: _moveView,
@@ -132,4 +128,67 @@ class _MobileSkinFocusPageState extends State<MobileSkinFocusPage> {
                                 size: size,
                                 child: widget.panelBuilder(context))))));
           }))));
+}
+
+/// Only the original main panel occupies the player viewport. The return
+/// button has its own header and never covers any sprite or control. If the OS
+/// refuses landscape, fit the actual safe viewport without cropping/stretching.
+class MobileFullscreenPlayerPage extends StatelessWidget {
+  const MobileFullscreenPlayerPage({
+    super.key,
+    required this.animation,
+    required this.panelBuilder,
+    required this.logicalSize,
+  });
+
+  final Listenable animation;
+  final WidgetBuilder panelBuilder;
+  final Size Function() logicalSize;
+
+  @override
+  Widget build(BuildContext context) => Scaffold(
+      backgroundColor: Colors.black,
+      body: SafeArea(
+          child: LayoutBuilder(
+              builder: (context, safeConstraints) => Column(children: [
+                    // Very short windows use system Back rather than squeezing
+                    // a 48dp return control over the original artwork.
+                    if (safeConstraints.maxHeight >= 96)
+                      SizedBox(
+                          height: 48,
+                          child: Align(
+                              alignment: Alignment.centerLeft,
+                              child: IconButton(
+                                  key: const Key(
+                                      'mobile-fullscreen-player-back'),
+                                  tooltip: 'Return to player',
+                                  color: Colors.white,
+                                  onPressed: () => Navigator.of(context).pop(),
+                                  icon: const Icon(Icons.arrow_back)))),
+                    Expanded(
+                        child: LayoutBuilder(
+                            key: const Key('mobile-fullscreen-player-viewport'),
+                            builder: (context, constraints) => AnimatedBuilder(
+                                animation: animation,
+                                builder: (context, _) {
+                                  final size = logicalSize();
+                                  final scale = math.min(
+                                      constraints.maxWidth / size.width,
+                                      constraints.maxHeight / size.height);
+                                  return Center(
+                                      child: SizedBox(
+                                          key: const Key(
+                                              'mobile-fullscreen-player-surface'),
+                                          width: size.width * scale,
+                                          height: size.height * scale,
+                                          child: FittedBox(
+                                              fit: BoxFit.contain,
+                                              child:
+                                                  MediaQuery.withNoTextScaling(
+                                                      child: SizedBox.fromSize(
+                                                          size: size,
+                                                          child: panelBuilder(
+                                                              context))))));
+                                }))),
+                  ]))));
 }

@@ -1,9 +1,16 @@
-# Android original asset proof — local implementation handoff
+# Android original asset proof — Motorola handoff
 
 The product is a Winamp clone: the same unchanged original skins and MilkDrop
 presets must work across Windows and Android. This slice implements the Android
-path and prepares physical acceptance. **The Motorola was unavailable; no
-Android listening, touch, GPU/preset or lifecycle gate is passed.** Longer
+path with bounded physical evidence on a **Motorola moto g72, Android 13/API 33**.
+Joe confirmed audible native playback. Original base/Bento panels and ordinary,
+warp/composite and external-texture presets ran on its Mali-G57 MC2/GLES 3.2 GPU.
+Joe accepted the complete landscape player and finger-operated Play/Pause/seek;
+the original EQ and playlist were also accepted as visible and usable by finger.
+Headphone disconnection paused playback without unsolicited resume.
+**The full acceptance gate remains partial:** small title controls, optional focus
+zoom/panning and the complete paired Windows panel/control comparison still need
+qualification. Longer
 playback stabilization remains deferred. See [Story11](stories/story11-android-mobile-port.md)
 and the [roadmap](implementation-tasks.md).
 
@@ -31,6 +38,7 @@ cargo fmt --manifest-path native/Cargo.toml --all --check
 cargo test --manifest-path native/Cargo.toml --workspace --locked
 .\tests\run-release-smoke.ps1 -Runs 3
 .\tests\run-community-visualization-smoke.ps1 -TimeoutSeconds 600
+.\tests\run-original-skin-pair-smoke.ps1
 ```
 
 If OpenSSL/Python is outside PATH, pass its executable with `-OpenSsl`/`-Python`
@@ -40,28 +48,44 @@ dependency references. The existing Flutter lockfile remains unchanged.
 
 Output: `build/app/outputs/flutter-apk/app-release.apk`. This is a local test APK
 using the existing debug signing configuration, not a store release. Minimum
-API 29, ARM64 and GLES3 are build constraints; device compatibility is pending.
+API 29, ARM64 and GLES3 are build constraints; only the tested phone is qualified.
 The Cargokit manifest path uses forward slashes. JNI initializes the application
 NDK context before Rust/CPAL. The native `.so` files are packaged with the app.
 
-Local validation on 2026-10-10: clean Flutter analysis; 399 passing Flutter tests
-(13 focused mobile widget tests); 114 passing Windows-host Rust tests, 19 opt-in ignored;
+Local validation on 2026-10-10: clean Flutter analysis; 414 passing Flutter tests
+(28 focused mobile widget tests); 114 passing Windows-host Rust tests, 19 opt-in ignored;
 clean Rust formatting; strict GLES/JNI build and receipt verification.
 The integrated Rust/Flutter/Kotlin/CMake ARM64 Release APK builds successfully.
 It is 26,636,500 bytes (25.4 MiB), minSdk 29/targetSdk 35, ARM64 only. APK SHA-256:
-`a647894f9ea90fd786b4f93cc9ee8cfdec04a38b3460e251725d55fabbd4b22f`.
+`245c9a9638c2b68b44f1748ecdd4fa42539ef061eb96e054f3f1979e1216a889`.
 All six native libraries are packaged; JNI/PCM exports are present; 21 bundled
 preset/texture/notice assets match source bytes. ZIP 16 KiB alignment verification
 passes. Historical Windows counts are not Android evidence.
 
-Fresh Windows regressions on this source: three Release foundation runs, 45
-community checks and seven restart checks pass. Foundation checks exercise
+The initial integrated source passed three Windows Release foundation runs, 45
+community checks and seven restart checks. After the final Android fullscreen/
+menu changes, another foundation run passed (1,000-file import 710 ms, shutdown
+143 ms), and its runner rebuilt normal Release. Foundation checks exercise
 playlist/EQ; community checks load original `base-2.91.wsz` and capture its modular
 window frames. These checks do not replace manual control testing with two skins.
 They cover decoded PCM, shader diagnostics, idle rendering, imports/removal,
 local/remote playback and helper lifecycle. Normal Release was restored, started
 successfully and exited cooperatively with code 0. These remain Windows results;
-Bento and both skins on Motorola require the paired device run.
+Bento's original main and shade sprites were additionally loaded and captured in
+the normal Windows Release through the real WSZ picker. Both original files
+were imported and exercised on Motorola; its main/EQ/playlist captures use the
+same sprite assets. Full human visual/touch acceptance remains separate.
+
+After the landscape correction, another Windows foundation run passed
+(1,000-file import 819 ms, shutdown 275 ms) and rebuilt normal Release. The actual
+normal app started with preserved default skin, 18 tracks, 45% volume, flat EQ and
+stopped playback, then closed cooperatively. Both original files also passed
+normal Windows picker/main/volume/shade checks. The original-skin pair runner
+uses fresh isolated state per run and requires process exit code 0. It captured
+both skins’ actual main/EQ (550 × 232) and playlist (550 × 696) renders; native
+1 kHz +6 dB changed the EQ image and reset restored the exact initial PNG bytes.
+These are application render captures and native state commands, with separately
+observed mouse volume/shade checks; they do not claim every desktop pointer action.
 
 The fresh Windows preset qualification covers these exact files:
 
@@ -92,18 +116,40 @@ owner. Process death starts a fresh stopped session.
 
 Portrait composes original player/playlist and EQ when usable height permits;
 short windows scroll panels. Player/visualizer is another composition. Landscape
-fits the original player uniformly, with auxiliary focus routes still reachable.
+defaults to the whole original player uniformly, with auxiliary focus routes still
+reachable. The visualization choice shows only the selected preset in the available
+safe body; it never splits landscape space with the player. Player or system Back
+returns to main. Visualization settings provide preset selection. Ordinary rotation
+to landscape also defaults to main, including under a menu/EQ/playlist route.
+Explicit fullscreen routes manage their own orientation. Cancelled pending opens
+cannot select the view later or restart hidden rendering.
 SafeArea, actual constraints and system navigation/font scaling drive the host;
 skin text retains its original source-pixel layout.
 
 At 360 dp width a 275px main panel scales about 1.31× before insets. A 9px title
 control is only about 11.8dp and a seek bar is about 13.1dp high. These are not
 comfortable universal touch targets. No invisible hitboxes are enlarged into
-neighbors. **Zoom player controls / Zoom equalizer controls / Zoom playlist
-controls** open the same functional skin at 6×: the smallest 8px scrollbar is 48dp,
-9px controls 54dp, transport 23×18px becomes 138×108dp. **Move view** separates panning
-from slider operation; **Use skin controls**, **Fit entire panel** and **Reset
-touch zoom** remain reachable. Actual physical touch/collision evidence is pending.
+neighbors. Joe rejected the initial cropped 6× player focus on the actual phone:
+only the middle third was visible. **Fullscreen player** now requests landscape
+and fits the entire original main panel uniformly inside the available safe area.
+Its return header occupies separate space outside the skin; system Back also
+works. The renderer is suspended while this player-only route is open, and Back
+restores the prior view/orientation policy with the same audio owner.
+
+The phone menu omits desktop **Double size (2x)** and **Attach panels**. Windows
+retains them. EQ/playlist focus initially shows the whole panel; **Fit entire
+panel** and **Reset to entire panel** return to that full fit. Any additional zoom/pan
+is explicit. **Move view** separates panning from slider operation.
+
+On the Motorola the ordinary portrait transport targets are about
+34.8 × 27.2 dp and seek height 15.2 dp. Those controls worked with ADB inputs;
+Joe accepted the corrected whole-player fullscreen and finger-operated transport
+and seek, plus complete original EQ/playlist panels and finger operation.
+The original title controls remain small; optional focus zoom/panning has not
+received separate human qualification.
+Shared legacy Shuffle/Repeat geometry has
+a one-source-pixel edge overlap (about 1.6 dp fitted); no new enlarged invisible
+hitboxes were added. This limit is not presented as collision-free geometry.
 
 ## Android files and playlists
 
@@ -113,6 +159,14 @@ directories, recording basename/bytes/SHA-256. Rust receives that managed path.
 No direct filesystem path is invented for a `content://` document. Skin/preset/
 texture source bytes are neither rewritten nor decoded/re-encoded during import.
 No broad media/storage permission is requested.
+
+Actual SAF on the phone imported three audio documents, two original WSZ files
+and the folder containing four presets plus its texture directory. A device-only
+path alias initially caused the strict library to reject its own preset storage.
+The fix canonicalizes only trusted Android support/filesDir bases before creating
+managed roots; arbitrary provider paths and shared link/containment guards remain
+unchanged. Reinstalled Release lists seven bundled presets and imports four with
+zero warnings. The 414-test run includes Windows symlink/junction rejection.
 
 Preset folder import preserves relative texture directories. To load a local
 playlist, select a folder containing exactly one playlist at its root and all
@@ -124,6 +178,12 @@ tracks against an unrelated copied folder. Such exports are installation-local;
 they are not a portable media package or shared-access provider. Desktop exports
 retain their existing relative paths. Native local audio is the Android scope;
 the Windows FFmpeg remote subprocess is not bundled/qualified on Android.
+
+The actual Android save picker wrote a 474-byte Unicode M3U8 with three absolute
+managed audio locators. Selecting its containing folder through the tree picker
+and granting access reloaded the same three-track playlist; the explicit
+replace-and-play choice decoded Track No11. This proves roundtrip within this
+installation, not portable export to another device.
 
 ## MilkDrop provenance and evidence
 
@@ -158,12 +218,14 @@ not full-frame correctness. Record two visible moments first; the details/menu
 route intentionally suspends drawing, so counters there should remain stable.
 Do not infer fresh PCM merely from nonzero stale counters.
 
-## Paired candidates — Android unverified
+## Paired original files
 
-These files are selected for the next same-file Windows–Motorola run. Hashes
-were read locally; they are candidates, not a completed paired qualification.
-Keep media and external skin files outside Git. Copy those exact bytes to the
-phone's user-selected test folder, including the preset `textures` subfolder.
+These exact unchanged files were copied to the Motorola; device SHA-256 matches
+the source. Base and Bento were loaded by the real parser, and all four presets
+rendered on its GLES adapter. Windows preset results above and Windows base
+smoke/Bento main/shade captures use the same source files. This is bounded
+compatibility evidence, with remaining gates below. Media, external skins and
+raw captures remain outside Git.
 
 | Asset | Role | SHA-256 |
 |---|---|---|
@@ -173,12 +235,121 @@ phone's user-selected test folder, including the preset `textures` subfolder.
 | CrossAmp - audio chroma.milk | Active composite shader/PCM | 91b7e92540c7a574f79096a4f1e321633d4c12920e96ae1f8d6199d1b5ebd902 |
 | CrossAmp - texture lattice.milk | External texture/composite | 1fac76ba3de614153cc850ccfbcd40096162a073e441b0ff5dd106847987294e |
 | textures/crossamp_grid.png | Original external texture | 80cf1d2858228575ff01ce25cca09fd342ed8175c0dc378aac25cf12285a0959 |
-| Jc - Flow with the Go.milk | Active warp and composite; pinned external candidate | 2cccc542322518eddb34cafc84b3ab4ca6c6c4569449f2508e47f46da80d8dc1 |
+| Jc - Flow with the Go.milk | Active warp and composite; pinned external preset | 2cccc542322518eddb34cafc84b3ab4ca6c6c4569449f2508e47f46da80d8dc1 |
 
 The external warp/composite candidate and its pinned source are recorded in
 [the existing manifest](../tests/community-preset-examples.json). Prepare it
 with `tests/setup-user-preset-examples.ps1`; do not assume a composite-only
 candidate proves warp support.
+
+## Actual Motorola run — 2026-10-10
+
+The phone reports Android 13/API 33, ARM64, Mali-G57 MC2, OpenGL ES 3.2,
+1080 × 2400 physical pixels at 400 dpi and 4,096-byte pages. Flutter reports
+432 × 912 dp, DPR 2.5, top safe inset 42 dp, other padding/insets zero and text
+scale 1.0. The portrait native visualization viewport is 1040 × 1576 pixels.
+Installation used `adb install -r`; no uninstall or app-data reset was performed.
+
+The user-requested test files are in
+`Download/CrossAmp-Proof-20261010-1930` on the phone: three songs in `music`, all
+six original sample WSZ files in `skins`, four original MILK files and
+`textures/crossamp_grid.png` in `presets`. All copied device hashes match their
+sources. The additional skins (Jackie Chan, Tenchi Muyo, Winamp5 and the hash-named
+sample) were copied but have not been exercised. The shared sample folder is
+retained; imported application-managed files are separate unchanged copies.
+
+Real SAF multiselection appended three songs to the queue with decoded native
+metadata/duration. AAudio opens/starts successfully; Joe confirmed correct audible
+music. Base and Bento render original main/EQ/playlist panels. Pause freezes the
+decoded position, Stop resets it, Next/Previous select actual tracks, seek drag
+moves the decoded position, and the original EQ 1 kHz slider reached +8.7 dB and
+reset to flat. An install-r upgrade/relaunch retained queue and Bento and remained
+stopped. These are functional ADB inputs. Joe additionally accepted the corrected
+whole-player landscape fullscreen and finger-operated Play/Pause/seek, then
+confirmed the original EQ and playlist are fully visible and usable by finger.
+
+The whole-player fullscreen checkpoint’s complete Bento player occupies 2,275 × 960 physical pixels,
+uniformly preserving the original 275:116 aspect ratio. All four panel edges
+are visible below a separate return header. Play/Pause measure about
+76.4 × 59.6 dp and seek height 33.2 dp; title controls are about 30 × 29.6 dp.
+System Back retained the same process/audio owner and advanced the playing
+position from 2.6 to 22.4 s without a reload. The normal view used the OS's
+available landscape orientation after restoring the unrestricted policy.
+
+The final landscape APK (`245c9a…a889`) installed with data retained and cold-started
+stopped. The base skin’s complete main is the default. Explicit visualization shows
+only the original Jc warp/composite preset on a 2,175 × 900 render viewport, with
+no main/EQ/playlist sharing its body. Two captures changed 1,944,436 of 1,957,500
+viewport pixels. A fresh-process readout recorded PCM serial 2,524 and 222,912
+consumed decoded PCM frames; while covered, both PCM values and render count 1,610
+stayed exactly fixed. The details route suspends rendering, so its instantaneous
+RMS/FPS/audioActive values are not a visible-playback measurement.
+
+Three player/visualization/Back cycles retained the same process, music and
+advancing position; one projectM thread and one AudioTrack thread were observed
+afterward. System rotation on this phone from portrait player/visualization to
+landscape returned to the complete main. Paused position 43,318 ms remained fixed
+through rotation and Home/reopen. The original system rotation policy was restored.
+These are short bounded checks, not an exhaustive resource/leak qualification.
+A final visible-Jc snapshot showed CPU 48.2% of one core, PSS 309,171 KiB
+(about 302 MiB), RSS 410,848 KiB (about 401 MiB).
+
+The following four-preset/texture/shader, PCM, performance and background checks
+were recorded on earlier APK checkpoints in this session, before the final
+landscape composition change. The projectM/PCM backend is unchanged. Notification
+transport/seek, SAF playlist roundtrip and competing-player focus were exercised
+on the earlier whole-player checkpoint (`c1a08…`). These results are distinct
+from the final `245c9a…` Jc/view/rotation measurements above.
+
+Earlier native viewport captures, excluding player text and system bars:
+
+| Preset | Changing viewport pixels between captured frames | Evidence |
+|---|---:|---|
+| 101-per_frame | 176,262 | Original equations/wave/bars render |
+| Jc - Flow with the Go | 1,623,288 | Original active warp/composite effect renders |
+| CrossAmp - texture lattice | 1,639,040 | Original external PNG checkerboard, during music |
+| CrossAmp - audio chroma | 1,639,040 | Original composite color changes, during music |
+
+Fresh decoded PCM reached serial 10,408 / 2,746,944 frames from the earlier
+texture observation 6,084 / 1,598,976; a later observation reached serial 12,256.
+The same Rust post-EQ/mix capture lane feeds projectM. Details/menu intentionally
+hide rendering, so their instantaneous RMS/FPS/audioActive are zero; cumulative
+counters are compared across visible intervals, not treated as live samples.
+The 101 central hash stayed constant in a black region while full captures changed.
+The malformed `broken-warp` fixture produces a visible HLSL parsing error at
+transpiled line 85, undeclared identifier `syntax`, and does not retain the old
+effect as a fallback. Explicit selection of good Jc recovers actual rendering.
+
+Short visible texture sampling measured 198 frames in about 7.31 s (27 FPS).
+Process CPU samples were 71–103%, where 100% means one core; the phone has eight
+cores. PSS snapshots ranged 265,380–366,904 KiB (259–358 MiB), including the larger
+fullscreen render surface. These snapshots do not prove sustained performance
+or freedom from leaks. Native captures changed; Flutter UI frame counts alone
+are not the visualizer FPS measurement.
+
+Short Home/background and screen-off/locked playback advanced position from
+5.5 to 25.2 s. System media dispatch Pause/Play changed the native session state. Actual media
+notification Next/Previous changed Track No11/No12, and dragging its seek thumb
+moved paused native position to 167,376 ms. Its Play resumed at that position,
+and an actual lock-screen media notification was captured. Reopening the Activity
+retained the process and view. Fullscreen requested and obtained landscape;
+Back restored the player view/orientation policy, using the OS's actual available
+orientation. Hidden details/menu counters remained exactly unchanged; background
+CPU fell after the render surface was hidden. Joe physically connected a
+headphone, started playback and disconnected it: playback paused and remained
+paused until an explicit Play. This is a human-confirmed route-loss check. A real Files audio preview then
+requested media focus while CrossAmp was playing Track No12 at 104.8 s. CrossAmp
+paused at 106.3 s; the focus stack identified the competing player. Returning to
+CrossAmp and pausing the preview left its position fixed at 106.3 s, with no
+unsolicited resume. An actual notification Pause also produced native paused
+state, alongside the Play/Next/Previous/seek checks above. Phone calls, transient
+focus loss, other routes and human hearing during the entire locked interval are
+outside these bounded checks.
+
+Screenshots, filtered receipts and pixel comparisons are under ignored
+`build/android-phone-proof/device-run`. They include private music/system context
+and are intentionally excluded from GitHub. Failed/stale captures and immediate
+old-preset transition frames were excluded from the pixel comparisons.
 
 ## Device acceptance steps
 
@@ -205,7 +376,11 @@ Record actual usable dp and insets from **Phone proof details** as well.
 2. Import each candidate skin through the real picker. Match SHA-256 to the
    table. Capture main/EQ/playlist in portrait and main in landscape. Operate
    original transport, volume, seek, shade, playlist rows and EQ sliders, then
-   repeat small targets in 6× focus. Expect correct sprites and no stretched skin.
+   repeat transport/seek in **Fullscreen player**. Expect the complete original
+   main panel in landscape, correct sprites, uniform scaling and no cropped
+   edges. EQ/playlist focus initially fits the entire panel. In ordinary landscape,
+   expect main by default, then only the preset after the visualization choice.
+   Choose a preset in Visualization settings; Player/system Back restores main.
 3. During music rotate, focus/back, player/visualizer, fullscreen/back and reopen
    the Activity. Expect position continuity, no new loading/autoplay or duplicate
    audio. Fullscreen requests landscape and restores the previous orientation
@@ -234,9 +409,15 @@ derived from those documentation checks.
 
 ## Remaining gate and next milestone
 
-Every physical gate is open: Motorola identification/install/audio/touch/SAF,
-same-file Windows–Android sprites and presets/textures, fresh PCM/GLES visuals,
-background/lock/focus/route/rotation, performance and short resource measurements.
+Installed/audio/SAF/original-panel and bounded preset/texture/PCM/GLES gates now
+have actual Motorola evidence above. Joe accepted whole-player fullscreen
+Play/Pause/seek and original EQ/playlist usability, and confirmed headphone
+route-loss pause without auto-resume. The requested landscape separation has
+real-device captures/Back/rotation evidence; its human acceptance is pending.
+Remaining checks are small title controls and optional focus/panning comfort,
+broader rotation/reopen resource qualification and complete manual two-skin
+panel/control comparison. Both skins now have actual Windows main/EQ/playlist
+renders, native EQ gain/reset and mouse main/volume/shade checks.
 Other phones, all historical skins/presets, Linux and iPhone are unqualified.
 Resume deferred stabilization only after the bounded Windows–Motorola acceptance
 passes and Joe accepts it. This partial slice ends at a reviewable PR to develop;

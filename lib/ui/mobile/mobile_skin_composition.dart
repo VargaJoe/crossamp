@@ -53,12 +53,38 @@ class MobileSkinComposition extends StatefulWidget {
 
 class _MobileSkinCompositionState extends State<MobileSkinComposition> {
   bool _visualization = false, _opening = false, _covered = false;
+  bool _explicitFullscreen = false;
+  bool? _landscape;
+  int _viewRequest = 0;
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    final landscape =
+        MediaQuery.orientationOf(context) == Orientation.landscape;
+    if (landscape && _landscape == false && !_explicitFullscreen) {
+      // Rotating the ordinary phone view starts with the whole original player.
+      // An explicit fullscreen route manages its own orientation and visibility.
+      _viewRequest++;
+      _visualization = false;
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted && !_visualization && !_covered) {
+          widget.onVisualizationVisibility(false);
+        }
+      });
+    }
+    _landscape = landscape;
+  }
 
   Future<void> _setVisualization(bool value) async {
-    if (_opening ||
-        (value == _visualization && (!value || widget.visualizationReady))) {
+    if (_covered ||
+        (value && _opening) ||
+        (value == _visualization &&
+            !_opening &&
+            (!value || widget.visualizationReady))) {
       return;
     }
+    final request = ++_viewRequest;
     if (value) {
       setState(() => _opening = true);
       try {
@@ -67,40 +93,75 @@ class _MobileSkinCompositionState extends State<MobileSkinComposition> {
         if (mounted) setState(() => _opening = false);
       }
     }
-    if (!mounted) return;
+    if (!mounted || request != _viewRequest) return;
     setState(() => _visualization = value);
     await widget.onVisualizationVisibility(value && !_covered);
   }
 
   Future<void> _cover(Future<void> Function() action) async {
+    if (_covered) return;
     _covered = true;
-    await widget.onVisualizationVisibility(false);
     try {
+      await widget.onVisualizationVisibility(false);
       if (mounted) await action();
     } finally {
-      _covered = false;
-      if (mounted) {
-        await widget.onVisualizationVisibility(_visualization);
+      try {
+        if (mounted) {
+          await widget.onVisualizationVisibility(_visualization);
+        }
+      } finally {
+        _covered = false;
       }
     }
   }
 
-  Future<void> _focus(String title, WidgetBuilder builder, Size Function() size,
-          {Offset Function()? initialAnchor}) =>
+  Future<void> _focus(
+          String title, WidgetBuilder builder, Size Function() size) =>
       _cover(() => Navigator.of(context).push<void>(MaterialPageRoute(
           builder: (_) => MobileSkinFocusPage(
                 title: title,
                 animation: widget.animation,
                 panelBuilder: builder,
                 logicalSize: size,
-                initialAnchor: initialAnchor,
               ))));
 
+  Future<void> _fullscreenPlayer() async {
+    if (_covered) return;
+    _explicitFullscreen = true;
+    try {
+      await _cover(() async {
+        try {
+          await SystemChrome.setPreferredOrientations([
+            DeviceOrientation.landscapeLeft,
+            DeviceOrientation.landscapeRight,
+          ]);
+          await SystemChrome.setEnabledSystemUIMode(
+              SystemUiMode.immersiveSticky);
+          if (!mounted) return;
+          final route = MaterialPageRoute<void>(
+              builder: (_) => MobileFullscreenPlayerPage(
+                    animation: widget.animation,
+                    panelBuilder: widget.playerBuilder,
+                    logicalSize: () => Size(275, widget.shaded ? 14 : 116),
+                  ));
+          await Navigator.of(context).push(route);
+          await route.completed;
+        } finally {
+          await SystemChrome.setPreferredOrientations([]);
+          await SystemChrome.setEnabledSystemUIMode(SystemUiMode.edgeToEdge);
+        }
+      });
+    } finally {
+      _explicitFullscreen = false;
+    }
+  }
+
   Future<void> _fullscreen() async {
-    if (!widget.visualizationReady) return;
+    if (_covered || !widget.visualizationReady) return;
     // The renderer and audio owner stay attached to this session. Only this
     // route requests landscape; Back restores the player's orientation policy.
     _covered = true;
+    _explicitFullscreen = true;
     try {
       await widget.onVisualizationFullscreen?.call(true);
       await SystemChrome.setPreferredOrientations(
@@ -126,12 +187,16 @@ class _MobileSkinCompositionState extends State<MobileSkinComposition> {
                         icon: const Icon(Icons.arrow_back))),
               ])))));
     } finally {
-      await SystemChrome.setPreferredOrientations([]);
-      await SystemChrome.setEnabledSystemUIMode(SystemUiMode.edgeToEdge);
-      await widget.onVisualizationFullscreen?.call(false);
-      _covered = false;
-      if (mounted) {
-        await widget.onVisualizationVisibility(_visualization);
+      try {
+        await SystemChrome.setPreferredOrientations([]);
+        await SystemChrome.setEnabledSystemUIMode(SystemUiMode.edgeToEdge);
+        await widget.onVisualizationFullscreen?.call(false);
+        if (mounted) {
+          await widget.onVisualizationVisibility(_visualization);
+        }
+      } finally {
+        _explicitFullscreen = false;
+        _covered = false;
       }
     }
   }
@@ -146,21 +211,19 @@ class _MobileSkinCompositionState extends State<MobileSkinComposition> {
             icon: const Icon(Icons.menu)),
         IconButton(
             key: const Key('mobile-player-view'),
-            tooltip: 'Player and panels',
+            tooltip: _landscape == true ? 'Player' : 'Player and panels',
             isSelected: !_visualization,
             onPressed: () => _setVisualization(false),
             icon: const Icon(Icons.view_agenda_outlined)),
         IconButton(
             key: const Key('mobile-focus-player'),
-            tooltip: 'Zoom player controls',
-            onPressed: () => _focus('Player controls', widget.playerBuilder,
-                () => Size(275, widget.shaded ? 14 : 116),
-                initialAnchor: () => Offset(65, widget.shaded ? 7 : 85)),
-            icon: const Icon(Icons.zoom_in)),
+            tooltip: 'Fullscreen player',
+            onPressed: _fullscreenPlayer,
+            icon: const Icon(Icons.fullscreen)),
         if (widget.eqVisible)
           IconButton(
               key: const Key('mobile-focus-equalizer'),
-              tooltip: 'Zoom equalizer controls',
+              tooltip: 'Equalizer panel',
               onPressed: () => _focus(
                   'Equalizer controls',
                   widget.equalizerBuilder,
@@ -169,7 +232,7 @@ class _MobileSkinCompositionState extends State<MobileSkinComposition> {
         if (widget.playlistVisible)
           IconButton(
               key: const Key('mobile-focus-playlist'),
-              tooltip: 'Zoom playlist controls',
+              tooltip: 'Playlist panel',
               onPressed: () => _focus(
                   'Playlist controls',
                   widget.playlistBuilder,
@@ -178,7 +241,9 @@ class _MobileSkinCompositionState extends State<MobileSkinComposition> {
         IconButton(
             key: const Key('mobile-visualization-view'),
             tooltip: widget.visualizationReady
-                ? 'Player and visualization'
+                ? (_landscape == true
+                    ? 'Visualization'
+                    : 'Player and visualization')
                 : 'Start / retry visualization',
             isSelected: _visualization,
             onPressed: _opening ? null : () => _setVisualization(true),
@@ -239,6 +304,11 @@ class _MobileSkinCompositionState extends State<MobileSkinComposition> {
   }
 
   Widget _playerAndVisualization(BoxConstraints constraints) {
+    if (_landscape == true) {
+      return SizedBox.expand(
+          key: const Key('mobile-landscape-visualization-surface'),
+          child: widget.visualizationBuilder(context));
+    }
     final logicalHeight = widget.shaded ? 14.0 : 116.0;
     final scale = math.min((constraints.maxWidth - 16) / 275,
         constraints.maxHeight * .45 / logicalHeight);
@@ -270,25 +340,35 @@ class _MobileSkinCompositionState extends State<MobileSkinComposition> {
           ]));
 
   @override
-  Widget build(BuildContext context) => Scaffold(
-      backgroundColor: Colors.black,
-      body: SafeArea(
-          child: LayoutBuilder(
-              builder: (context, safeConstraints) => Column(children: [
-                    if (safeConstraints.maxHeight >= 96) _navigation(),
-                    if (widget.loadingSkin)
-                      const LinearProgressIndicator(minHeight: 2),
-                    Expanded(
-                        child: LayoutBuilder(
-                            builder: (context, constraints) => _visualization
-                                ? _playerAndVisualization(constraints)
-                                : _panels(constraints))),
-                    if (safeConstraints.maxHeight >= 96 && widget.error != null)
-                      _notice('Error · details', widget.onShowError,
-                          error: true, dismiss: widget.onDismissError)
-                    else if (safeConstraints.maxHeight >= 96 &&
-                        widget.transitionNotice?.isNotEmpty == true)
-                      _notice('Track transition · details', widget.onShowError,
-                          dismiss: widget.onDismissTransition),
-                  ]))));
+  Widget build(BuildContext context) => PopScope(
+      canPop: !(_landscape == true && _visualization),
+      onPopInvokedWithResult: (didPop, _) {
+        if (!didPop && _landscape == true && _visualization) {
+          _setVisualization(false);
+        }
+      },
+      child: Scaffold(
+          backgroundColor: Colors.black,
+          body: SafeArea(
+              child: LayoutBuilder(
+                  builder: (context, safeConstraints) => Column(children: [
+                        if (safeConstraints.maxHeight >= 96) _navigation(),
+                        if (widget.loadingSkin)
+                          const LinearProgressIndicator(minHeight: 2),
+                        Expanded(
+                            child: LayoutBuilder(
+                                builder: (context, constraints) =>
+                                    _visualization
+                                        ? _playerAndVisualization(constraints)
+                                        : _panels(constraints))),
+                        if (safeConstraints.maxHeight >= 96 &&
+                            widget.error != null)
+                          _notice('Error · details', widget.onShowError,
+                              error: true, dismiss: widget.onDismissError)
+                        else if (safeConstraints.maxHeight >= 96 &&
+                            widget.transitionNotice?.isNotEmpty == true)
+                          _notice(
+                              'Track transition · details', widget.onShowError,
+                              dismiss: widget.onDismissTransition),
+                      ])))));
 }

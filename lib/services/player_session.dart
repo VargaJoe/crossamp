@@ -236,7 +236,13 @@ class PlayerSession extends ChangeNotifier with WindowListener {
     if (isMain) {
       await owner!.initialize();
       if ((desktop && Platform.isWindows) || Platform.isAndroid) {
-        final support = owner!.storage.parent;
+        // Android's app-owned support path can have a storage alias. The
+        // library deliberately rejects noncanonical paths, so normalize this
+        // trusted base before constructing its managed roots. User-selected
+        // files keep the library's existing link/containment checks.
+        final support = Platform.isAndroid
+            ? Directory(await owner!.storage.parent.resolveSymbolicLinks())
+            : owner!.storage.parent;
         final bundled = Platform.isAndroid
             ? await _androidBundledPresets(support)
             : Directory(path.join(path.dirname(Platform.resolvedExecutable),
@@ -2143,10 +2149,12 @@ class PlayerSession extends ChangeNotifier with WindowListener {
           checked: (data['auxVisible'] as Map?)?['systemLogs'] == true,
           onClick: (_) => command('systemLogs')),
       menus.MenuItem.separator(),
-      item('Attach panels', 'attach'),
-      item(scale == 1 ? 'Double size (2x)' : 'Original size (1x)', 'scale',
-          {'value': scale == 1 ? 2 : 1}),
-      menus.MenuItem.separator(),
+      if (desktop) ...[
+        item('Attach panels', 'attach'),
+        item(scale == 1 ? 'Double size (2x)' : 'Original size (1x)', 'scale',
+            {'value': scale == 1 ? 2 : 1}),
+        menus.MenuItem.separator(),
+      ],
       menus.MenuItem(label: 'Exit CrossAmp', onClick: (_) => closeAll()),
     ]);
   }

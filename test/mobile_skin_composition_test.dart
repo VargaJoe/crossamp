@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:contextual_menu/contextual_menu.dart' as menus;
 import 'package:cross_amp/ui/mobile/mobile_player_menu.dart';
 import 'package:cross_amp/ui/mobile/mobile_skin_composition.dart';
@@ -15,6 +17,9 @@ class PhoneFixture extends ChangeNotifier {
   bool visualizationReady = true;
   int plays = 0, pauses = 0, stops = 0, sources = 0, menusOpened = 0;
   int visualizationStarts = 0, settingsOpened = 0;
+  Future<void> Function(bool)? visibilityCallback;
+  Future<void> Function()? openVisualizationCallback;
+  Future<void> Function()? menuCallback;
   double volume = .5, balance = 0;
   Duration seek = Duration.zero;
   final visibility = <bool>[];
@@ -105,12 +110,20 @@ class PhoneFixture extends ChangeNotifier {
               playlistVisible: playlistVisible,
               shaded: shaded,
               visualizationReady: visualizationReady,
-              onOpenMenu: () async => menusOpened++,
-              onOpenVisualization: () async => visualizationStarts++,
+              onOpenMenu: () async {
+                menusOpened++;
+                await menuCallback?.call();
+              },
+              onOpenVisualization: () async {
+                visualizationStarts++;
+                await openVisualizationCallback?.call();
+              },
               onVisualizationSettings: () async => settingsOpened++,
               onVisualizationFullscreen: (value) async => fullscreen.add(value),
-              onVisualizationVisibility: (value) async =>
-                  visibility.add(value))));
+              onVisualizationVisibility: (value) async {
+                visibility.add(value);
+                await visibilityCallback?.call(value);
+              })));
 }
 
 class RetryVisualizationSession extends PlayerSession {
@@ -162,7 +175,27 @@ Future<void> routeFrame(WidgetTester tester) async {
 Offset skinPoint(WidgetTester tester, Finder panel, Offset point) =>
     (tester.renderObject(panel) as RenderBox).localToGlobal(point);
 
+void expectEntirePanel(WidgetTester tester, Finder panel, Finder viewport) {
+  final box = tester.renderObject(panel) as RenderBox;
+  final topLeft = box.localToGlobal(Offset.zero);
+  final bottomRight = box.localToGlobal(box.size.bottomRight(Offset.zero));
+  final bounds = tester.getRect(viewport);
+  expect(topLeft.dx, greaterThanOrEqualTo(bounds.left - .01));
+  expect(topLeft.dy, greaterThanOrEqualTo(bounds.top - .01));
+  expect(bottomRight.dx, lessThanOrEqualTo(bounds.right + .01));
+  expect(bottomRight.dy, lessThanOrEqualTo(bounds.bottom + .01));
+  expect((bottomRight.dx - topLeft.dx) / (bottomRight.dy - topLeft.dy),
+      closeTo(box.size.width / box.size.height, .001));
+}
+
 void main() {
+  TestWidgetsFlutterBinding.ensureInitialized();
+  final messenger =
+      TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
+  setUp(() => messenger.setMockMethodCallHandler(
+      SystemChannels.platform, (_) async => null));
+  tearDown(
+      () => messenger.setMockMethodCallHandler(SystemChannels.platform, null));
   for (final width in [320.0, 360.0, 430.0]) {
     testWidgets('$width dp portrait preserves panels and uniform geometry',
         (tester) async {
@@ -234,7 +267,179 @@ void main() {
     await tester.pumpWidget(const SizedBox());
   });
 
-  testWidgets('large text with constrained height keeps navigation and focus',
+  for (final size in const [Size(640, 360), Size(960, 430), Size(320, 180)]) {
+    testWidgets('$size landscape shows either original player or visualization',
+        (tester) async {
+      await viewport(tester, size);
+      final fixture = PhoneFixture()
+        ..volume = .63
+        ..seek = const Duration(seconds: 71);
+      addTearDown(fixture.dispose);
+      await tester.pumpWidget(fixture.host(fontScale: 2));
+      await tester.pump();
+      expect(find.byType(ClassicMainPanel), findsOneWidget);
+      expect(find.byKey(const Key('fixture-visualization')), findsNothing);
+      expectEntirePanel(tester, find.byType(ClassicMainPanel),
+          find.byKey(const Key('mobile-player-surface')));
+      await tester.tap(find.byKey(const Key('mobile-visualization-view')));
+      await tester.pump();
+      expect(find.byType(ClassicMainPanel), findsNothing);
+      expect(find.byType(ClassicEqualizerPanel), findsNothing);
+      expect(find.byType(ClassicPlaylistPanel), findsNothing);
+      final surface =
+          find.byKey(const Key('mobile-landscape-visualization-surface'));
+      expect(find.byKey(const Key('fixture-visualization')), findsOneWidget);
+      expect(tester.getRect(surface),
+          Rect.fromLTRB(12, 72, size.width - 8, size.height - 16));
+      final settings = find.byTooltip('Visualization settings');
+      await tester.ensureVisible(settings);
+      await tester.tap(settings);
+      await tester.pump();
+      expect(fixture.settingsOpened, 1);
+      expect(fixture.visibility.last, isTrue);
+      await tester.binding.handlePopRoute();
+      await tester.pump();
+      expect(find.byType(ClassicMainPanel), findsOneWidget);
+      expect(find.byKey(const Key('fixture-visualization')), findsNothing);
+      expect(fixture.visibility.last, isFalse);
+      expect(fixture.visualizationStarts, 1);
+      expect(fixture.volume, .63);
+      expect(fixture.seek, const Duration(seconds: 71));
+      expect(fixture.plays, 0);
+      expect(tester.takeException(), isNull);
+      await tester.pumpWidget(const SizedBox());
+    });
+  }
+
+  testWidgets(
+      'portrait visualization rotation defaults to whole landscape player',
+      (tester) async {
+    await viewport(tester, const Size(360, 800));
+    final fixture = PhoneFixture();
+    addTearDown(fixture.dispose);
+    await tester.pumpWidget(fixture.host());
+    await tester.pump();
+    await tester.tap(find.byKey(const Key('mobile-visualization-view')));
+    await tester.pump();
+    expect(find.byType(ClassicMainPanel), findsOneWidget);
+    expect(find.byKey(const Key('fixture-visualization')), findsOneWidget);
+    tester.view.physicalSize = const Size(800, 360);
+    await tester.pump();
+    await tester.pump();
+    expect(find.byType(ClassicMainPanel), findsOneWidget);
+    expect(find.byKey(const Key('fixture-visualization')), findsNothing);
+    expect(fixture.visibility.last, isFalse);
+    await tester.tap(find.byKey(const Key('mobile-visualization-view')));
+    await tester.pump();
+    expect(find.byType(ClassicMainPanel), findsNothing);
+    expect(find.byKey(const Key('fixture-visualization')), findsOneWidget);
+    await tester.tap(find.byKey(const Key('mobile-player-view')));
+    await tester.pump();
+    expect(find.byType(ClassicMainPanel), findsOneWidget);
+    expect(fixture.visibility.last, isFalse);
+    expect(fixture.plays, 0);
+    expect(tester.takeException(), isNull);
+    await tester.pumpWidget(const SizedBox());
+  });
+
+  for (final cover in ['menu', 'equalizer', 'playlist']) {
+    testWidgets('rotation under $cover returns to the whole landscape player',
+        (tester) async {
+      await viewport(tester, const Size(360, 800));
+      final fixture = PhoneFixture();
+      addTearDown(fixture.dispose);
+      await tester.pumpWidget(fixture.host());
+      await tester.pump();
+      fixture.menuCallback = () =>
+          Navigator.of(tester.element(find.byType(MobileSkinComposition)))
+              .push<void>(MaterialPageRoute(
+                  builder: (_) => const Scaffold(body: Text('Menu fixture'))));
+      await tester.tap(find.byKey(const Key('mobile-visualization-view')));
+      await tester.pump();
+      await tester.tap(find
+          .byKey(Key(cover == 'menu' ? 'mobile-menu' : 'mobile-focus-$cover')));
+      await routeFrame(tester);
+      tester.view.physicalSize = const Size(800, 360);
+      await tester.pump();
+      await tester.binding.handlePopRoute();
+      await routeFrame(tester);
+      expect(find.byType(ClassicMainPanel), findsOneWidget);
+      expect(find.byKey(const Key('fixture-visualization')), findsNothing);
+      expect(fixture.visibility.last, isFalse);
+      expect(fixture.visualizationStarts, 1);
+      expect(fixture.plays, 0);
+      expect(tester.takeException(), isNull);
+      await tester.pumpWidget(const SizedBox());
+    });
+  }
+
+  for (final useBack in [true, false]) {
+    testWidgets(
+        'pending landscape retry can be cancelled with ${useBack ? 'Back' : 'Player'}',
+        (tester) async {
+      await viewport(tester, const Size(800, 360));
+      final fixture = PhoneFixture()..seek = const Duration(seconds: 71);
+      addTearDown(fixture.dispose);
+      await tester.pumpWidget(fixture.host());
+      await tester.pump();
+      await tester.tap(find.byKey(const Key('mobile-visualization-view')));
+      await tester.pump();
+      final opened = Completer<void>();
+      fixture.update(() => fixture.visualizationReady = false);
+      fixture.openVisualizationCallback = () => opened.future;
+      await tester.pump();
+      await tester.tap(find.byKey(const Key('mobile-visualization-view')));
+      await tester.pump();
+      if (useBack) {
+        await tester.binding.handlePopRoute();
+      } else {
+        await tester.tap(find.byKey(const Key('mobile-player-view')));
+      }
+      await tester.pump();
+      expect(find.byType(ClassicMainPanel), findsOneWidget);
+      expect(find.byKey(const Key('fixture-visualization')), findsNothing);
+      expect(fixture.visibility.last, isFalse);
+      opened.complete();
+      await tester.pump();
+      await tester.pump();
+      expect(find.byType(ClassicMainPanel), findsOneWidget);
+      expect(find.byKey(const Key('fixture-visualization')), findsNothing);
+      expect(fixture.visibility.last, isFalse);
+      expect(fixture.visualizationStarts, 2);
+      expect(fixture.seek, const Duration(seconds: 71));
+      expect(fixture.plays, 0);
+      expect(tester.takeException(), isNull);
+      await tester.pumpWidget(const SizedBox());
+    });
+  }
+
+  testWidgets('rotation cancels pending portrait visualization selection',
+      (tester) async {
+    await viewport(tester, const Size(360, 800));
+    final opened = Completer<void>();
+    final fixture = PhoneFixture()
+      ..openVisualizationCallback = (() => opened.future);
+    addTearDown(fixture.dispose);
+    await tester.pumpWidget(fixture.host());
+    await tester.pump();
+    await tester.tap(find.byKey(const Key('mobile-visualization-view')));
+    await tester.pump();
+    tester.view.physicalSize = const Size(800, 360);
+    await tester.pump();
+    opened.complete();
+    await tester.pump();
+    await tester.pump();
+    expect(find.byType(ClassicMainPanel), findsOneWidget);
+    expect(find.byKey(const Key('fixture-visualization')), findsNothing);
+    expect(fixture.visibility, [false]);
+    expect(fixture.visualizationStarts, 1);
+    expect(fixture.plays, 0);
+    expect(tester.takeException(), isNull);
+    await tester.pumpWidget(const SizedBox());
+  });
+
+  testWidgets(
+      'large text with constrained height keeps whole fullscreen player',
       (tester) async {
     await viewport(tester, const Size(320, 280));
     final fixture = PhoneFixture();
@@ -244,16 +449,19 @@ void main() {
     expect(tester.takeException(), isNull);
     await tester.tap(find.byKey(const Key('mobile-focus-player')));
     await routeFrame(tester);
-    expect(find.byType(MobileSkinFocusPage), findsOneWidget);
+    expect(find.byType(MobileFullscreenPlayerPage), findsOneWidget);
+    expectEntirePanel(tester, find.byType(ClassicMainPanel),
+        find.byKey(const Key('mobile-fullscreen-player-viewport')));
     expect(tester.takeException(), isNull);
-    await tester.pageBack();
+    await tester.tap(find.byKey(const Key('mobile-fullscreen-player-back')));
     await routeFrame(tester);
-    expect(find.byType(MobileSkinFocusPage), findsNothing);
+    expect(find.byType(MobileFullscreenPlayerPage), findsNothing);
     expect(fixture.visibility, [false, false]);
     await tester.pumpWidget(const SizedBox());
   });
 
-  testWidgets('focus uses original transport and pan reaches distant controls',
+  testWidgets(
+      'fullscreen player keeps all original transport and sliders visible',
       (tester) async {
     await viewport(tester, const Size(360, 800));
     final fixture = PhoneFixture();
@@ -263,38 +471,282 @@ void main() {
     await tester.tap(find.byKey(const Key('mobile-focus-player')));
     await routeFrame(tester);
     final panel = find.byType(ClassicMainPanel).last;
-    final zoom = tester.widget<InteractiveViewer>(
-        find.byKey(const Key('mobile-focus-viewport')));
-    expect(zoom.transformationController!.value.getMaxScaleOnAxis(), 6);
+    final playerViewport =
+        find.byKey(const Key('mobile-fullscreen-player-viewport'));
+    expectEntirePanel(tester, panel, playerViewport);
+    expect(find.byType(InteractiveViewer), findsNothing);
+    expect(find.byType(ClassicEqualizerPanel), findsNothing);
+    expect(find.byType(ClassicPlaylistPanel), findsNothing);
+    expect(find.byKey(const Key('fixture-visualization')), findsNothing);
+    final panelTop = skinPoint(tester, panel, Offset.zero).dy;
+    expect(
+        tester
+            .getBottomLeft(
+                find.byKey(const Key('mobile-fullscreen-player-back')))
+            .dy,
+        lessThanOrEqualTo(panelTop));
     final playPoint = skinPoint(tester, panel, const Offset(50, 97));
     await tester.tapAt(playPoint);
     await tester.pump();
     expect(fixture.plays, 1);
-    final before = zoom.transformationController!.value.clone();
-    await tester.tap(find.byKey(const Key('mobile-focus-pan')));
-    await tester.pump();
-    await tester.drag(find.byKey(const Key('mobile-focus-viewport')),
-        const Offset(-460, 210));
-    await tester.pump();
-    expect(zoom.transformationController!.value, isNot(before));
-    await tester.tap(find.byKey(const Key('mobile-focus-pan')));
-    await tester.pump();
-    // Center the original volume slider using the same transform controller
-    // after a real pan, then interact with its visible original bounds.
-    final viewportBox =
-        tester.getSize(find.byKey(const Key('mobile-focus-viewport')));
-    zoom.transformationController!.value = Matrix4.identity()
-      ..translate(
-          viewportBox.width / 2 - 160 * 6, viewportBox.height / 2 - 63 * 6)
-      ..scale(6.0);
-    await tester.pump();
     await tester.tapAt(skinPoint(tester, panel, const Offset(163, 63)));
     await tester.pump();
     expect(fixture.volume, greaterThan(.8));
-    await tester.pageBack();
+    await tester.binding.handlePopRoute();
     await routeFrame(tester);
     expect(fixture.volume, greaterThan(.8));
     expect(fixture.plays, 1);
+    expect(tester.takeException(), isNull);
+    await tester.pumpWidget(const SizedBox());
+  });
+
+  testWidgets(
+      'fullscreen main fits actual safe bounds and restores policy and visualization',
+      (tester) async {
+    final platformCalls = <MethodCall>[];
+    messenger.setMockMethodCallHandler(SystemChannels.platform, (call) async {
+      platformCalls.add(call);
+      return null;
+    });
+    await viewport(tester, const Size(360, 800));
+    final fixture = PhoneFixture()
+      ..volume = .63
+      ..seek = const Duration(seconds: 71);
+    addTearDown(fixture.dispose);
+    await tester.pumpWidget(fixture.host());
+    await tester.pump();
+    await tester.tap(find.byKey(const Key('mobile-visualization-view')));
+    await tester.pump();
+    expect(fixture.visibility.last, isTrue);
+    await tester.tap(find.byKey(const Key('mobile-focus-player')));
+    await routeFrame(tester);
+    final page = tester.widget<MobileFullscreenPlayerPage>(
+        find.byType(MobileFullscreenPlayerPage));
+    expect(page.animation, same(fixture));
+    expect(page.panelBuilder, fixture.player);
+    expect(fixture.visualizationStarts, 1);
+    expect(fixture.visibility.last, isFalse);
+    expect(
+        fixture.fullscreen, isEmpty); // Main has no renderer fullscreen action.
+    expect(
+        platformCalls
+            .where((call) =>
+                call.method == 'SystemChrome.setPreferredOrientations')
+            .single
+            .arguments,
+        [
+          'DeviceOrientation.landscapeLeft',
+          'DeviceOrientation.landscapeRight'
+        ]);
+
+    // The OS can ignore the request. Fit portrait, honored landscape, and a
+    // very short multi-window safe area using their actual dimensions.
+    final panel = find.byType(ClassicMainPanel);
+    final playerViewport =
+        find.byKey(const Key('mobile-fullscreen-player-viewport'));
+    for (final size in [
+      const Size(360, 800),
+      const Size(800, 360),
+      const Size(800, 80)
+    ]) {
+      tester.view.physicalSize = size;
+      await tester.pump();
+      expect(tester.getSize(panel), const Size(275, 116));
+      expectEntirePanel(tester, panel, playerViewport);
+      final returnButton =
+          find.byKey(const Key('mobile-fullscreen-player-back'));
+      if (size.height == 80) {
+        expect(returnButton, findsNothing);
+      } else {
+        expect(tester.getBottomLeft(returnButton).dy,
+            lessThanOrEqualTo(skinPoint(tester, panel, Offset.zero).dy));
+      }
+      expect(tester.takeException(), isNull);
+    }
+    await tester.binding.handlePopRoute();
+    tester.view.physicalSize = const Size(360, 800);
+    await routeFrame(tester);
+    expect(find.byType(MobileFullscreenPlayerPage), findsNothing);
+    expect(find.byKey(const Key('fixture-visualization')), findsOneWidget);
+    expect(fixture.visibility.last, isTrue);
+    expect(fixture.visualizationStarts, 1);
+    expect(fixture.volume, .63);
+    expect(fixture.seek, const Duration(seconds: 71));
+    expect(
+        platformCalls
+            .where((call) =>
+                call.method == 'SystemChrome.setPreferredOrientations')
+            .last
+            .arguments,
+        isEmpty);
+    expect(
+        platformCalls
+            .where(
+                (call) => call.method == 'SystemChrome.setEnabledSystemUIMode')
+            .map((call) => call.arguments),
+        ['SystemUiMode.immersiveSticky', 'SystemUiMode.edgeToEdge']);
+    expect(tester.takeException(), isNull);
+    await tester.pumpWidget(const SizedBox());
+  });
+
+  testWidgets('auxiliary focus starts and resets to the whole original panel',
+      (tester) async {
+    await viewport(tester, const Size(320, 500));
+    final fixture = PhoneFixture();
+    addTearDown(fixture.dispose);
+    await tester.pumpWidget(fixture.host(fontScale: 2));
+    await tester.pump();
+    for (final kind in ['equalizer', 'playlist']) {
+      final panel = kind == 'equalizer'
+          ? find.byType(ClassicEqualizerPanel)
+          : find.byType(ClassicPlaylistPanel);
+      await tester.tap(find.byKey(Key('mobile-focus-$kind')));
+      await routeFrame(tester);
+      expect(find.byType(MobileSkinFocusPage), findsOneWidget);
+      expectEntirePanel(
+          tester, panel, find.byKey(const Key('mobile-focus-viewport')));
+      final viewer = tester.widget<InteractiveViewer>(
+          find.byKey(const Key('mobile-focus-viewport')));
+      final fitScale =
+          viewer.transformationController!.value.getMaxScaleOnAxis();
+      await tester.tap(find.byTooltip('Zoom in'));
+      await tester.pump();
+      expect(viewer.transformationController!.value.getMaxScaleOnAxis(),
+          greaterThan(fitScale));
+      await tester.tap(find.byTooltip('Reset to entire panel'));
+      await tester.pump();
+      expect(viewer.transformationController!.value.getMaxScaleOnAxis(),
+          closeTo(fitScale, .001));
+      expectEntirePanel(
+          tester, panel, find.byKey(const Key('mobile-focus-viewport')));
+      if (kind == 'equalizer') {
+        await tester.tapAt(skinPoint(tester, panel, const Offset(85, 45)));
+        await tester.pump();
+        expect(fixture.bands.first, greaterThan(0));
+      } else {
+        await tester.tapAt(skinPoint(tester, panel, const Offset(15, 218)));
+        await routeFrame(tester);
+        await tester.tap(find.text('Add files'));
+        await tester.pump();
+        expect(fixture.sources, 1);
+      }
+      expect(tester.takeException(), isNull);
+      await tester.binding.handlePopRoute();
+      await routeFrame(tester);
+    }
+    expect(fixture.bands.first, greaterThan(0));
+    expect(fixture.sources, 1);
+    await tester.pumpWidget(const SizedBox());
+  });
+
+  for (final visualizationFullscreen in [false, true]) {
+    testWidgets(
+        '${visualizationFullscreen ? 'visualization' : 'main'} fullscreen ignores concurrent routes during delayed orientation',
+        (tester) async {
+      final orientationEntered = Completer<void>();
+      final platformCalls = <MethodCall>[];
+      messenger.setMockMethodCallHandler(SystemChannels.platform, (call) async {
+        platformCalls.add(call);
+        if (call.method == 'SystemChrome.setPreferredOrientations' &&
+            (call.arguments as List).isNotEmpty) {
+          await orientationEntered.future;
+        }
+        return null;
+      });
+      await viewport(tester, const Size(360, 800));
+      final fixture = PhoneFixture()
+        ..eqVisible = false
+        ..playlistVisible = false
+        ..volume = .63
+        ..seek = const Duration(seconds: 71);
+      addTearDown(fixture.dispose);
+      await tester.pumpWidget(fixture.host());
+      await tester.pump();
+      await tester.tap(find.byKey(const Key('mobile-visualization-view')));
+      await tester.pump();
+      final mainButton = find.byKey(const Key('mobile-focus-player'));
+      final visualizationButton =
+          find.byKey(const Key('mobile-visualization-fullscreen'));
+      final chosen = visualizationFullscreen ? visualizationButton : mainButton;
+      final other = visualizationFullscreen ? mainButton : visualizationButton;
+      await tester.tap(chosen);
+      await tester.pump();
+      await tester.tap(chosen);
+      await tester.tap(other);
+      await tester.tap(find.byKey(const Key('mobile-menu')));
+      await tester.pump();
+      expect(
+          platformCalls.where(
+              (call) => call.method == 'SystemChrome.setPreferredOrientations'),
+          hasLength(1));
+      expect(fixture.menusOpened, 0);
+      expect(fixture.fullscreen, visualizationFullscreen ? [true] : isEmpty);
+      orientationEntered.complete();
+      await routeFrame(tester);
+      expect(find.byTooltip('Return to player', skipOffstage: false),
+          findsOneWidget);
+      expect(find.byType(MobileFullscreenPlayerPage, skipOffstage: false),
+          visualizationFullscreen ? findsNothing : findsOneWidget);
+      await tester.tap(find.byTooltip('Return to player'));
+      await routeFrame(tester);
+      expect(find.byTooltip('Return to player', skipOffstage: false),
+          findsNothing);
+      expect(
+          platformCalls
+              .where((call) =>
+                  call.method == 'SystemChrome.setPreferredOrientations')
+              .map((call) => call.arguments),
+          [
+            [
+              'DeviceOrientation.landscapeLeft',
+              'DeviceOrientation.landscapeRight'
+            ],
+            <String>[]
+          ]);
+      expect(
+          platformCalls
+              .where((call) =>
+                  call.method == 'SystemChrome.setEnabledSystemUIMode')
+              .map((call) => call.arguments),
+          ['SystemUiMode.immersiveSticky', 'SystemUiMode.edgeToEdge']);
+      expect(fixture.visibility.last, isTrue);
+      expect(fixture.visualizationStarts, 1);
+      expect(fixture.volume, .63);
+      expect(fixture.seek, const Duration(seconds: 71));
+      expect(fixture.fullscreen,
+          visualizationFullscreen ? [true, false] : isEmpty);
+      expect(tester.takeException(), isNull);
+      await tester.pumpWidget(const SizedBox());
+    });
+  }
+
+  testWidgets(
+      'failed visualization suspension releases the covered route guard',
+      (tester) async {
+    await viewport(tester, const Size(360, 800));
+    var failSuspend = true;
+    final fixture = PhoneFixture()
+      ..visibilityCallback = (visible) async {
+        if (!visible && failSuspend) {
+          failSuspend = false;
+          throw StateError('Suspension failed');
+        }
+      };
+    addTearDown(fixture.dispose);
+    await tester.pumpWidget(fixture.host());
+    await tester.pump();
+    // Await the actual button callback so its asynchronous error is observed.
+    final dynamic action = tester
+        .widget<IconButton>(find.byKey(const Key('mobile-focus-player')))
+        .onPressed;
+    await expectLater(action(), throwsStateError);
+    expect(find.byType(MobileFullscreenPlayerPage), findsNothing);
+    await tester.tap(find.byKey(const Key('mobile-focus-player')));
+    await routeFrame(tester);
+    expect(find.byType(MobileFullscreenPlayerPage), findsOneWidget);
+    await tester.binding.handlePopRoute();
+    await routeFrame(tester);
+    expect(find.byType(MobileFullscreenPlayerPage), findsNothing);
     expect(tester.takeException(), isNull);
     await tester.pumpWidget(const SizedBox());
   });
@@ -364,7 +816,7 @@ void main() {
     await tester.pumpWidget(const SizedBox());
   });
 
-  testWidgets('shaded focus expands without clipping transport or sliders',
+  testWidgets('shaded fullscreen expands the whole panel and retains callbacks',
       (tester) async {
     await viewport(tester, const Size(360, 800));
     final fixture = PhoneFixture()..shaded = true;
@@ -375,30 +827,23 @@ void main() {
     await routeFrame(tester);
     final panel = find.byType(ClassicMainPanel).last;
     expect(tester.getSize(panel), const Size(275, 14));
-    final viewer = tester.widget<InteractiveViewer>(
-        find.byKey(const Key('mobile-focus-viewport')));
-    final size = tester.getSize(find.byKey(const Key('mobile-focus-viewport')));
-    viewer.transformationController!.value = Matrix4.identity()
-      ..translate(size.width / 2 - 258 * 6, size.height / 2 - 7 * 6)
-      ..scale(6.0);
-    await tester.pump();
+    final playerViewport =
+        find.byKey(const Key('mobile-fullscreen-player-viewport'));
+    expectEntirePanel(tester, panel, playerViewport);
     await tester.tapAt(skinPoint(tester, panel, const Offset(258, 7)));
     await tester.pump();
     await tester.pump();
     expect(fixture.shaded, isFalse);
     expect(tester.getSize(panel), const Size(275, 116));
+    expectEntirePanel(tester, panel, playerViewport);
     await tester.tapAt(skinPoint(tester, panel, const Offset(50, 97)));
     await tester.pump();
     expect(fixture.plays, 1);
-    viewer.transformationController!.value = Matrix4.identity()
-      ..translate(size.width / 2 - 160 * 6, size.height / 2 - 63 * 6)
-      ..scale(6.0);
-    await tester.pump();
     await tester.tapAt(skinPoint(tester, panel, const Offset(163, 63)));
     await tester.pump();
     expect(fixture.volume, greaterThan(.8));
     expect(tester.takeException(), isNull);
-    await tester.pageBack();
+    await tester.binding.handlePopRoute();
     await routeFrame(tester);
     expect(fixture.plays, 1);
     expect(fixture.volume, greaterThan(.8));

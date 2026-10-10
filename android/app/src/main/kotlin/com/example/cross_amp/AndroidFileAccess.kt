@@ -54,7 +54,10 @@ class AndroidFileAccess(private val app: CrossAmpApplication) {
             ?: listOfNotNull(data.data)
         if (uris.isEmpty()) { complete.success(null); return true }
         worker.execute {
-            val root = File(app.filesDir, "imports/${UUID.randomUUID()}")
+            // Normalize only the trusted application base. The newly copied
+            // children are regular files; arbitrary provider paths are never
+            // resolved or passed through to Rust/the visualization library.
+            val root = File(app.filesDir.canonicalFile, "imports/${UUID.randomUUID()}")
             try {
                 check(root.mkdirs()) { "Cannot create managed import" }
                 val budget = Budget(if (selectedKind.startsWith("audio") || selectedKind == "playlistTree") 1024L * 1024 * 1024 else 64L * 1024 * 1024)
