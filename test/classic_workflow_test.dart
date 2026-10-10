@@ -78,6 +78,12 @@ void main() {
   testWidgets(
       'batch callback validates rendered rows rather than newer session data',
       (tester) async {
+    // This fixture hosts the playlist inline in the non-desktop player. Its
+    // stale rendered-row callback remains under test in the portrait layout.
+    tester.view.physicalSize = const Size(360, 800);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
     final renderedPlayer = NoSaveController(backend, player.storage);
     renderedPlayer.tracks = [
       const TrackItem('a.mp3', 'A'),

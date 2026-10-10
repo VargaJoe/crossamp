@@ -4,6 +4,11 @@ The remote playback follow-up adds playlist document interoperability and
 classic desktop usability. All changes run in the
 canonical checkout and retain one Rust audio owner and one Flutter queue owner.
 
+Android reuses these original panel widgets with uniform composition and focused
+skin zoom. Its SAF playlist handling and physical touch gates are documented in
+the [Android handoff](android-phone-proof.md); desktop evidence does not qualify
+phone behavior.
+
 ## Playlist interaction
 
 Click focuses/selects a row; Up/Down, Home/End and Page Up/Down move the selection

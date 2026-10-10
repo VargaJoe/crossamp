@@ -140,8 +140,10 @@ starter list. Its mere load does not prove shader execution.
 | Malformed active composite / warp | Stage error callback, subsequent good preset recovers | Fixture only |
 
 Validation is Windows x64, WGL/OpenGL 3.3, projectM 4.1.8 with the small strict
-shader-error patch. Linux/macOS/Android rendering is not implemented by this
-feature. Only the documented formats/presets have been qualified.
+shader-error patch. The [Android GLES adapter](android-phone-proof.md) now shares
+the strict source and decoded PCM lane, but its physical render/preset gates
+remain unverified. Linux/macOS rendering is unqualified. Only the documented
+Windows formats/presets have been qualified.
 
 ## Reproducible build and distribution
 

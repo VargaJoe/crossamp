@@ -1,81 +1,66 @@
-# Story 11 – Android Mobile Port
+# Story 11 – Android original skin and MilkDrop proof
 
-**Phase:** 3 – AI & Mobile Port  
-**Status:** Partial — Android scaffold only; phone app unvalidated
-**Priority:** Medium  
-**Depends on:** Story 04, Story 05
+**Status:** Partial — local implementation; physical phone acceptance pending
 
----
+**Priority:** First, ahead of deferred long playback stabilization
+**Depends on:** Windows classic player and strict projectM backend
 
-## User Story
-> As a user, I want to use CrossAmp on my Android phone with a touch-optimized version of the Winamp skin so that I get the same nostalgic experience on mobile.
+## Product requirement
 
----
+CrossAmp is a Winamp clone across platforms. Android must use the same unchanged
+original `.wsz` graphics, sprite states and functional player/EQ/playlist panels,
+and the same unchanged `.milk` presets and external textures as Windows.
+Phone adaptation concerns panel composition, uniform scale, navigation and touch.
+The rejected phone-layout mockup is not a design basis.
 
-## Verified state — 2026-09-19
+Historical 1.3×/1.6×/2× proposals, overlapping invisible hitboxes, broad storage
+permissions and the 50 MB APK target are superseded. A build or simple spectrum
+does not satisfy original skin/preset compatibility.
 
-**Implemented:** Flutter Android project and Cargokit/NDK wiring exist.
+## Implemented local slice
 
-**Remaining / scope:** No validated phone APK/runtime; mobile navigation must replace desktop auxiliary windows. Touch layout, audio focus/background service/media controls, file access, device tests and APK-size measurement remain open. Android 10/12/14 below are the original test targets, not a current support guarantee.
+- One application-owned Flutter engine/Rust player across navigation and rotation.
+  JNI application context is initialized before the Rust bridge.
+- Existing parsed skin panels composed inside actual safe-area/window constraints.
+  Portrait supports player/playlist, player/EQ/playlist when height permits, and
+  player/visualizer. Landscape uniformly fits the player; auxiliaries stay reachable.
+- Original control geometry with a focused 6× skin view, separate view movement and
+  slider operation, full-panel fit and reset; no overlapping enlarged hitboxes.
+- System document/tree pickers stream bounded byte-preserving managed copies to
+  Rust. Original files are retained; URI strings are not filesystem paths.
+- ARM64 strict-v4 projectM GLES3/EGL/Flutter texture adapter consumes decoded
+  post-EQ/mix PCM. Shader failures are visible; hidden/background rendering stops.
+- Native media session, notification, focus and mediaPlayback foreground service
+  delegate to the same audio owner.
 
-**Evidence:** `android/`, `rust_builder/android/build.gradle`, `lib/main.dart`, `lib/services/player_session.dart` (`_syncPanels`). See [roadmap](../implementation-tasks.md), [recovery validation](../classic-player-recovery.md) and [spectrum validation](../spectrum-analyzer.md).
+See the [Android handoff, commands and current evidence](../android-phone-proof.md).
 
-Acceptance criteria below retain the original target; a working Windows core does not imply every criterion/platform is complete. Technical notes are the original proposal where the current implementation above differs.
+## Acceptance gates
 
-## Acceptance Criteria
-1. The app builds and runs on Android 10+ (API 29+).
-2. A **touch-optimized layout** adapts the 275×116 skin to phone screen widths (360–430 dp):
-   - Controls are scaled up to a minimum 44×44 dp tap target.
-   - The player can optionally run in a **2× scaled mode** (550×232 dp) for readability.
-3. All Phase 1 features work on Android: skin rendering, local file playback, playlist.
-4. Audio continues playing when the app is in the background (foreground service / media notification).
-5. A **persistent media notification** with Play/Pause/Next/Prev controls is shown in the Android notification bar.
-6. The app requests only necessary permissions: `READ_MEDIA_AUDIO` (Android 13+) or `READ_EXTERNAL_STORAGE` (≤ Android 12).
-7. APK size is under 50 MB (excluding the optional AI model).
+1. Install ARM64 APK on the Motorola. Record model/Android/API/ABI, actual dp,
+   insets/font scale and GPU/GLES. Prove audible native decoding, playlist/EQ,
+   play/pause/stop/seek/next/previous and saved state. Cold startup must not autoplay.
+2. Compare at least two identical original `.wsz` files against Windows with
+   SHA-256 receipts, parsed sprites and working controls. Capture portrait,
+   landscape, focus/zoom, playlist/EQ; measure touch targets and collisions.
+3. Compare ordinary, active warp/composite shader and external-texture presets.
+   Record unchanged preset/texture hashes, changing images, fresh decoded PCM,
+   FPS and short CPU/memory measurements. No microphone source, silent fallback,
+   substituted effect or rewritten preset.
+4. Prove short background/locked-screen playback, media controls, focus loss and
+   route changes. Hidden visualizer stops drawing. Rotation, fullscreen/back and
+   reopening preserve the owner and position. Fullscreen landscape is a preference;
+   honor actual window constraints when the OS ignores orientation requests.
+5. Pass proportionate Flutter/Rust and Windows Release regressions, then restore
+   the normal Release app. Report bounded platform/preset compatibility.
 
----
+## Current qualification
 
-## Technical Notes
+No phone was available. All physical gates above are **unverified**, including
+installation, listening, original asset comparison, touch, lifecycle, model/API/
+ABI/GPU, FPS and resource measurements. API29 minimum and ARM64/GLES3 are build
+constraints, not all-device support guarantees.
 
-### Flutter: Adaptive Layout
-- Detect platform via `defaultTargetPlatform == TargetPlatform.android`.
-- Apply a `Transform.scale` factor based on screen width:
-  - Width < 400 dp → scale 1.3×
-  - Width ≥ 400 dp → scale 1.6×
-- Touch targets: wrap small sprite buttons in a `GestureDetector` with a larger hit-test area (use `HitTestBehavior` or a `SizedBox` wrapper).
-
-### Android Background Audio
-- Use `audio_service` Flutter package for background playback and system media controls.
-- Implement `AudioHandler` that delegates to `PlayerService`.
-- Foreground service keeps the audio thread alive when app is backgrounded.
-
-### Rust on Android
-- Cross-compile Rust to `aarch64-linux-android` and `armv7-linux-androideabi`.
-- Use `cargo-ndk` for the build pipeline.
-- Ensure `flutter_rust_bridge` native library is included in the APK's `jniLibs`.
-
-### Permissions
-- Declare `READ_MEDIA_AUDIO` in `AndroidManifest.xml`.
-- Use `permission_handler` Flutter package to request at runtime.
-
-### Build
-- `flutter build apk --release` for a universal APK.
-- `flutter build appbundle` for Play Store submission.
-
----
-
-## Tasks
-
-- [x] 11.1: Android Flutter target scaffold
-- [ ] 11.2: Cargokit/NDK wiring exists; ARM build unvalidated (partial)
-- [ ] 11.3: Phone layout/navigation and touch adaptation
-- [ ] 11.4: Background audio service
-- [ ] 11.5: Media-session controls/AudioHandler
-- [ ] 11.6: Media/file access and foreground-service manifest setup
-- [ ] 11.7: Android device/version validation (validation pending)
-- [ ] 11.8: APK size measurement/optimization (validation pending)
-
----
-
-## Definition of Done
-App installs and runs on Android 10+; music plays in background with media notification; skin is touch-friendly; APK ≤ 50 MB.
+Complete local work and prepare the PR without hardware. Resume deferred longer
+playback stabilization only after this Windows–Motorola proof passes and Joe
+accepts its bounded result. Partial or failed proof does not change the priority.

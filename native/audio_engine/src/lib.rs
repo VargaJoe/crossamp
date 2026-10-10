@@ -13,3 +13,6 @@ mod remote_tests;
 mod visualizer;
 
 mod transition_dsp;
+
+#[cfg(target_os = "android")]
+mod android;

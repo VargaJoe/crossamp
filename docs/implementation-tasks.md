@@ -1,6 +1,6 @@
 # CrossAmp — Implementation Roadmap
 
-Updated on **2026-09-30** for the completed Windows local-library foundation, named EQ presets and [direct remote media playback](remote-media-sources.md). This is the current status inventory; acceptance targets remain in each story. See [gapless evidence](gapless-playback.md) for the technical baseline and [playback transitions](playback-transitions.md) for the implementation and current validation evidence. The [radio mix plan](radio-mix-playback-plan.md) retains design history and broader acceptance targets.
+Updated on **2026-10-10** for the [Android original skin and MilkDrop implementation/proof handoff](android-phone-proof.md). This is the current status inventory; acceptance targets remain in each story. See [gapless evidence](gapless-playback.md) for the technical baseline and [playback transitions](playback-transitions.md) for the implementation and current validation evidence. The [radio mix plan](radio-mix-playback-plan.md) retains design history and broader acceptance targets.
 
 **Story status:** Partial means an implemented subset exists but the full original acceptance scope is not complete. Done is explicitly platform-scoped. Validation pending is not a failed test.
 
@@ -20,7 +20,7 @@ Updated on **2026-09-30** for the completed Windows local-library foundation, na
 | [Story 08 – Streaming Service Integration](stories/story08-streaming-integration.md) | Not started | Provider feasibility, OAuth and playback integration |
 | [Story 09 – Offline Voice Commands](stories/story09-offline-voice-commands.md) | Not started | Voice recognition and controls |
 | [Story 10 – AI Smart Shuffle](stories/story10-ai-smart-shuffle.md) | Not started | AI selection and evaluation |
-| [Story 11 – Android Mobile Port](stories/story11-android-mobile-port.md) | Scaffold only; Android unvalidated | Mobile UI, build/device validation, background audio |
+| [Story 11 – Android original skin and MilkDrop proof](stories/story11-android-mobile-port.md) | Local implementation; physical phone acceptance pending | Same-file Windows–Motorola comparison, audible/touch/lifecycle/GLES proof |
 
 ## Platform validation
 
@@ -29,11 +29,11 @@ Updated on **2026-09-30** for the completed Windows local-library foundation, na
 | Windows | Recovery playback/window integration, Story07 spectrum and Story06 native gapless Release checks. See handoffs. |
 | Linux | Runner source exists; current runtime/audio validation pending. |
 | macOS | No validated current build/runtime. |
-| Android | Scaffold and Rust build wiring only; mobile app unvalidated. |
+| Android | Original skin composition, SAF, media lifecycle and strict GLES adapter implemented. Physical phone acceptance remains unverified; see the [handoff](android-phone-proof.md). |
 
 ## Planning order
 
-Typed mixed local/HTTP/live playback and actual remote decoding are implemented as a separate increment; see [remote media sources and the support matrix](remote-media-sources.md). Playlist creation/save/load/import/export remain a later increment. Physical music listening and broader Story06 performance acceptance remain open; Android and streaming-provider integration remain later increments.
+The immediate gate is unchanged original Windows skins and MilkDrop presets on Android. Longer playback/transition stabilization is deferred until that physical comparison passes and Joe accepts the result. Partial Android proof does not authorize switching milestones. Typed mixed local/HTTP/live playback and actual remote decoding are qualified separately on Windows; see [remote media sources and the support matrix](remote-media-sources.md). Streaming-provider integration remains future work.
 
 ## Detailed tasks
 
@@ -269,22 +269,21 @@ Ordinary random shuffle exists.
 
 [Story specification](stories/story11-android-mobile-port.md)
 
-**Status:** Partial — Android scaffold only; phone app unvalidated
+**Status:** Partial — local original-panel/audio/GLES implementation; physical phone gates unverified
 
-Flutter Android project and Cargokit/NDK wiring exist.
-
-**Remaining:** No validated phone APK/runtime; mobile navigation must replace desktop auxiliary windows. Touch layout, audio focus/background service/media controls, file access, device tests and APK-size measurement remain open. Android 10/12/14 below are the original test targets, not a current support guarantee.
+See [Android proof handoff](android-phone-proof.md) for build evidence, limits and device steps. No Motorola was available during implementation. Historical touch-scale and APK-size proposals are superseded by the unchanged original asset requirement.
 
 | # | Task | Status |
 |---|---|---|
 | 11.1 | Android Flutter target scaffold | ✅ |
-| 11.2 | Cargokit/NDK wiring exists; ARM build unvalidated | 🔄 |
-| 11.3 | Phone layout/navigation and touch adaptation | ⬜ |
-| 11.4 | Background audio service | ⬜ |
-| 11.5 | Media-session controls/AudioHandler | ⬜ |
-| 11.6 | Media/file access and foreground-service manifest setup | ⬜ |
+| 11.2 | ARM64 Rust/Flutter/Kotlin APK and strict projectM GLES compilation | ✅ |
+| 11.3 | Original-panel composition and focus/zoom touch navigation | 🔄 |
+| 11.4 | Application owner/background service; device proof pending | 🔄 |
+| 11.5 | Native media-session controls/audio focus; device proof pending | 🔄 |
+| 11.6 | SAF unchanged managed copies and foreground-service manifest | 🔄 |
 | 11.7 | Android device/version validation | 🔎 |
-| 11.8 | APK size measurement/optimization | 🔎 |
+| 11.8 | Local APK size26,636,500 bytes; historical50MB target superseded | ✅ |
+| 11.9 | Same-file skins/presets/textures, fresh PCM and GLES comparison | 🔎 |
 
 ## Verification sources
 
