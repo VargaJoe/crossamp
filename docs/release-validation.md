@@ -9,7 +9,7 @@ not a public-release approval. See [all open gates](release-readiness.md).
 
 ```powershell
 .\tests\run-tests.ps1 -SkipPubGet
-.\android\gradlew.bat -p android testReleaseUnitTest --offline
+.\android\gradlew.bat -p android :app:testReleaseUnitTest --offline
 .\tests\run-visualization-parser-tests.ps1
 .\tests\run-original-skin-pair-smoke.ps1
 .\tests\run-release-smoke.ps1 -Runs 1
