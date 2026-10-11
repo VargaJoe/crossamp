@@ -105,6 +105,7 @@ def source_companion(artifacts, audit, ver):
     copy_tree(audit / 'notices', companion / 'notices')
     for name in ['source-obligations.json', 'sbom.spdx.json', 'THIRD_PARTY_NOTICES.txt']:
         copy_file(audit / name, companion / name)
+    copy_file(OUT / 'staged-package.spdx.json', companion / 'staged-package.spdx.json')
     (companion / 'README.txt').write_text(
         'CrossAmp ' + ver + ' source companion — PARTIAL, local preparation only.\n'
         'Contains pinned projectM/GLEW source archives, strict patch, Windows/Android recipes,\n'
@@ -162,6 +163,33 @@ def stage_windows(staging, audit):
                'version': crt.parent.parent.name, 'sha256': crt_hashes,
                'terms': 'https://learn.microsoft.com/en-us/cpp/windows/redistributing-visual-cpp-files'})
     return {name: sha(staging / name) for name in required}
+
+
+def staged_sbom(staging, audit, ver):
+    # Dependency metadata covers resolved application/build graphs; supplement
+    # it with every final Windows staged file, including injected release CRT.
+    sbom = json.loads((audit / 'sbom.spdx.json').read_text(encoding='utf8'))
+    sbom['name'] = 'CrossAmp ' + ver + ' dependency metadata and final Windows staging'
+    sbom['documentNamespace'] = 'https://github.com/VargaJoe/crossamp/spdx/staging/' + __import__('uuid').uuid4().hex
+    sbom['creationInfo']['comment'] = 'Original build artifact inventory plus explicitly named final Windows staging files; source/relinking qualification remains partial.'
+    crt = json.loads((staging / 'VC_RUNTIME.json').read_text())
+    crt_id = 'SPDXRef-Microsoft-VC143-CRT'
+    sbom['packages'].append({'SPDXID': crt_id, 'name': 'Microsoft Visual C++ x64 release CRT',
+        'versionInfo': crt['version'], 'supplier': 'Organization: Microsoft Corporation',
+        'downloadLocation': 'https://learn.microsoft.com/en-us/cpp/windows/redistributing-visual-cpp-files',
+        'filesAnalyzed': False, 'licenseDeclared': 'NOASSERTION', 'licenseConcluded': 'NOASSERTION',
+        'copyrightText': 'NOASSERTION', 'comment': 'App-local files from licensed VS2022 REDIST. Review vendor redistribution terms; exact file hashes in VC_RUNTIME.json.'})
+    for i, path in enumerate(sorted(staging.rglob('*'))):
+        if not path.is_file():
+            continue
+        ident = 'SPDXRef-staged-windows-file-' + str(i)
+        sbom['files'].append({'SPDXID': ident, 'fileName': './staged-windows/' + path.relative_to(staging).as_posix(),
+            'checksums': [{'algorithm': 'SHA256', 'checksumValue': sha(path)}],
+            'licenseConcluded': 'NOASSERTION', 'copyrightText': 'NOASSERTION'})
+        sbom['relationships'].append({'spdxElementId': crt_id if path.name in crt['sha256'] else 'SPDXRef-DOCUMENT',
+            'relationshipType': 'CONTAINS', 'relatedSpdxElement': ident})
+    write_json(OUT / 'staged-package.spdx.json', sbom)
+    copy_file(OUT / 'staged-package.spdx.json', staging / 'STAGED_SBOM.spdx.json')
 
 
 def make_installer(staging, artifacts, ver):
@@ -238,6 +266,7 @@ def main():
     artifacts = OUT / 'artifacts' / run_id
     artifacts.mkdir(parents=True)
     hashes = stage_windows(staging, audit)
+    staged_sbom(staging, audit, ver)
     windows = artifacts / f'CrossAmp-{ver}-windows-x64-portable.zip'
     zip_tree(staging, windows)
     installer = make_installer(staging, artifacts, ver)
@@ -249,6 +278,7 @@ def main():
     copy_tree(audit / 'notices', notice_tree / 'notices')
     for name in ['THIRD_PARTY_NOTICES.txt', 'sbom.spdx.json', 'source-obligations.json']:
         copy_file(audit / name, notice_tree / name)
+    copy_file(OUT / 'staged-package.spdx.json', notice_tree / 'staged-package.spdx.json')
     zip_tree(notice_tree, notices)
     entries = [{'kind': kind, 'platform': platform, 'filename': p.name,
                 'bytes': p.stat().st_size, 'sha256': sha(p), 'path': p.relative_to(ROOT).as_posix()}
