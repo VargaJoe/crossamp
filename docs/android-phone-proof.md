@@ -10,8 +10,9 @@ the original EQ and playlist were also accepted as visible and usable by finger.
 Joe also accepted the separate landscape main/preset views.
 Headphone disconnection paused playback without unsolicited resume.
 The 2026-10-11 navigation follow-up removes the main fullscreen header and all
-redundant mobile app Back arrows. Its local checks passed; the phone was unavailable
-over ADB, so installation and system-Back checks for this APK remain unverified.
+redundant mobile app Back arrows. Its local checks passed; the Motorola was later
+connected, upgraded and exercised. Joe accepted the complete fullscreen main
+without an app arrow and confirmed that the phone's own Back returns correctly.
 **The full acceptance gate remains partial:** small title controls, optional focus
 zoom/panning and the complete paired Windows panel/control comparison still need
 qualification. Longer
@@ -66,8 +67,10 @@ The five native runtime libraries match the preceding backend receipt;
 files, including presets, texture and notices/licenses, match source bytes.
 All six native ZIP entries remain uncompressed and 16 KiB aligned. The existing
 Flutter lockfile is unchanged. Internal review found no open P1/P2 issue.
-ADB reported no devices, so this APK was not installed or exercised on Motorola.
-The last installed checkpoint is `9540d6a…5a3e`; its proof is separated below.
+ADB initially reported no devices; the phone was subsequently connected and this
+exact APK installed with `adb install -r`. The three sample tracks, skin and
+imported preset library remained accessible, with stopped startup. Its navigation
+device evidence is separated below from the earlier `9540d6a…5a3e` preset proof.
 
 Earlier integrated validation on 2026-10-10 included 114 passing Windows-host
 Rust tests, 19 opt-in ignored, clean Rust formatting and strict GLES/JNI build
@@ -293,8 +296,8 @@ The earlier whole-player fullscreen checkpoint’s complete Bento player occupie
 uniformly preserving the original 275:116 aspect ratio. All four panel edges
 are visible below a separate return header. Play/Pause measure about
 76.4 × 59.6 dp and seek height 33.2 dp; title controls are about 30 × 29.6 dp.
-These measurements precede removal of that header; the latest APK has not received
-new phone screenshots or touch measurements. System Back retained the same process/audio owner and advanced the playing
+These measurements precede removal of that header; the newer base-skin fullscreen
+capture and control bounds are recorded below. System Back retained the same process/audio owner and advanced the playing
 position from 2.6 to 22.4 s without a reload. The normal view used the OS's
 available landscape orientation after restoring the unrestricted policy.
 
@@ -334,9 +337,25 @@ main fullscreen header and app Back arrows from mobile auxiliary pages. Widget
 checks cover complete-panel uniform fit across portrait, landscape, short height
 and large fonts, system-Back route/orientation restoration and one-level menu
 navigation. Analysis, all 414 tests and both platform Release builds passed.
-The Motorola was unavailable over ADB: upgrade, current main/EQ/playlist/menu/
-settings/details Back navigation and actual fullscreen captures remain unverified
-for this APK. Earlier device results above do not qualify this later APK.
+The Motorola was initially unavailable, then connected and upgraded without data
+deletion. Current captures show the complete base main at 2,295 × 968 physical
+pixels inside its 2,295 × 1,080 safe viewport, uniformly preserving 275:116, with
+no header or app Back overlay. Play/Pause bounds are 192 × 151 pixels (about
+76.8 × 60.4 dp); seek height is 83 pixels (33.2 dp). Actual system Back restored
+normal UI with the same process and track metadata as local playback advanced
+from 6,413 to 70,639 ms. Joe accepted the complete view and confirmed system Back.
+
+EQ/playlist focus, Visualization settings, System logs and Phone proof details
+have captured app-arrow-free headers and actual system-Back returns. The real
+menu sequence Transition length → Transition between tracks → Player menu → main
+returned one level per Back, without changing the transition setting. Paused
+position stayed exactly 87,945 ms through the diagnostic-page trials. A later
+short trial rendered bundled `CrossAmp - stereo aurora.milk` in ordinary and
+fullscreen views without an app Back overlay and returned via system Back;
+wait for a fullscreen view transition to complete before the next Back. The same
+process remained throughout; one projectM/AudioTrack thread was observed and a
+playing snapshot had one decoder thread. These are navigation checks, not a new
+four-preset shader/texture/PCM qualification or exhaustive resource test.
 
 The following four-preset/texture/shader, PCM, performance and background checks
 were recorded on earlier APK checkpoints in this session, before the final
@@ -466,8 +485,10 @@ route-loss pause without auto-resume. The requested landscape separation has
 real-device captures/Back/rotation evidence and Joe's human acceptance.
 The fullscreen preset app Back overlay was subsequently removed and system Back
 was verified on the same phone.
-The latest main/menu/auxiliary Back cleanup has local validation only; install
-and retest that APK on Motorola before treating its navigation change as accepted.
+The latest main/menu/auxiliary Back cleanup now has the Motorola navigation
+captures and system-Back trials above; Joe accepted the complete main fullscreen
+view and its own-system-Back return. Earlier touch and four-preset evidence stays
+attributed to its original checkpoints.
 Remaining checks are small title controls and optional focus/panning comfort,
 broader rotation/reopen resource qualification and complete manual two-skin
 panel/control comparison. Both skins now have actual Windows main/EQ/playlist

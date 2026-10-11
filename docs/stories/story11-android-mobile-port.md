@@ -129,10 +129,18 @@ match source bytes. Internal review has no open P1/P2 issue.
 
 The latest locally built APK is 26,636,500 bytes, SHA-256
 `9b62fe7227921a52c4d603c8930978bb0f4b135c22493e15993c02fb7ad7d62d`.
-ADB saw no phone, so its upgrade, actual fit/touch and main/menu/auxiliary
-system-Back checks remain unverified. The last installed APK was
+The Motorola was connected after initial ADB unavailability and upgraded to this
+APK without data deletion. Its complete base main fullscreen capture is
+2,295 × 968 pixels, without an app header/Back overlay; system Back returned with
+the same process/track as playback advanced 6.4→70.6 s. EQ/playlist focus,
+settings/logs/details and two nested menu levels also returned via system Back,
+with paused diagnostic-trial position fixed at 87,945 ms. Bundled stereo aurora
+rendered during a short ordinary/fullscreen Back trial. One projectM/AudioTrack
+and, while playing, one decoder thread were observed. Joe accepted the complete
+fullscreen main and its system-Back return. These navigation trials do not repeat
+the broader shader/texture/PCM qualification. The preceding installed APK was
 `9540d6aafb58d4ba434c911fcf2d96b8ddf16e1975496fbbbae9cf2810eb5a3e`;
-the preceding Motorola results belong to that or the earlier named checkpoints.
+the earlier four-preset/lifecycle results belong to that or earlier named checkpoints.
 Build, asset-copy, device and control evidence are summarized in the
 [phone proof handoff](../android-phone-proof.md).
 
