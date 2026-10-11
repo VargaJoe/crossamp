@@ -33,10 +33,7 @@ class _MobilePlayerMenuState extends State<MobilePlayerMenu> {
         },
         child: Scaffold(
             appBar: AppBar(
-                leading: IconButton(
-                    tooltip: 'Back',
-                    onPressed: _back,
-                    icon: const Icon(Icons.arrow_back)),
+                automaticallyImplyLeading: false,
                 title: Text(_path.isEmpty ? 'Player menu' : _path.last.label!)),
             body: SafeArea(
                 child: ListView(children: [

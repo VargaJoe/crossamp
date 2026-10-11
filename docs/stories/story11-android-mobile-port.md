@@ -57,7 +57,7 @@ See the [Android handoff, commands and current evidence](../android-phone-proof.
 
 ## Current qualification
 
-The current ARM64 APK installed successfully on a **Motorola moto g72**, Android
+Earlier ARM64 APK checkpoints installed successfully on a **Motorola moto g72**, Android
 13 / API 33, with a Mali-G57 MC2 GPU and GLES 3.2. The actual Flutter viewport is
 432 × 912 dp, safe top inset 42 dp, DPR 2.5 and font scale 1.0. Its page size is
 4,096 bytes; 16 KiB devices are outside this proof.
@@ -112,15 +112,27 @@ Landscape-checkpoint (`245c9a…`) Motorola captures show a 2,175 × 900 Jc rend
 fresh decoded PCM. Three view cycles, paused rotation and Home/reopen retained
 the process/position with one observed projectM and AudioTrack thread. Broader
 resource qualification remains open. Joe accepted the separate landscape views.
-The follow-up removes the preset fullscreen app Back overlay; actual Android
+The earlier follow-up removed the preset fullscreen app Back overlay; actual Android
 system Back restored the normal view with the same track/process and advancing
 position (52.7→65.9 s). Fullscreen fills its safe body, retains the owner and
 restores the unrestricted orientation/system UI policy. Analysis and all 414
 Flutter tests passed again. Native runtime bytes and bundled original assets
 remain unchanged; the previous Windows checkpoints above remain separate.
 
-The installed APK is 26,636,500 bytes, SHA-256
-`9540d6aafb58d4ba434c911fcf2d96b8ddf16e1975496fbbbae9cf2810eb5a3e`.
+The 2026-10-11 follow-up removes the main fullscreen return header and the app
+Back arrows in EQ/playlist focus, Player menu, Visualization settings, System logs
+and Phone proof details. The whole original main fits the entire safe viewport;
+Android system Back returns from routes and unwinds one menu level at a time.
+Analysis, all 414 Flutter tests and ARM64/Windows Release builds passed. The five
+native runtime libraries are unchanged and all 24 bundled visualization files
+match source bytes. Internal review has no open P1/P2 issue.
+
+The latest locally built APK is 26,636,500 bytes, SHA-256
+`9b62fe7227921a52c4d603c8930978bb0f4b135c22493e15993c02fb7ad7d62d`.
+ADB saw no phone, so its upgrade, actual fit/touch and main/menu/auxiliary
+system-Back checks remain unverified. The last installed APK was
+`9540d6aafb58d4ba434c911fcf2d96b8ddf16e1975496fbbbae9cf2810eb5a3e`;
+the preceding Motorola results belong to that or the earlier named checkpoints.
 Build, asset-copy, device and control evidence are summarized in the
 [phone proof handoff](../android-phone-proof.md).
 

@@ -453,7 +453,9 @@ void main() {
     expectEntirePanel(tester, find.byType(ClassicMainPanel),
         find.byKey(const Key('mobile-fullscreen-player-viewport')));
     expect(tester.takeException(), isNull);
-    await tester.tap(find.byKey(const Key('mobile-fullscreen-player-back')));
+    expect(
+        find.byKey(const Key('mobile-fullscreen-player-back')), findsNothing);
+    await tester.binding.handlePopRoute();
     await routeFrame(tester);
     expect(find.byType(MobileFullscreenPlayerPage), findsNothing);
     expect(fixture.visibility, [false, false]);
@@ -478,13 +480,11 @@ void main() {
     expect(find.byType(ClassicEqualizerPanel), findsNothing);
     expect(find.byType(ClassicPlaylistPanel), findsNothing);
     expect(find.byKey(const Key('fixture-visualization')), findsNothing);
-    final panelTop = skinPoint(tester, panel, Offset.zero).dy;
     expect(
-        tester
-            .getBottomLeft(
-                find.byKey(const Key('mobile-fullscreen-player-back')))
-            .dy,
-        lessThanOrEqualTo(panelTop));
+        find.byKey(const Key('mobile-fullscreen-player-back')), findsNothing);
+    expect(find.byTooltip('Return to player'), findsNothing);
+    expect(
+        tester.getRect(playerViewport), const Rect.fromLTRB(12, 24, 352, 784));
     final playPoint = skinPoint(tester, panel, const Offset(50, 97));
     await tester.tapAt(playPoint);
     await tester.pump();
@@ -555,12 +555,9 @@ void main() {
       expectEntirePanel(tester, panel, playerViewport);
       final returnButton =
           find.byKey(const Key('mobile-fullscreen-player-back'));
-      if (size.height == 80) {
-        expect(returnButton, findsNothing);
-      } else {
-        expect(tester.getBottomLeft(returnButton).dy,
-            lessThanOrEqualTo(skinPoint(tester, panel, Offset.zero).dy));
-      }
+      expect(returnButton, findsNothing);
+      expect(tester.getRect(playerViewport),
+          Rect.fromLTRB(12, 24, size.width - 8, size.height - 16));
       expect(tester.takeException(), isNull);
     }
     await tester.binding.handlePopRoute();
@@ -603,6 +600,8 @@ void main() {
       await tester.tap(find.byKey(Key('mobile-focus-$kind')));
       await routeFrame(tester);
       expect(find.byType(MobileSkinFocusPage), findsOneWidget);
+      expect(find.byType(BackButton), findsNothing);
+      expect(find.byIcon(Icons.arrow_back), findsNothing);
       expectEntirePanel(
           tester, panel, find.byKey(const Key('mobile-focus-viewport')));
       final viewer = tester.widget<InteractiveViewer>(
@@ -684,7 +683,7 @@ void main() {
       orientationEntered.complete();
       await routeFrame(tester);
       expect(find.byTooltip('Return to player', skipOffstage: false),
-          visualizationFullscreen ? findsNothing : findsOneWidget);
+          findsNothing);
       expect(find.byType(MobileFullscreenPlayerPage, skipOffstage: false),
           visualizationFullscreen ? findsNothing : findsOneWidget);
       await tester.binding.handlePopRoute();
@@ -921,13 +920,22 @@ void main() {
                     child: const Text('Open'))))));
     await tester.tap(find.text('Open'));
     await routeFrame(tester);
+    expect(find.byType(BackButton), findsNothing);
+    expect(find.byIcon(Icons.arrow_back), findsNothing);
     await tester.tap(find.text('Playback'));
     await tester.pump();
     expect(find.text('Repeat'), findsOneWidget);
     expect(find.byIcon(Icons.check_box), findsOneWidget);
+    expect(find.byIcon(Icons.arrow_back), findsNothing);
     await tester.binding.handlePopRoute();
     await tester.pump();
     expect(find.text('Disabled'), findsOneWidget);
+    await tester.binding.handlePopRoute();
+    await routeFrame(tester);
+    expect(find.byType(MobilePlayerMenu), findsNothing);
+    expect(selected, isNull);
+    await tester.tap(find.text('Open'));
+    await routeFrame(tester);
     await tester.tap(find.text('Playback'));
     await tester.pump();
     await tester.tap(find.text('Repeat'));

@@ -18,7 +18,9 @@ class MobilePhoneProofDetails extends StatelessWidget {
     // Capture the source MediaQuery before SafeArea removes its padding.
     final media = MediaQuery.of(context);
     return Scaffold(
-        appBar: AppBar(title: const Text('Phone proof details')),
+        appBar: AppBar(
+            automaticallyImplyLeading: false,
+            title: const Text('Phone proof details')),
         body: SafeArea(
             child: AnimatedBuilder(
                 animation: animation,

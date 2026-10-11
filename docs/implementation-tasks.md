@@ -1,6 +1,6 @@
 # CrossAmp — Implementation Roadmap
 
-Updated on **2026-10-10** for the [Android original skin and MilkDrop implementation/proof handoff](android-phone-proof.md). This is the current status inventory; acceptance targets remain in each story. See [gapless evidence](gapless-playback.md) for the technical baseline and [playback transitions](playback-transitions.md) for the implementation and current validation evidence. The [radio mix plan](radio-mix-playback-plan.md) retains design history and broader acceptance targets.
+Updated on **2026-10-11** for the [Android original skin and MilkDrop implementation/proof handoff](android-phone-proof.md), including the locally validated mobile system-Back cleanup; its device retest is pending. This is the current status inventory; acceptance targets remain in each story. See [gapless evidence](gapless-playback.md) for the technical baseline and [playback transitions](playback-transitions.md) for the implementation and current validation evidence. The [radio mix plan](radio-mix-playback-plan.md) retains design history and broader acceptance targets.
 
 **Story status:** Partial means an implemented subset exists but the full original acceptance scope is not complete. Done is explicitly platform-scoped. Validation pending is not a failed test.
 
@@ -29,7 +29,7 @@ Updated on **2026-10-10** for the [Android original skin and MilkDrop implementa
 | Windows | Recovery playback/window integration, Story07 spectrum and Story06 native gapless Release checks. See handoffs. |
 | Linux | Runner source exists; current runtime/audio validation pending. |
 | macOS | No validated current build/runtime. |
-| Android | ARM64 APK installed on moto g72 / Android 13 / API 33 / Mali-G57 MC2 GLES 3.2. Audible original-skin playback, unchanged SAF copies, four PCM-fed GLES presets, short background/lock controls and fullscreen/Back evidenced. Whole-player fullscreen and original EQ/playlist touch plus headphone route-loss pause accepted. Landscape main/preset separation, three view cycles, rotation and Home/reopen evidenced; landscape views accepted; small title/focus comfort, broader lifecycle, 16 KiB devices and other phones remain pending; see the [handoff](android-phone-proof.md). |
+| Android | Earlier ARM64 APKs installed on moto g72 / Android 13 / API 33 / Mali-G57 MC2 GLES 3.2. Audible original-skin playback, unchanged SAF copies, four PCM-fed GLES presets, short background/lock controls and fullscreen/Back evidenced. Whole-player fullscreen and original EQ/playlist touch plus headphone route-loss pause accepted. Landscape main/preset separation, three view cycles, rotation and Home/reopen evidenced; landscape views accepted. Latest mobile Back cleanup passed local checks; device upgrade/retest, small title/focus comfort, broader lifecycle, 16 KiB devices and other phones remain pending; see the [handoff](android-phone-proof.md). |
 
 ## Planning order
 
@@ -287,10 +287,17 @@ Windows base/Bento main/EQ/playlist renders and native EQ gain/reset passed; ful
 manual pointer/visual comparison remains open. Landscape defaults to main; explicit
 visualization fills its safe body without the main. Three real view cycles, rotation
 and Home/reopen retain position/process with one observed renderer/audio thread.
-Joe accepted the separate landscape views. The follow-up removes the preset
+Joe accepted the separate landscape views. The earlier follow-up removed the preset
 fullscreen app Back overlay; actual system Back retained music/process and
 restored normal view/system UI. All 414 tests and analysis passed again.
 Small title/focus comfort remains pending.
+The 2026-10-11 follow-up removes the main fullscreen header and redundant app
+Back arrows from mobile focus/menu/settings/logs/details pages. System Back is
+the return action and unwinds menu sublevels. Analysis, 414 Flutter tests and
+ARM64/Windows Release builds passed; five native runtime libraries and the
+Flutter lockfile are unchanged, and all 24 bundled visualization files match
+source bytes. Internal review has no open P1/P2 issue. ADB saw no phone, so the
+latest APK's install, fit/touch and system-Back device retest remain pending.
 Historical touch-scale and APK-size proposals are superseded by the unchanged
 original asset requirement.
 
@@ -315,7 +322,7 @@ establish long stability, 16 KiB support, other-phone support or preset universa
 | 11.5 | Actual notification transport/seek, competing media-focus pause and human headphone route-loss pause evidenced; broader interruptions unqualified | 🔄 |
 | 11.6 | SAF audio import (three files), unchanged skin/preset/texture copies with SHA-256 receipts; foreground service | ✅ |
 | 11.7 | moto g72 Android 13/API 33 ARM64/GLES 3.2 on 4,096-byte pages; 16 KiB and other phones pending | 🔄 |
-| 11.8 | Installed APK size 26,636,500 bytes; historical 50 MB target superseded | ✅ |
+| 11.8 | Latest built APK size 26,636,500 bytes; mobile Back cleanup device upgrade/retest pending; historical 50 MB target superseded | 🔄 |
 | 11.9 | Two original skins and four PCM-fed GLES presets plus paired Windows panel renders evidenced; full manual pointer/visual comparison pending | 🔄 |
 
 ## Verification sources

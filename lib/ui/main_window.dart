@@ -110,6 +110,7 @@ class _MainWindowPageState extends State<MainWindowPage> {
       await Navigator.of(context).push<void>(MaterialPageRoute(
           builder: (_) => Scaffold(
               appBar: AppBar(
+                  automaticallyImplyLeading: false,
                   title: Text(panel == 'systemLogs'
                       ? 'System logs'
                       : 'Visualization settings')),

@@ -59,6 +59,7 @@ class _MobileSkinFocusPageState extends State<MobileSkinFocusPage> {
       builder: (context, _) => Scaffold(
           backgroundColor: Colors.black,
           appBar: AppBar(
+              automaticallyImplyLeading: false,
               title: Text(widget.title,
                   maxLines: 1, overflow: TextOverflow.ellipsis),
               bottom: PreferredSize(
@@ -130,9 +131,9 @@ class _MobileSkinFocusPageState extends State<MobileSkinFocusPage> {
           }))));
 }
 
-/// Only the original main panel occupies the player viewport. The return
-/// button has its own header and never covers any sprite or control. If the OS
-/// refuses landscape, fit the actual safe viewport without cropping/stretching.
+/// Only the original main panel occupies the safe viewport. Android system Back
+/// returns without app chrome. If the OS refuses landscape, fit the actual
+/// viewport without cropping or stretching the original artwork.
 class MobileFullscreenPlayerPage extends StatelessWidget {
   const MobileFullscreenPlayerPage({
     super.key,
@@ -150,45 +151,23 @@ class MobileFullscreenPlayerPage extends StatelessWidget {
       backgroundColor: Colors.black,
       body: SafeArea(
           child: LayoutBuilder(
-              builder: (context, safeConstraints) => Column(children: [
-                    // Very short windows use system Back rather than squeezing
-                    // a 48dp return control over the original artwork.
-                    if (safeConstraints.maxHeight >= 96)
-                      SizedBox(
-                          height: 48,
-                          child: Align(
-                              alignment: Alignment.centerLeft,
-                              child: IconButton(
-                                  key: const Key(
-                                      'mobile-fullscreen-player-back'),
-                                  tooltip: 'Return to player',
-                                  color: Colors.white,
-                                  onPressed: () => Navigator.of(context).pop(),
-                                  icon: const Icon(Icons.arrow_back)))),
-                    Expanded(
-                        child: LayoutBuilder(
-                            key: const Key('mobile-fullscreen-player-viewport'),
-                            builder: (context, constraints) => AnimatedBuilder(
-                                animation: animation,
-                                builder: (context, _) {
-                                  final size = logicalSize();
-                                  final scale = math.min(
-                                      constraints.maxWidth / size.width,
-                                      constraints.maxHeight / size.height);
-                                  return Center(
-                                      child: SizedBox(
-                                          key: const Key(
-                                              'mobile-fullscreen-player-surface'),
-                                          width: size.width * scale,
-                                          height: size.height * scale,
-                                          child: FittedBox(
-                                              fit: BoxFit.contain,
-                                              child:
-                                                  MediaQuery.withNoTextScaling(
-                                                      child: SizedBox.fromSize(
-                                                          size: size,
-                                                          child: panelBuilder(
-                                                              context))))));
-                                }))),
-                  ]))));
+              key: const Key('mobile-fullscreen-player-viewport'),
+              builder: (context, constraints) => AnimatedBuilder(
+                  animation: animation,
+                  builder: (context, _) {
+                    final size = logicalSize();
+                    final scale = math.min(constraints.maxWidth / size.width,
+                        constraints.maxHeight / size.height);
+                    return Center(
+                        child: SizedBox(
+                            key: const Key('mobile-fullscreen-player-surface'),
+                            width: size.width * scale,
+                            height: size.height * scale,
+                            child: FittedBox(
+                                fit: BoxFit.contain,
+                                child: MediaQuery.withNoTextScaling(
+                                    child: SizedBox.fromSize(
+                                        size: size,
+                                        child: panelBuilder(context))))));
+                  }))));
 }

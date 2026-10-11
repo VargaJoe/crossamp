@@ -9,6 +9,9 @@ Joe accepted the complete landscape player and finger-operated Play/Pause/seek;
 the original EQ and playlist were also accepted as visible and usable by finger.
 Joe also accepted the separate landscape main/preset views.
 Headphone disconnection paused playback without unsolicited resume.
+The 2026-10-11 navigation follow-up removes the main fullscreen header and all
+redundant mobile app Back arrows. Its local checks passed; the phone was unavailable
+over ADB, so installation and system-Back checks for this APK remain unverified.
 **The full acceptance gate remains partial:** small title controls, optional focus
 zoom/panning and the complete paired Windows panel/control comparison still need
 qualification. Longer
@@ -53,15 +56,25 @@ API 29, ARM64 and GLES3 are build constraints; only the tested phone is qualifie
 The Cargokit manifest path uses forward slashes. JNI initializes the application
 NDK context before Rust/CPAL. The native `.so` files are packaged with the app.
 
-Local validation on 2026-10-10: clean Flutter analysis; 414 passing Flutter tests
-(28 focused mobile widget tests); 114 passing Windows-host Rust tests, 19 opt-in ignored;
-clean Rust formatting; strict GLES/JNI build and receipt verification.
-The integrated Rust/Flutter/Kotlin/CMake ARM64 Release APK builds successfully.
-It is 26,636,500 bytes (25.4 MiB), minSdk 29/targetSdk 35, ARM64 only. APK SHA-256:
-`9540d6aafb58d4ba434c911fcf2d96b8ddf16e1975496fbbbae9cf2810eb5a3e`.
-All six native libraries are packaged; JNI/PCM exports are present; 21 bundled
-preset/texture/notice assets match source bytes. ZIP 16 KiB alignment verification
-passes. Historical Windows counts are not Android evidence.
+Local navigation-follow-up validation on 2026-10-11: clean Flutter analysis;
+414 passing Flutter tests (28 focused mobile); successful ARM64 APK and Windows
+Release builds. The APK is 26,636,500 bytes (25.4 MiB), minSdk 29/targetSdk 35,
+ARM64 only. SHA-256:
+`9b62fe7227921a52c4d603c8930978bb0f4b135c22493e15993c02fb7ad7d62d`.
+The five native runtime libraries match the preceding backend receipt;
+`libapp.so` contains the Flutter navigation change. All 24 bundled visualization
+files, including presets, texture and notices/licenses, match source bytes.
+All six native ZIP entries remain uncompressed and 16 KiB aligned. The existing
+Flutter lockfile is unchanged. Internal review found no open P1/P2 issue.
+ADB reported no devices, so this APK was not installed or exercised on Motorola.
+The last installed checkpoint is `9540d6a…5a3e`; its proof is separated below.
+
+Earlier integrated validation on 2026-10-10 included 114 passing Windows-host
+Rust tests, 19 opt-in ignored, clean Rust formatting and strict GLES/JNI build
+and receipt verification with JNI/PCM exports present. Those backend checks and
+the Windows runtime checks below were not repeated for this Flutter-only follow-up.
+The fresh Windows check is a normal Release build, not a new runtime smoke.
+Historical Windows counts are not Android evidence.
 
 The initial integrated source passed three Windows Release foundation runs, 45
 community checks and seven restart checks. After the final Android fullscreen/
@@ -135,9 +148,14 @@ comfortable universal touch targets. No invisible hitboxes are enlarged into
 neighbors. Joe rejected the initial cropped 6× player focus on the actual phone:
 only the middle third was visible. **Fullscreen player** now requests landscape
 and fits the entire original main panel uniformly inside the available safe area.
-Its return header occupies separate space outside the skin; system Back also
-works. The renderer is suspended while this player-only route is open, and Back
+There is no app header or Back overlay; Android system Back returns from this
+route. The renderer is suspended while this player-only route is open, and Back
 restores the prior view/orientation policy with the same audio owner.
+
+EQ/playlist focus, the player menu, Visualization settings, System logs and Phone
+proof details also omit app Back arrows. Android system Back unwinds one menu
+level before closing the root menu, or returns from the other pages. Original
+skin controls and command buttons retain their functions.
 
 The phone menu omits desktop **Double size (2x)** and **Attach panels**. Windows
 retains them. EQ/playlist focus initially shows the whole panel; **Fit entire
@@ -271,11 +289,12 @@ stopped. These are functional ADB inputs. Joe additionally accepted the correcte
 whole-player landscape fullscreen and finger-operated Play/Pause/seek, then
 confirmed the original EQ and playlist are fully visible and usable by finger.
 
-The whole-player fullscreen checkpoint’s complete Bento player occupies 2,275 × 960 physical pixels,
+The earlier whole-player fullscreen checkpoint’s complete Bento player occupies 2,275 × 960 physical pixels,
 uniformly preserving the original 275:116 aspect ratio. All four panel edges
 are visible below a separate return header. Play/Pause measure about
 76.4 × 59.6 dp and seek height 33.2 dp; title controls are about 30 × 29.6 dp.
-System Back retained the same process/audio owner and advanced the playing
+These measurements precede removal of that header; the latest APK has not received
+new phone screenshots or touch measurements. System Back retained the same process/audio owner and advanced the playing
 position from 2.6 to 22.4 s without a reload. The normal view used the OS's
 available landscape orientation after restoring the unrestricted policy.
 
@@ -309,6 +328,15 @@ runtime libraries are byte-identical to the earlier backend receipt; all 21
 bundled assets match source bytes and all six native ZIP entries remain 16 KiB
 aligned. Windows runtime checks above belong to the preceding implementation
 checkpoints; this follow-up changes only the Android Flutter fullscreen route.
+
+The later 2026-10-11 navigation follow-up (`9b62fe7…d62d`) also removes the
+main fullscreen header and app Back arrows from mobile auxiliary pages. Widget
+checks cover complete-panel uniform fit across portrait, landscape, short height
+and large fonts, system-Back route/orientation restoration and one-level menu
+navigation. Analysis, all 414 tests and both platform Release builds passed.
+The Motorola was unavailable over ADB: upgrade, current main/EQ/playlist/menu/
+settings/details Back navigation and actual fullscreen captures remain unverified
+for this APK. Earlier device results above do not qualify this later APK.
 
 The following four-preset/texture/shader, PCM, performance and background checks
 were recorded on earlier APK checkpoints in this session, before the final
@@ -394,15 +422,19 @@ Record actual usable dp and insets from **Phone proof details** as well.
    original transport, volume, seek, shade, playlist rows and EQ sliders, then
    repeat transport/seek in **Fullscreen player**. Expect the complete original
    main panel in landscape, correct sprites, uniform scaling and no cropped
-   edges. EQ/playlist focus initially fits the entire panel. In ordinary landscape,
+   edges and no app header or Back arrow. EQ/playlist focus initially fits the
+   entire panel. Use Android system Back to return from each focus route. In ordinary landscape,
    expect main by default, then only the preset after the visualization choice.
    Choose a preset in Visualization settings; Player/system Back restores main.
 3. During music rotate, focus/back, player/visualizer, fullscreen/back and reopen
    the Activity. Expect position continuity, no new loading/autoplay or duplicate
-   audio. Preset fullscreen shows no app Back button; use Android system Back
+   audio. Main and preset fullscreen show no app Back button; use Android system Back
    (reveal the system navigation bar or use its back gesture as needed).
    Fullscreen requests landscape and restores the previous orientation
    rule on exit; an ignored OS preference still fits the real available window.
+   Open a Player menu submenu: system Back returns one level, then closes the
+   root menu. Settings, System logs and Phone proof details also return using
+   system Back, with no app Back arrows.
 4. Select ordinary, active warp/composite and external-texture presets from
    unchanged files. Capture two visibly different frames per preset with matching
    asset hashes and advancing decoded PCM serial/frames. Test a malformed shader:
@@ -434,6 +466,8 @@ route-loss pause without auto-resume. The requested landscape separation has
 real-device captures/Back/rotation evidence and Joe's human acceptance.
 The fullscreen preset app Back overlay was subsequently removed and system Back
 was verified on the same phone.
+The latest main/menu/auxiliary Back cleanup has local validation only; install
+and retest that APK on Motorola before treating its navigation change as accepted.
 Remaining checks are small title controls and optional focus/panning comfort,
 broader rotation/reopen resource qualification and complete manual two-skin
 panel/control comparison. Both skins now have actual Windows main/EQ/playlist
