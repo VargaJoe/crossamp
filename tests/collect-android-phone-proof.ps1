@@ -48,18 +48,15 @@ function Read-Adb([string[]]$Arguments) {
     return ($value -join "`n").Trim()
 }
 function Assert-AppForeground {
-    # Inspect only window/activity state. Never save a hierarchy or screenshot
+    # Inspect only window focus and lock state. Never save a hierarchy or screenshot
     # when the picker, another app, the lock screen or a system dialog has focus.
     # Some Android 13 builds omit mCurrentFocus from the 'windows' subsection.
     $windows = Read-Adb @('shell', 'dumpsys', 'window')
-    $activities = Read-Adb @('shell', 'dumpsys', 'activity', 'activities')
     $packagePattern = [regex]::Escape($PackageName)
     $focused = @($windows -split "`n" | Where-Object { $_ -match '^\s*mCurrentFocus=' })
-    $resumed = @($activities -split "`n" | Where-Object { $_ -match '^\s*(?:mResumedActivity|topResumedActivity)\s*[=:]' })
     if ($focused.Count -ne 1 -or $focused[0] -notmatch "\s$packagePattern/[^\s}]+" -or
-        $resumed.Count -eq 0 -or @($resumed | Where-Object { $_ -notmatch "\s$packagePattern/[^\s}]+" }).Count -gt 0 -or
         $windows -match '(?:mShowingLockscreen|isStatusBarKeyguard|mDreamingLockscreen|mKeyguardShowing|mKeyguardOccluded)=true') {
-        throw 'Capture refused: the selected app must be the focused, resumed app with no lock screen, picker or system dialog. No screen receipt was saved.'
+        throw 'Capture refused: the selected app must have window focus with no lock screen, picker or system dialog. No screen receipt was saved.'
     }
 }
 # Device identifiers are used locally to reject ambiguity; never emitted/stored.

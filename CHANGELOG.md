@@ -1,6 +1,6 @@
 # Changelog
 
-##0.1.0-rc.1 — partial local preparation
+## 0.1.0-rc.1 — partial local preparation
 
 - Approved CrossAmp Signal gate identity, platform icons/splash and HU/EN site.
 - Dedicated offline About/privacy/component-licence views; native/Rust SPDX and

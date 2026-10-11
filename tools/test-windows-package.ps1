@@ -50,7 +50,8 @@ try {
             throw 'Ordinary app did not save the explicitly selected test profile.'
         }
         if (@($restored.tracks).Count -ne 1 -or $restored.tracks[0].queueId -ne 'package-trial-tone' -or
-            $restored.tracks[0].path -ne $media -or $restored.currentIndex -ne 0 -or
+            $restored.tracks[0].source.kind -ne 'localFile' -or
+            $restored.tracks[0].source.locator -ne $media -or $restored.currentIndex -ne 0 -or
             [Math]::Abs($restored.volume - 0.42) -gt 0.0001 -or -not $restored.eqEnabled -or
             $restored.preamp -ne 1.5 -or $restored.bands[0] -ne 1 -or
             -not $restored.eqVisible -or -not $restored.playlistVisible -or
