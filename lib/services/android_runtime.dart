@@ -48,7 +48,8 @@ class AndroidRuntime {
 }
 
 /// The native owner and platform focus must agree before a start is published.
-class AndroidAudioBackend implements AudioBackend, BalanceAudioBackend {
+class AndroidAudioBackend
+    implements AudioBackend, BalanceAudioBackend, RemoteSourceAudioBackend {
   AndroidAudioBackend(
       {NativeAudioBackend? nativeBackend,
       MethodChannel channel = AndroidRuntime.channel})
@@ -59,6 +60,27 @@ class AndroidAudioBackend implements AudioBackend, BalanceAudioBackend {
   // path without opening a test machine's real audio device.
   final NativeAudioBackend _native;
   final MethodChannel _channel;
+
+  @override
+  bool get supportsRemoteSources => false;
+  @override
+  String get remoteSourceUnavailableReason =>
+      'HTTP media and live streams are unavailable in this Android release. '
+      'Open local audio files or a music folder instead. Remote playlist entries '
+      'are kept for use on Windows and skipped by Android playback.';
+
+  bool _remote(String path) {
+    if (path.startsWith('crossamp-entry:')) {
+      final separator = path.indexOf(':', 'crossamp-entry:'.length);
+      if (separator >= 0) path = path.substring(separator + 1);
+    }
+    return path.startsWith('crossamp-http:') ||
+        path.startsWith('crossamp-live:');
+  }
+
+  void _requireLocal(String path) {
+    if (_remote(path)) throw UnsupportedError(remoteSourceUnavailableReason);
+  }
 
   Future<Playback> _finish(int permit, Playback actual) async {
     final accepted = await _channel.invokeMethod<bool>('finishPlayback', {
@@ -107,9 +129,18 @@ class AndroidAudioBackend implements AudioBackend, BalanceAudioBackend {
   }
 
   @override
-  Future<Playback> load(String path) => _native.load(path);
+  Future<Playback> load(String path) async {
+    _requireLocal(path);
+    return _native.load(path);
+  }
+
   @override
-  Future<Playback> play() => _withFocus(_native.play);
+  Future<Playback> play() => _withFocus(() async {
+        // Focus denial must still stop before touching the native bridge.
+        _requireLocal((await _native.snapshot()).path);
+        return _native.play();
+      });
+
   @override
   Future<Playback> next() => _withFocus(_native.next);
   @override
@@ -128,7 +159,8 @@ class AndroidAudioBackend implements AudioBackend, BalanceAudioBackend {
   Future<Playback> snapshot() => _native.snapshot();
   @override
   Future<Playback> queue(List<String> paths, bool shuffle, bool repeat) =>
-      _native.queue(paths, shuffle, repeat);
+      _native.queue(
+          paths.where((path) => !_remote(path)).toList(), shuffle, repeat);
   @override
   Future<Playback> equalizer(bool enabled, double preamp, List<double> bands) =>
       _native.equalizer(enabled, preamp, bands);

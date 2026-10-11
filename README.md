@@ -2,6 +2,10 @@
 
 A Flutter + Rust music player rebuilding the classic Winamp 2.x desktop experience.
 
+**CrossAmp — Classic player feel, new platforms.**
+
+The first Windows x64 / Android ARM64 distribution is under [partial local release preparation](docs/release-readiness.md), version0.1.0-rc.1. The original Signal gate brand is approved; public publication remains blocked by explicit device/legal/hosting gates. [Licences](docs/release-licenses.md) · [Privacy](docs/privacy.md) · [HU/EN download site](website/README.md).
+
 Current feature status and open acceptance work: [Implementation roadmap](docs/implementation-tasks.md).
 
 ## Current desktop milestone
@@ -21,7 +25,7 @@ Current feature status and open acceptance work: [Implementation roadmap](docs/i
 - Named EQ presets through the EQ window's **PRESETS** menu, including built-in Flat plus save, replace and delete.
 - Original, Crossfade and Beat-synced crossfade modes in **Player menu → Transition between tracks**. Crossfade at 5 seconds is the default; Auto (sustained quiet ending) and manual 1/2/3/5/8/10-second settings persist, and the track-title tooltip explains uncertain-beat fallback.
 
-Windows is the validation target for this milestone. Linux runner support is implemented but not validated on Linux. Android and macOS are not validated. Technical gapless playback and radio-style transitions are implemented; [gapless evidence and codec limits](docs/gapless-playback.md) distinguish inserted silence from source padding. See the [playback transitions handoff](docs/playback-transitions.md) for silence removal, overlap, beat synchronization and current validation evidence. Physical music listening and broader performance qualification remain pending. Modern Winamp skins (`.wal`), account-based streaming services and AI features remain future work. Compatibility is checked against six local classic skins; arbitrary skin compatibility is not guaranteed.
+Windows is the validation target for this milestone. Linux runner support is implemented but not validated on Linux. Android has bounded, historical moto g72/API33 original-skin/native-PCM proof; final release/device acceptance remains partial. macOS is not validated. Technical gapless playback and radio-style transitions are implemented; [gapless evidence and codec limits](docs/gapless-playback.md) distinguish inserted silence from source padding. See the [playback transitions handoff](docs/playback-transitions.md) for silence removal, overlap, beat synchronization and current validation evidence. Physical music listening and broader performance qualification remain pending. Modern Winamp skins (`.wal`), account-based streaming services and AI features remain future work. Compatibility is checked against six local classic skins; arbitrary skin compatibility is not guaranteed.
 
 ## Build
 

@@ -1,0 +1,157 @@
+{
+  "schemaVersion": 1,
+  "brand": "CrossAmp",
+  "mark": "Approved Signal gate",
+  "masterSha256": "cc880ba37e6dd94d2ae254475ae61df61f6d709ea34d10fdf985e72e51e0becf",
+  "colors": {
+    "signal": "#a7ef74",
+    "background": "#10151a"
+  },
+  "files": [
+    {
+      "file": "android/app/src/main/res/drawable/crossamp_mark.xml",
+      "bytes": 716,
+      "sha256": "52b29933926782ab161a4a4858d21ce2b18ea55d001087c99427ae6c142c5930"
+    },
+    {
+      "file": "android/app/src/main/res/drawable/crossamp_splash.xml",
+      "bytes": 789,
+      "sha256": "3c67e3230400b2d73b3dc67f479aaeae12ad2383f37ad4a3d9df2877f3c9282e"
+    },
+    {
+      "file": "android/app/src/main/res/drawable/ic_launcher_foreground.xml",
+      "bytes": 789,
+      "sha256": "be1b79c2a0f400e0292fcf82c1340b32e3a5967108ecae897b374146d9361693"
+    },
+    {
+      "file": "android/app/src/main/res/drawable/ic_launcher_monochrome.xml",
+      "bytes": 789,
+      "sha256": "a5a9a8f0d03d100d2ee33b7f6857bd60c2215a3186019c7abd736c9cd5a83b67"
+    },
+    {
+      "file": "android/app/src/main/res/mipmap-anydpi-v26/ic_launcher.xml",
+      "bytes": 261,
+      "sha256": "c4902c0560db285f9fe6555bb68df9c4d7bf53543ce4a52915fa89c3a840a677"
+    },
+    {
+      "file": "android/app/src/main/res/mipmap-anydpi-v33/ic_launcher.xml",
+      "bytes": 329,
+      "sha256": "c7cd8c86a0252966192503c5a7eb922911368bfbd245a52f7f2b6aecd0ccebf5"
+    },
+    {
+      "file": "android/app/src/main/res/mipmap-hdpi/ic_launcher.png",
+      "bytes": 1342,
+      "sha256": "6ef09897ecb09b8bfa3716d248bbcba2fd3ab2593ea7e3262a0e0c73acaf7ebc"
+    },
+    {
+      "file": "android/app/src/main/res/mipmap-mdpi/ic_launcher.png",
+      "bytes": 836,
+      "sha256": "65e82e6e077c1c7e7d6db9895b9cada239517d9cc3033545e22254ab8bba4a32"
+    },
+    {
+      "file": "android/app/src/main/res/mipmap-xhdpi/ic_launcher.png",
+      "bytes": 1739,
+      "sha256": "770a3354e16be191ee43c3b44d0ac44644d1fc907a35ad0ed8ac35d9888360bf"
+    },
+    {
+      "file": "android/app/src/main/res/mipmap-xxhdpi/ic_launcher.png",
+      "bytes": 2927,
+      "sha256": "73ea0358c43634b0d00b73f0e8e8b8684d7cf2125a44b11d53c1ba11da83d929"
+    },
+    {
+      "file": "android/app/src/main/res/mipmap-xxxhdpi/ic_launcher.png",
+      "bytes": 4158,
+      "sha256": "d2a8e3fe24e98a2fba133f1c82b6ace3faed59744a562498539cac4b0b498f6d"
+    },
+    {
+      "file": "android/app/src/main/res/values/brand_colors.xml",
+      "bytes": 164,
+      "sha256": "f0cab3a0a4eca58cea352450b31e8115d15aebf68a26f3b450094292e451703f"
+    },
+    {
+      "file": "assets/branding/apple-touch-icon.png",
+      "bytes": 4482,
+      "sha256": "d36d416ae994f26ae02824314c5a5c535e6a48508384a4a80570eea181a2e076"
+    },
+    {
+      "file": "assets/branding/brand-preview.png",
+      "bytes": 52087,
+      "sha256": "a4b96a33c90a25a01927d7856f65d8e844da456cf465cce7ce5aed4cfddcba53"
+    },
+    {
+      "file": "assets/branding/crossamp-app-icon.png",
+      "bytes": 15638,
+      "sha256": "2781583fcfd024441e843b449d86807da2d40d5214ed6bab0fb6d6844c98d1e9"
+    },
+    {
+      "file": "assets/branding/crossamp-app-icon.svg",
+      "bytes": 372,
+      "sha256": "dfc4689eef07a3336fea8fed178483dfbca91eb8a713030d97a8e4052cd2f927"
+    },
+    {
+      "file": "assets/branding/crossamp-mark-mono.svg",
+      "bytes": 324,
+      "sha256": "3edd1ac22488e1f66b3d73782d1a7d404b67639ad4628fa18db8f9df8a753992"
+    },
+    {
+      "file": "assets/branding/crossamp-mark.png",
+      "bytes": 11679,
+      "sha256": "6baf6b3a9fa3755693a47a996460b4f1028b5f2344dd717623c0ea07bea84496"
+    },
+    {
+      "file": "assets/branding/crossamp-social.png",
+      "bytes": 43205,
+      "sha256": "bdab1fb442cb19b9976b8a800d634932a02f8d700bada0f6177a6e7eca82e9dd"
+    },
+    {
+      "file": "assets/branding/crossamp-social.svg",
+      "bytes": 1312,
+      "sha256": "54905947546a58a5673818804a8c84efd44f66fc7054c7009cf7d4aeb8b09232"
+    },
+    {
+      "file": "assets/branding/exports/crossamp-icon-128.png",
+      "bytes": 2613,
+      "sha256": "597b0d2490594b12a9f4b56b3b18ddc66f5142461d6d448a67e9e225d744af1e"
+    },
+    {
+      "file": "assets/branding/exports/crossamp-icon-16.png",
+      "bytes": 307,
+      "sha256": "7f66cdc46d5c814109574779eb8af44774c9cb8880d42e94582368aa6e242820"
+    },
+    {
+      "file": "assets/branding/exports/crossamp-icon-24.png",
+      "bytes": 477,
+      "sha256": "ee36d86f2d5935662bcfe1edd17755beb0308255aea41570e94a49e53d633497"
+    },
+    {
+      "file": "assets/branding/exports/crossamp-icon-256.png",
+      "bytes": 5941,
+      "sha256": "a1672cfac14e8cc0db0cd2a1fb1f9d4ddefc824038de08ee7ec17d7fc9b1201b"
+    },
+    {
+      "file": "assets/branding/exports/crossamp-icon-32.png",
+      "bytes": 597,
+      "sha256": "01a60f6ab61cf5926f3e494888af7632c6febc46eae21a1c517aa71e6414d479"
+    },
+    {
+      "file": "assets/branding/exports/crossamp-icon-48.png",
+      "bytes": 836,
+      "sha256": "65e82e6e077c1c7e7d6db9895b9cada239517d9cc3033545e22254ab8bba4a32"
+    },
+    {
+      "file": "assets/branding/exports/crossamp-icon-64.png",
+      "bytes": 1150,
+      "sha256": "2ced5e56dad268a179c8ecc350dcfca706236982dbdc719c0045e443d5527dd4"
+    },
+    {
+      "file": "assets/branding/favicon.ico",
+      "bytes": 15086,
+      "sha256": "7e9a6f299b9565cfa7fa5fdc12eb4738b8c9a3aebdbf0c8a15b0bf6832d6ebb5"
+    },
+    {
+      "file": "windows/runner/resources/app_icon.ico",
+      "bytes": 108091,
+      "sha256": "cf9010c5f28225e80ea4dae270ee7d1b33000ffb1a65a0419b8e419c56e4fc0a"
+    }
+  ]
+}

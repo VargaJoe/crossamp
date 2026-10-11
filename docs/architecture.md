@@ -3,7 +3,8 @@
 ## Vision
 CrossAmp is a Winamp clone whose distinguishing goal is cross-platform use of
 the same original `.wsz` skin graphics/controls and `.milk` presets/textures.
-Windows is the qualified baseline; Android is the next proof. Linux and iPhone
+Windows is the qualified baseline; Android has bounded historical device proof
+and a separate partial [release preparation](release-readiness.md). Linux and iPhone
 are future architectural targets. AI and provider integrations remain separate
 future stories, not implemented product promises.
 

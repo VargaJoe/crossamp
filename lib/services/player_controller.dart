@@ -157,6 +157,12 @@ abstract interface class BalanceAudioBackend {
   Future<Playback> balance(double value);
 }
 
+/// Platforms can retain shared playlists without offering unsupported playback.
+abstract interface class RemoteSourceAudioBackend {
+  bool get supportsRemoteSources;
+  String? get remoteSourceUnavailableReason;
+}
+
 class NativeAudioBackend implements AudioBackend, BalanceAudioBackend {
   Playback _convert(native.PlayerSnapshot s) {
     return Playback(
@@ -482,6 +488,21 @@ class PlayerController extends ChangeNotifier {
   final bool poll;
   final Duration errorLifetime;
   final Duration noticeLifetime;
+  bool get remoteSourcesSupported =>
+      backend is! RemoteSourceAudioBackend ||
+      (backend as RemoteSourceAudioBackend).supportsRemoteSources;
+  String? get remoteSourceUnavailableReason => remoteSourcesSupported
+      ? null
+      : (backend as RemoteSourceAudioBackend).remoteSourceUnavailableReason;
+  bool _playable(TrackItem track) =>
+      remoteSourcesSupported || !track.source.isRemote;
+  void _requirePlayable(TrackItem track) {
+    if (!_playable(track)) {
+      throw UnsupportedError(remoteSourceUnavailableReason ??
+          'Remote playback is unavailable on this platform.');
+    }
+  }
+
   static const extensions = {'.mp3', '.flac', '.wav', '.ogg'};
   List<TrackItem> tracks = [];
   Playback playback = const Playback();
@@ -612,6 +633,9 @@ class PlayerController extends ChangeNotifier {
           .any((track) => !track.source.isRemote && !track.metadataProbed);
       if (metadataMigration) tracks = await _probeMetadata(tracks);
       await _publishQueue(tracks);
+      if (tracks.any((track) => !_playable(track))) {
+        error = remoteSourceUnavailableReason;
+      }
     } catch (e) {
       error = 'Could not restore player: $e';
     }
@@ -747,7 +771,9 @@ class PlayerController extends ChangeNotifier {
     final nextShuffle = shuffled ?? shuffle;
     final nextRepeat = repeated ?? repeat;
     final snapshot = await backend.queue(
-        updated.map((track) => track.path).toList(), nextShuffle, nextRepeat);
+        updated.where(_playable).map((track) => track.path).toList(),
+        nextShuffle,
+        nextRepeat);
     tracks = updated;
     shuffle = nextShuffle;
     repeat = nextRepeat;
@@ -759,18 +785,36 @@ class PlayerController extends ChangeNotifier {
 
   Future<void> _loadIndex(int index) async {
     if (index < 0 || index >= tracks.length) return;
+    _requirePlayable(tracks[index]);
     final loaded = await backend.load(tracks[index].path);
     _adopt(loaded);
     _adopt(await backend.play());
+  }
+
+  Future<void> _loadPlayableFrom(int start,
+      {bool wrap = false, int step = 1}) async {
+    final count = wrap ? tracks.length : tracks.length - start;
+    for (var offset = 0; offset < count; offset++) {
+      final index = (start + step * offset) % tracks.length;
+      if (_playable(tracks[index])) {
+        await _loadIndex(index);
+        return;
+      }
+    }
+    if (start >= 0 && start < tracks.length) _requirePlayable(tracks[start]);
   }
 
   Future<void> playIndex(int index) => _run(() => _loadIndex(index));
   Future<void> play() => _run(() async {
         if (tracks.isEmpty) return;
         _adopt(await backend.snapshot());
-        if (playback.path.isEmpty || currentIndex < 0) {
-          await _loadIndex(currentIndex < 0 ? 0 : currentIndex);
+        if (playback.path.isEmpty ||
+            currentIndex < 0 ||
+            !_playable(tracks[currentIndex])) {
+          await _loadPlayableFrom(currentIndex < 0 ? 0 : currentIndex,
+              wrap: true);
         } else {
+          _requirePlayable(tracks[currentIndex]);
           _adopt(await backend.play());
         }
       });
@@ -806,10 +850,32 @@ class PlayerController extends ChangeNotifier {
         }
       });
   Future<void> next() => _run(() async {
-        if (tracks.isNotEmpty) _adopt(await backend.next());
+        if (tracks.any(_playable)) {
+          if (!shuffle &&
+              currentIndex >= 0 &&
+              !_playable(tracks[currentIndex])) {
+            await _loadPlayableFrom((currentIndex + 1) % tracks.length,
+                wrap: true);
+          } else {
+            _adopt(await backend.next());
+          }
+        } else if (tracks.isNotEmpty) {
+          _requirePlayable(tracks.first);
+        }
       });
   Future<void> previous() => _run(() async {
-        if (tracks.isNotEmpty) _adopt(await backend.previous());
+        if (tracks.any(_playable)) {
+          if (!shuffle &&
+              currentIndex >= 0 &&
+              !_playable(tracks[currentIndex])) {
+            await _loadPlayableFrom((currentIndex - 1) % tracks.length,
+                wrap: true, step: -1);
+          } else {
+            _adopt(await backend.previous());
+          }
+        } else if (tracks.isNotEmpty) {
+          _requirePlayable(tracks.first);
+        }
       });
 
   Future<void> addFiles(List<String> paths,
@@ -863,6 +929,7 @@ class PlayerController extends ChangeNotifier {
         if (!source.isRemote) {
           throw ArgumentError('Use Open files for local audio.');
         }
+        _requirePlayable(TrackItem.fromSource(source, source.locator));
         final action = mode ??
             (autoplay
                 ? SourceAddMode.appendAndPlay
@@ -980,7 +1047,10 @@ class PlayerController extends ChangeNotifier {
         ];
         final start = mode.replacesQueue ? 0 : tracks.length;
         await _publishQueue([if (!mode.replacesQueue) ...tracks, ...items]);
-        if (mode.startsPlayback) await _loadIndex(start);
+        if (mode.startsPlayback) await _loadPlayableFrom(start);
+        if (items.any((track) => !_playable(track))) {
+          error = remoteSourceUnavailableReason;
+        }
       });
   Future<void> clear() => _run(() async {
         await _publishQueue([]);

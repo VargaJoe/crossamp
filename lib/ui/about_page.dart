@@ -1,0 +1,246 @@
+import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
+
+import '../services/release_metadata.dart';
+import 'bundled_notice_document.dart';
+
+/// Readable app-owned pages leave the original skin artwork untouched.
+class CrossAmpAboutPage extends StatelessWidget {
+  const CrossAmpAboutPage({super.key, required this.android});
+  final bool android;
+
+  Future<void> _asset(BuildContext context, String title, String asset) =>
+      Navigator.of(context).push<void>(MaterialPageRoute(
+          builder: (_) => BundledNoticePage(title: title, asset: asset)));
+
+  @override
+  Widget build(BuildContext context) => Scaffold(
+      appBar: AppBar(title: const Text('About CrossAmp')),
+      body: SafeArea(
+          child: ListView(padding: const EdgeInsets.all(16), children: [
+        Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+          Image.asset('assets/branding/crossamp-mark.png',
+              width: 64, height: 64, semanticLabel: 'CrossAmp mark'),
+          const SizedBox(width: 12),
+          Expanded(
+              child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                Text('CrossAmp $crossAmpVersion',
+                    style: Theme.of(context).textTheme.titleLarge),
+                const SizedBox(height: 8),
+                const Text(crossAmpTagline),
+              ])),
+        ]),
+        const SizedBox(height: 8),
+        const Text('$crossAmpCopyright · MIT License'),
+        const SizedBox(height: 8),
+        const Text('An independent hobby music player. CrossAmp is not '
+            'affiliated with Winamp, MilkDrop or projectM. Their names and '
+            'third-party components belong to their respective owners.'),
+        const SizedBox(height: 12),
+        ListTile(
+            contentPadding: EdgeInsets.zero,
+            leading: const Icon(Icons.description_outlined),
+            title: const Text('CrossAmp MIT License'),
+            trailing: const Icon(Icons.chevron_right),
+            onTap: () => _asset(context, 'CrossAmp MIT License',
+                'assets/visualizations/licenses/CrossAmp-MIT.txt')),
+        ListTile(
+            contentPadding: EdgeInsets.zero,
+            leading: const Icon(Icons.privacy_tip_outlined),
+            title: const Text('Privacy & local data'),
+            trailing: const Icon(Icons.chevron_right),
+            onTap: () => Navigator.of(context).push<void>(MaterialPageRoute(
+                builder: (_) => _PrivacyPage(android: android)))),
+        ListTile(
+            contentPadding: EdgeInsets.zero,
+            leading: const Icon(Icons.article_outlined),
+            title: const Text('Native libraries & bundled assets'),
+            subtitle: const Text('projectM, GLEW and other component notices'),
+            trailing: const Icon(Icons.chevron_right),
+            onTap: () => Navigator.of(context).push<void>(
+                MaterialPageRoute(builder: (_) => const _NativeNoticesPage()))),
+        ListTile(
+            contentPadding: EdgeInsets.zero,
+            leading: const Icon(Icons.inventory_2_outlined),
+            title: const Text('Release dependency notices'),
+            subtitle:
+                const Text('Licenses, source availability & RC limitations'),
+            trailing: const Icon(Icons.chevron_right),
+            onTap: () => Navigator.of(context).push<void>(MaterialPageRoute(
+                builder: (_) => const _ReleaseNoticesPage()))),
+        ListTile(
+            contentPadding: EdgeInsets.zero,
+            leading: const Icon(Icons.list_alt),
+            title: const Text('Flutter & package licenses'),
+            trailing: const Icon(Icons.chevron_right),
+            onTap: () => showLicensePage(
+                context: context,
+                applicationName: 'CrossAmp',
+                applicationVersion: crossAmpVersion,
+                applicationLegalese: crossAmpCopyright)),
+      ])));
+}
+
+class _ReleaseNoticesPage extends StatelessWidget {
+  const _ReleaseNoticesPage();
+
+  @override
+  Widget build(BuildContext context) => Scaffold(
+      appBar: AppBar(title: const Text('Release dependency notices')),
+      body: SafeArea(
+          child: ListView(padding: const EdgeInsets.all(16), children: [
+        const SelectableText('Symphonia components use MPL-2.0; their licence '
+            'and corresponding-source locations are listed in the release '
+            'dependency notices.'),
+        const SizedBox(height: 12),
+        const SelectableText('The notice paths refer to the companion release '
+            'source and notice bundle. The application embeds the notice index '
+            'and full copied licence texts, not the corresponding-source '
+            'archives. Source materials are only partially collected for this '
+            'release candidate; unresolved distribution obligations are listed '
+            'in the inventory.'),
+        const SizedBox(height: 12),
+        const SelectableText(
+            'CrossAmp $crossAmpVersion is a release candidate. '
+            'The inventory records available evidence and remaining release '
+            'checks; it is not a licence-compliance certification.'),
+        const SizedBox(height: 12),
+        for (final (title, filename) in [
+          (
+            'Dependency inventory & source locations',
+            'THIRD_PARTY_NOTICES.txt'
+          ),
+          ('Full dependency license texts', 'LICENSE_TEXTS.txt'),
+        ])
+          ListTile(
+              contentPadding: EdgeInsets.zero,
+              title: Text(title),
+              trailing: const Icon(Icons.chevron_right),
+              onTap: () => Navigator.of(context).push<void>(MaterialPageRoute(
+                  builder: (_) => BundledNoticePage(
+                      title: title,
+                      asset: 'assets/release-notices/$filename')))),
+      ])));
+}
+
+class _PrivacyPage extends StatelessWidget {
+  const _PrivacyPage({required this.android});
+  final bool android;
+
+  @override
+  Widget build(BuildContext context) => Scaffold(
+      appBar: AppBar(title: const Text('Privacy & local data')),
+      body: SafeArea(
+          child: ListView(padding: const EdgeInsets.all(16), children: [
+        const SelectableText('CrossAmp stores the playlist, playback settings, '
+            'skin selection and visualization preferences on this device. '
+            'Playlist entries can contain local file locations or media URLs. '
+            'Exported playlists include the selected entries; review them '
+            'before sharing.'),
+        const SizedBox(height: 16),
+        SelectableText(android
+            ? 'On Android, files and folders chosen through the system picker '
+                'are copied into app-managed storage for later use. Imported '
+                'audio, skins, presets and images can remain there after an '
+                'entry is removed from the playlist. HTTP media and live '
+                'streams are unavailable in this Android release. Remote '
+                'playlist entries are retained and skipped during playback.'
+            : 'On Windows, local audio and skin files are read from the '
+                'locations you choose. Imported visualization presets and '
+                'images are copied into app-managed storage. Playing HTTP '
+                'media or live streams contacts the URL you provide and may '
+                'follow redirects or fetch playlist segments. The destination '
+                'servers receive the connection and can see your IP address.'),
+        const SizedBox(height: 16),
+        const SelectableText(
+            'System logs are kept in memory during the session '
+            'and can include playback or import errors. Imported copies and '
+            'saved preferences use device storage; manage them with your '
+            'operating system’s app-data controls.'),
+      ])));
+}
+
+class _NativeNoticesPage extends StatelessWidget {
+  const _NativeNoticesPage();
+  static const notices = <(String, String)>[
+    ('Distribution & asset notices', '../NOTICE.md'),
+    ('projectM copyright & license', 'projectM-COPYING.txt'),
+    ('GNU LGPL 2.1', 'projectM-LGPL-2.1.txt'),
+    ('GNU LGPL 3', 'LGPL-3.0.txt'),
+    ('GNU GPL 3', 'GPL-3.0.txt'),
+    ('GLEW', 'GLEW-LICENSE.txt'),
+    ('HLSL parser · MIT', 'hlslparser-MIT.txt'),
+    ('projectm-eval · MIT', 'projectm-eval-MIT.txt'),
+    ('GLM · MIT', 'GLM-0.9.9.0-MIT.txt'),
+    ('SOIL2 & stb notices', 'SOIL2-NOTICE.txt'),
+    ('SOIL2 image helper · MIT', 'SOIL2-image-helper-MIT.txt'),
+    ('Apache License 2.0', 'Apache-2.0.txt'),
+    ('PowerVR · MIT', 'PowerVR-MIT.txt'),
+  ];
+
+  @override
+  Widget build(BuildContext context) => Scaffold(
+      appBar: AppBar(title: const Text('Native libraries & bundled assets')),
+      body: SafeArea(
+          child: ListView(children: [
+        const Padding(
+            padding: EdgeInsets.all(16),
+            child: Text('CrossAmp uses the projectM visualization library and '
+                'bundled presets. These components retain their own licenses. '
+                'The LGPL library licenses permit modification and reverse '
+                'engineering for debugging those modifications. See the '
+                'distribution notice for corresponding source and build '
+                'materials supplied with the release.')),
+        for (final (title, filename) in notices)
+          ListTile(
+              title: Text(title),
+              trailing: const Icon(Icons.chevron_right),
+              onTap: () => Navigator.of(context).push<void>(MaterialPageRoute(
+                  builder: (_) => BundledNoticePage(
+                      title: title,
+                      asset: filename == '../NOTICE.md'
+                          ? 'assets/visualizations/NOTICE.md'
+                          : 'assets/visualizations/licenses/$filename')))),
+      ])));
+}
+
+class BundledNoticePage extends StatefulWidget {
+  const BundledNoticePage(
+      {super.key, required this.title, required this.asset});
+  final String title, asset;
+
+  @override
+  State<BundledNoticePage> createState() => _BundledNoticePageState();
+}
+
+class _BundledNoticePageState extends State<BundledNoticePage> {
+  late final Future<BundledNoticeDocument> _document =
+      rootBundle.loadString(widget.asset).then(BundledNoticeDocument.new);
+
+  @override
+  Widget build(BuildContext context) => Scaffold(
+      appBar: AppBar(
+          title:
+              Text(widget.title, maxLines: 1, overflow: TextOverflow.ellipsis)),
+      body: SafeArea(
+          child: FutureBuilder<BundledNoticeDocument>(
+              future: _document,
+              builder: (context, snapshot) {
+                if (snapshot.hasError) {
+                  return const Center(
+                      child: Text('This bundled notice could not be opened.'));
+                }
+                if (!snapshot.hasData) {
+                  return const Center(child: CircularProgressIndicator());
+                }
+                final document = snapshot.data!;
+                return ListView.builder(
+                    padding: const EdgeInsets.all(16),
+                    itemCount: document.chunkCount,
+                    itemBuilder: (_, index) => SelectableText(
+                        document.chunk(index),
+                        style: const TextStyle(fontSize: 14, height: 1.4)));
+              })));
+}

@@ -9,6 +9,7 @@ import 'package:window_manager/window_manager.dart';
 import 'services/player_controller.dart';
 import 'services/player_session.dart';
 import 'services/android_runtime.dart';
+import 'services/app_storage.dart';
 import 'src/rust/frb_generated.dart';
 import 'ui/main_window.dart';
 
@@ -73,7 +74,12 @@ Future<void> main([List<String> arguments = const []]) async {
     if (kind == 'main') {
       const testSupport = String.fromEnvironment('CROSSAMP_TEST_SUPPORT');
       final directory = testSupport.isEmpty
-          ? await getApplicationSupportDirectory()
+          ? await playerSupportDirectory(await getApplicationSupportDirectory(),
+              legacyWindows: Platform.isWindows &&
+                      Platform.environment['APPDATA'] != null
+                  ? Directory(p.join(Platform.environment['APPDATA']!,
+                      'com.example', 'cross_amp'))
+                  : null)
           : Directory(testSupport);
       owner = PlayerController(
           backend:

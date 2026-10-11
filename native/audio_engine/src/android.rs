@@ -8,7 +8,7 @@ use std::sync::OnceLock;
 static CONTEXT: OnceLock<GlobalRef> = OnceLock::new();
 
 #[no_mangle]
-pub extern "system" fn Java_com_example_cross_1amp_NativeAudio_initialize(
+pub extern "system" fn Java_app_crossamp_player_NativeAudio_initialize(
     mut env: JNIEnv,
     _class: JClass,
     context: JObject,
@@ -34,7 +34,7 @@ pub extern "system" fn Java_com_example_cross_1amp_NativeAudio_initialize(
 
 /// Focus/noisy-route loss pauses the same owner before the Dart UI can react.
 #[no_mangle]
-pub extern "system" fn Java_com_example_cross_1amp_NativeAudio_pause(
+pub extern "system" fn Java_app_crossamp_player_NativeAudio_pause(
     mut env: JNIEnv,
     _class: JClass,
 ) {

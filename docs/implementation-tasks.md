@@ -1,5 +1,17 @@
 # CrossAmp — Implementation Roadmap
 
+## First distribution follow-up — 2026-10-11
+
+CrossAmp0.1.0-rc.1 uses the approved Signal gate brand and production identity
+`app.crossamp.player`; Android remote rows remain preserved but are explicitly
+unavailable, and local traversal skips them. Ordinary release signing has no
+debug-key fallback. These changes are **local release preparation**, not a repeat
+of the historical Motorola proof below. The development install must be retained;
+new identity/SAF data migration and first production-key update remain real-device
+gates. Long-playback work remains deferred. See [release gates, exact artifacts
+and retest commands](release-readiness.md).
+
+
 Updated on **2026-10-11** for the [Android original skin and MilkDrop implementation/proof handoff](android-phone-proof.md), including the mobile system-Back cleanup and its accepted Motorola main fullscreen retest. This is the current status inventory; acceptance targets remain in each story. See [gapless evidence](gapless-playback.md) for the technical baseline and [playback transitions](playback-transitions.md) for the implementation and current validation evidence. The [radio mix plan](radio-mix-playback-plan.md) retains design history and broader acceptance targets.
 
 **Story status:** Partial means an implemented subset exists but the full original acceptance scope is not complete. Done is explicitly platform-scoped. Validation pending is not a failed test.

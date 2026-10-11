@@ -129,6 +129,10 @@ desktop.ini
 *.pem
 *.key
 secrets.json
+*.p12
+*.jks
+*.keystore
+*.clixml
 google-services.json
 GoogleService-Info.plist
 

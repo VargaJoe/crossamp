@@ -2,7 +2,7 @@ import 'dart:async';
 
 import 'package:contextual_menu/contextual_menu.dart' as menus;
 import 'package:cross_amp/ui/mobile/mobile_player_menu.dart';
-import 'package:cross_amp/ui/mobile/mobile_phone_proof_details.dart';
+import 'package:cross_amp/ui/about_page.dart';
 import 'package:cross_amp/ui/mobile/mobile_skin_composition.dart';
 import 'package:cross_amp/ui/mobile/mobile_skin_focus.dart';
 import 'package:cross_amp/services/player_controller.dart';
@@ -175,6 +175,9 @@ class MobileNavigationSession extends RetryVisualizationSession {
   menus.Menu buildMenu() => menus.Menu(items: [
         menus.MenuItem(
             label: 'Open media from menu', onClick: (_) => openSourceMenu()),
+        menus.MenuItem(
+            label: 'About CrossAmp · licenses & privacy',
+            onClick: (_) => onAbout?.call()),
       ]);
 }
 
@@ -798,10 +801,11 @@ void main() {
         await tester.tapAt(skinPoint(
             tester, find.byType(ClassicMainPanel).last, const Offset(10, 7)));
         await routeFrame(tester);
-        await tester.tap(find.text('Phone proof details'));
+        expect(find.text('Phone proof details'), findsNothing);
+        await tester.tap(find.text('About CrossAmp · licenses & privacy'));
         await routeFrame(tester);
         await routeFrame(tester);
-        expect(find.byType(MobilePhoneProofDetails), findsOneWidget);
+        expect(find.byType(CrossAmpAboutPage), findsOneWidget);
         await tester.binding.handlePopRoute();
         await routeFrame(tester);
         expect(find.byType(MobileFullscreenPlayerPage), findsOneWidget);

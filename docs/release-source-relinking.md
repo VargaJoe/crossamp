@@ -1,0 +1,92 @@
+# Corresponding source and library replacement
+
+Distribution must offer the exact source and notices required by its components.
+An upstream homepage, binary hash or successful playback test is not a complete
+source/relinking proof. The release audit records evidence and open blockers;
+publication is a separate maintainer decision.
+
+## projectM source materials
+
+The library is projectM 4.1.8, upstream commit
+`4967dc003e5206d7df3ff447287f7609c47d2343`, with the versioned CrossAmp strict shader
+patch. `tests/setup_visualization_backend.py` pins source archives and verifies the
+original/derived file hashes before building. The patch and provenance JSON live
+under `tests/patches/`.
+
+The Windows recipe installs a source bundle under
+`build/projectm-4.1.8/install/share/source/projectM/`, preserving its required layout,
+archives, scripts, patch and notices. The Windows install step copies it to
+`data/projectM-source/`. Include the complete current bundle and notices in the
+release distribution or provide equivalent clearly linked source access. Build
+from a fresh staging directory to avoid retaining older projectM materials.
+
+Android uses the same modified projectM source with the GLES configuration in
+`tests/setup_android_visualization_backend.py`. The NDK version, API, ABI, page
+alignment and library hash are recorded in its build receipt. The ignored Android
+install tree contains an archive and patch but is not itself a complete standalone
+application rebuild/relink package. The APK does not embed the source archives.
+Provide an exact companion source bundle containing the Android recipes and all
+application material needed for the chosen replacement/relinking route.
+
+In the extracted companion root, prepare the strict baseline in this order:
+
+```powershell
+.\tests\setup-visualization-backend.ps1
+.\tests\setup-android-visualization-backend.ps1
+```
+
+The Android recipe imports the Windows source-verification module and requires
+its prepared, derived source tree. Qualification helpers intentionally reject
+edited sources. For a user modification, retain a separate prepared baseline,
+copy its source/build configuration, apply the change there and invoke CMake with
+the same documented NDK/API/GLES/16KiB options. Replace the resulting shared
+library using `tools/replace_android_projectm.py`, then align/sign with the user's
+own key. This baseline/order and supplied material do not establish the still-open
+modified-library runtime acceptance gate.
+
+## Replacement acceptance
+
+For Windows, the application and helper load shared `projectM-4.dll` and
+`glew32.dll`. A licence notice saying that these are replaceable is insufficient:
+demonstrate that a user-modified, interface-compatible projectM build can replace
+the distributed DLL and render actual decoded PCM. Preserve modification and
+reverse-engineering rights needed to debug those changes.
+
+For Android, projectM is a shared library inside the APK. A documented acceptance
+procedure must cover rebuilding the modified library, replacing the correct ABI
+entry, packaging with valid alignment, signing with a user-owned key, installing
+the resulting application and rendering a preset. A user-signed application may
+require removing the original application first because of Android signature
+rules; warn that this can remove app-private saved state. Never supply a production
+private signing key as a relinking artifact.
+
+The runtime must support an interface-compatible modified library rather than
+rejecting it solely for a changed VCS identity. Build qualification may retain
+strict source/receipt pins; the user modification route must be explicit and
+tested. Record the actual replacement identity in evidence.
+
+LGPL3 section 4 permits either a suitable shared-library mechanism or provision of
+the minimal corresponding library source and corresponding application code in a
+form suitable for recombination/relinking. Installation information is required
+when the applicable GPLv3 section 6 conditions require it. Publishing MIT
+application source helps but does not prove that its toolchain, dependency and
+installation route is complete. [LGPL3](https://www.gnu.org/licenses/lgpl-3.0.en.html),
+[GPLv3](https://www.gnu.org/licenses/gpl-3.0.html).
+
+## FFmpeg and MPL source
+
+The Windows FFmpeg executable's exact complete corresponding-source route remains
+a release blocker. Include the actual FFmpeg revision, external library revisions,
+their source and required notices, patches and reproducible build instructions, or
+verify an equivalent source-hosting route permitted by GPLv3. A source link for
+FFmpeg alone does not resolve the statically linked dependencies.
+
+For MPL Symphonia crates, `tools/release_inventory.py` collects checksum-verified
+cached `.crate` source archives when available. Include these archives, the MPL
+source-availability notice and exact versions/checksums with the release source
+materials. Missing archives are recorded explicitly; the generator downloads none.
+
+The generated `source/materials/` directory has a flat evidence-oriented layout.
+It is not advertised as directly executable. The maintainer must assemble and test
+the final standalone source/relinking bundle and preserve access while required.
+See [release licences](release-licenses.md).

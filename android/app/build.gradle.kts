@@ -5,8 +5,16 @@ plugins {
     id("dev.flutter.flutter-gradle-plugin")
 }
 
+// Signing secrets are supplied by the private host signing script, never Git.
+val releaseStore = providers.environmentVariable("CROSSAMP_RELEASE_KEYSTORE").orNull
+val releaseAlias = providers.environmentVariable("CROSSAMP_RELEASE_KEY_ALIAS").orNull
+val releaseStorePassword = providers.environmentVariable("CROSSAMP_RELEASE_STORE_PASSWORD").orNull
+val releaseKeyPassword = providers.environmentVariable("CROSSAMP_RELEASE_KEY_PASSWORD").orNull
+val releaseSecretsPresent = listOf(releaseStore, releaseAlias, releaseStorePassword, releaseKeyPassword)
+    .all { !it.isNullOrBlank() }
+
 android {
-    namespace = "com.example.cross_amp"
+    namespace = "app.crossamp.player"
     compileSdk = flutter.compileSdkVersion
     ndkVersion = "27.0.12077973"
 
@@ -20,8 +28,7 @@ android {
     }
 
     defaultConfig {
-        // TODO: Specify your own unique Application ID (https://developer.android.com/studio/build/application-id.html).
-        applicationId = "com.example.cross_amp"
+        applicationId = "app.crossamp.player"
         // You can update the following values to match your application needs.
         // For more information, see: https://flutter.dev/to/review-gradle-config.
         minSdk = 29
@@ -36,17 +43,36 @@ android {
         }
     }
 
+    signingConfigs {
+        create("production") {
+            if (releaseSecretsPresent) {
+                storeFile = file(releaseStore!!)
+                keyAlias = releaseAlias
+                storePassword = releaseStorePassword
+                keyPassword = releaseKeyPassword
+            }
+        }
+    }
     buildTypes {
         release {
-            // TODO: Add your own signing config for the release build.
-            // Signing with the debug keys for now, so `flutter run --release` works.
-            signingConfig = signingConfigs.getByName("debug")
+            signingConfig = signingConfigs.getByName("production")
         }
     }
     externalNativeBuild {
         cmake {
             path = file("src/main/cpp/CMakeLists.txt")
             version = "3.22.1"
+        }
+    }
+}
+
+// Fail before packaging. Unit tests/debug builds do not require production keys.
+gradle.taskGraph.whenReady {
+    if (allTasks.any { it.project == project &&
+            (it.name == "assembleRelease" || it.name == "bundleRelease" ||
+             it.name == "packageRelease" || it.name == "validateSigningRelease") }) {
+        check(releaseSecretsPresent && file(releaseStore!!).isFile) {
+            "Production signing is required. Run tools/build-android-release.ps1; debug signing is never a release fallback."
         }
     }
 }

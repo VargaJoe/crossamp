@@ -1,5 +1,17 @@
 # Android original asset proof — Motorola handoff
 
+## First distribution follow-up — 2026-10-11
+
+CrossAmp0.1.0-rc.1 uses the approved Signal gate brand and production identity
+`app.crossamp.player`; Android remote rows remain preserved but are explicitly
+unavailable, and local traversal skips them. Ordinary release signing has no
+debug-key fallback. These changes are **local release preparation**, not a repeat
+of the historical Motorola proof below. The development install must be retained;
+new identity/SAF data migration and first production-key update remain real-device
+gates. Long-playback work remains deferred. See [release gates, exact artifacts
+and retest commands](release-readiness.md).
+
+
 The product is a Winamp clone: the same unchanged original skins and MilkDrop
 presets must work across Windows and Android. This slice implements the Android
 path with bounded physical evidence on a **Motorola moto g72, Android 13/API 33**.

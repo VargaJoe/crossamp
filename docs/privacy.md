@@ -1,0 +1,60 @@
+# Privacy and local data
+
+CrossAmp plays local files and user-selected HTTP/HTTPS media sources. The current
+application does not implement an account service or a hosted music library. Its
+playback and projectM visualizations run locally. No telemetry or analytics service
+is configured in the current application code.
+
+## Data kept on the device
+
+Saved state includes the queue, selected source references, player preferences,
+equalizer settings and visualization choices. Imported skins, presets and textures
+are read or copied into application-managed local storage. Local paths, Android
+document-provider references and saved stream URLs can identify personal content;
+treat exported playlists, state files and diagnostic logs accordingly. A stream
+URL's query parameters may contain access tokens even when it has no username or
+password field.
+
+Android file selection uses the system document picker and grants access to the
+selected document/provider. The application does not require broad access to every
+file on the phone for that workflow. Playback notifications and foreground-service
+permissions support ongoing audio playback; internet permission supports streams.
+Operating-system backup, document-provider synchronization and other platform
+services are governed by their own settings. A local application does not imply
+that those services are disabled.
+
+The visible System Logs are bounded local diagnostics. Filesystem names, URLs,
+preset names and error details can still be personal. Review diagnostics before
+sharing them with maintainers or placing them in issue reports.
+
+## Network activity
+
+When a remote source is played, the selected server receives network requests and
+can observe the client's network address and request details. HLS playback can
+also request playlists, media segments and keys from hosts referenced by the
+playlist. Redirects can reach another host. On Windows, CrossAmp's validated
+transport and FFmpeg decoder communicate through a tokenized loopback route on the same device;
+this route does not replace the upstream provider's privacy policy.
+
+HTTP sources may use cleartext transport. HTTPS protects transport to the provider,
+but does not hide the request from that provider. User-supplied sources and linked
+web pages have their own privacy practices.
+
+The licence inventory reads local dependency/build metadata and cached notices.
+It performs no downloads. Generated public artifacts must contain source URLs and
+repository-relative paths, never personal cache roots, imported music libraries,
+stream secrets, signing keys or user state.
+
+## Removal and sharing
+
+Removing an item from a queue does not delete its original media file. Removing
+application-managed imports or clearing app data can remove local copies and saved
+preferences. Uninstalling a user-signed Android relinking build can erase app-private
+state; preserve wanted playlists/imports before replacement testing.
+
+Release packages must be staged from declared application/build assets. Exclude
+developer sample directories, local user imports, state, logs and signing material.
+This document describes the current implementation; revisit it when adding
+telemetry, cloud synchronization, accounts or new providers. See
+[release licences](release-licenses.md) and
+[source/relinking](release-source-relinking.md).
