@@ -23,6 +23,11 @@ serves only generated `website/dist/`, rejects hidden/traversal/symlink paths,
 and sends a local-only content security policy. Stop the owned server with Ctrl+C.
 `dist/` is generated and ignored; the build replaces only that exact directory.
 It copies the original repository MIT license without changing VargaJoe attribution.
+The home gallery uses the approved, unaltered native Windows texture render.
+Only `media/texture.png` and its `media/rights.json` provenance are copied;
+`website/media/README.md` records lossless pixel identity and source/PNG hashes.
+Unlisted screenshots and gray fallback captures are excluded. The image is one
+verified frame from original CrossAmp MIT content, not universal compatibility.
 `verify.mjs` checks bilingual text coverage, generated local links, original
 license equality, unsafe manifest rejection and the preview HTTP boundary. Its
 separate loopback preview process is always stopped; it is not browser visual QA.

@@ -11,6 +11,9 @@ const english = {
   featureLocalTitle:'Your own music library', featureLocalCopy:'MP3, FLAC, WAV and OGG Vorbis. A playlist, ten-band EQ and selectable transitions between tracks.', featureLocalTag:'LOCAL FILES',
   featureSkinTitle:'Classic skins, personal character', featureSkinCopy:'Import original .wsz skins. Separate windows are part of the Windows interface; support is limited to verified samples.',
   featureVisualTitle:'Music takes shape', featureVisualCopy:'projectM visualizations with .milk presets and separate textures. Compatibility depends on the preset, device and graphics environment.',
+  runtimeEyebrow:'From the player', runtimeTitle:'Music visualizations, rendered for real.', runtimeIntro:'An original CrossAmp MIT-licensed preset and texture, rendered on Windows. The image is shown without alteration.',
+  runtimeImageAlt:'Purple and green lattice from the original CrossAmp texture lattice preset rendered on Windows. Open full-size image.',
+  runtimeCaption:'Fresh Windows native integration capture during playback of normally decoded audio. Original CrossAmp preset and crossamp_grid.png texture. One frame; no compatibility guarantee for every preset or device.', runtimeRights:'Image source & MIT license ↗',
   downloadsEyebrow:'Release preparation', downloadsTitle:'Choose your platform.',
   downloadsIntro:'Candidate files become downloadable only with a verified package, size and SHA-256 checksum. An available file does not imply universal device compatibility.',
   manifestLoading:'Checking the release manifest…', artifactPending:'Awaiting verification', downloadUnavailable:'Download not available yet',
@@ -70,6 +73,7 @@ const english = {
 
 const defaultText = new Map([...document.querySelectorAll('[data-i18n]')].map(el => [el.dataset.i18n, el.textContent]));
 const defaultAria = new Map([...document.querySelectorAll('[data-i18n-aria]')].map(el => [el.dataset.i18nAria, el.getAttribute('aria-label')]));
+const defaultAlt = new Map([...document.querySelectorAll('[data-i18n-alt]')].map(el => [el.dataset.i18nAlt, el.getAttribute('alt')]));
 let language = new URLSearchParams(location.search).get('lang') === 'en' ? 'en' : 'hu';
 let releaseState = { state: 'loading', manifest: null, artifacts: new Map(), supplements: new Map() };
 
@@ -123,6 +127,10 @@ function setLanguage(next, updateUrl = true) {
   for (const el of document.querySelectorAll('[data-i18n-aria]')) {
     const key = el.dataset.i18nAria;
     el.setAttribute('aria-label', next === 'en' ? (english[key] ?? defaultAria.get(key)) : defaultAria.get(key));
+  }
+  for (const el of document.querySelectorAll('[data-i18n-alt]')) {
+    const key = el.dataset.i18nAlt;
+    el.setAttribute('alt', next === 'en' ? (english[key] ?? defaultAlt.get(key)) : defaultAlt.get(key));
   }
   for (const button of document.querySelectorAll('[data-language]')) button.setAttribute('aria-pressed', String(button.dataset.language === next));
   for (const link of document.querySelectorAll('[data-preserve-language]')) {

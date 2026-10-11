@@ -1,0 +1,24 @@
+{
+  "schemaVersion": 1,
+  "origin": "Fresh Windows native integration render with normally decoded PCM, 2026-10-11.",
+  "scope": "One original CrossAmp MIT preset and its original CrossAmp MIT texture. No imported community content.",
+  "limitations": "Individual captured frames; no universal preset, device or release qualification claim.",
+  "licenseNotice": "See ../LICENSE.txt in the generated website for the complete repository MIT license.",
+  "images": [
+    {
+      "file": "texture.png",
+      "preset": "CrossAmp - texture lattice.milk",
+      "texture": "crossamp_grid.png",
+      "copyright": "Copyright (c) 2026 VargaJoe",
+      "license": "MIT",
+      "source": "build/community-validation/texture.bmp",
+      "sourceModifiedUtc": "2026-10-11T19:36:54.051327+00:00",
+      "sourceBmpSha256": "572a5a30547e1b01f1d1bd87ae9dead9dbf14fcf4925201a489ebdc2e039ecf8",
+      "pngSha256": "017c21f7636c12eb3f3f72d5c77db57c59e3fb2fb7dc6bdce3705f91c59c0c74",
+      "rgbPixelSha256": "efc9fd24860731e8fa485cfc055023a43f50d8a5d76b11ad393f991bb4e740ce",
+      "width": 768,
+      "height": 542,
+      "conversion": "Lossless BMP to PNG; decoded RGB pixels unchanged."
+    }
+  ]
+}

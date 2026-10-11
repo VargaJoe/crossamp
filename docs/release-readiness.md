@@ -119,8 +119,12 @@ Start-menu shortcuts and HKCU uninstall registration. Uninstall removes explicit
 shipped paths and empty directories, retaining saved application data/imports and
 unrelated files. Existing legacy `%APPDATA%/com.example/cross_amp` state remains
 the support root when the new root has no `player.json`; this avoids breaking
-absolute managed-import paths. The portable ZIP still uses the user's app-support
-storage; it is a complete portable binary package, not a promise of self-contained
+absolute managed-import paths. The portable ZIP defaults to the user's app-support
+storage. Windows may select a separate profile using
+`cross_amp.exe "--data-dir=C:\absolute\CrossAmp-profile"`; invalid or duplicate
+options fail startup without falling back to existing user data. The installer
+trial uses this explicit profile and verifies an actual app-generated save.
+The ZIP is a complete portable binary package, not a promise of self-contained
 preferences. Close CrossAmp before reinstall/update.
 
 ```powershell

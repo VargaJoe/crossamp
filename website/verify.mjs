@@ -23,7 +23,7 @@ for (const page of pages) {
   assert.match(html, /data-language="en"/);
   const ids = [...html.matchAll(/\bid="([^"]+)"/g)].map(match => match[1]);
   assert.equal(new Set(ids).size, ids.length, `Duplicate IDs in ${page}`);
-  for (const match of html.matchAll(/data-i18n(?:-aria)?="([^"]+)"/g)) {
+  for (const match of html.matchAll(/data-i18n(?:-aria|-alt)?="([^"]+)"/g)) {
     assert.equal(typeof english[match[1]], 'string', `Missing EN text: ${page} / ${match[1]}`);
     assert.ok(english[match[1]].trim());
     translationCount++;
@@ -43,6 +43,28 @@ for (const page of pages) {
   }
 }
 assert.equal(await fs.readFile(path.join(dist, 'LICENSE.txt'), 'utf8'), await fs.readFile(path.join(root, '..', 'LICENSE'), 'utf8'));
+const mediaNames = ['rights.json', 'texture.png'];
+assert.deepEqual((await fs.readdir(path.join(dist, 'media'))).sort(), mediaNames);
+const rights = JSON.parse(await fs.readFile(path.join(dist, 'media', 'rights.json'), 'utf8'));
+assert.equal(rights.schemaVersion, 1);
+assert.equal(rights.images.length, 1);
+const imageRights = rights.images[0];
+assert.equal(imageRights.file, 'texture.png');
+assert.equal(imageRights.preset, 'CrossAmp - texture lattice.milk');
+assert.equal(imageRights.texture, 'crossamp_grid.png');
+assert.equal(imageRights.license, 'MIT');
+assert.equal(imageRights.copyright, 'Copyright (c) 2026 VargaJoe');
+const runtimeImage = await fs.readFile(path.join(dist, 'media', imageRights.file));
+assert.equal(runtimeImage.subarray(0, 8).toString('hex'), '89504e470d0a1a0a');
+assert.equal(runtimeImage.readUInt32BE(16), imageRights.width);
+assert.equal(runtimeImage.readUInt32BE(20), imageRights.height);
+assert.equal(createHash('sha256').update(runtimeImage).digest('hex'), imageRights.pngSha256);
+assert.equal(await fs.readFile(path.join(dist, 'media', 'rights.json'), 'utf8'), await fs.readFile(path.join(root, 'media', 'rights.json'), 'utf8'));
+assert.doesNotMatch(JSON.stringify(rights), /(?:[A-Za-z]:[\\/]|\\\\[^\\\s]+\\|\/(?:Users|home|private)\/|Authorization\s*:|Bearer\s+)/i);
+const galleryHtml = await fs.readFile(path.join(dist, 'index.html'), 'utf8');
+assert.match(galleryHtml, /aria-labelledby="runtime-title"/);
+assert.match(galleryHtml, /src="media\/texture.png"[^>]*width="768"[^>]*height="542"[^>]*data-i18n-alt="runtimeImageAlt"/);
+assert.doesNotMatch(galleryHtml, /media\/(?:tone|external|imported)[^"\s]*/);
 
 // In-memory examples test the boundary contract; no sample download is created.
 const base = {schemaVersion:1, version:'0.1.0-rc.1', channel:'release-candidate', qualification:'partial', generatedAt:'2026-10-11T00:00:00Z', artifacts:[]};
@@ -120,6 +142,11 @@ try {
   for (const file of ['build.mjs','release-contract.mjs','index.html','privacy.html','legal.html','brand-concepts.html','styles.css','site.js']) {
     await fs.copyFile(path.join(root,file), path.join(replica,file));
   }
+  const replicaMedia = path.join(replica, 'media');
+  await fs.mkdir(replicaMedia);
+  for (const file of mediaNames) await fs.copyFile(path.join(root, 'media', file), path.join(replicaMedia, file));
+  await fs.writeFile(path.join(replicaMedia, 'unlisted-screen.png'), 'Unapproved image fixture; must not be copied');
+  await fs.writeFile(path.join(replicaMedia, 'README.md'), 'Source documentation; must not be copied');
   const brand = path.join(temporary,'assets','branding');
   await fs.mkdir(brand, {recursive:true});
   for (const file of ['crossamp-mark.svg','crossamp-mark.png','crossamp-mark-mono.svg','crossamp-app-icon.svg','crossamp-app-icon.png','favicon.ico','apple-touch-icon.png','crossamp-social.svg','crossamp-social.png','brand-guide.md','rights-registry.md']) await fs.copyFile(path.join(root,'..','assets','branding',file),path.join(brand,file));
@@ -148,6 +175,7 @@ try {
   await fs.writeFile(path.join(replica,'public','sample-output.txt'),'Must not be copied');
   const built = await runBuild();
   assert.equal(built.code,0,built.errors);
+  assert.deepEqual((await fs.readdir(path.join(replica, 'dist', 'media'))).sort(), mediaNames);
   const served = JSON.parse(await fs.readFile(path.join(replica,'dist','release-manifest.json'),'utf8'));
   assert.equal(served.supplements.length,3);
   assert.equal(served.publication,'local-only');
@@ -155,12 +183,19 @@ try {
   for (const entry of entries) await fs.access(path.join(replica,'dist',entry.file));
   await assert.rejects(fs.access(path.join(replica,'dist','downloads','unlisted-sample.zip')),{code:'ENOENT'});
   await assert.rejects(fs.access(path.join(replica,'dist','sample-output.txt')),{code:'ENOENT'});
+  const originalSupplementHash = fixture.supplements[0].sha256;
   fixture.supplements[0].sha256 = '0'.repeat(64);
   await fs.writeFile(manifestFile,JSON.stringify(fixture));
   const rejected = await runBuild();
   assert.notEqual(rejected.code,0);
   assert.match(rejected.errors,/Artifact hash mismatch/);
-  console.log(JSON.stringify({isolatedPackageFixture:'passed',advertisedPrimaryAndSupplementFiles:4,unlistedSampleFilesExcluded:true,privateReceiptFieldsStripped:true,tamperedSupplementHashRejected:true},null,2));
+  fixture.supplements[0].sha256 = originalSupplementHash;
+  await fs.writeFile(manifestFile,JSON.stringify(fixture));
+  await fs.appendFile(path.join(replicaMedia, 'texture.png'), 'tampered-image-fixture');
+  const rejectedImage = await runBuild();
+  assert.notEqual(rejectedImage.code,0);
+  assert.match(rejectedImage.errors,/Runtime image provenance\/hash mismatch/);
+  console.log(JSON.stringify({isolatedPackageFixture:'passed',advertisedPrimaryAndSupplementFiles:4,unlistedSampleFilesExcluded:true,privateReceiptFieldsStripped:true,tamperedSupplementHashRejected:true,runtimeImageRightsAndDimensions:'passed',unlistedImagesExcluded:true,tamperedRuntimeImageRejected:true},null,2));
 } finally {
   if (path.dirname(temporary) !== root || !path.basename(temporary).startsWith('.verify-')) throw new Error('Unsafe verification cleanup path');
   await fs.rm(temporary,{recursive:true,force:true});

@@ -65,6 +65,22 @@ rejecting it solely for a changed VCS identity. Build qualification may retain
 strict source/receipt pins; the user modification route must be explicit and
 tested. Record the actual replacement identity in evidence.
 
+The local Windows isolated proof has now passed with a separately built modified
+projectM DLL (37-second default instead of 30, revision suffix
+`+user-default-duration-37-v1`). Its SHA256 is
+`a3fc1862668b5cfa693eacf161c409f2757d8fa3eb3fb65a9c8ea67c6c30d93d`.
+The unchanged helper consumed 91,584 actual FFmpeg-decoded WAV PCM frames, rendered
+159 frames with 10 distinct framebuffer hashes, and exited cleanly. API probes
+observed both defaults and the compatible 42-second setter/getter. Original
+source/archive/patch/DLL hashes stayed unchanged. Repeatable recipes are included
+under `tests/user-projectm-replacement/`; their README identifies required inputs.
+These counts describe the recorded run, rather than fixed repeat-run thresholds.
+
+This is an isolated renderer/library test. Normal Flutter app playback, Rust
+post-EQ audio, portable/installer replacement, Android replacement and a full
+fresh extracted-source rebuild are still separate acceptance gates. The proof
+does not establish complete corresponding source or public-release qualification.
+
 LGPL3 section 4 permits either a suitable shared-library mechanism or provision of
 the minimal corresponding library source and corresponding application code in a
 form suitable for recombination/relinking. Installation information is required

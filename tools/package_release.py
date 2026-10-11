@@ -96,9 +96,12 @@ def source_companion(artifacts, audit, ver):
                 'tools/replace_android_projectm.py', 'docs/release-source-relinking.md', 'docs/release-licenses.md',
                 'android/app/src/main/cpp/android_visualization.cpp', 'android/app/src/main/cpp/CMakeLists.txt',
                 'android/app/src/main/cpp/community_pcm.h',
-                'windows/runner/visualization_renderer.cpp', 'windows/runner/visualization_ipc.h', 'LICENSE']
+                'windows/runner/visualization_renderer.cpp', 'windows/runner/visualization_ipc.h',
+                'native/audio_engine/tests/fixtures/tone.wav',
+                'assets/visualizations/presets/CrossAmp - audio chroma.milk', 'LICENSE']
     for name in selected:
         copy_file(ROOT / name, companion / name)
+    copy_tree(ROOT / 'tests/user-projectm-replacement', companion / 'tests/user-projectm-replacement')
     copy_tree(ROOT / 'assets/visualizations/licenses', companion / 'assets/visualizations/licenses')
     copy_file(ROOT / 'assets/visualizations/NOTICE.md', companion / 'assets/visualizations/NOTICE.md')
     copy_tree(audit / 'source', companion / 'source')

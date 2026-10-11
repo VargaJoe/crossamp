@@ -28,7 +28,9 @@ try {
     $env:LOCALAPPDATA = Join-Path $run 'local'
     $env:PATH = "$env:SystemRoot\System32;$env:SystemRoot"
     foreach ($name in @('CROSSAMP_TEST_SUPPORT','CROSSAMP_SMOKE_OUTPUT','CROSSAMP_STATE_DIR','CROSSAMP_CA_FILE')) { Remove-Item -LiteralPath "Env:$name" -ErrorAction SilentlyContinue }
-    $support = Join-Path $env:APPDATA 'CrossAmp/CrossAmp'
+    # SHGetKnownFolderPath ignores environment APPDATA; the explicit ordinary
+    # production profile is the isolation contract, not those env overrides.
+    $support = Join-Path $run 'profile'
     New-Item -ItemType Directory -Force -Path $support | Out-Null
     # State is test-owned; no real playlists/media are copied into this run.
     $state = Join-Path $support 'player.json'
@@ -39,6 +41,10 @@ try {
         ConvertTo-Json -Depth 6 | Set-Content -LiteralPath $state -Encoding UTF8
     function Assert-TestState {
         $restored = Get-Content -LiteralPath $state -Raw | ConvertFrom-Json
+        if (-not $restored.PSObject.Properties['eqPresets'] -or
+            -not $restored.PSObject.Properties['scale']) {
+            throw 'Ordinary app did not save the explicitly selected test profile.'
+        }
         if (@($restored.tracks).Count -ne 1 -or $restored.tracks[0].queueId -ne 'package-trial-tone' -or
             $restored.tracks[0].path -ne $media -or $restored.currentIndex -ne 0 -or
             [Math]::Abs($restored.volume - 0.42) -gt 0.0001 -or -not $restored.eqEnabled -or
@@ -54,7 +60,7 @@ try {
             if ($upgrade.ExitCode -ne 0) { throw 'Same-version reinstall failed.' }
             if (-not (Test-Path -LiteralPath $state)) { throw 'Reinstall lost saved app data.' }
         }
-        $app = Start-Process -FilePath (Join-Path $install 'cross_amp.exe') -WorkingDirectory $install -PassThru -WindowStyle Hidden
+        $app = Start-Process -FilePath (Join-Path $install 'cross_amp.exe') -ArgumentList ('"--data-dir=' + $support + '"') -WorkingDirectory $install -PassThru -WindowStyle Hidden
         Start-Sleep -Seconds 5
         $app.Refresh()
         if ($app.HasExited) { throw 'Ordinary packaged app exited during startup.' }

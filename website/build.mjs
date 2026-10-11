@@ -13,6 +13,8 @@ const brandRoot = path.join(root, '..', 'assets', 'branding');
 const brandFiles = ['crossamp-mark.svg','crossamp-mark.png','crossamp-mark-mono.svg','crossamp-app-icon.svg','crossamp-app-icon.png','favicon.ico','apple-touch-icon.png','crossamp-social.svg','crossamp-social.png','brand-guide.md','rights-registry.md'];
 const conceptRoot = path.join(brandRoot, 'concepts');
 const conceptFiles = ['crossflow.svg','dual-orbit.svg','signal-gate.svg'];
+const mediaRoot = path.join(root, 'media');
+const mediaFiles = ['texture.png', 'rights.json'];
 async function regularFile(file) {
   const stat = await fs.lstat(file);
   if (!stat.isFile() || stat.isSymbolicLink()) throw new Error(`Nonregular input file: ${path.basename(file)}`);
@@ -61,6 +63,14 @@ await regularDirectory(brandRoot);
 for (const file of brandFiles) await regularFile(path.join(brandRoot, file));
 await regularDirectory(conceptRoot);
 for (const file of conceptFiles) await regularFile(path.join(conceptRoot, file));
+await regularDirectory(mediaRoot);
+for (const file of mediaFiles) await regularFile(path.join(mediaRoot, file));
+const mediaRights = JSON.parse(await fs.readFile(path.join(mediaRoot, 'rights.json'), 'utf8'));
+if (mediaRights.schemaVersion !== 1 || mediaRights.images?.length !== 1 ||
+    mediaRights.images[0].file !== 'texture.png' || mediaRights.images[0].license !== 'MIT' ||
+    await digest(path.join(mediaRoot, 'texture.png')) !== mediaRights.images[0].pngSha256) {
+  throw new Error('Runtime image provenance/hash mismatch');
+}
 await regularFile(path.join(root, '..', 'LICENSE'));
 if (path.dirname(dist) !== root || path.basename(dist) !== 'dist') throw new Error('Unsafe generated-output path');
 try {
@@ -82,6 +92,8 @@ await fs.mkdir(path.join(dist, 'brand'), {recursive:true});
 for (const file of brandFiles) await fs.copyFile(path.join(brandRoot, file), path.join(dist, 'brand', file));
 await fs.mkdir(path.join(dist, 'brand', 'concepts'), {recursive:true});
 for (const file of conceptFiles) await fs.copyFile(path.join(conceptRoot, file), path.join(dist, 'brand', 'concepts', file));
+await fs.mkdir(path.join(dist, 'media'), {recursive:true});
+for (const file of mediaFiles) await fs.copyFile(path.join(mediaRoot, file), path.join(dist, 'media', file));
 const license = await fs.readFile(path.join(root, '..', 'LICENSE'), 'utf8');
 const escape = value => value.replaceAll('&', '&amp;').replaceAll('<', '&lt;').replaceAll('>', '&gt;');
 const legalPath = path.join(dist, 'legal.html');
