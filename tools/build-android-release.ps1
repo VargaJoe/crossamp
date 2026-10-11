@@ -18,6 +18,17 @@ $env:CROSSAMP_RELEASE_STORE_PASSWORD = $signer.GetNetworkCredential().Password
 $env:CROSSAMP_RELEASE_KEY_PASSWORD = $env:CROSSAMP_RELEASE_STORE_PASSWORD
 Push-Location $repo
 try {
+    # Flutter 3.32 --no-pub can retain a dev-only integration_test registrant.
+    # Regenerate release configuration with the supported upstream workaround;
+    # pub get keeps the existing lock, and any changed lock aborts this build.
+    # https://github.com/flutter/flutter/issues/169336
+    flutter build apk --release --config-only --target-platform android-arm64 --build-number $BuildNumber
+    if ($LASTEXITCODE -ne 0) { throw 'Production Android configuration generation failed.' }
+    if (git diff --name-only -- pubspec.lock native/Cargo.lock) { throw 'Dependency lock changed; review it before a release build.' }
+    $registrant = Join-Path $repo 'android/app/src/main/java/io/flutter/plugins/GeneratedPluginRegistrant.java'
+    if ((Get-Content -LiteralPath $registrant -Raw) -match 'IntegrationTestPlugin') {
+        throw 'Dev-only integration_test registration remains in the production configuration.'
+    }
     flutter build apk --release --no-pub --target-platform android-arm64 --build-number $BuildNumber
     if ($LASTEXITCODE -ne 0) { throw 'Production ARM64 APK build failed.' }
     $certificate = Join-Path $repo 'build/release-readiness/android-release-cert.der'
