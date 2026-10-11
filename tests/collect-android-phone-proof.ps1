@@ -50,7 +50,8 @@ function Read-Adb([string[]]$Arguments) {
 function Assert-AppForeground {
     # Inspect only window/activity state. Never save a hierarchy or screenshot
     # when the picker, another app, the lock screen or a system dialog has focus.
-    $windows = Read-Adb @('shell', 'dumpsys', 'window', 'windows')
+    # Some Android 13 builds omit mCurrentFocus from the 'windows' subsection.
+    $windows = Read-Adb @('shell', 'dumpsys', 'window')
     $activities = Read-Adb @('shell', 'dumpsys', 'activity', 'activities')
     $packagePattern = [regex]::Escape($PackageName)
     $focused = @($windows -split "`n" | Where-Object { $_ -match '^\s*mCurrentFocus=' })
