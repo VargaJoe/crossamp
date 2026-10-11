@@ -47,29 +47,97 @@ class AndroidRuntime {
   }
 }
 
-/// Focus is granted before any user-driven command can start native audio.
-class AndroidAudioBackend extends NativeAudioBackend {
+/// The native owner and platform focus must agree before a start is published.
+class AndroidAudioBackend implements AudioBackend, BalanceAudioBackend {
+  AndroidAudioBackend(
+      {NativeAudioBackend? nativeBackend,
+      MethodChannel channel = AndroidRuntime.channel})
+      : _native = nativeBackend ?? NativeAudioBackend(),
+        _channel = channel;
+
+  // Injecting the transport lets regressions exercise this same start/cleanup
+  // path without opening a test machine's real audio device.
+  final NativeAudioBackend _native;
+  final MethodChannel _channel;
+
+  Future<Playback> _finish(int permit, Playback actual) async {
+    final accepted = await _channel.invokeMethod<bool>('finishPlayback', {
+          'permit': permit,
+          'playback': actual.toJson(),
+        }) ??
+        false;
+    if (accepted) return actual;
+    // Focus/noisy loss can pause before a pending native start reaches Play.
+    // Pause again after that start has completed, then return the owner state.
+    final paused = await _native.pause();
+    await _channel.invokeMethod<void>('playback', paused.toJson());
+    return paused;
+  }
+
   Future<Playback> _withFocus(Future<Playback> Function() action) async {
-    await AndroidRuntime.channel.invokeMethod<void>('preparePlayback');
+    final permit = await _channel.invokeMethod<int>('preparePlayback');
+    if (permit == null) {
+      throw PlatformException(
+          code: 'audio_focus', message: 'Android did not grant audio focus');
+    }
     try {
-      final result = await action();
-      if (result.status != 'playing') {
-        await AndroidRuntime.update(result);
+      return await _finish(permit, await action());
+    } catch (error, stack) {
+      try {
+        Playback actual;
+        try {
+          actual = await _native.snapshot();
+        } catch (_) {
+          // An unreadable snapshot is not evidence that playback stopped.
+          actual = await _native.pause();
+        }
+        await _finish(permit, actual);
+      } catch (_) {
+        // If the owner cannot confirm pause either, keep its focus/foreground
+        // permit until a successful idle command or another start settles it.
       }
-      return result;
-    } catch (_) {
-      await AndroidRuntime.channel.invokeMethod<void>('releaseFocus');
-      await AndroidRuntime.update(const Playback());
-      rethrow;
+      Error.throwWithStackTrace(error, stack);
     }
   }
 
+  Future<Playback> _idle(Future<Playback> Function() action) async {
+    final actual = await action();
+    await _channel.invokeMethod<void>('cancelPlayback', actual.toJson());
+    return actual;
+  }
+
   @override
-  Future<Playback> play() => _withFocus(super.play);
+  Future<Playback> load(String path) => _native.load(path);
   @override
-  Future<Playback> next() => _withFocus(super.next);
+  Future<Playback> play() => _withFocus(_native.play);
   @override
-  Future<Playback> previous() => _withFocus(super.previous);
+  Future<Playback> next() => _withFocus(_native.next);
+  @override
+  Future<Playback> previous() => _withFocus(_native.previous);
+  @override
+  Future<Playback> pause() => _idle(_native.pause);
+  @override
+  Future<Playback> stop() => _idle(_native.stop);
+  @override
+  Future<Playback> seek(int ms) => _native.seek(ms);
+  @override
+  Future<Playback> volume(double value) => _native.volume(value);
+  @override
+  Future<Playback> balance(double value) => _native.balance(value);
+  @override
+  Future<Playback> snapshot() => _native.snapshot();
+  @override
+  Future<Playback> queue(List<String> paths, bool shuffle, bool repeat) =>
+      _native.queue(paths, shuffle, repeat);
+  @override
+  Future<Playback> equalizer(bool enabled, double preamp, List<double> bands) =>
+      _native.equalizer(enabled, preamp, bands);
+  @override
+  Future<Playback> transition(TransitionMode mode, int durationMs) =>
+      _native.transition(mode, durationMs);
+  @override
+  Future<List<TrackMetadataProbe>> probe(List<String> paths) =>
+      _native.probe(paths);
 }
 
 bool get androidHost => Platform.isAndroid;

@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:contextual_menu/contextual_menu.dart' as menus;
 import 'package:cross_amp/ui/mobile/mobile_player_menu.dart';
+import 'package:cross_amp/ui/mobile/mobile_phone_proof_details.dart';
 import 'package:cross_amp/ui/mobile/mobile_skin_composition.dart';
 import 'package:cross_amp/ui/mobile/mobile_skin_focus.dart';
 import 'package:cross_amp/services/player_controller.dart';
@@ -157,6 +158,24 @@ class RetryVisualizationSession extends PlayerSession {
     };
     notifyListeners();
   }
+}
+
+class MobileNavigationSession extends RetryVisualizationSession {
+  @override
+  Future<void> command(String op,
+      [Map<String, dynamic> args = const {}]) async {
+    if (op == 'sources') {
+      await openSourceMenu();
+    } else {
+      commands.add(op);
+    }
+  }
+
+  @override
+  menus.Menu buildMenu() => menus.Menu(items: [
+        menus.MenuItem(
+            label: 'Open media from menu', onClick: (_) => openSourceMenu()),
+      ]);
 }
 
 Future<void> viewport(WidgetTester tester, Size size) async {
@@ -714,6 +733,99 @@ void main() {
       expect(fixture.seek, const Duration(seconds: 71));
       expect(fixture.fullscreen,
           visualizationFullscreen ? [true, false] : isEmpty);
+      expect(tester.takeException(), isNull);
+      await tester.pumpWidget(const SizedBox());
+    });
+  }
+
+  for (final source in [false, true]) {
+    testWidgets(
+        'original skin ${source ? 'source' : 'menu'} shares fullscreen transition guard and opens child routes',
+        (tester) async {
+      final entered = Completer<void>();
+      final restored = Completer<void>();
+      var restoreRequested = false;
+      messenger.setMockMethodCallHandler(SystemChannels.platform, (call) async {
+        if (call.method == 'SystemChrome.setPreferredOrientations') {
+          if ((call.arguments as List).isNotEmpty) {
+            await entered.future;
+          } else {
+            restoreRequested = true;
+            await restored.future;
+          }
+        }
+        return null;
+      });
+      await viewport(tester, const Size(360, 800));
+      final session = MobileNavigationSession();
+      addTearDown(session.dispose);
+      await tester
+          .pumpWidget(MaterialApp(home: MainWindowPage(session: session)));
+      await tester.pump();
+      final point = source ? const Offset(147, 97) : const Offset(10, 7);
+      await tester.tap(find.byKey(const Key('mobile-focus-player')));
+      await tester.pump();
+      await tester
+          .tapAt(skinPoint(tester, find.byType(ClassicMainPanel), point));
+      await tester.pump();
+      expect(find.byType(MobilePlayerMenu), findsNothing);
+      expect(find.byType(SimpleDialog), findsNothing);
+
+      entered.complete();
+      await routeFrame(tester);
+      expect(find.byType(MobileFullscreenPlayerPage), findsOneWidget);
+      await tester
+          .tapAt(skinPoint(tester, find.byType(ClassicMainPanel).last, point));
+      await routeFrame(tester);
+      if (source) {
+        expect(find.byType(SimpleDialog), findsOneWidget);
+      } else {
+        expect(find.byType(MobilePlayerMenu), findsOneWidget);
+        // A selected async command must retain the shared lease when the menu
+        // hands off to a dialog after its reverse transition has completed.
+        await tester.tap(find.text('Open media from menu'));
+        await routeFrame(tester);
+        await routeFrame(tester);
+        expect(find.byType(MobilePlayerMenu), findsNothing);
+        expect(find.byType(SimpleDialog), findsOneWidget);
+      }
+      await tester.binding.handlePopRoute();
+      await routeFrame(tester);
+      expect(find.byType(MobileFullscreenPlayerPage), findsOneWidget);
+      expect(find.byType(SimpleDialog), findsNothing);
+
+      if (!source) {
+        await tester.tapAt(skinPoint(
+            tester, find.byType(ClassicMainPanel).last, const Offset(10, 7)));
+        await routeFrame(tester);
+        await tester.tap(find.text('Phone proof details'));
+        await routeFrame(tester);
+        await routeFrame(tester);
+        expect(find.byType(MobilePhoneProofDetails), findsOneWidget);
+        await tester.binding.handlePopRoute();
+        await routeFrame(tester);
+        expect(find.byType(MobileFullscreenPlayerPage), findsOneWidget);
+      }
+
+      await tester.binding.handlePopRoute();
+      await routeFrame(tester);
+      expect(restoreRequested, isTrue);
+      expect(find.byType(MobileFullscreenPlayerPage), findsNothing);
+      await tester
+          .tapAt(skinPoint(tester, find.byType(ClassicMainPanel), point));
+      await tester.pump();
+      expect(find.byType(MobilePlayerMenu), findsNothing);
+      expect(find.byType(SimpleDialog), findsNothing);
+      restored.complete();
+      await routeFrame(tester);
+      await tester
+          .tapAt(skinPoint(tester, find.byType(ClassicMainPanel), point));
+      await routeFrame(tester);
+      expect(source ? find.byType(SimpleDialog) : find.byType(MobilePlayerMenu),
+          findsOneWidget);
+      await tester.binding.handlePopRoute();
+      await routeFrame(tester);
+      expect(session.commands, isEmpty);
       expect(tester.takeException(), isNull);
       await tester.pumpWidget(const SizedBox());
     });

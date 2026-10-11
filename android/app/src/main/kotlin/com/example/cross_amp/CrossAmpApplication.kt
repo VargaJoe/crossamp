@@ -35,10 +35,21 @@ class CrossAmpApplication : Application() {
                         if (service == null && activity == null) {
                             throw IllegalStateException("Open CrossAmp before starting playback")
                         }
-                        CrossAmpMediaService.prepare(this) { granted ->
-                            if (granted) result.success(null)
+                        CrossAmpMediaService.prepare(this) { permit ->
+                            if (permit != null) result.success(permit)
                             else result.error("audio_focus", "Android did not grant audio focus", null)
                         }
+                    }
+                    "finishPlayback" -> {
+                        val permit = call.argument<Number>("permit")?.toLong()
+                            ?: throw IllegalArgumentException("Missing playback permit")
+                        val playback = call.argument<Map<*, *>>("playback")
+                            ?: throw IllegalArgumentException("Missing owner snapshot")
+                        result.success(CrossAmpMediaService.instance?.finishPlayback(permit, playback) ?: false)
+                    }
+                    "cancelPlayback" -> {
+                        CrossAmpMediaService.instance?.cancelPlayback(call.arguments as Map<*, *>)
+                        result.success(null)
                     }
                     "playback" -> {
                         CrossAmpMediaService.update(this, call.arguments as Map<*, *>)

@@ -11,6 +11,7 @@ import 'skin/classic_auxiliary_panel.dart';
 import 'auxiliary_content.dart';
 import 'mobile/mobile_player_menu.dart';
 import 'mobile/mobile_phone_proof_details.dart';
+import 'mobile/mobile_route_guard.dart';
 import 'mobile/mobile_skin_composition.dart';
 import '../src/rust/api/player.dart' as native;
 
@@ -25,6 +26,7 @@ class _MainWindowPageState extends State<MainWindowPage> {
   PlayerSession get s => widget.session;
   bool _messageOpen = false;
   bool _mobileVisualizationFullscreen = false;
+  final _mobileRoutes = MobileRouteGuard();
   @override
   void initState() {
     super.initState();
@@ -73,7 +75,22 @@ class _MainWindowPageState extends State<MainWindowPage> {
     }
   }
 
+  Future<T?> _runMobileRoute<T>(Future<T> Function() action) =>
+      s.desktop ? action() : _mobileRoutes.run(action);
+
+  Future<T?> _pushRoute<T>(ModalRoute<T> route) async {
+    if (!mounted) return null;
+    if (!s.desktop) return _mobileRoutes.push(context, route);
+    final result = await Navigator.of(context).push(route);
+    await route.completed;
+    return result;
+  }
+
   Future<void> _openMobileMenu() async {
+    await _runMobileRoute(_openMobileMenuNow);
+  }
+
+  Future<void> _openMobileMenuNow() async {
     if (!mounted) return;
     final selected = await s.withReadableDialog(() async {
       final route = MaterialPageRoute<menus.MenuItem>(
@@ -85,29 +102,34 @@ class _MainWindowPageState extends State<MainWindowPage> {
                     label: 'Phone proof details',
                     onClick: (_) => _phoneProofDetails()),
               ])));
-      final selected = await Navigator.of(context).push(route);
-      await route.completed;
-      return selected;
+      return await _pushRoute(route);
     });
-    if (mounted && selected != null) selected.onClick?.call(selected);
+    if (mounted && selected != null) await _selectMenuItem(selected);
   }
 
   Future<void> _phoneProofDetails() async {
+    await _runMobileRoute(_phoneProofDetailsNow);
+  }
+
+  Future<void> _phoneProofDetailsNow() async {
     if (!mounted) return;
     await s.withReadableDialog(() async {
       final route = MaterialPageRoute<void>(
           builder: (_) => MobilePhoneProofDetails(
               animation: s, snapshot: () => s.visualizationSnapshot));
-      await Navigator.of(context).push(route);
-      await route.completed;
+      await _pushRoute(route);
     });
   }
 
   Future<void> _showMobileAuxiliary(String panel) async {
+    await _runMobileRoute(() => _showMobileAuxiliaryNow(panel));
+  }
+
+  Future<void> _showMobileAuxiliaryNow(String panel) async {
     if (!mounted) return;
     await s.withReadableDialog(() async {
       if (!mounted) return;
-      await Navigator.of(context).push<void>(MaterialPageRoute(
+      await _pushRoute<void>(MaterialPageRoute(
           builder: (_) => Scaffold(
               appBar: AppBar(
                   automaticallyImplyLeading: false,
@@ -181,6 +203,7 @@ class _MainWindowPageState extends State<MainWindowPage> {
       RepaintBoundary(
           key: s.captureKey,
           child: MobileSkinComposition(
+              routeGuard: _mobileRoutes,
               animation: s,
               playerBuilder: (_) => _main(),
               equalizerBuilder: (_) => _equalizer(),
@@ -217,6 +240,23 @@ class _MainWindowPageState extends State<MainWindowPage> {
                   _command('dismissTransitionNotice', {'revision': revision})));
 
   Future<void> _chooseSource() async {
+    await _runMobileRoute(_chooseSourceNow);
+  }
+
+  Future<void> _selectMenuItem(menus.MenuItem item) async {
+    final callback = item.onClick;
+    if (callback == null) return;
+    if (s.desktop) {
+      callback(item);
+      return;
+    }
+    // The plugin types callbacks as void, but our commands return Futures.
+    // Await that runtime result so a menu-to-dialog handoff keeps its lease.
+    final result = Function.apply(callback, [item]);
+    if (result is Future) await result;
+  }
+
+  Future<void> _chooseSourceNow() async {
     final actions = s.buildSourceMenu().items!;
     final selected = await s.withReadableDialog(() async {
       final route = DialogRoute<int>(
@@ -228,16 +268,17 @@ class _MainWindowPageState extends State<MainWindowPage> {
                       onPressed: () => Navigator.pop(context, i),
                       child: Text(actions[i].label!)),
               ]));
-      final selected = await Navigator.of(context).push(route);
-      await route.completed;
-      return selected;
+      return await _pushRoute(route);
     });
     if (!mounted || selected == null) return;
     final action = actions[selected];
-    action.onClick!(action);
+    await _selectMenuItem(action);
   }
 
-  Future<SourceAddMode?> _chooseAddMode() async {
+  Future<SourceAddMode?> _chooseAddMode() =>
+      _runMobileRoute<SourceAddMode?>(_chooseAddModeNow);
+
+  Future<SourceAddMode?> _chooseAddModeNow() async {
     final restoreShade = s.shaded;
     try {
       if (restoreShade) await s.toggleShade();
@@ -246,9 +287,7 @@ class _MainWindowPageState extends State<MainWindowPage> {
         final route = DialogRoute<SourceAddMode>(
             context: context,
             builder: (_) => SourceAddModeDialog(mobile: !s.desktop));
-        final mode = await Navigator.of(context).push(route);
-        await route.completed;
-        return mode;
+        return await _pushRoute(route);
       });
     } finally {
       if (restoreShade && mounted && !s.shaded) await s.toggleShade();
@@ -256,6 +295,10 @@ class _MainWindowPageState extends State<MainWindowPage> {
   }
 
   Future<void> _addStream(SourceAddMode mode) async {
+    await _runMobileRoute(() => _addStreamNow(mode));
+  }
+
+  Future<void> _addStreamNow(SourceAddMode mode) async {
     final restoreShade = s.shaded;
     MediaSource? source;
     try {
@@ -267,8 +310,7 @@ class _MainWindowPageState extends State<MainWindowPage> {
             context: context,
             builder: (_) => AddStreamDialog(
                 mobile: !s.desktop, onErrorDetails: _showError));
-        source = await Navigator.of(context).push(route);
-        await route.completed;
+        source = await _pushRoute(route);
       });
     } finally {
       if (restoreShade && mounted && !s.shaded) await s.toggleShade();
@@ -604,6 +646,10 @@ class _MainWindowPageState extends State<MainWindowPage> {
       }
       return;
     }
+    await _runMobileRoute(() => _showMobileError(error));
+  }
+
+  Future<void> _showMobileError(String error) async {
     if (_messageOpen) return;
     _messageOpen = true;
     try {
@@ -612,8 +658,7 @@ class _MainWindowPageState extends State<MainWindowPage> {
         final route = DialogRoute<void>(
             context: context,
             builder: (context) => MessageDetailsDialog(message: error));
-        await Navigator.of(context).push(route);
-        await route.completed;
+        await _pushRoute(route);
       });
     } finally {
       _messageOpen = false;

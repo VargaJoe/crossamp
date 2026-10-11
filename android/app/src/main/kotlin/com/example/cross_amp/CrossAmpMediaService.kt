@@ -8,25 +8,47 @@ import android.media.session.PlaybackState
 import android.os.*
 import java.util.concurrent.Executors
 
+/** Main-thread state; a permit belongs to one start and one service lifetime. */
+internal class PlaybackStartGate {
+    companion object { private var nextPermit = 0L }
+    private var pending: Long? = null
+    var hasFocus = false
+        private set
+    val preparing get() = pending != null
+    fun focusResult(granted: Boolean) { hasFocus = granted }
+    fun begin(): Long {
+        check(hasFocus)
+        return (++nextPermit).also { pending = it }
+    }
+    fun accepts(permit: Long): Boolean = pending == permit && hasFocus
+    fun finish(permit: Long): Boolean {
+        val accepted = accepts(permit)
+        if (pending == permit) pending = null
+        return accepted
+    }
+    fun cancel() { pending = null }
+    fun invalidate() { pending = null; hasFocus = false }
+    fun acceptsSnapshot(status: String): Boolean = status != "playing" || hasFocus
+    fun canReleaseForIdle(): Boolean = !preparing
+    fun needsPause(playing: Boolean): Boolean = playing || preparing
+}
+
 /** Platform session only: decoding/mixing remains in the existing Rust owner. */
 class CrossAmpMediaService : Service() {
     companion object {
         var instance: CrossAmpMediaService? = null
             private set
-        private val waiting = mutableListOf<(Boolean) -> Unit>()
+        private val waiting = mutableListOf<(Long?) -> Unit>()
+        // The engine/owner survives Service recreation. Its pause lane must too:
+        // the next prepare barrier drains even a destroyed service's old pause.
+        private val worker = Executors.newSingleThreadExecutor()
         private const val CHANNEL = "crossamp_playback"
         private const val NOTIFICATION = 1
-        fun prepare(context: Context, complete: (Boolean) -> Unit) {
+        fun prepare(context: Context, complete: (Long?) -> Unit) {
             instance?.let {
                 // System/headset Play can arrive while the paused Activity is
                 // hidden. API35 focus requires foreground promotion first.
-                it.startForeground(NOTIFICATION, it.notification())
-                val granted = it.acquireFocus()
-                if (!granted) {
-                    it.stopForeground(STOP_FOREGROUND_REMOVE)
-                    it.stopSelf()
-                }
-                complete(granted)
+                it.preparePlayback(complete)
                 return
             }
             waiting.add(complete)
@@ -40,12 +62,12 @@ class CrossAmpMediaService : Service() {
     private lateinit var session: MediaSession
     private lateinit var focus: AudioFocusRequest
     private lateinit var wake: PowerManager.WakeLock
-    private val worker = Executors.newSingleThreadExecutor()
     private val main = Handler(Looper.getMainLooper())
-    private var hasFocus = false
+    private val gate = PlaybackStartGate()
     private var playing = false
     private var title = "CrossAmp"
     private var position = 0L
+    private var playbackData: Map<String, Any?> = emptyMap()
     private val retire = Runnable { if (!playing) { stopForeground(STOP_FOREGROUND_REMOVE); stopSelf() } }
     private val noisy = object : BroadcastReceiver() {
         override fun onReceive(context: Context, intent: Intent) { interrupt() }
@@ -66,7 +88,6 @@ class CrossAmpMediaService : Service() {
             .setWillPauseWhenDucked(true)
             .setOnAudioFocusChangeListener({ change ->
                 if (change != AudioManager.AUDIOFOCUS_GAIN) {
-                    hasFocus = false
                     interrupt()
                 }
             }, main).build()
@@ -91,34 +112,67 @@ class CrossAmpMediaService : Service() {
         val callbacks = waiting.toList()
         waiting.clear()
         if (callbacks.isNotEmpty()) {
-            val granted = acquireFocus()
-            callbacks.forEach { it(granted) }
-            if (!granted) { stopForeground(STOP_FOREGROUND_REMOVE); stopSelf() }
+            callbacks.forEach { preparePlayback(it) }
         }
         intent?.getStringExtra("op")?.let { app.mediaCommand(it) }
         return START_NOT_STICKY
     }
     fun acquireFocus(): Boolean {
         main.removeCallbacks(retire)
-        if (!hasFocus) hasFocus = audio.requestAudioFocus(focus) == AudioManager.AUDIOFOCUS_REQUEST_GRANTED
-        return hasFocus
+        if (!gate.hasFocus) gate.focusResult(audio.requestAudioFocus(focus) == AudioManager.AUDIOFOCUS_REQUEST_GRANTED)
+        return gate.hasFocus
     }
     fun releaseFocus() {
         audio.abandonAudioFocusRequest(focus)
-        hasFocus = false
+        gate.invalidate()
+    }
+    private fun preparePlayback(complete: (Long?) -> Unit) {
+        startForeground(NOTIFICATION, notification())
+        if (!acquireFocus()) {
+            stopForeground(STOP_FOREGROUND_REMOVE)
+            stopSelf()
+            complete(null)
+            return
+        }
+        val permit = gate.begin()
+        // Native pause is synchronous on this lane. An earlier interrupt cannot
+        // arrive after Dart starts the newly authorized native action.
+        worker.execute {
+            main.post { complete(if (instance === this && gate.accepts(permit)) permit else null) }
+        }
+    }
+    fun finishPlayback(permit: Long, data: Map<*, *>): Boolean {
+        if (!gate.finish(permit)) return false
+        updateState(data)
+        return true
+    }
+    fun cancelPlayback(data: Map<*, *>) {
+        // Called only after the serialized owner confirms Pause/Stop succeeded.
+        gate.cancel()
+        updateState(data)
     }
     private fun interrupt() {
-        if (!playing) return
+        val mustPause = gate.needsPause(playing)
+        releaseFocus()
+        if (!mustPause) return
+        updateState(playbackData + mapOf("status" to "paused"))
         // Pause promptly even when Dart is busy importing or building a view.
         worker.execute {
             try { NativeAudio.pause() } catch (_: Exception) { /* Dart reports the owner state. */ }
-            finally { main.post { app.mediaCommand("pause") } }
         }
+        // Queue behind the current Dart action now, before a later explicit Play.
+        // Its invalid permit also rolls back any start that completes after loss.
+        app.mediaCommand("pause")
     }
     private fun updateState(data: Map<*, *>) {
+        val status = data["status"] as? String ?: "stopped"
+        // A controller notification/poll can still carry a pre-interrupt snapshot.
+        // Only prepare/finish may authorize a new playing state.
+        if (!gate.acceptsSnapshot(status)) return
         title = data["title"] as? String ?: "CrossAmp"
         position = (data["positionMs"] as? Number)?.toLong() ?: 0
-        val status = data["status"] as? String ?: "stopped"
+        playbackData = mapOf("title" to title, "positionMs" to position,
+            "durationMs" to data["durationMs"])
         playing = status == "playing"
         if (playing || status == "paused") main.removeCallbacks(retire)
         val state = when (status) {
@@ -138,6 +192,9 @@ class CrossAmpMediaService : Service() {
             startForeground(NOTIFICATION, notification())
         } else {
             if (wake.isHeld) wake.release()
+            // A stopped/paused snapshot predating the pending start cannot revoke
+            // its focus or demote its foreground service before finishPlayback.
+            if (!gate.canReleaseForIdle()) return
             releaseFocus()
             if (status == "paused") {
                 getSystemService(NotificationManager::class.java).notify(NOTIFICATION, notification())
@@ -162,14 +219,13 @@ class CrossAmpMediaService : Service() {
     override fun onTaskRemoved(rootIntent: Intent?) { interrupt(); stopSelf() }
     override fun onDestroy() {
         main.removeCallbacks(retire)
-        if (playing) interrupt()
+        if (gate.needsPause(playing)) interrupt()
         instance = null
         releaseFocus()
         if (wake.isHeld) wake.release()
         audio.unregisterAudioDeviceCallback(routes)
         unregisterReceiver(noisy)
         session.release()
-        worker.shutdown()
         super.onDestroy()
     }
     override fun onBind(intent: Intent?): IBinder? = null

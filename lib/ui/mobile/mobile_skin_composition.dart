@@ -3,6 +3,7 @@ import 'dart:math' as math;
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
+import 'mobile_route_guard.dart';
 import 'mobile_skin_focus.dart';
 
 /// A phone hosts the original panels in one audio session. Only the enclosing
@@ -23,6 +24,7 @@ class MobileSkinComposition extends StatefulWidget {
     required this.onVisualizationSettings,
     required this.onVisualizationVisibility,
     this.onVisualizationFullscreen,
+    this.routeGuard,
     this.visualizationReady = true,
     this.loadingSkin = false,
     this.error,
@@ -45,6 +47,7 @@ class MobileSkinComposition extends StatefulWidget {
   final Future<void> Function() onOpenVisualization, onVisualizationSettings;
   final Future<void> Function(bool) onVisualizationVisibility;
   final Future<void> Function(bool)? onVisualizationFullscreen;
+  final MobileRouteGuard? routeGuard;
   final VoidCallback? onShowError, onDismissError, onDismissTransition;
 
   @override
@@ -56,6 +59,8 @@ class _MobileSkinCompositionState extends State<MobileSkinComposition> {
   bool _explicitFullscreen = false;
   bool? _landscape;
   int _viewRequest = 0;
+  final _ownRouteGuard = MobileRouteGuard();
+  MobileRouteGuard get _routeGuard => widget.routeGuard ?? _ownRouteGuard;
 
   @override
   void didChangeDependencies() {
@@ -100,30 +105,36 @@ class _MobileSkinCompositionState extends State<MobileSkinComposition> {
 
   Future<void> _cover(Future<void> Function() action) async {
     if (_covered) return;
-    _covered = true;
-    try {
-      await widget.onVisualizationVisibility(false);
-      if (mounted) await action();
-    } finally {
+    await _routeGuard.run(() async {
+      _covered = true;
       try {
-        if (mounted) {
-          await widget.onVisualizationVisibility(_visualization);
-        }
+        await widget.onVisualizationVisibility(false);
+        if (mounted) await action();
       } finally {
-        _covered = false;
+        try {
+          if (mounted) {
+            await widget.onVisualizationVisibility(_visualization);
+          }
+        } finally {
+          _covered = false;
+        }
       }
-    }
+    });
   }
 
   Future<void> _focus(
           String title, WidgetBuilder builder, Size Function() size) =>
-      _cover(() => Navigator.of(context).push<void>(MaterialPageRoute(
-          builder: (_) => MobileSkinFocusPage(
-                title: title,
-                animation: widget.animation,
-                panelBuilder: builder,
-                logicalSize: size,
-              ))));
+      _cover(() async {
+        await _routeGuard.push<void>(
+            context,
+            MaterialPageRoute(
+                builder: (_) => MobileSkinFocusPage(
+                      title: title,
+                      animation: widget.animation,
+                      panelBuilder: builder,
+                      logicalSize: size,
+                    )));
+      });
 
   Future<void> _fullscreenPlayer() async {
     if (_covered) return;
@@ -144,8 +155,7 @@ class _MobileSkinCompositionState extends State<MobileSkinComposition> {
                     panelBuilder: widget.playerBuilder,
                     logicalSize: () => Size(275, widget.shaded ? 14 : 116),
                   ));
-          await Navigator.of(context).push(route);
-          await route.completed;
+          await _routeGuard.push(context, route);
         } finally {
           await SystemChrome.setPreferredOrientations([]);
           await SystemChrome.setEnabledSystemUIMode(SystemUiMode.edgeToEdge);
@@ -158,6 +168,10 @@ class _MobileSkinCompositionState extends State<MobileSkinComposition> {
 
   Future<void> _fullscreen() async {
     if (_covered || !widget.visualizationReady) return;
+    await _routeGuard.run(_fullscreenNow);
+  }
+
+  Future<void> _fullscreenNow() async {
     // The renderer and audio owner stay attached to this session. Only this
     // route requests landscape; Back restores the player's orientation policy.
     _covered = true;
@@ -168,16 +182,19 @@ class _MobileSkinCompositionState extends State<MobileSkinComposition> {
           [DeviceOrientation.landscapeLeft, DeviceOrientation.landscapeRight]);
       await SystemChrome.setEnabledSystemUIMode(SystemUiMode.immersiveSticky);
       if (!mounted) return;
-      await Navigator.of(context).push<void>(MaterialPageRoute(
-          builder: (_) => Scaffold(
-              backgroundColor: Colors.black,
-              body: SafeArea(
-                  child: SizedBox.expand(
-                      key: const Key('mobile-fullscreen-visualization-surface'),
-                      child: AnimatedBuilder(
-                          animation: widget.animation,
-                          builder: (context, _) =>
-                              widget.visualizationBuilder(context)))))));
+      await _routeGuard.push<void>(
+          context,
+          MaterialPageRoute(
+              builder: (_) => Scaffold(
+                  backgroundColor: Colors.black,
+                  body: SafeArea(
+                      child: SizedBox.expand(
+                          key: const Key(
+                              'mobile-fullscreen-visualization-surface'),
+                          child: AnimatedBuilder(
+                              animation: widget.animation,
+                              builder: (context, _) =>
+                                  widget.visualizationBuilder(context)))))));
     } finally {
       try {
         await SystemChrome.setPreferredOrientations([]);
