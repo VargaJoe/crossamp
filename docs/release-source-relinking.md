@@ -81,6 +81,36 @@ their source and required notices, patches and reproducible build instructions, 
 verify an equivalent source-hosting route permitted by GPLv3. A source link for
 FFmpeg alone does not resolve the statically linked dependencies.
 
+The actual pinned Windows binary is **Gyan 7.1.1 essentials, static GPLv3**, SHA256
+`b90225987bdd042cca09a1efb5e34e9848f2d1dbf5fbcd388753a44145522997`.
+It reports GCC 14.2.0 (Rev1, MSYS2), `--enable-gpl --enable-version3
+--enable-static`, and no `--enable-shared`. This distribution contains the
+FFmpeg CLI executable; it is not an LGPL shared-library variant.
+
+Optional local acquisition evidence lives under
+`build/release-readiness/ffmpeg-source-evidence/`. Its manifest binds the full
+`-version`, `-buildconf` and `-L` outputs and distribution README to that binary
+hash. The vendor-indicated upstream FFmpeg commit is
+`db69d06eeeab4f46da15030a80d539efb4503ca8`, also the official peeled `n7.1.1` tag.
+The collected upstream archive has SHA256
+`173ba614d8636491106cba08d79db469b5dee4b479388bc4fbcead8ca1fb79b1`.
+When present and verified, the offline inventory copies these materials to
+`source/materials/ffmpeg/`; packaging carries them into the partial companion.
+The archive proves which upstream tree was acquired, not binary equivalence or
+absence of vendor changes. [Vendor release](https://github.com/GyanD/codexffmpeg/releases/tag/7.1.1),
+[upstream commit](https://github.com/FFmpeg/FFmpeg/commit/db69d06eeeab4f46da15030a80d539efb4503ca8).
+
+The vendor README reports 34 external project versions, several only with short
+Git-describe revision hints. Nine enabled libraries have no version in that list:
+fontconfig, iconv, GnuTLS, libxml2, GMP, bzip2, xz/liblzma, zlib and OpenJPEG.
+The inspected vendor mirror tag contains only its support README. Complete exact
+external source archives, vendor patches, dependency/transitive build pins and
+the toolchain recipe remain uncollected. A configure banner alone does not close
+that gap. Obtain those materials for the exact existing build, or separately
+authorize and qualify a source-pinned replacement; this collection changes no
+binary or locked dependency. [Vendor mirror](https://github.com/GyanD/codexffmpeg/tree/7.1.1),
+[vendor build description](https://www.gyan.dev/ffmpeg/builds/).
+
 For MPL Symphonia crates, `tools/release_inventory.py` collects checksum-verified
 cached `.crate` source archives when available. Include these archives, the MPL
 source-availability notice and exact versions/checksums with the release source

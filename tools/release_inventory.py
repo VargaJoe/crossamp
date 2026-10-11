@@ -446,6 +446,42 @@ class Inventory:
         item["license_evidence"] = explanation
         item["license_assessment"] = "upstream aggregate retained; applicability and compliance not certified"
 
+    def ffmpeg_source_evidence(self, item: dict):
+        """Attach separately acquired source evidence while keeping its open gate.
+
+        This offline collector never obtains a replacement binary or infers that
+        an upstream tree is the complete source of a statically linked build.
+        """
+        folder = self.root / "build/release-readiness/ffmpeg-source-evidence"
+        manifest_path = folder / "MANIFEST.json"
+        if not manifest_path.is_file():
+            return
+        manifest = json_file(manifest_path)
+        if manifest.get("schema_version") != 1 or manifest.get("binary_sha256") != item["binary_sha256"]:
+            raise RuntimeError("FFmpeg source evidence belongs to another binary; reacquire evidence for the exact pin")
+        readme = (self.root / "vendor/ffmpeg/README.txt").read_text(errors="replace")
+        upstream = re.search(r"github\.com/FFmpeg/FFmpeg/commit/([a-f0-9]{7,40})", readme)
+        revision = manifest.get("upstream_revision", "")
+        if not upstream or not re.fullmatch(r"[a-f0-9]{40}", revision) or not revision.startswith(upstream[1]):
+            raise RuntimeError("FFmpeg source evidence revision disagrees with the pinned vendor README")
+        materials = []
+        for record in manifest["files"]:
+            source = (folder / record["file"]).resolve()
+            if not source.is_relative_to(folder.resolve()) or digest(source.read_bytes()) != record["sha256"]:
+                raise RuntimeError("FFmpeg source evidence hash/path mismatch")
+            material = self.copy(source, "source/materials/ffmpeg/" + record["file"])
+            material["kind"] = record["kind"]
+            if record.get("source_url"):
+                material["source_url"] = record["source_url"]
+            materials.append(material)
+            if record["file"] == manifest["upstream_source_file"]:
+                item["source_material"] = material
+        item["upstream_revision"] = revision
+        item["source_evidence"] = self.copy(manifest_path, "source/materials/ffmpeg/MANIFEST.json")
+        item["source_evidence_materials"] = materials
+        item["source_bundle_status"] = "partial upstream-source/configuration evidence; exact static dependency source/patch/build closure unresolved"
+        item["source_obligation"] = "Complete corresponding source remains a publication blocker; collected upstream tree is not a compliance certificate"
+
     def projectm_vendors(self, archive: Path, revision: str):
         # Read the pinned release archive itself: NOTICE version labels may drift.
         with tarfile.open(archive) as source:
@@ -548,6 +584,8 @@ class Inventory:
             if binary.is_file():
                 text = run([str(binary), "-version"], self.root)
                 ffmpeg["configuration_flags"] = re.findall(r"--(?:enable|disable)-[A-Za-z0-9_-]+", text)
+                ffmpeg["configuration"] = next(line.removeprefix("configuration: ") for line in text.splitlines()
+                                                 if line.startswith("configuration:"))
                 ffmpeg["binary_sha256"] = digest(binary.read_bytes())
                 expected = re.search(r"\$expected\s*=\s*'([A-Fa-f0-9]{64})'",
                                      (self.root / "tests/setup-remote-backend.ps1").read_text())[1].lower()
@@ -570,10 +608,11 @@ class Inventory:
                             source_url="NOASSERTION", notices=[ffmpeg["readme"]],
                             version_evidence="Gyan distribution README; exact library source pins/notices unresolved")
                         ffmpeg["dependencies"].append(ident)
+                self.ffmpeg_source_evidence(ffmpeg)
             else:
                 self.block("missing-ffmpeg-binary", "ffmpeg", "Audited FFmpeg is absent")
             self.block("ffmpeg-corresponding-source-incomplete", "ffmpeg",
-                "Exact FFmpeg and statically linked dependency source/build materials are not collected; upstream commit link is insufficient evidence", "windows")
+                "Exact static dependency source/patch/build closure and the complete FFmpeg rebuild recipe remain uncollected; an upstream archive or commit link is insufficient", "windows")
         if "android" in self.platforms:
             receipt = self.root / "build/android-projectm-4.1.8/arm64-v8a/install/build-receipt.json"
             if receipt.is_file():

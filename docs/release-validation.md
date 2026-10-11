@@ -1,6 +1,6 @@
 # Release preparation validation ledger
 
-This ledger records the bounded local release preparation for0.1.0-rc.1. Exact
+This ledger records the bounded local release preparation for 0.1.0-rc.1. Exact
 artifacts, sizes, SHA256 and production certificate are generated in
 `build/release-readiness/release-manifest.json` and `verification.json`. It is
 not a public-release approval. See [all open gates](release-readiness.md).
@@ -9,12 +9,13 @@ not a public-release approval. See [all open gates](release-readiness.md).
 
 ```powershell
 .\tests\run-tests.ps1 -SkipPubGet
-.\android\gradlew.bat -p android :app:testReleaseUnitTest --offline
 .\tests\run-visualization-parser-tests.ps1
 .\tests\run-original-skin-pair-smoke.ps1
 .\tests\run-release-smoke.ps1 -Runs 1
 # Smoke runners restore ordinary lib/main.dart; build again after any change:
 .\tools\build-release.ps1
+# Run after Flutter's ordinary APK build has generated release plugin registration:
+.\android\gradlew.bat -p android :app:testReleaseUnitTest '-Ptarget-platform=android-arm64' --offline
 python tools/package_release.py
 python tools/verify-release.py
 .\tools\test-windows-package.ps1

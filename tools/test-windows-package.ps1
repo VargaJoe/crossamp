@@ -32,7 +32,22 @@ try {
     New-Item -ItemType Directory -Force -Path $support | Out-Null
     # State is test-owned; no real playlists/media are copied into this run.
     $state = Join-Path $support 'player.json'
-    '{"playlist":[],"volume":0.42,"eqVisible":true,"playlistVisible":true}' | Set-Content -LiteralPath $state -Encoding UTF8
+    $media = Join-Path $support 'managed-tone.wav'
+    Copy-Item -LiteralPath (Join-Path $repo 'native/audio_engine/tests/fixtures/tone.wav') -Destination $media
+    $mediaHash = (Get-FileHash -LiteralPath $media -Algorithm SHA256).Hash
+    @{ tracks=@(@{path=$media;queueId='package-trial-tone';source=@{kind='localFile';locator=$media};title='Package trial tone';artist='CrossAmp test';album='';durationMs=1000;metadataProbed=$true});currentIndex=0;volume=0.42;eqVisible=$true;playlistVisible=$true;eqEnabled=$true;preamp=1.5;bands=@(1,0,0,0,0,0,0,0,0,0) } |
+        ConvertTo-Json -Depth 6 | Set-Content -LiteralPath $state -Encoding UTF8
+    function Assert-TestState {
+        $restored = Get-Content -LiteralPath $state -Raw | ConvertFrom-Json
+        if (@($restored.tracks).Count -ne 1 -or $restored.tracks[0].queueId -ne 'package-trial-tone' -or
+            $restored.tracks[0].path -ne $media -or $restored.currentIndex -ne 0 -or
+            [Math]::Abs($restored.volume - 0.42) -gt 0.0001 -or -not $restored.eqEnabled -or
+            $restored.preamp -ne 1.5 -or $restored.bands[0] -ne 1 -or
+            -not $restored.eqVisible -or -not $restored.playlistVisible -or
+            (Get-FileHash -LiteralPath $media -Algorithm SHA256).Hash -ne $mediaHash) {
+            throw 'Packaged startup/reinstall/uninstall did not preserve the test queue, EQ, preferences and managed media.'
+        }
+    }
     foreach ($round in 1,2) {
         if ($round -eq 2) {
             $upgrade = Start-Process -FilePath $installer -ArgumentList @('/S',"/D=$install") -Wait -PassThru -WindowStyle Hidden
@@ -46,15 +61,16 @@ try {
         if (-not $app.CloseMainWindow()) { throw 'Ordinary app did not accept cooperative close.' }
         if (-not $app.WaitForExit(10000) -or $app.ExitCode -ne 0) { throw 'Ordinary app failed to close cleanly.' }
         $app = $null
-        if (-not (Test-Path -LiteralPath $state)) { throw 'Saved state missing after startup/close.' }
+        Assert-TestState
     }
     $removal = Start-Process -FilePath (Join-Path $install 'Uninstall.exe') -ArgumentList '/S' -Wait -PassThru -WindowStyle Hidden
     if ($removal.ExitCode -ne 0) { throw 'Uninstaller failed.' }
     Start-Sleep -Seconds 2
     if (Test-Path -LiteralPath (Join-Path $install 'cross_amp.exe')) { throw 'Uninstaller retained shipped executable.' }
     if (-not (Test-Path -LiteralPath $state) -or -not (Test-Path -LiteralPath (Join-Path $install 'owner-sentinel.txt'))) { throw 'Uninstaller removed saved data or unrelated file.' }
+    Assert-TestState
     if ((Test-Path $registration) -or (Test-Path $uninstallRegistration) -or (Test-Path -LiteralPath (Join-Path $shortcut 'CrossAmp.lnk'))) { throw 'Uninstall registration/shortcut cleanup failed.' }
-    @{ result='passed'; install='per-user'; startup='ordinary main.dart, system PATH only'; reinstall='same version'; savedData='retained'; unrelatedFile='retained'; cleanMachine='unrun'; crossVersionUpgrade='unrun'; autoplay='manual verification pending' } |
+    @{ result='passed'; install='per-user'; startup='ordinary main.dart, system PATH only'; reinstall='same version'; savedData='queue, EQ, volume, panels and managed WAV hash retained'; unrelatedFile='retained'; cleanMachine='unrun'; crossVersionUpgrade='unrun'; autoplay='manual verification pending' } |
         ConvertTo-Json | Set-Content -LiteralPath (Join-Path $repo 'build/release-readiness/windows-install-test.json') -Encoding UTF8
     Write-Output 'Per-user install, normal startup/close, same-version reinstall and uninstall/data preservation passed; clean machine remains unrun.'
 } finally {

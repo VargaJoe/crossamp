@@ -106,12 +106,17 @@ def source_companion(artifacts, audit, ver):
     for name in ['source-obligations.json', 'sbom.spdx.json', 'THIRD_PARTY_NOTICES.txt']:
         copy_file(audit / name, companion / name)
     copy_file(OUT / 'staged-package.spdx.json', companion / 'staged-package.spdx.json')
+    ffmpeg_statement = ('Partial FFmpeg upstream-source/configuration evidence is included.\n'
+                        if (audit / 'source/materials/ffmpeg/MANIFEST.json').is_file() else
+                        'FFmpeg upstream-source/configuration evidence is absent.\n')
     (companion / 'README.txt').write_text(
         'CrossAmp ' + ver + ' source companion — PARTIAL, local preparation only.\n'
         'Contains pinned projectM/GLEW source archives, strict patch, Windows/Android recipes,\n'
         'bridge source, copied notices and checksum-verified Symphonia/MPL .crate archives.\n'
         'Run the scripts from this extracted directory. See docs/release-source-relinking.md.\n'
-        'FFmpeg complete corresponding source is NOT supplied. This is not a complete\n'
+        + ffmpeg_statement +
+        'Exact FFmpeg static dependency source/patch/build materials remain incomplete.\n'
+        'This is not a complete\n'
         'licence-compliance package. Modified-library runtime acceptance is still required.\n', encoding='utf8')
     write_json(companion / 'SOURCE_HASHES.json', {p.relative_to(companion).as_posix(): sha(p)
                for p in sorted(companion.rglob('*')) if p.is_file()})
