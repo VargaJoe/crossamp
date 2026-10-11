@@ -148,7 +148,7 @@ def stage_windows(staging, audit):
     copy_file(ROOT / 'assets/visualizations/NOTICE.md', staging / 'data/projectM-source/assets/visualizations/NOTICE.md')
     for name in ['privacy.md', 'release-licenses.md', 'release-source-relinking.md']:
         copy_file(ROOT / 'docs' / name, staging / 'legal' / name)
-    # Microsoft permits app-local redistribution of these VS REDIST files.
+    # App-local REDIST origin is recorded; entitlement/terms need separate review.
     # Never copy developer debug DLLs or arbitrary DLLs from System32.
     redists = list(Path(os.environ.get('ProgramFiles', 'C:/Program Files')).glob(
         'Microsoft Visual Studio/2022/*/VC/Redist/MSVC/*/x64/Microsoft.VC143.CRT'))
@@ -178,7 +178,9 @@ def staged_sbom(staging, audit, ver):
         'versionInfo': crt['version'], 'supplier': 'Organization: Microsoft Corporation',
         'downloadLocation': 'https://learn.microsoft.com/en-us/cpp/windows/redistributing-visual-cpp-files',
         'filesAnalyzed': False, 'licenseDeclared': 'NOASSERTION', 'licenseConcluded': 'NOASSERTION',
-        'copyrightText': 'NOASSERTION', 'comment': 'App-local files from licensed VS2022 REDIST. Review vendor redistribution terms; exact file hashes in VC_RUNTIME.json.'})
+        'copyrightText': 'NOASSERTION', 'comment': 'App-local files from installed VS2022 REDIST; entitlement/terms review pending. Exact file hashes in VC_RUNTIME.json.'})
+    sbom['relationships'].append({'spdxElementId': 'SPDXRef-crossamp',
+        'relationshipType': 'DEPENDS_ON', 'relatedSpdxElement': crt_id})
     for i, path in enumerate(sorted(staging.rglob('*'))):
         if not path.is_file():
             continue
@@ -291,7 +293,8 @@ def main():
                 'stagingPath': staging.relative_to(ROOT).as_posix(),
                 'artifacts': entries, 'blockers': ['final-device-acceptance', 'FFmpeg-corresponding-source',
                 'modified-library-runtime-proof', 'name-rights', 'support-hosting', 'private-key-backup',
-                'clean-machine-install', 'Windows-signing-reputation', 'long-reliability-gate']}
+                'clean-machine-install', 'Windows-signing-reputation', 'long-reliability-gate',
+                'Microsoft-CRT-redistribution-review']}
     write_json(OUT / 'release-manifest.json', manifest)
     website_entries, supplements = [], []
     for entry in entries:

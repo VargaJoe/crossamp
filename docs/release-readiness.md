@@ -24,7 +24,7 @@ See [brand guide](../assets/branding/brand-guide.md) and
 | Windows package | Per-user installer and complete portable ZIP | Clean machine/user, real controls, cross-version update and observed unsigned warnings |
 | projectM LGPL | Pinned source/strict patch/recipes and replacement tooling | User-modified shared-library rendering on Windows and Android |
 | FFmpeg GPL | Exact bundled binary/build identified | Complete matching source, all static dependencies and rebuild route |
-| Other dependencies | SPDX, copied full texts, MPL source archives | Resolve every current runtime legal blocker from generated inventory |
+| Other dependencies | SPDX, copied full texts, MPL source archives and staged CRT hashes | Resolve runtime legal blockers and confirm VS CRT redistribution entitlement/terms |
 | Branding | Signal gate/CrossAmp approved | Name/logo legal clearance before publication; search is not clearance |
 | Web | Local HU/EN build with verified downloads | Joe chooses hosting/domain/support; anonymous HTTPS production download |
 | Reliability | Long-playback milestone remains deferred | Joe accepts compatibility first, then agrees measured release reliability scope |
@@ -44,7 +44,8 @@ projectM4.1.8 `4967dc003e5206d7df3ff447287f7609c47d2343` with strict-shaders-v4,
 Gyan FFmpeg7.1.1 essentials GPLv3, NSIS3.13. NSIS's official archive hash is
 verified by [setup-release-tools](../tools/setup-release-tools.ps1). No dependency
 upgrade was needed. Windows requires the installed VS2022 release REDIST files;
-only app-local release CRT DLLs are copied, under the
+only app-local release CRT DLLs are copied, subject to confirmation of applicable
+Visual Studio entitlement and the
 [Microsoft redistribution terms](https://learn.microsoft.com/en-us/cpp/windows/redistributing-visual-cpp-files).
 
 ```powershell
