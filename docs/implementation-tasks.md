@@ -318,6 +318,15 @@ with preserved stopped/default state, verified and closed cooperatively.
 These measurements do not
 establish long stability, 16 KiB support, other-phone support or preset universality.
 
+Final whole-PR review fixes at `6c6d585` add real-snapshot focus cleanup,
+pending-start invalidation and one navigation guard for original skin routes.
+Fresh analysis, 422 Flutter tests, six Android JUnit tests, ARM64 APK and one
+Windows foundation smoke passed; normal Release was rebuilt, started and closed
+cooperatively. Independent fix review has no open P1/P2. The current APK is
+26,702,036 bytes (`4c80a4b…2a9ee`), locally built only because no phone was connected.
+Earlier installed APK/device evidence and the remaining gates are preserved in
+the [final review handoff](android-phone-proof.md#final-pr-review-follow-up--2026-10-11).
+
 | # | Task | Status |
 |---|---|---|
 | 11.1 | Android Flutter target scaffold | ✅ |
@@ -327,7 +336,7 @@ establish long stability, 16 KiB support, other-phone support or preset universa
 | 11.5 | Actual notification transport/seek, competing media-focus pause and human headphone route-loss pause evidenced; broader interruptions unqualified | 🔄 |
 | 11.6 | SAF audio import (three files), unchanged skin/preset/texture copies with SHA-256 receipts; foreground service | ✅ |
 | 11.7 | moto g72 Android 13/API 33 ARM64/GLES 3.2 on 4,096-byte pages; 16 KiB and other phones pending | 🔄 |
-| 11.8 | Installed APK size 26,636,500 bytes; mobile Back cleanup upgrade/retest evidenced; historical 50 MB target superseded | ✅ |
+| 11.8 | Navigation APK 26,636,500 bytes device-tested; final-review APK 26,702,036 bytes locally built, phone retest pending | 🔄 |
 | 11.9 | Two original skins and four PCM-fed GLES presets plus paired Windows panel renders evidenced; full manual pointer/visual comparison pending | 🔄 |
 
 ## Verification sources

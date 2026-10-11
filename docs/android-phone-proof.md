@@ -39,6 +39,7 @@ Proportionate regression commands (the Windows scripts restore normal Release):
 ```powershell
 flutter analyze
 flutter test
+.\android\gradlew.bat -p android :app:testReleaseUnitTest '-Ptarget-platform=android-arm64' --console=plain
 cargo fmt --manifest-path native/Cargo.toml --all --check
 cargo test --manifest-path native/Cargo.toml --workspace --locked
 .\tests\run-release-smoke.ps1 -Runs 3
@@ -72,11 +73,49 @@ exact APK installed with `adb install -r`. The three sample tracks, skin and
 imported preset library remained accessible, with stopped startup. Its navigation
 device evidence is separated below from the earlier `9540d6a…5a3e` preset proof.
 
+### Final PR review follow-up — 2026-10-11
+
+Source checkpoint `6c6d585` fixes three P2 findings from the whole-PR review.
+Failed Next/Previous now settles focus from the real native snapshot, retaining
+focus when the existing track still plays. A unique prepare/finish permit rejects
+starts completed after focus or route loss; native pause and later explicit Play
+use an application-lifetime worker barrier. Pending service teardown also pauses.
+Unknown snapshot/pause failures do not publish invented stopped state or abandon
+focus without a confirmed owner result. One shared mobile navigation guard covers
+original skin menu/source buttons, auxiliary routes and fullscreen transitions;
+active fullscreen panels can still open child menu/source routes.
+
+Fresh checks on this source: clean analysis, **422 Flutter tests**, **6 Android
+JUnit tests**, ARM64 Release APK and one Windows Release foundation smoke passed.
+The smoke's 1,000-file import took 598 ms and shutdown 97 ms. Normal Windows Release
+was rebuilt, actually opened and closed cooperatively with exit code 0. Targeted
+independent fix review and parent integration review have no remaining P1/P2.
+GitHub has no configured CI status checks; these are local results.
+
+The current locally built APK is **26,702,036 bytes**, SHA-256
+`4c80a4beaa8cac6e889f71d1cb5800e9e43e36404041032e0e29b1836842a9ee`.
+Five native runtime libraries remain byte-identical to the preceding receipt,
+all 24 bundled visualization files match source bytes, six native ZIP entries
+remain uncompressed/16 KiB aligned, and the Flutter lockfile is unchanged.
+**This APK has not been installed or retested on Motorola:** final-review ADB
+enumeration found no device. The last device-tested APK remains `9b62fe7…d62d`;
+the earlier listening, touch, shader/texture/PCM and lifecycle evidence remains
+attributed to its stated checkpoints. Rust/native renderer and full Windows
+community/restart qualification were not rerun for these Dart/Kotlin fixes.
+
+After an upgrade with `adb install -r`, confirm stopped startup; Play and
+Next/Previous; whole-main fullscreen, original menu/source child routes and
+system Back without duplicate views; then headphone disconnect/competing media
+focus loss must pause and stay paused until explicit Play. Repeat the original
+skin/preset acceptance steps below. Calls/transient focus, deterministic pending
+interruptions on hardware and the broader milestone gates remain unqualified.
+
 Earlier integrated validation on 2026-10-10 included 114 passing Windows-host
 Rust tests, 19 opt-in ignored, clean Rust formatting and strict GLES/JNI build
 and receipt verification with JNI/PCM exports present. Those backend checks and
-the Windows runtime checks below were not repeated for this Flutter-only follow-up.
-The fresh Windows check is a normal Release build, not a new runtime smoke.
+the Windows runtime checks below were not repeated for the `9b62fe7…d62d`
+navigation-only checkpoint. Its Windows check was a normal Release build;
+the final review's additional foundation smoke is recorded separately above.
 Historical Windows counts are not Android evidence.
 
 The initial integrated source passed three Windows Release foundation runs, 45

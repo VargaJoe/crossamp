@@ -127,7 +127,7 @@ Analysis, all 414 Flutter tests and ARM64/Windows Release builds passed. The fiv
 native runtime libraries are unchanged and all 24 bundled visualization files
 match source bytes. Internal review has no open P1/P2 issue.
 
-The latest locally built APK is 26,636,500 bytes, SHA-256
+The last device-tested navigation APK is 26,636,500 bytes, SHA-256
 `9b62fe7227921a52c4d603c8930978bb0f4b135c22493e15993c02fb7ad7d62d`.
 The Motorola was connected after initial ADB unavailability and upgraded to this
 APK without data deletion. Its complete base main fullscreen capture is
@@ -143,6 +143,17 @@ the broader shader/texture/PCM qualification. The preceding installed APK was
 the earlier four-preset/lifecycle results belong to that or earlier named checkpoints.
 Build, asset-copy, device and control evidence are summarized in the
 [phone proof handoff](../android-phone-proof.md).
+
+Final whole-PR review then fixed three P2 focus/navigation findings at source
+`6c6d585`: real-snapshot failure cleanup, invalidation of pending starts after
+focus/route loss, and a shared guard for original skin route entry points.
+Fresh clean analysis, 422 Flutter tests, six Android JUnit tests, ARM64 APK and
+one Windows foundation smoke passed. Normal Windows Release was restored,
+actually opened and closed cooperatively. Independent fix review has no open
+P1/P2. The new 26,702,036-byte APK (`4c80a4b…2a9ee`) is locally built only;
+the phone was unavailable for this follow-up. The preceding installed APK and
+its device proof above remain separate. Full acceptance stays partial; see the
+[final review qualification and retest steps](../android-phone-proof.md#final-pr-review-follow-up--2026-10-11).
 
 Small title/focus comfort, complete paired Windows pointer/visual comparison,
 broader lifecycle/resource checks and 16 KiB devices,
