@@ -1626,7 +1626,7 @@ class PlayerSession extends ChangeNotifier with WindowListener {
     }
     try {
       if ((op == 'stream' || op == 'addStream') &&
-          !owner!.remoteSourcesSupported) {
+          owner?.remoteSourcesSupported == false) {
         await showSystemMessage(owner!.remoteSourceUnavailableReason ??
             'Remote playback is unavailable on this platform.');
         return;
