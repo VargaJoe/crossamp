@@ -103,7 +103,7 @@ void main() {
             findsOneWidget);
         expect(find.textContaining('only partially collected'), findsOneWidget);
         await open('Dependency inventory & source locations');
-        expect(find.textContaining('CrossAmp third-party notices'),
+        expect(find.textContaining('CrossAmp runtime dependency notices'),
             findsOneWidget);
         await back();
         await open('Full dependency license texts');
