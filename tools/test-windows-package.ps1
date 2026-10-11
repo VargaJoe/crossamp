@@ -23,6 +23,10 @@ try {
     $setup = Start-Process -FilePath $installer -ArgumentList @('/S',"/D=$install") -Wait -PassThru -WindowStyle Hidden
     if ($setup.ExitCode -ne 0 -or -not (Test-Path -LiteralPath (Join-Path $install 'cross_amp.exe'))) { throw 'Installer failed.' }
     if (-not (Test-Path -LiteralPath (Join-Path $shortcut 'CrossAmp.lnk'))) { throw 'Start menu shortcut missing.' }
+    $registeredUninstall = (Get-ItemProperty -LiteralPath $uninstallRegistration).UninstallString
+    if ($registeredUninstall -ne ('"' + (Join-Path $install 'Uninstall.exe') + '"')) {
+        throw 'Registered uninstall command does not match the quoted installed path.'
+    }
     Set-Content -LiteralPath (Join-Path $install 'owner-sentinel.txt') -Value 'Preserve unrelated files'
     $env:APPDATA = Join-Path $run 'roaming'
     $env:LOCALAPPDATA = Join-Path $run 'local'

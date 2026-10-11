@@ -1,6 +1,6 @@
 # CrossAmp first release preparation
 
-**Qualification: partial local preparation, version 0.1.0-rc.1+1. Publication blocked.**
+**Qualification: partial local preparation, version 0.1.0-rc.1+2. Publication blocked.**
 The Windows x64 / Android ARM64 artifacts are release candidates for testing;
 their existence, signatures and checksums do not complete device or licence gates.
 CrossAmp is an independent hobby project, with the original MIT licence. The
@@ -10,19 +10,19 @@ Accepted brand: **CrossAmp — Klasszikus lejátszóélmény, új platformokon.*
 English: **Classic player feel, new platforms.** The original Signal gate mark is
 used on app-owned surfaces and platform icons; imported skin artwork stays intact.
 See [brand guide](../assets/branding/brand-guide.md) and
-[brand rights](../assets/branding/concepts/rights-registry.md).
+[brand rights](../assets/branding/rights-registry.md).
 
 ## Gates and evidence
 
 | Gate | Current qualification | Required next proof |
 |---|---|---|
 | Foundation | PR12 merged into develop at `375beebc01058831cc6d06916cdbcfcc1cd66a5d` | No automatic main promotion |
-| Android identity | `app.crossamp.player`, min API29, ARM64/GLES3 | Production-signed install and preserved-data upgrade on a real phone |
+| Android identity | `app.crossamp.player`, min API29, ARM64/GLES3; production versionCode1 installed on moto g72 | Final versionCode2 controls and preserved-data same-key upgrade on the unlocked phone |
 | Original skins/presets | Historical moto g72/API33/4KiB proof is bounded | Final artifact, paired base/Bento controls and ordinary/warp/composite/texture rendering with fresh PCM |
 | Android remote sources | Unavailable; rows preserved, local traversal supported | Separate scoped Android remote implementation if later desired |
 | Android alignment | Native build/ZIP/ELF checks are independent gates | Real 16KiB runtime still required |
 | Windows package | Per-user installer and complete portable ZIP | Clean machine/user, real controls, cross-version update and observed unsigned warnings |
-| projectM LGPL | Pinned source/strict patch/recipes and replacement tooling | User-modified shared-library rendering on Windows and Android |
+| projectM LGPL | Pinned source/strict patch/recipes; isolated modified Windows DLL rendered real decoded PCM | Normal packaged app and Android user-modified library rendering; fresh extracted companion rebuild |
 | FFmpeg GPL | Exact bundled binary/build identified | Complete matching source, all static dependencies and rebuild route |
 | Other dependencies | SPDX, copied full texts, MPL source archives and staged CRT hashes | Resolve runtime legal blockers and confirm VS CRT redistribution entitlement/terms |
 | Branding | Signal gate/CrossAmp approved | Name/logo legal clearance before publication; search is not clearance |
@@ -154,6 +154,10 @@ storage, then standard storage is $0.015/GB-month, with free internet egress;
 operations have separate allowances/prices. A small hobby release can fit the
 free allowances, but this is conditional on actual retained versions/traffic.
 Domain cost depends on Joe's chosen name/TLD/registrar; none was bought or bound.
+The current manifest uses same-origin `downloads/` paths. A Pages/R2 setup needs
+an explicit routing layer (for example a Worker serving that path from R2) and
+fresh download verification; uploading the entire local ZIP to Pages would exceed
+its per-file limit. No provider routing is configured by this preparation.
 [Pages limits](https://developers.cloudflare.com/pages/platform/limits/),
 [R2 pricing](https://developers.cloudflare.com/r2/pricing/).
 

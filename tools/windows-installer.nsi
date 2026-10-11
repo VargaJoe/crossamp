@@ -49,7 +49,7 @@ Section "CrossAmp"
   WriteRegStr HKCU "Software\Microsoft\Windows\CurrentVersion\Uninstall\CrossAmp" "DisplayVersion" "${VERSION}"
   WriteRegStr HKCU "Software\Microsoft\Windows\CurrentVersion\Uninstall\CrossAmp" "Publisher" "CrossAmp"
   WriteRegStr HKCU "Software\Microsoft\Windows\CurrentVersion\Uninstall\CrossAmp" "DisplayIcon" "$INSTDIR\cross_amp.exe"
-  WriteRegStr HKCU "Software\Microsoft\Windows\CurrentVersion\Uninstall\CrossAmp" "UninstallString" '$"$INSTDIR\Uninstall.exe$"'
+  WriteRegStr HKCU "Software\Microsoft\Windows\CurrentVersion\Uninstall\CrossAmp" "UninstallString" '"$INSTDIR\Uninstall.exe"'
   WriteRegDWORD HKCU "Software\Microsoft\Windows\CurrentVersion\Uninstall\CrossAmp" "NoModify" 1
   WriteRegDWORD HKCU "Software\Microsoft\Windows\CurrentVersion\Uninstall\CrossAmp" "NoRepair" 1
 SectionEnd

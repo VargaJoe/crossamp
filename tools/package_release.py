@@ -226,7 +226,7 @@ def make_installer(staging, artifacts, ver):
     install_path.write_text('\n'.join(install), encoding='utf8')
     uninstall_path.write_text('\n'.join(uninstall), encoding='utf8')
     output = artifacts / f'CrossAmp-{ver}-windows-x64-setup.exe'
-    args = [nsis / 'makensis.exe', '/V2', '/DVERSION=' + ver,
+    args = [nsis / 'makensis.exe', '/V2', '/WX', '/DVERSION=' + ver,
             '/DSTAGE=' + str(staging), '/DOUTPUT=' + str(output),
             '/DINSTALL_FILES=' + str(install_path), '/DUNINSTALL_FILES=' + str(uninstall_path)]
     icon = ROOT / 'windows/runner/resources/app_icon.ico'
@@ -297,6 +297,7 @@ def main():
                                         ('source-companion', 'all', source), ('notices', 'all', notices)]]
     manifest = {'schemaVersion': 1, 'version': ver, 'qualification': 'partial',
                 'publication': 'blocked', 'sourceCommit': receipt['sourceCommit'],
+                'packagingCommit': run(['git', 'rev-parse', 'HEAD']),
                 'sourceDigest': receipt['sourceDigest'], 'windowsRuntimeHashes': hashes,
                 'stagingPath': staging.relative_to(ROOT).as_posix(),
                 'artifacts': entries, 'blockers': ['final-device-acceptance', 'FFmpeg-corresponding-source',

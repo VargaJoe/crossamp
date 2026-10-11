@@ -714,7 +714,15 @@ class Inventory:
     def flutter_assets(self, folder: Path | None, platform: str, archive: zipfile.ZipFile | None = None):
         prefix = "assets/flutter_assets/"
         def read(relative):
-            return archive.read(prefix + relative) if archive else (folder / relative).read_bytes()
+            # Flutter stores URI-encoded asset paths (notably spaces in preset
+            # names), while AssetManifest.json retains logical decoded keys.
+            encoded = quote(relative, safe="/")
+            try:
+                return archive.read(prefix + encoded) if archive else (folder / encoded).read_bytes()
+            except (KeyError, FileNotFoundError):
+                if encoded == relative:
+                    raise
+                return archive.read(prefix + relative) if archive else (folder / relative).read_bytes()
         try:
             compressed = read("NOTICES.Z")
             full = gzip.decompress(compressed)

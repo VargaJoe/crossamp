@@ -18,6 +18,12 @@ node website/verify.mjs
 node website/preview.mjs 4173
 ```
 
+After the actual release packages have been verified, prepare the local site ZIP
+with `python tools/package_website.py`. It rebuilds/checks the website, rechecks
+download hashes and archives only the explicit output allowlist. The ZIP and
+size/SHA256 receipt stay under ignored `build/release-readiness/`. It is a local
+handoff archive; hosting/provider routing and anonymous HTTPS remain unqualified.
+
 Open `http://127.0.0.1:4173/` and `/brand-concepts.html`. Preview binds loopback,
 serves only generated `website/dist/`, rejects hidden/traversal/symlink paths,
 and sends a local-only content security policy. Stop the owned server with Ctrl+C.
