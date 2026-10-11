@@ -6,6 +6,9 @@ truncation and saved-row recovery, adds search/package labels/import summaries a
 confirmed removal, and qualifies six external presets through the production
 Windows audio/render path. No external preset or texture is tracked or bundled.
 
+These are Windows results. The [Android adapter/proof handoff](android-phone-proof.md)
+tracks the separate same-file GLES/PCM comparison, currently unverified on hardware.
+
 ## Reproduce
 
 Run these commands from the CrossAmp workspace root with Flutter, Python and

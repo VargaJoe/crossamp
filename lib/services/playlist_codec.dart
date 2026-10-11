@@ -97,6 +97,7 @@ class PlaylistCodec {
   /// This returns bytes without writing the file.
   Uint8List encode(List<TrackItem> tracks,
       {required String destinationPath,
+      bool relativeLocalPaths = true,
       PlaylistLegacyEncoding legacyEncoding =
           PlaylistLegacyEncoding.windows1250}) {
     final extension = _extension(destinationPath);
@@ -111,7 +112,8 @@ class PlaylistCodec {
       // Validate even externally constructed local TrackItems before saving.
       final locator = source.isRemote
           ? MediaSource.remote(source.locator, kind: source.kind).locator
-          : _exportLocalPath(source.locator, destinationPath);
+          : _exportLocalPath(source.locator, destinationPath,
+              relative: relativeLocalPaths);
       _rejectNested(locator, remote: source.isRemote);
       final duration = source.isLive
           ? -1
@@ -343,7 +345,8 @@ class PlaylistCodec {
     return context.normalize(context.join(directory, relative));
   }
 
-  String _exportLocalPath(String path, String destinationPath) {
+  String _exportLocalPath(String path, String destinationPath,
+      {bool relative = true}) {
     _singleLine(path, 'A local file path');
     if (_scheme.hasMatch(path) && !_windowsAbsolute.hasMatch(path)) {
       throw const FormatException('Local playlist entries must be file paths.');
@@ -355,16 +358,17 @@ class PlaylistCodec {
     }
     final destinationContext = _context(destinationPath);
     final normalized = context.normalize(path);
+    if (!relative) return normalized;
     if (context.style != destinationContext.style) return normalized;
     final directory = context.dirname(context.absolute(destinationPath));
-    final relative = context.relative(normalized, from: directory);
+    final relativePath = context.relative(normalized, from: directory);
     // A filename beginning with # would otherwise be an M3U comment.
-    return context.isRelative(relative) &&
-            (relative.startsWith('#') ||
-                RegExp(r'^\s').hasMatch(relative) ||
-                _scheme.hasMatch(relative))
-        ? '.${context.separator}$relative'
-        : relative;
+    return context.isRelative(relativePath) &&
+            (relativePath.startsWith('#') ||
+                RegExp(r'^\s').hasMatch(relativePath) ||
+                _scheme.hasMatch(relativePath))
+        ? '.${context.separator}$relativePath'
+        : relativePath;
   }
 
   void _rejectNested(String locator, {required bool remote}) {
@@ -382,7 +386,9 @@ class PlaylistCodec {
   p.Context _context(String path) =>
       _windowsAbsolute.hasMatch(path) || path.startsWith(r'\\')
           ? p.windows
-          : p.context;
+          : path.startsWith('/')
+              ? p.posix
+              : p.context;
 
   String _extension(String path) {
     final extension = _context(path).extension(path).toLowerCase();

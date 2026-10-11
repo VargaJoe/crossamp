@@ -8,6 +8,7 @@ import 'package:path_provider/path_provider.dart';
 import 'package:window_manager/window_manager.dart';
 import 'services/player_controller.dart';
 import 'services/player_session.dart';
+import 'services/android_runtime.dart';
 import 'src/rust/frb_generated.dart';
 import 'ui/main_window.dart';
 
@@ -66,6 +67,7 @@ Future<void> main([List<String> arguments = const []]) async {
     });
   }
   try {
+    if (Platform.isAndroid) await AndroidRuntime.initialize();
     await RustLib.init();
     PlayerController? owner;
     if (kind == 'main') {
@@ -74,7 +76,8 @@ Future<void> main([List<String> arguments = const []]) async {
           ? await getApplicationSupportDirectory()
           : Directory(testSupport);
       owner = PlayerController(
-          backend: NativeAudioBackend(),
+          backend:
+              Platform.isAndroid ? AndroidAudioBackend() : NativeAudioBackend(),
           storage: File(p.join(directory.path, 'player.json')));
     }
     final session =

@@ -29,3 +29,8 @@ dev_dependencies:
 
 flutter:
   uses-material-design: true
+  assets:
+    - assets/visualizations/presets/
+    - assets/visualizations/presets/textures/
+    - assets/visualizations/licenses/
+    - assets/visualizations/NOTICE.md

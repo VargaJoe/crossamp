@@ -1,0 +1,383 @@
+import 'dart:math' as math;
+
+import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
+
+import 'mobile_route_guard.dart';
+import 'mobile_skin_focus.dart';
+
+/// A phone hosts the original panels in one audio session. Only the enclosing
+/// layout and a uniform skin scale change; no control hit regions are inflated.
+class MobileSkinComposition extends StatefulWidget {
+  const MobileSkinComposition({
+    super.key,
+    required this.animation,
+    required this.playerBuilder,
+    required this.equalizerBuilder,
+    required this.playlistBuilder,
+    required this.visualizationBuilder,
+    required this.eqVisible,
+    required this.playlistVisible,
+    required this.shaded,
+    required this.onOpenMenu,
+    required this.onOpenVisualization,
+    required this.onVisualizationSettings,
+    required this.onVisualizationVisibility,
+    this.onVisualizationFullscreen,
+    this.routeGuard,
+    this.visualizationReady = true,
+    this.loadingSkin = false,
+    this.error,
+    this.transitionNotice,
+    this.onShowError,
+    this.onDismissError,
+    this.onDismissTransition,
+  });
+
+  final Listenable animation;
+  final WidgetBuilder playerBuilder, equalizerBuilder, playlistBuilder;
+  final WidgetBuilder visualizationBuilder;
+  final bool eqVisible,
+      playlistVisible,
+      shaded,
+      loadingSkin,
+      visualizationReady;
+  final String? error, transitionNotice;
+  final Future<void> Function() onOpenMenu;
+  final Future<void> Function() onOpenVisualization, onVisualizationSettings;
+  final Future<void> Function(bool) onVisualizationVisibility;
+  final Future<void> Function(bool)? onVisualizationFullscreen;
+  final MobileRouteGuard? routeGuard;
+  final VoidCallback? onShowError, onDismissError, onDismissTransition;
+
+  @override
+  State<MobileSkinComposition> createState() => _MobileSkinCompositionState();
+}
+
+class _MobileSkinCompositionState extends State<MobileSkinComposition> {
+  bool _visualization = false, _opening = false, _covered = false;
+  bool _explicitFullscreen = false;
+  bool? _landscape;
+  int _viewRequest = 0;
+  final _ownRouteGuard = MobileRouteGuard();
+  MobileRouteGuard get _routeGuard => widget.routeGuard ?? _ownRouteGuard;
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    final landscape =
+        MediaQuery.orientationOf(context) == Orientation.landscape;
+    if (landscape && _landscape == false && !_explicitFullscreen) {
+      // Rotating the ordinary phone view starts with the whole original player.
+      // An explicit fullscreen route manages its own orientation and visibility.
+      _viewRequest++;
+      _visualization = false;
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted && !_visualization && !_covered) {
+          widget.onVisualizationVisibility(false);
+        }
+      });
+    }
+    _landscape = landscape;
+  }
+
+  Future<void> _setVisualization(bool value) async {
+    if (_covered ||
+        (value && _opening) ||
+        (value == _visualization &&
+            !_opening &&
+            (!value || widget.visualizationReady))) {
+      return;
+    }
+    final request = ++_viewRequest;
+    if (value) {
+      setState(() => _opening = true);
+      try {
+        await widget.onOpenVisualization();
+      } finally {
+        if (mounted) setState(() => _opening = false);
+      }
+    }
+    if (!mounted || request != _viewRequest) return;
+    setState(() => _visualization = value);
+    await widget.onVisualizationVisibility(value && !_covered);
+  }
+
+  Future<void> _cover(Future<void> Function() action) async {
+    if (_covered) return;
+    await _routeGuard.run(() async {
+      _covered = true;
+      try {
+        await widget.onVisualizationVisibility(false);
+        if (mounted) await action();
+      } finally {
+        try {
+          if (mounted) {
+            await widget.onVisualizationVisibility(_visualization);
+          }
+        } finally {
+          _covered = false;
+        }
+      }
+    });
+  }
+
+  Future<void> _focus(
+          String title, WidgetBuilder builder, Size Function() size) =>
+      _cover(() async {
+        await _routeGuard.push<void>(
+            context,
+            MaterialPageRoute(
+                builder: (_) => MobileSkinFocusPage(
+                      title: title,
+                      animation: widget.animation,
+                      panelBuilder: builder,
+                      logicalSize: size,
+                    )));
+      });
+
+  Future<void> _fullscreenPlayer() async {
+    if (_covered) return;
+    _explicitFullscreen = true;
+    try {
+      await _cover(() async {
+        try {
+          await SystemChrome.setPreferredOrientations([
+            DeviceOrientation.landscapeLeft,
+            DeviceOrientation.landscapeRight,
+          ]);
+          await SystemChrome.setEnabledSystemUIMode(
+              SystemUiMode.immersiveSticky);
+          if (!mounted) return;
+          final route = MaterialPageRoute<void>(
+              builder: (_) => MobileFullscreenPlayerPage(
+                    animation: widget.animation,
+                    panelBuilder: widget.playerBuilder,
+                    logicalSize: () => Size(275, widget.shaded ? 14 : 116),
+                  ));
+          await _routeGuard.push(context, route);
+        } finally {
+          await SystemChrome.setPreferredOrientations([]);
+          await SystemChrome.setEnabledSystemUIMode(SystemUiMode.edgeToEdge);
+        }
+      });
+    } finally {
+      _explicitFullscreen = false;
+    }
+  }
+
+  Future<void> _fullscreen() async {
+    if (_covered || !widget.visualizationReady) return;
+    await _routeGuard.run(_fullscreenNow);
+  }
+
+  Future<void> _fullscreenNow() async {
+    // The renderer and audio owner stay attached to this session. Only this
+    // route requests landscape; Back restores the player's orientation policy.
+    _covered = true;
+    _explicitFullscreen = true;
+    try {
+      await widget.onVisualizationFullscreen?.call(true);
+      await SystemChrome.setPreferredOrientations(
+          [DeviceOrientation.landscapeLeft, DeviceOrientation.landscapeRight]);
+      await SystemChrome.setEnabledSystemUIMode(SystemUiMode.immersiveSticky);
+      if (!mounted) return;
+      await _routeGuard.push<void>(
+          context,
+          MaterialPageRoute(
+              builder: (_) => Scaffold(
+                  backgroundColor: Colors.black,
+                  body: SafeArea(
+                      child: SizedBox.expand(
+                          key: const Key(
+                              'mobile-fullscreen-visualization-surface'),
+                          child: AnimatedBuilder(
+                              animation: widget.animation,
+                              builder: (context, _) =>
+                                  widget.visualizationBuilder(context)))))));
+    } finally {
+      try {
+        await SystemChrome.setPreferredOrientations([]);
+        await SystemChrome.setEnabledSystemUIMode(SystemUiMode.edgeToEdge);
+        await widget.onVisualizationFullscreen?.call(false);
+        if (mounted) {
+          await widget.onVisualizationVisibility(_visualization);
+        }
+      } finally {
+        _explicitFullscreen = false;
+        _covered = false;
+      }
+    }
+  }
+
+  Widget _navigation() => SingleChildScrollView(
+      scrollDirection: Axis.horizontal,
+      child: Row(children: [
+        IconButton(
+            key: const Key('mobile-menu'),
+            tooltip: 'Player menu',
+            onPressed: () => _cover(widget.onOpenMenu),
+            icon: const Icon(Icons.menu)),
+        IconButton(
+            key: const Key('mobile-player-view'),
+            tooltip: _landscape == true ? 'Player' : 'Player and panels',
+            isSelected: !_visualization,
+            onPressed: () => _setVisualization(false),
+            icon: const Icon(Icons.view_agenda_outlined)),
+        IconButton(
+            key: const Key('mobile-focus-player'),
+            tooltip: 'Fullscreen player',
+            onPressed: _fullscreenPlayer,
+            icon: const Icon(Icons.fullscreen)),
+        if (widget.eqVisible)
+          IconButton(
+              key: const Key('mobile-focus-equalizer'),
+              tooltip: 'Equalizer panel',
+              onPressed: () => _focus(
+                  'Equalizer controls',
+                  widget.equalizerBuilder,
+                  () => Size(275, widget.shaded ? 14 : 116)),
+              icon: const Icon(Icons.equalizer)),
+        if (widget.playlistVisible)
+          IconButton(
+              key: const Key('mobile-focus-playlist'),
+              tooltip: 'Playlist panel',
+              onPressed: () => _focus(
+                  'Playlist controls',
+                  widget.playlistBuilder,
+                  () => Size(275, widget.shaded ? 14 : 232)),
+              icon: const Icon(Icons.queue_music)),
+        IconButton(
+            key: const Key('mobile-visualization-view'),
+            tooltip: widget.visualizationReady
+                ? (_landscape == true
+                    ? 'Visualization'
+                    : 'Player and visualization')
+                : 'Start / retry visualization',
+            isSelected: _visualization,
+            onPressed: _opening ? null : () => _setVisualization(true),
+            icon: const Icon(Icons.auto_awesome)),
+        if (_visualization) ...[
+          IconButton(
+              key: const Key('mobile-visualization-fullscreen'),
+              tooltip: 'Fullscreen visualization',
+              onPressed: widget.visualizationReady ? _fullscreen : null,
+              icon: const Icon(Icons.fullscreen)),
+          IconButton(
+              tooltip: 'Visualization settings',
+              onPressed: () => _cover(widget.onVisualizationSettings),
+              icon: const Icon(Icons.tune)),
+        ],
+      ]));
+
+  Widget _panel(WidgetBuilder builder, Size size, double scale, String name) =>
+      SizedBox(
+          key: ValueKey('mobile-$name-surface'),
+          width: size.width * scale,
+          height: size.height * scale,
+          child: FittedBox(
+              fit: BoxFit.contain,
+              child: MediaQuery.withNoTextScaling(
+                  child: SizedBox.fromSize(
+                      size: size, child: Builder(builder: builder)))));
+
+  Widget _panels(BoxConstraints constraints) {
+    final width = math.max(1.0, constraints.maxWidth - 16);
+    final height = math.max(1.0, constraints.maxHeight);
+    final landscape = constraints.maxWidth > constraints.maxHeight;
+    final logicalMainHeight = widget.shaded ? 14.0 : 116.0;
+    if (landscape) {
+      final scale = math.min(width / 275, height / logicalMainHeight);
+      return Center(
+          child: _panel(widget.playerBuilder, Size(275, logicalMainHeight),
+              scale, 'player'));
+    }
+    final scale = width / 275;
+    final fixedHeight = logicalMainHeight * (widget.eqVisible ? 2 : 1);
+    final playlistHeight = widget.shaded
+        ? 14.0
+        : math.max(116.0, (height - 8) / scale - fixedHeight);
+    return SingleChildScrollView(
+        key: const Key('mobile-panels-scroll'),
+        child: Center(
+            child: Column(mainAxisSize: MainAxisSize.min, children: [
+          _panel(widget.playerBuilder, Size(275, logicalMainHeight), scale,
+              'player'),
+          if (widget.eqVisible)
+            _panel(widget.equalizerBuilder, Size(275, logicalMainHeight), scale,
+                'equalizer'),
+          if (widget.playlistVisible)
+            _panel(widget.playlistBuilder, Size(275, playlistHeight), scale,
+                'playlist'),
+        ])));
+  }
+
+  Widget _playerAndVisualization(BoxConstraints constraints) {
+    if (_landscape == true) {
+      return SizedBox.expand(
+          key: const Key('mobile-landscape-visualization-surface'),
+          child: widget.visualizationBuilder(context));
+    }
+    final logicalHeight = widget.shaded ? 14.0 : 116.0;
+    final scale = math.min((constraints.maxWidth - 16) / 275,
+        constraints.maxHeight * .45 / logicalHeight);
+    return Column(children: [
+      _panel(widget.playerBuilder, Size(275, logicalHeight), scale, 'player'),
+      Expanded(
+          child: Padding(
+              padding: const EdgeInsets.all(8),
+              child: widget.visualizationBuilder(context))),
+    ]);
+  }
+
+  Widget _notice(String label, VoidCallback? action,
+          {bool error = false, VoidCallback? dismiss}) =>
+      Material(
+          color: error ? const Color(0xff651b19) : const Color(0xff343414),
+          child: Row(children: [
+            Expanded(
+                child: TextButton(
+                    onPressed: action,
+                    child: Text(label,
+                        maxLines: 2, overflow: TextOverflow.ellipsis))),
+            if (dismiss != null)
+              IconButton(
+                  tooltip:
+                      error ? 'Dismiss error' : 'Dismiss transition notice',
+                  onPressed: dismiss,
+                  icon: const Icon(Icons.close)),
+          ]));
+
+  @override
+  Widget build(BuildContext context) => PopScope(
+      canPop: !(_landscape == true && _visualization),
+      onPopInvokedWithResult: (didPop, _) {
+        if (!didPop && _landscape == true && _visualization) {
+          _setVisualization(false);
+        }
+      },
+      child: Scaffold(
+          backgroundColor: Colors.black,
+          body: SafeArea(
+              child: LayoutBuilder(
+                  builder: (context, safeConstraints) => Column(children: [
+                        if (safeConstraints.maxHeight >= 96) _navigation(),
+                        if (widget.loadingSkin)
+                          const LinearProgressIndicator(minHeight: 2),
+                        Expanded(
+                            child: LayoutBuilder(
+                                builder: (context, constraints) =>
+                                    _visualization
+                                        ? _playerAndVisualization(constraints)
+                                        : _panels(constraints))),
+                        if (safeConstraints.maxHeight >= 96 &&
+                            widget.error != null)
+                          _notice('Error · details', widget.onShowError,
+                              error: true, dismiss: widget.onDismissError)
+                        else if (safeConstraints.maxHeight >= 96 &&
+                            widget.transitionNotice?.isNotEmpty == true)
+                          _notice(
+                              'Track transition · details', widget.onShowError,
+                              dismiss: widget.onDismissTransition),
+                      ])))));
+}

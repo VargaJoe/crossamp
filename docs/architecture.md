@@ -1,7 +1,11 @@
 # CrossAmp – Architecture Overview
 
 ## Vision
-CrossAmp is a modern, cross-platform (Windows, Linux, Android) music player that combines the nostalgic aesthetics of early 2000s Winamp skins (.wsz) with 2026-era technology: AI voice control, local LLM recommendations, and a unified local/streaming library.
+CrossAmp is a Winamp clone whose distinguishing goal is cross-platform use of
+the same original `.wsz` skin graphics/controls and `.milk` presets/textures.
+Windows is the qualified baseline; Android is the next proof. Linux and iPhone
+are future architectural targets. AI and provider integrations remain separate
+future stories, not implemented product promises.
 
 ---
 
@@ -10,10 +14,11 @@ CrossAmp is a modern, cross-platform (Windows, Linux, Android) music player that
 | Layer | Technology | Purpose |
 |---|---|---|
 | UI / Frontend | Flutter | Cross-platform pixel-perfect GUI |
-| Audio Engine | Rust (`rodio` / `miniaudio`) | High-performance, stutter-free audio |
-| Flutter ↔ Rust Bridge | `flutter_rust_bridge` + Protobuf/JSON | Safe FFI communication |
-| AI / Speech | ONNX Runtime (Whisper, lightweight LLM) | Local offline AI processing |
-| Streaming APIs | YouTube Music API, Spotify Web API | External stream integration |
+| Audio Engine | Rust, Rodio/CPAL, Symphonia | Local decoding, output, EQ and transitions |
+| Flutter ↔ Rust Bridge | `flutter_rust_bridge`, JSON snapshots | Shared queue and native audio state |
+| Native visualizations | Strict projectM 4.1.8, decoded PCM C ABI | Windows WGL; Android EGL/GLES adapter, device qualification pending |
+| Remote decoding | Rust HTTP ingress + FFmpeg | Qualified Windows direct media; Android not packaged |
+| AI / provider APIs | Future stories | No current voice, recommendations or provider account integration claim |
 
 ---
 
@@ -47,18 +52,40 @@ crossamp/
 
 | Phase | Theme | Status |
 |---|---|---|
-| Phase 1 | Classic Foundation (MVP) | Not started |
-| Phase 2 | Modern Audio & Streaming | Not started |
-| Phase 3 | AI & Mobile Port | Not started |
+| Phase 1 | Classic Foundation | Windows implemented; bounded qualification |
+| Phase 2 | Modern Audio & Streaming | Windows increments implemented; provider work future |
+| Phase 3 | AI & Mobile Port | Android local slice; physical proof pending; AI future |
 
 ---
 
 ## Key Constraints
 - **Audio thread isolation**: Rust audio engine runs in dedicated threads; never blocked by UI or AI workloads.
 - **Skin pixel accuracy**: Main window is exactly 275×116 px; sprite coordinates must match original Winamp 2.x layout.
-- **Portability**: No platform-specific hacks — Flutter + Rust cross-platform crates only.
+- **Portability**: Share skin parsing, panel widgets, queue/audio state and decoded PCM. Use explicit native adapters for file access, audio lifecycle and rendering.
 - **Local-first AI**: All AI features (voice, recommendations) work fully offline.
 
 ## Implemented remote source architecture — 2026-09-30
 
 Local audio retains Rodio/Symphonia. Remote audio uses a Rust certificate-verifying HTTP ingress, a cancellable FFmpeg subprocess and the existing bounded PCM/EQ/spectrum/transition chain. The typed queue distinguishes local files, finite HTTP media and live streams. Live/unknown boundaries use Original; provider account integration remains future work. See [the architectural decision, qualified runtime and support matrix](remote-media-sources.md).
+
+## Android implementation — 2026-10-10
+
+`CrossAmpApplication` retains one Flutter engine. JNI retains an application
+context before Rust/CPAL initialization. Activity recreation, panel focus and
+fullscreen share the existing `PlayerSession` owner. The platform media service
+supplies focus, notification and system controls. Local decoding remains
+Rodio/Symphonia; the Windows FFmpeg subprocess has not been packaged or qualified
+for Android.
+
+`AndroidFileAccess` uses system document/tree pickers and bounded byte-preserving
+copies into app storage. Rust receives managed paths; `content://` is never
+converted into a fabricated path. Original asset receipts show hashes without
+private locators. Mobile composition reuses classic panel widgets with uniform
+transforms and a focused 6× skin view. General navigation follows system font
+scale; the original panel keeps source-pixel text geometry.
+
+An EGL GLES3 context on one HandlerThread renders through a Flutter SurfaceTexture.
+JNI consumes the bounded post-EQ/mix decoded PCM ABI. Hidden/covered/background
+views disable rendering. Strict projectM source provenance is shared with
+Windows; binary and runtime qualification are separate. See [Android handoff](android-phone-proof.md)
+and [strict patch provenance](../tests/patches/README.md).

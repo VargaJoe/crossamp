@@ -18,6 +18,7 @@ import 'playlist_codec.dart';
 import 'visualization_service.dart';
 import 'visualization_library.dart';
 import 'system_log.dart';
+import 'android_runtime.dart';
 import 'package:path/path.dart' as path;
 
 /// Every native window has its own engine. Only main owns the audio queue.
@@ -33,6 +34,8 @@ class PlayerSession extends ChangeNotifier with WindowListener {
   Future<void> Function(SourceAddMode mode)? onAddStream;
   Future<void> Function()? onChooseSource;
   Future<void> Function()? onVisualizations;
+  Future<void> Function()? onOpenMenu;
+  Future<void> Function(String panel)? onShowMobileAuxiliary;
   VisualizationService? visualizations;
   final SystemLog systemLog = SystemLog();
   static const auxiliaryKinds = [
@@ -149,6 +152,10 @@ class PlayerSession extends ChangeNotifier with WindowListener {
       _playlistResizeEnding;
   Future<void> _playlistGeometryWrites = Future<void>.value();
   int _playlistGeometryDepth = 0;
+  int _mobileDialogDepth = 0;
+  bool _mobileVisualizationVisible = false;
+  Size? _mobileViewport;
+  Timer? _mobileViewportTimer;
   bool _disposed = false,
       _started = false,
       _closing = false,
@@ -228,24 +235,32 @@ class PlayerSession extends ChangeNotifier with WindowListener {
     }
     if (isMain) {
       await owner!.initialize();
-      if (desktop && Platform.isWindows) {
-        final support = owner!.storage.parent;
+      if ((desktop && Platform.isWindows) || Platform.isAndroid) {
+        // Android's app-owned support path can have a storage alias. The
+        // library deliberately rejects noncanonical paths, so normalize this
+        // trusted base before constructing its managed roots. User-selected
+        // files keep the library's existing link/containment checks.
+        final support = Platform.isAndroid
+            ? Directory(await owner!.storage.parent.resolveSymbolicLinks())
+            : owner!.storage.parent;
+        final bundled = Platform.isAndroid
+            ? await _androidBundledPresets(support)
+            : Directory(path.join(path.dirname(Platform.resolvedExecutable),
+                'data', 'visualizations', 'presets'));
         visualizations = VisualizationService(
             storage: File(path.join(support.path, 'visualizations.json')),
             library: VisualizationLibrary(
                 root: Directory(
                     path.join(support.path, 'visualizations', 'imports')),
-                bundledDirectory: Directory(path.join(
-                    path.dirname(Platform.resolvedExecutable),
-                    'data',
-                    'visualizations',
-                    'presets'))));
+                bundledDirectory: bundled));
         visualizations!.onError = owner!.reportError;
         visualizations!.beforeOpen = _prepareVisualization;
         await visualizations!.initialize();
+        if (!desktop) await visualizations!.suspend(true);
         visualizations!.addListener(_visualizationChanged);
       }
       owner!.addListener(_ownerChanged);
+      if (Platform.isAndroid) AndroidRuntime.bind(command);
       systemLog.add('system', 'CrossAmp elindult.');
       data = _sessionState();
       await _applyState(data);
@@ -266,6 +281,58 @@ class PlayerSession extends ChangeNotifier with WindowListener {
           .invokeMethod('presentable', {'kind': kind});
     }
     _notify();
+  }
+
+  Future<Directory> _androidBundledPresets(Directory support) async {
+    final target =
+        Directory(path.join(support.path, 'visualizations', 'bundled'));
+    final manifest = await AssetManifest.loadFromAssetBundle(rootBundle);
+    const prefix = 'assets/visualizations/presets/';
+    for (final asset
+        in manifest.listAssets().where((name) => name.startsWith(prefix))) {
+      final destination =
+          File(path.join(target.path, asset.substring(prefix.length)));
+      await destination.parent.create(recursive: true);
+      final bytes = await rootBundle.load(asset);
+      await destination.writeAsBytes(
+          bytes.buffer.asUint8List(bytes.offsetInBytes, bytes.lengthInBytes),
+          flush: true);
+    }
+    return target;
+  }
+
+  Future<void> setMobileVisualizationVisible(bool visible) async {
+    if (desktop) return;
+    _mobileVisualizationVisible = visible;
+    await visualizations?.suspend(!visible || _mobileDialogDepth > 0);
+  }
+
+  void setMobileVisualizationViewport(Size logicalSize, double pixelRatio) {
+    final v = visualizations;
+    if (desktop || v == null || logicalSize.isEmpty || !pixelRatio.isFinite) {
+      return;
+    }
+    final size = Size(
+        (logicalSize.width * pixelRatio).roundToDouble().clamp(1, 4096),
+        (logicalSize.height * pixelRatio).roundToDouble().clamp(1, 4096));
+    if (_mobileViewport == size &&
+        (v.state['width'] == size.width.toInt() &&
+                v.state['height'] == size.height.toInt() ||
+            _mobileViewportTimer?.isActive == true)) {
+      return;
+    }
+    _mobileViewport = size;
+    v.width = size.width.toInt();
+    v.height = size.height.toInt();
+    _mobileViewportTimer?.cancel();
+    _mobileViewportTimer = Timer(const Duration(milliseconds: 120), () async {
+      if (_disposed || !v.opened) return;
+      try {
+        await v.command(3, a: v.width, b: v.height);
+      } catch (error) {
+        v.showError(error);
+      }
+    });
   }
 
   void _notify() {
@@ -313,6 +380,7 @@ class PlayerSession extends ChangeNotifier with WindowListener {
               'importedCount': v.importedCount,
               'gpu': v.state['gpu'],
               'fullscreen': v.state['fullscreen'] == true,
+              if (!desktop) 'state': v.state,
             }
     };
   }
@@ -343,6 +411,21 @@ class PlayerSession extends ChangeNotifier with WindowListener {
       return;
     }
     if (!auxiliaryKinds.contains(panel)) return;
+    if (!desktop) {
+      _auxVisible[panel] = true;
+      data = _sessionState();
+      _notify();
+      if (panel != 'visualization' && onShowMobileAuxiliary != null) {
+        try {
+          await onShowMobileAuxiliary?.call(panel);
+        } finally {
+          _auxVisible[panel] = false;
+          data = _sessionState();
+          _notify();
+        }
+      }
+      return;
+    }
     _auxVisible[panel] = true;
     _raiseRequested.add(panel);
     data = _sessionState();
@@ -454,6 +537,11 @@ class PlayerSession extends ChangeNotifier with WindowListener {
         v.cancelImport();
         break;
       case 'importFiles':
+        if (Platform.isAndroid) {
+          await v.importFiles(
+              AndroidRuntime.paths(await AndroidRuntime.pick('presets')));
+          break;
+        }
         final result = await FilePicker.platform.pickFiles(
             type: FileType.custom,
             allowedExtensions: ['milk'],
@@ -463,6 +551,13 @@ class PlayerSession extends ChangeNotifier with WindowListener {
         }
         break;
       case 'importFolder':
+        if (Platform.isAndroid) {
+          final selection = await AndroidRuntime.pick('presetTree');
+          if (selection != null) {
+            await v.importFolder(selection['root'] as String);
+          }
+          break;
+        }
         final dir = await FilePicker.platform.getDirectoryPath();
         if (dir != null) await v.importFolder(dir);
         break;
@@ -470,6 +565,10 @@ class PlayerSession extends ChangeNotifier with WindowListener {
   }
 
   Future<void> _prepareVisualization() async {
+    if (!desktop) {
+      await showAuxiliary('visualization');
+      return;
+    }
     await showAuxiliary('visualization');
     await waitUntilPanelReady('visualization');
     await _bindVisualization();
@@ -676,6 +775,12 @@ class PlayerSession extends ChangeNotifier with WindowListener {
 
   void _ownerChanged() {
     if (_disposed) return;
+    if (Platform.isAndroid) {
+      unawaited(
+          AndroidRuntime.update(owner!.playback).catchError((Object error) {
+        systemLog.add('android', '$error', level: 'error');
+      }));
+    }
     final signature = '${owner!.playback.status}/${owner!.currentIndex}';
     if (signature != _lastPlayback) {
       _lastPlayback = signature;
@@ -826,7 +931,18 @@ class PlayerSession extends ChangeNotifier with WindowListener {
   /// Native classic windows are tiny. Give message details a readable surface,
   /// then restore the user's panel geometry without persisting dialog dimensions.
   Future<T> withReadableDialog<T>(Future<T> Function() show) async {
-    if (!desktop || _dialogDepth > 0) return show();
+    if (!desktop) {
+      _mobileDialogDepth++;
+      await visualizations?.suspend(true);
+      try {
+        return await show();
+      } finally {
+        _mobileDialogDepth--;
+        await visualizations
+            ?.suspend(!_mobileVisualizationVisible || _mobileDialogDepth > 0);
+      }
+    }
+    if (_dialogDepth > 0) return show();
     return _replacePlaylistGeometry(() => _showReadableDialog(show));
   }
 
@@ -1596,6 +1712,32 @@ class PlayerSession extends ChangeNotifier with WindowListener {
           await owner!.setBalance((args['value'] as num).toDouble());
           break;
         case 'loadPlaylist':
+          if (Platform.isAndroid) {
+            final selected =
+                AndroidRuntime.paths(await AndroidRuntime.pick('playlistTree'))
+                    .where((name) =>
+                        RegExp(r'\.(m3u8?|pls)$', caseSensitive: false)
+                            .hasMatch(name))
+                    .toList();
+            if (selected.isNotEmpty) {
+              if (selected.length != 1) {
+                throw const FormatException(
+                    'Choose a folder containing one playlist and its audio files.');
+              }
+              final imported =
+                  await const PlaylistCodec().read(File(selected.single));
+              for (final track in imported) {
+                if (!track.source.isRemote &&
+                    !await File(track.source.locator).exists()) {
+                  throw const FormatException(
+                      'The selected folder does not contain all referenced audio. Choose their common parent folder.');
+                }
+              }
+              await owner!.importTracks(imported,
+                  mode: SourceAddMode.fromArguments(args));
+            }
+            break;
+          }
           final picked = await FilePicker.platform.pickFiles(
               type: FileType.custom,
               allowedExtensions: ['m3u', 'm3u8', 'pls'],
@@ -1624,6 +1766,20 @@ class PlayerSession extends ChangeNotifier with WindowListener {
           final extension = format ?? 'm3u8';
           if (!['m3u8', 'm3u', 'pls'].contains(extension)) {
             throw const FormatException('Unknown playlist format.');
+          }
+          if (Platform.isAndroid) {
+            final bytes = const PlaylistCodec().encode(owner!.tracks,
+                relativeLocalPaths: false,
+                destinationPath: File.fromUri(owner!.storage.parent.uri
+                        .resolve('playlist.$extension'))
+                    .path);
+            await FilePicker.platform.saveFile(
+                dialogTitle: 'Save Winamp playlist',
+                fileName: 'playlist.$extension',
+                type: FileType.custom,
+                allowedExtensions: [extension],
+                bytes: bytes);
+            break;
           }
           final path = await FilePicker.platform.saveFile(
               dialogTitle: 'Save Winamp playlist',
@@ -1674,11 +1830,23 @@ class PlayerSession extends ChangeNotifier with WindowListener {
           break;
         case 'folder':
           final mode = SourceAddMode.fromArguments(args);
+          if (Platform.isAndroid) {
+            await owner!.addFiles(
+                AndroidRuntime.paths(await AndroidRuntime.pick('audioTree')),
+                mode: mode);
+            break;
+          }
           final path = await FilePicker.platform
               .getDirectoryPath(dialogTitle: 'Add music folder');
           if (path != null) await owner!.addFolder(path, mode: mode);
           break;
         case 'skin':
+          if (Platform.isAndroid) {
+            final selected =
+                AndroidRuntime.paths(await AndroidRuntime.pick('skin'));
+            if (selected.isNotEmpty) await loadSkin(selected.single);
+            break;
+          }
           final picked = await FilePicker.platform.pickFiles(
               type: FileType.custom,
               allowedExtensions: ['wsz'],
@@ -1818,6 +1986,12 @@ class PlayerSession extends ChangeNotifier with WindowListener {
   }
 
   Future<void> _pickFiles({required SourceAddMode mode}) async {
+    if (Platform.isAndroid) {
+      await owner!.addFiles(
+          AndroidRuntime.paths(await AndroidRuntime.pick('audio')),
+          mode: mode);
+      return;
+    }
     final picked = await FilePicker.platform.pickFiles(
         type: FileType.custom,
         allowedExtensions:
@@ -1959,7 +2133,7 @@ class PlayerSession extends ChangeNotifier with WindowListener {
           label: 'Playlist',
           checked: flag('playlistVisible'),
           onClick: (_) => command('playlist')),
-      if (Platform.isWindows) ...[
+      if (Platform.isWindows || Platform.isAndroid) ...[
         menus.MenuItem.checkbox(
             label: 'Visualisation',
             checked: (data['auxVisible'] as Map?)?['visualization'] == true,
@@ -1975,10 +2149,12 @@ class PlayerSession extends ChangeNotifier with WindowListener {
           checked: (data['auxVisible'] as Map?)?['systemLogs'] == true,
           onClick: (_) => command('systemLogs')),
       menus.MenuItem.separator(),
-      item('Attach panels', 'attach'),
-      item(scale == 1 ? 'Double size (2x)' : 'Original size (1x)', 'scale',
-          {'value': scale == 1 ? 2 : 1}),
-      menus.MenuItem.separator(),
+      if (desktop) ...[
+        item('Attach panels', 'attach'),
+        item(scale == 1 ? 'Double size (2x)' : 'Original size (1x)', 'scale',
+            {'value': scale == 1 ? 2 : 1}),
+        menus.MenuItem.separator(),
+      ],
       menus.MenuItem(label: 'Exit CrossAmp', onClick: (_) => closeAll()),
     ]);
   }
@@ -1989,7 +2165,10 @@ class PlayerSession extends ChangeNotifier with WindowListener {
           .invokeMethod('command', {'op': 'menu'});
       return;
     }
-    if (!desktop) return;
+    if (!desktop) {
+      await onOpenMenu?.call();
+      return;
+    }
     await menus.popUpContextualMenu(buildMenu());
   }
 
@@ -2043,6 +2222,11 @@ class PlayerSession extends ChangeNotifier with WindowListener {
             .invokeMethod('shutdown');
       } else if (desktop) {
         await windowManager.destroy();
+      } else if (Platform.isAndroid) {
+        // The application engine survives Activity exit for the media session.
+        // A subsequent launcher open reuses this stopped owner and its UI.
+        _closing = false;
+        await SystemNavigator.pop();
       }
     }
     trace?.call('nativeReturned');
@@ -2051,6 +2235,7 @@ class PlayerSession extends ChangeNotifier with WindowListener {
   @override
   void dispose() {
     _disposed = true;
+    _mobileViewportTimer?.cancel();
     _cancelAuxiliaryResize();
     visualizations?.dispose();
     _playlistResizeTicket++;

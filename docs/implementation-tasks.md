@@ -1,6 +1,6 @@
 # CrossAmp — Implementation Roadmap
 
-Updated on **2026-09-30** for the completed Windows local-library foundation, named EQ presets and [direct remote media playback](remote-media-sources.md). This is the current status inventory; acceptance targets remain in each story. See [gapless evidence](gapless-playback.md) for the technical baseline and [playback transitions](playback-transitions.md) for the implementation and current validation evidence. The [radio mix plan](radio-mix-playback-plan.md) retains design history and broader acceptance targets.
+Updated on **2026-10-11** for the [Android original skin and MilkDrop implementation/proof handoff](android-phone-proof.md), including the mobile system-Back cleanup and its accepted Motorola main fullscreen retest. This is the current status inventory; acceptance targets remain in each story. See [gapless evidence](gapless-playback.md) for the technical baseline and [playback transitions](playback-transitions.md) for the implementation and current validation evidence. The [radio mix plan](radio-mix-playback-plan.md) retains design history and broader acceptance targets.
 
 **Story status:** Partial means an implemented subset exists but the full original acceptance scope is not complete. Done is explicitly platform-scoped. Validation pending is not a failed test.
 
@@ -20,7 +20,7 @@ Updated on **2026-09-30** for the completed Windows local-library foundation, na
 | [Story 08 – Streaming Service Integration](stories/story08-streaming-integration.md) | Not started | Provider feasibility, OAuth and playback integration |
 | [Story 09 – Offline Voice Commands](stories/story09-offline-voice-commands.md) | Not started | Voice recognition and controls |
 | [Story 10 – AI Smart Shuffle](stories/story10-ai-smart-shuffle.md) | Not started | AI selection and evaluation |
-| [Story 11 – Android Mobile Port](stories/story11-android-mobile-port.md) | Scaffold only; Android unvalidated | Mobile UI, build/device validation, background audio |
+| [Story 11 – Android original skin and MilkDrop proof](stories/story11-android-mobile-port.md) | Partial — bounded moto g72 device proof recorded | Finish full paired pointer/visual comparison, small title/focus comfort and broader lifecycle checks |
 
 ## Platform validation
 
@@ -29,11 +29,11 @@ Updated on **2026-09-30** for the completed Windows local-library foundation, na
 | Windows | Recovery playback/window integration, Story07 spectrum and Story06 native gapless Release checks. See handoffs. |
 | Linux | Runner source exists; current runtime/audio validation pending. |
 | macOS | No validated current build/runtime. |
-| Android | Scaffold and Rust build wiring only; mobile app unvalidated. |
+| Android | ARM64 APKs installed on moto g72 / Android 13 / API 33 / Mali-G57 MC2 GLES 3.2. Audible original-skin playback, unchanged SAF copies, four PCM-fed GLES presets, short background/lock controls and fullscreen/Back evidenced at the named earlier stages. Whole-player fullscreen and original EQ/playlist touch plus headphone route-loss pause accepted. Landscape main/preset separation, three view cycles, rotation and Home/reopen evidenced; landscape views accepted. Latest app-arrow cleanup upgraded and exercised; main fullscreen/system Back accepted. Small title/focus comfort, broader lifecycle, 16 KiB devices and other phones remain pending; see the [handoff](android-phone-proof.md). |
 
 ## Planning order
 
-Typed mixed local/HTTP/live playback and actual remote decoding are implemented as a separate increment; see [remote media sources and the support matrix](remote-media-sources.md). Playlist creation/save/load/import/export remain a later increment. Physical music listening and broader Story06 performance acceptance remain open; Android and streaming-provider integration remain later increments.
+The immediate gate is unchanged original Windows skins and MilkDrop presets on Android. Bounded Motorola proof is recorded; both original skins have Windows main/EQ/playlist renders, but full pointer/visual comparison and remaining phone acceptance checks are still open. Longer playback/transition stabilization is deferred until that comparison passes and Joe accepts its bounded result. Partial Android proof does not authorize switching milestones. Typed mixed local/HTTP/live playback and actual remote decoding are qualified separately on Windows; see [remote media sources and the support matrix](remote-media-sources.md). Streaming-provider integration remains future work.
 
 ## Detailed tasks
 
@@ -45,7 +45,7 @@ Typed mixed local/HTTP/live playback and actual remote decoding are implemented 
 
 Flutter targets, three Rust crates, bridge ping and Windows build/test workflow exist.
 
-**Remaining:** Linux launch and clean-clone validation across the original targets are not evidenced. Android scaffold is not a validated Android app.
+**Remaining:** Linux launch and clean-clone validation across the original targets are not evidenced. Android now has the bounded physical-device proof documented in [Story 11](stories/story11-android-mobile-port.md); broader platform validation remains open.
 
 | # | Task | Status |
 |---|---|---|
@@ -269,22 +269,75 @@ Ordinary random shuffle exists.
 
 [Story specification](stories/story11-android-mobile-port.md)
 
-**Status:** Partial — Android scaffold only; phone app unvalidated
+**Status:** Partial — original-panel/audio/GLES implementation with bounded moto g72 device proof
 
-Flutter Android project and Cargokit/NDK wiring exist.
+See [Android proof handoff](android-phone-proof.md) and the
+[current qualification](stories/story11-android-mobile-port.md#current-qualification)
+for the installed APK, same-file samples, native PCM/GLES evidence and limits.
+Joe confirmed audible playback. ADB interaction verified two original skins;
+four unchanged presets rendered changing images with decoded PCM. Short
+background/locked playback, system media Pause/Play and landscape fullscreen/Back
+worked with the retained owner. Joe accepted whole-player landscape fullscreen
+and finger-operated Play/Pause/seek, and confirmed headphone disconnection pauses
+without auto-resume. A real competing Files media preview caused focus-loss pause
+and returning did not resume. Actual notification transport/seek and SAF playlist
+roundtrip passed on the earlier whole-player APK checkpoint (`c1a08…`).
+Joe accepted original EQ/playlist visibility and finger operation.
+Windows base/Bento main/EQ/playlist renders and native EQ gain/reset passed; full
+manual pointer/visual comparison remains open. Landscape defaults to main; explicit
+visualization fills its safe body without the main. Three real view cycles, rotation
+and Home/reopen retain position/process with one observed renderer/audio thread.
+Joe accepted the separate landscape views. The earlier follow-up removed the preset
+fullscreen app Back overlay; actual system Back retained music/process and
+restored normal view/system UI. All 414 tests and analysis passed again.
+Small title/focus comfort remains pending.
+The 2026-10-11 follow-up removes the main fullscreen header and redundant app
+Back arrows from mobile focus/menu/settings/logs/details pages. System Back is
+the return action and unwinds menu sublevels. Analysis, 414 Flutter tests and
+ARM64/Windows Release builds passed; five native runtime libraries and the
+Flutter lockfile are unchanged, and all 24 bundled visualization files match
+source bytes. Internal review has no open P1/P2 issue. The Motorola was later
+connected and upgraded without data deletion. The whole main has no header/app
+Back overlay; main/EQ/playlist/settings/logs/details returns and nested-menu
+one-level Back navigation passed. Same process/track continued playing during
+main fullscreen/Back; paused diagnostic trials retained 87,945 ms. A short
+stereo-aurora ordinary/fullscreen Back trial also passed. Joe accepted the complete
+fullscreen main and its own-system-Back return; broader acceptance remains partial.
+Historical touch-scale and APK-size proposals are superseded by the unchanged
+original asset requirement.
 
-**Remaining:** No validated phone APK/runtime; mobile navigation must replace desktop auxiliary windows. Touch layout, audio focus/background service/media controls, file access, device tests and APK-size measurement remain open. Android 10/12/14 below are the original test targets, not a current support guarantee.
+The phone reports 432 × 912 dp, safe top 42 dp, DPR 2.5, font scale 1.0 and
+4,096-byte pages. An earlier backend-checkpoint visible-rendering snapshot was
+approximately 27 FPS with CPU 71–103%
+of one core and PSS 259–358 MiB in short snapshots. All 414 Flutter tests,
+analysis, the ARM64 build and review recheck passed. The initial integrated source
+passed Windows foundation (3), community (45) and restart (7) checks. Final
+fullscreen/menu changes and the landscape correction each passed another
+foundation run and rebuilt normal Release. The normal app was actually started
+with preserved stopped/default state, verified and closed cooperatively.
+These measurements do not
+establish long stability, 16 KiB support, other-phone support or preset universality.
+
+Final whole-PR review fixes at `6c6d585` add real-snapshot focus cleanup,
+pending-start invalidation and one navigation guard for original skin routes.
+Fresh analysis, 422 Flutter tests, six Android JUnit tests, ARM64 APK and one
+Windows foundation smoke passed; normal Release was rebuilt, started and closed
+cooperatively. Independent fix review has no open P1/P2. The current APK is
+26,702,036 bytes (`4c80a4b…2a9ee`), locally built only because no phone was connected.
+Earlier installed APK/device evidence and the remaining gates are preserved in
+the [final review handoff](android-phone-proof.md#final-pr-review-follow-up--2026-10-11).
 
 | # | Task | Status |
 |---|---|---|
 | 11.1 | Android Flutter target scaffold | ✅ |
-| 11.2 | Cargokit/NDK wiring exists; ARM build unvalidated | 🔄 |
-| 11.3 | Phone layout/navigation and touch adaptation | ⬜ |
-| 11.4 | Background audio service | ⬜ |
-| 11.5 | Media-session controls/AudioHandler | ⬜ |
-| 11.6 | Media/file access and foreground-service manifest setup | ⬜ |
-| 11.7 | Android device/version validation | 🔎 |
-| 11.8 | APK size measurement/optimization | 🔎 |
+| 11.2 | ARM64 Rust/Flutter/Kotlin APK and strict projectM GLES compilation | ✅ |
+| 11.3 | Original main Play/Pause/seek and EQ/playlist accepted; landscape main/preset separation evidenced; landscape views accepted; small title/focus pending | 🔄 |
+| 11.4 | Same owner through fullscreen/Back, three view cycles, rotation, Home/reopen and short background/lock; broader lifecycle checks pending | 🔄 |
+| 11.5 | Actual notification transport/seek, competing media-focus pause and human headphone route-loss pause evidenced; broader interruptions unqualified | 🔄 |
+| 11.6 | SAF audio import (three files), unchanged skin/preset/texture copies with SHA-256 receipts; foreground service | ✅ |
+| 11.7 | moto g72 Android 13/API 33 ARM64/GLES 3.2 on 4,096-byte pages; 16 KiB and other phones pending | 🔄 |
+| 11.8 | Navigation APK 26,636,500 bytes device-tested; final-review APK 26,702,036 bytes locally built, phone retest pending | 🔄 |
+| 11.9 | Two original skins and four PCM-fed GLES presets plus paired Windows panel renders evidenced; full manual pointer/visual comparison pending | 🔄 |
 
 ## Verification sources
 

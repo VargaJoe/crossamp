@@ -1677,6 +1677,8 @@ dependencies = [
  "base64 0.22.1",
  "flutter_rust_bridge",
  "getrandom 0.2.17",
+ "jni",
+ "ndk-context",
  "reqwest",
  "rodio",
  "rustfft",
