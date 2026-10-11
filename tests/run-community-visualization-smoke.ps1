@@ -224,7 +224,11 @@ function Test-LoopbackPort([int]$Port) {
 
 function Assert-ReleaseAvailable {
     foreach ($running in @(Get-Process -Name 'cross_amp' -ErrorAction SilentlyContinue)) {
-        try { $runningPath = $running.Path }
+        try {
+            $running.Refresh()
+            if ($running.HasExited) { continue }
+            $runningPath = $running.Path
+        }
         catch { throw "Cannot verify running CrossAmp PID $($running.Id). Close CrossAmp before building this smoke test." }
         if (-not $runningPath) { throw "Cannot verify running CrossAmp PID $($running.Id). Close CrossAmp before building this smoke test." }
         if ([IO.Path]::GetFullPath($runningPath) -ieq [IO.Path]::GetFullPath($application)) {
@@ -435,6 +439,15 @@ try {
         $lifecycle.helperPids = @($helperIds | Sort-Object)
         $lifecycle.allGoneAfterCleanup = @(Alive-Helpers).Count -eq 0
     } catch { $cleanupErrors.Add($_.Exception.Message) }
+    # Retained identity handles can keep exited Windows process objects visible
+    # to Get-Process. Release only handles whose owned process has exited, after
+    # lifecycle evidence has been collected and before the normal rebuild guard.
+    foreach ($identity in @($applications) + @($helpers.Values) + @($servers)) {
+        try {
+            $identity.Process.Refresh()
+            if ($identity.Process.HasExited) { $identity.Process.Dispose() }
+        } catch { $cleanupErrors.Add("Owned process handle release failed: $($_.Exception.Message)") }
+    }
     foreach ($name in $previousEnvironment.Keys) {
         try { [Environment]::SetEnvironmentVariable($name, $previousEnvironment[$name], 'Process') }
         catch { $cleanupErrors.Add($_.Exception.Message) }
