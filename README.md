@@ -4,7 +4,7 @@ A Flutter + Rust music player rebuilding the classic Winamp 2.x desktop experien
 
 **CrossAmp — Classic player feel, new platforms.**
 
-The first Windows x64 / Android ARM64 distribution is under [partial local release preparation](docs/release-readiness.md), version0.1.0-rc.1. The original Signal gate brand is approved; public publication remains blocked by explicit device/legal/hosting gates. [Licences](docs/release-licenses.md) · [Privacy](docs/privacy.md) · [HU/EN download site](website/README.md).
+The first Windows x64 / Android ARM64 distribution is under [partial local release preparation](docs/release-readiness.md), version 0.1.0-rc.1. The original Signal gate brand is approved; public publication remains blocked by explicit device/legal/hosting gates. [Exact local artifacts and validation](docs/release-validation.md) · [Licences](docs/release-licenses.md) · [Privacy](docs/privacy.md) · [HU/EN download site](website/README.md).
 
 Current feature status and open acceptance work: [Implementation roadmap](docs/implementation-tasks.md).
 
@@ -76,4 +76,12 @@ The roadmap and each story distinguish implemented behavior from remaining accep
 
 ## Android status
 
-An Android project and Rust/NDK build integration exist, but this milestone does not provide a validated phone application. Desktop EQ/playlist windows are skipped on the non-desktop path; a mobile layout/navigation is still needed. A separate Android milestone should verify APK/ABI builds, file access, touch interaction, audio focus/background playback and lifecycle on a real phone. The Flutter/Rust core can be reused; this is platform adaptation, not a planned rewrite.
+Android has a mobile layout, classic skin panels, visualization navigation and
+bounded physical moto g72/API 33 evidence, recorded against specific earlier
+APKs in the [phone proof](docs/android-phone-proof.md). This local release
+candidate uses the approved `app.crossamp.player` identity and a production key.
+Its final playback, state-preserving upgrade and device acceptance are recorded
+separately in the [release validation ledger](docs/release-validation.md).
+Android remote audio is unsupported. Other phones, real 16 KiB devices, broader
+lifecycle/interruptions and arbitrary skin/preset compatibility remain
+unqualified; successful build/signature/alignment checks do not establish them.

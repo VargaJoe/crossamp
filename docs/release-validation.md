@@ -1,6 +1,6 @@
 # Release preparation validation ledger
 
-This ledger records the bounded local release preparation for 0.1.0-rc.1+2. Exact
+This ledger records the bounded local release preparation for 0.1.0-rc.1+3. Exact
 artifacts, sizes, SHA256 and production certificate are generated in
 `build/release-readiness/release-manifest.json` and `verification.json`. It is
 not a public-release approval. See [all open gates](release-readiness.md).
@@ -31,66 +31,134 @@ Debug/unit testing must remain possible without production keys.
 
 ## Evidence boundaries
 
-- The physical moto g72/Android13/API33/4KiB original-skin/PCM/preset/navigation
-  evidence in [phone proof](android-phone-proof.md) is historical and belongs to
-  its named older APKs. It does not validate the production ID/key or this APK.
-- The production versionCode1 APK was signature-verified and installed with
-  `adb install -r` on the real moto g72, alongside the old development package.
-  Launch returned OK, but the phone was locked/AOD; the guarded collector refused
-  captures. The user then unlocked the phone; guarded own-app checks are in
-  progress, awaiting manual selection of the isolated test WAV in Android SAF.
-  Final versionCode2 controls,
-  first→second-version preserved-state upgrade, SAF migration, interruptions,
-  lifecycle and real16KiB execution remain unrun. No phone app was uninstalled or
-  cleared; the old application state was preserved.
-- Windows skin/control smoke uses the retained private original base/Bento files;
-  it is a test-entrypoint integration check, not manual operation of the final
-  normal package. Normal package startup/close/installer is separately exercised.
+- Historical moto g72 proof in [phone proof](android-phone-proof.md) belongs to
+  its named older development APKs. The following production trial is separate.
+- On moto g72/Android 13/API 33/ARM64/4 KiB, production versionCode1 was installed
+  alongside the retained development app. After the user unlocked the phone,
+  normal SAF selection imported one own 90-second WAV without autoplay. The user
+  confirmed hearing it; Play/Pause/seek/resume and cold restoration were observed.
+- The retained versionCode2 APK (SHA-256
+  `b01b422deba61a2d41eac9240da72a9a34fddb9d6b9948c9d2a6aa4ce0b49154`) was installed with
+  `adb install -r`, using the same production key, without uninstall or data clear.
+  Its imported queue, enabled EQ (preamp −3.5 dB, 60 Hz +4.1 dB), repeat and selected
+  pinned/favourite texture preset were retained. The user confirmed changing the
+  app volume slider, so the observed 36%→73% is not scored as an upgrade mismatch.
+  VersionCode2 Play/Pause/seek/resume/Stop and changing native texture-lattice
+  frames were observed; About showed the approved logo and offline notices.
+  Acoustic confirmation belongs to versionCode1, not independently to versionCode2.
+- This is not old-ID→new-ID library/SAF migration. The old app remains installed.
+  Raw fresh post-EQ/mix PCM counters are not exposed in the ordinary production UI;
+  changing native pixels and elapsed time do not alone close that counter gate.
+  Broader lifecycle, interruption, output-route and real 16 KiB runtime checks
+  remain unqualified. Exact receipts are in
+  `build/release-readiness/android-device/final/trial-summary.json`.
+- Current versionCode3 corrects Android About/legal routes to use system Back
+  without an app arrow. Its full local tests, production build and package
+  verification passed. Joe resumed with the phone disconnected, so v3 install,
+  update and device acceptance are **unrun**. Five native Android libraries are
+  byte-identical to v2; Dart AOT `libapp.so` changed. This comparison narrows the
+  change but does not substitute for device acceptance.
+- Production v2's unchanged original base skin was selected through normal human
+  SAF. Its original main/EQ/playlist, Play/Pause/seek/balance, complete 2400×1080
+  fullscreen and system-Back return to 1080×2400 were observed. Bento selection
+  was pending when Joe paused; its final production trial is unrun.
+- Earlier Windows skin/control integration smoke used retained private base/Bento
+  files through a test entrypoint. The final ordinary v3 portable was also freshly
+  extracted, and both unchanged skins loaded through its normal chooser. Original
+  main graphics/source text, playback progress, Pause, paused seek, volume, resume
+  and Stop were observed for each. All 678 extracted files stayed identical to the
+  ZIP, inputs were unchanged, and the own app closed cooperatively.
+- The Windows UI tool could not reliably target separate EQ/playlist windows:
+  its inventory exposed only main HWND, Raise lacked cached actions, and an
+  observed secondary element was not available in the cached app state. Attach
+  panels was attempted through normal menus but the capture stayed 275×116 main.
+  This is a tool-blocked validation slice, not an inferred app defect or an EQ/
+  playlist pass. Full panel/control comparison and Next/Previous remain open.
 - Same-version reinstall is not cross-version upgrade, and a sanitized PATH is
   not a clean Windows machine. Unsigned-package SmartScreen messages and clean
   account/machine controls require a separate observed trial.
-- Source/notice packages are labelled **partial**. Isolated modified Windows DLL
-  rendering passed; final app/Android replacement and complete FFmpeg source
-  remain publication gates.
+- Source/notice packages are labelled **partial**. The exact v3 source ZIP rebuilt
+  successfully in a fresh directory. Its modified Windows DLL also loaded in the
+  ordinary app and received fresh native PCM. Visible preset output, Android
+  replacement and complete FFmpeg source remain publication gates.
 - Short native integration runs do not complete the deferred long-playback plan.
 
 ## Recorded local results
 
-Application build commit: `feccacaa4e3a97345d2501febf25275bf07a4b36`.
-Packaging recipe commit: `37938db` (the manifest records the full SHA).
+Application and packaging commit: `43076a9edbb772e5c55e54a592b4643ad156bea7`.
+Frozen source/notices digest: `358ffa7525faab5e647244e2e4f262ce31dda20afcd7ef0ef81161893995a920`.
 Later documentation commits do not change these built application inputs.
 
 | Check | Observed result | Ignored evidence |
 |---|---|---|
-| Flutter analysis/full tests | Clean analysis; 436 tests passed | `build/release-readiness/full-tests.log` |
-| Rust | 114 passed, 19 deliberately ignored | Same full test log |
+| Flutter analysis/full tests | Clean analysis; 437 tests passed | `build/release-readiness/v3-full-tests.log` |
+| Rust | 114 passed, 19 deliberately ignored | Same v3 full test log |
 | Strict native parser/random sampler/noise/Boolean casts | Passed | `build/release-readiness/parser-tests.log` |
 | New Windows data profile | Two targeted tests passed; targeted analysis clean; root-relative/duplicate/invalid options fail closed | `test/app_storage_test.dart` |
-| Android JVM release tests | 6 passed, 0 failures/errors, ARM64/offline | `build/release-readiness/android-unit-tests-final.log`, `build/app/test-results/testReleaseUnitTest/` |
+| Android JVM release tests | 6 passed, 0 failures/errors, ARM64/offline | `build/release-readiness/v3-android-unit-tests.log`, `build/app/test-results/testReleaseUnitTest/` |
 | Signing fail-closed | Missing production configuration rejects release; no debug fallback | Gradle dry-run evidence |
 | Brand exports | 29 exports verified; 7 ICO sizes and matching adaptive/monochrome geometry | Brand export verification |
 | Original Windows base/Bento pair | Main/EQ/playlist/native EQ smoke passed; both original archives unchanged | `build/release-readiness/original-skin-pair.log` |
+| Final ordinary Windows base/Bento | Normal choosers and actual original main/transport/seek/volume passed; 678 files unchanged; EQ/playlist controls and separate captures tool-blocked, no generic pass | `build/release-readiness/win-skins-v3/trial-summary.json` |
 | Windows foundation | One run passed; 1,000 files in 2,194 ms, shutdown 186 ms; ordinary app restored | `build/release-readiness/foundation-smoke.log` |
 | Native community integration | Decoded PCM, changing frames, shader/error/hidden-view paths and persisted restart passed | `build/community-validation/` and community runner log |
 | Community runner teardown | Initial final guard falsely counted an exited process whose handle was retained; fix committed; complete runner was not rerun after that fix | `f60cb08`; final ordinary build succeeded |
 | Isolated modified projectM DLL | Latest recipe repeat: 152 frames, 85,824 real FFmpeg-decoded PCM frames, 9 framebuffer hashes, clean exit; defaults 30→37 s and compatible setter 42 s | `build/release-readiness/user-library-proof/proof-summary.json` |
+| Previous v2 source ZIP | Fresh baseline and modified DLL built from supplied archives/source; unchanged isolated renderer: 171 frames, 98,496 real decoded PCM frames, 11 framebuffer hashes; all 613 inputs and canonical cache unchanged | `build/release-readiness/sc1/final-source-proof.json` |
+| Exact v3 source ZIP | Fresh supplied-source baseline and modified DLL passed; isolated renderer: 182 frames, 104,256 real decoded PCM frames, 12 framebuffer hashes; all 613 inputs and canonical source/cache unchanged | `build/release-readiness/sc3/final-source-proof.json`, `independent-verification.json` |
+| Ordinary app with v3 user-modified DLL | Exact replacement loaded; remaining 677 portable files unchanged. Playing: +179 rendered frames/+103,104 fresh native PCM frames; paused/stopped: +0 PCM. One stable framebuffer hash, so visible/changing preset output remains unqualified | `build/release-readiness/win-modified-projectm-v3/trial-summary.json` |
 | Source recipe output guards | Six actual lexical/descendant junction and parent-alias rejection cases passed; sentinel unchanged | `build/release-readiness/guard-tests/` |
-| Ordinary final builds | Windows `lib/main.dart` and production ARM64 APK completed; source/notices/output file hashes frozen | `build/release-readiness/final-ordinary-build.log`, `build-receipt.json` |
+| Ordinary final builds | Windows `lib/main.dart` and production ARM64 APK completed; source/notices/output file hashes frozen | `build/release-readiness/v3-ordinary-build.log`, `build-receipt.json` |
 | Offline inventory | 344 components, 20 raw artifacts, 87 assets; full generated Flutter notices read after URI-encoded filename fix | `build/release-readiness/audit/` |
 | Final packages | All five byte counts/SHA-256, ZIP CRC/hygiene, production APK identity/signature/ARM64 and ZIP/ELF alignment checks passed | `build/release-readiness/verification.json` |
-| Complete browser downloads | All five visible download links produced complete files whose bytes/SHA-256 match the manifest | `build/release-readiness/browser-downloads/verification.json` |
-| Per-user Windows install | Locally built, download-identical installer: normal startup/cooperative close, same-version reinstall and uninstall passed; explicit test profile queue/source, EQ, volume, panels, WAV hash and unrelated sentinel retained | `build/release-readiness/windows-install-test.json`, `.log` |
-| Windows downloaded-file launch | Did not reach installation; owned waiting trial stopped before any install registration. Local built copy then exercised; no SmartScreen acceptance claimed | `build/release-readiness/browser-downloads/installer-start-incomplete.log` |
-| Website ZIP | Exact 31-file static allowlist and all five embedded downloads verified; 213 translations and 18 malformed-manifest cases passed | `build/release-readiness/website-package.json`, `website-package.log` |
-| Website UI | HU/EN, desktop/390 px mobile, menu closes on navigation, keyboard checksum expansion, privacy and real renderer gallery checked; no mobile horizontal overflow | `build/release-readiness/website-*-final.jpg`, `website-gallery-hu.jpg` |
+| Complete browser downloads | All five visible download links produced complete files whose bytes/SHA-256 match the manifest | `build/release-readiness/browser-downloads-v3/verification.json` |
+| Per-user Windows install | Locally built, download-identical installer: normal startup/cooperative close, same-version reinstall and uninstall passed; explicit test profile queue/source, EQ, volume, panels, WAV hash and unrelated sentinel retained | `build/release-readiness/windows-install-test.json`, `v3-windows-install-test.log` |
+| Previous v2 downloaded-file launch | Did not reach installation; owned waiting trial stopped before any install registration. Local built copy then exercised; no SmartScreen acceptance claimed | `build/release-readiness/browser-downloads/installer-start-incomplete.log` |
+| Website ZIP | Exact 31-file static allowlist and all five embedded downloads verified; 213 translations and 18 malformed-manifest cases passed | `build/release-readiness/website-package.json`, `v3-website-package.log` |
+| Website UI | Fresh v3 HU/EN desktop/mobile, menu closes on navigation; both 390 px viewport clients/scroll widths 375 px. Earlier unchanged frontend keyboard/privacy/gallery checks remain separate | `build/release-readiness/v3-website-*.jpg`, prior website captures |
+| Production phone upgrade | Real v1→final v2 same-key upgrade; normal SAF audio, no autoplay/cold restoration, listed queue/EQ/repeat/preset fields and v2 transport/native visible frames passed; human hearing v1 only | `build/release-readiness/android-device/final/trial-summary.json`, `upgrade-receipt.json` |
 | Phone capture boundary | 11 own/other-app/picker/dialog/missing/ambiguous/lock cases passed; guard reads only window focus/lock state, without full activity listing | `tests/collect-android-phone-proof-guard-test.ps1` |
 | Public gate | `python tools/package_release.py --publishable` correctly refused this partial candidate | `build/release-readiness/publication-gate.log` |
 
 The raw Windows Release tree retains old generated projectM source material.
 Packaging excludes that tree and supplies a freshly verified current 4.1.8 source
 bundle instead. The audit's raw-tree warning does not describe the final staged
-companion. SOIL2 provenance, normal/Android replacement and FFmpeg source still
-require review; staged CRT redistribution terms/entitlement remain separate.
+companion. SOIL2 provenance, visible normal-app/Android replacement and FFmpeg
+source still require review; staged CRT redistribution terms/entitlement remain
+separate.
+
+The exact v3 source ZIP (SHA-256
+`725bcd82bf4c3c9150869fd5bbc2277678aba2707862618afa9c049f30e3a132`) was extracted into a new physical
+directory with no existing prepared source, DLL or build cache. Baseline
+GLEW/projectM built and loaded, then the supplied replacement recipe changed
+the default duration from 30 to 37 seconds and ran the unchanged isolated
+renderer with real FFmpeg-decoded WAV PCM. The getter/setter probe returned
+37/42 seconds, and the loaded replacement DLL hash was
+`ca3fb5da6fb0bcc2f50eb0ef40c93bb755815349ba0d825f165feae8eb389c3d`.
+Baseline compilation used an invocation wrapper for single-node MSBuild and
+disabled node reuse; all 613 supplied source inputs were unchanged. Baseline and
+modified runs took 217.16 and 100.09 seconds. Two nonblack 384×261 audio-chroma
+captures differed at every pixel; this is a deliberately uniform test preset,
+not a general community-preset or external-texture qualification.
+
+The first extraction under a deeply nested run directory failed at the MSBuild
+compiler probe with FileTracker FTK1011 (264–272-character tracking paths).
+Fresh extractions under short physical `sc1` (v2) and `sc3` (v3) directories succeeded.
+Use a short physical extraction/output directory for this Windows recipe.
+This verifies the supplied Windows library rebuild/replacement route. The old
+v2 ZIP and receipts remain immutable historical evidence, separate from v3.
+
+A fresh ordinary v3 portable variant replaced only `projectM-4.dll` with that
+same modified DLL. Normal audio selection and Player → Visualisation ran the
+unchanged app and renderer. Read-only synchronized status sampling used
+`FILE_MAP_READ`, without IPC commands, PCM injection or a UI controller. Playing
+delivered 103,104 fresh PCM frames at 48 kHz with positive RMS and no native
+error; paused and stopped intervals delivered none. The selected bundled
+`101-per_frame` preset kept one framebuffer hash. The UI tool exposed only the
+main window and could not select/capture a different preset, so visible output,
+changing pixels and modified-EQ behavior are not qualified. Both owned processes
+closed cooperatively. Android replacement, acoustic output and complete FFmpeg/
+static dependency corresponding source remain unrun or incomplete.
 
 ## Frozen local artifacts
 
@@ -100,14 +168,14 @@ and device gates are open. Sizes are exact bytes; hashes cover complete files.
 
 | Artifact | Bytes | SHA-256 |
 |---|---:|---|
-| [Windows x64 portable ZIP](../build/release-readiness/artifacts/319c97c097194a9e9b8c3a648f67659c/CrossAmp-0.1.0-rc.1-windows-x64-portable.zip) | 51,735,590 | `9f2482bb27dac74b440ec0f50f40711c821c44bdedd30d8ad242a55746e6f45f` |
-| [Windows x64 installer](../build/release-readiness/artifacts/319c97c097194a9e9b8c3a648f67659c/CrossAmp-0.1.0-rc.1-windows-x64-setup.exe) | 37,843,320 | `bfe0ee02ac2e0de9da731517400a1d2b73539d32dd91df2f7e3c0dd4669097d5` |
-| [Android ARM64 APK](../build/release-readiness/artifacts/319c97c097194a9e9b8c3a648f67659c/CrossAmp-0.1.0-rc.1-android-arm64.apk) | 27,388,011 | `b01b422deba61a2d41eac9240da72a9a34fddb9d6b9948c9d2a6aa4ce0b49154` |
-| [Partial source companion](../build/release-readiness/artifacts/319c97c097194a9e9b8c3a648f67659c/CrossAmp-0.1.0-rc.1-source-companion-partial.zip) | 22,331,665 | `990007590fdee8cdbfdf225c12e830cce9afbbbcdc07d3d648471d57f35d50b2` |
-| [Third-party notices](../build/release-readiness/artifacts/319c97c097194a9e9b8c3a648f67659c/CrossAmp-0.1.0-rc.1-third-party-notices.zip) | 1,780,484 | `071584a46460b4a0319fe8ffbb3bf2cbc34f56921591d32f801b6b7c884d90e1` |
-| [Complete local website ZIP](../build/release-readiness/CrossAmp-0.1.0-rc.1-website-local.zip) | 123,770,655 | `a1ee8b0dd5ecf8b021e03fa86ddd5f1b578012d8a39a25720cfc9727b053587d` |
+| [Windows x64 portable ZIP](../build/release-readiness/artifacts/bd7900dc617848308e24a2c396ac4415/CrossAmp-0.1.0-rc.1-windows-x64-portable.zip) | 51,736,940 | `412e5009bbb767d579692bb1d154bf7faf28271383827bbd4564eec2e5492f85` |
+| [Windows x64 installer](../build/release-readiness/artifacts/bd7900dc617848308e24a2c396ac4415/CrossAmp-0.1.0-rc.1-windows-x64-setup.exe) | 37,843,339 | `f6dbeaf2f887d7293b106acd0bf5316f9a5be8fe63ca50a3afec1a8efda88dd9` |
+| [Android ARM64 APK](../build/release-readiness/artifacts/bd7900dc617848308e24a2c396ac4415/CrossAmp-0.1.0-rc.1-android-arm64.apk) | 27,388,011 | `36989cb9baa88b859058cf6b64f1a0f8d4165e21a9c7ad0bfba874859827d025` |
+| [Partial source companion](../build/release-readiness/artifacts/bd7900dc617848308e24a2c396ac4415/CrossAmp-0.1.0-rc.1-source-companion-partial.zip) | 22,331,683 | `725bcd82bf4c3c9150869fd5bbc2277678aba2707862618afa9c049f30e3a132` |
+| [Third-party notices](../build/release-readiness/artifacts/bd7900dc617848308e24a2c396ac4415/CrossAmp-0.1.0-rc.1-third-party-notices.zip) | 1,780,499 | `6cbc37edc0c65461ec404396855dd5ae23cfecf655d238829794779f262e7c92` |
+| [Complete local website ZIP](../build/release-readiness/CrossAmp-0.1.0-rc.1-website-local.zip) | 123,772,876 | `9933e03f9a30b684eede6588308712e39c52e4e64cdb21216b01159cef228f0b` |
 
-The final APK is `app.crossamp.player`, versionName `0.1.0-rc.1`, versionCode `2`.
+The final APK is `app.crossamp.player`, versionName `0.1.0-rc.1`, versionCode `3`.
 Its verified public certificate SHA-256 is
 `8d80ff079e83642d71b33ada935ac3c96893f05c139a89e9f3e726880e04e0d6`.
 Windows files are unsigned. These exact hashes do not qualify other rebuilds.
@@ -125,8 +193,9 @@ node website/preview.mjs 4173
 
 Open `http://127.0.0.1:4173/`, switch HU/EN, open each SHA-256 detail and download
 the files. Compare with this table. Stop the foreground preview with Ctrl+C.
-The website ZIP contains a complete static site and these same five downloads;
-hosting must accommodate the package sizes and preserve the relative URLs.
+The website ZIP contains a complete static site and these same five downloads.
+Hosting is undecided: a separate download host requires reviewed URL/routing
+changes and fresh anonymous HTTPS download/hash checks after Joe authorizes it.
 
 For a manual Windows trial, extract the entire portable ZIP to a new directory,
 launch the EXE, import your chosen audio, then check Play/Pause/Stop/seek, queue,

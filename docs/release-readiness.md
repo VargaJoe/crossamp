@@ -1,6 +1,6 @@
 # CrossAmp first release preparation
 
-**Qualification: partial local preparation, version 0.1.0-rc.1+2. Publication blocked.**
+**Qualification: partial local preparation, version 0.1.0-rc.1+3. Publication blocked.**
 The Windows x64 / Android ARM64 artifacts are release candidates for testing;
 their existence, signatures and checksums do not complete device or licence gates.
 CrossAmp is an independent hobby project, with the original MIT licence. The
@@ -17,12 +17,12 @@ See [brand guide](../assets/branding/brand-guide.md) and
 | Gate | Current qualification | Required next proof |
 |---|---|---|
 | Foundation | PR12 merged into develop at `375beebc01058831cc6d06916cdbcfcc1cd66a5d` | No automatic main promotion |
-| Android identity | `app.crossamp.player`, min API29, ARM64/GLES3; production versionCode1 installed on moto g72 | Final versionCode2 controls and preserved-data same-key upgrade on the unlocked phone |
-| Original skins/presets | Historical moto g72/API33/4KiB proof is bounded | Final artifact, paired base/Bento controls and ordinary/warp/composite/texture rendering with fresh PCM |
+| Android identity | `app.crossamp.player`, min API29, ARM64/GLES3; bounded same-key v1→v2 phone upgrade retained queue/EQ/repeat/preset | VersionCode3 corrects legal-route system Back; final v3 device trial pending while phone is disconnected |
+| Original skins/presets | Historical moto g72/API33/4KiB pair/preset proof; production v2 base controls/fullscreen are separately bounded | Final artifact, paired base/Bento controls and ordinary/warp/composite/texture rendering with fresh PCM |
 | Android remote sources | Unavailable; rows preserved, local traversal supported | Separate scoped Android remote implementation if later desired |
 | Android alignment | Native build/ZIP/ELF checks are independent gates | Real 16KiB runtime still required |
 | Windows package | Per-user installer and complete portable ZIP | Clean machine/user, real controls, cross-version update and observed unsigned warnings |
-| projectM LGPL | Pinned source/strict patch/recipes; isolated modified Windows DLL rendered real decoded PCM | Normal packaged app and Android user-modified library rendering; fresh extracted companion rebuild |
+| projectM LGPL | Exact v3 companion rebuilt fresh; modified DLL loaded in ordinary Windows app and received fresh native PCM | Visible/changing preset output with normal replacement, Android user-modified library install/render; each changed companion needs fresh qualification |
 | FFmpeg GPL | Exact bundled binary/build identified | Complete matching source, all static dependencies and rebuild route |
 | Other dependencies | SPDX, copied full texts, MPL source archives and staged CRT hashes | Resolve runtime legal blockers and confirm VS CRT redistribution entitlement/terms |
 | Branding | Signal gate/CrossAmp approved | Name/logo legal clearance before publication; search is not clearance |
@@ -102,7 +102,7 @@ adb devices -l
 # Install new identity alongside development app, without clearing data:
 adb install -r <verified-production-apk>
 # Later upgrade uses the SAME key/applicationId and a higher versionCode:
-.\tools\build-android-release.ps1 -BuildNumber 2
+.\tools\build-android-release.ps1 -BuildNumber 3
 adb install -r build/app/outputs/flutter-apk/app-release.apk
 ```
 
@@ -147,19 +147,42 @@ Missing/invalid files disable downloads. See [website operations](../website/REA
 A private GitHub release is not an anonymous public download route; no token is
 embedded in the client. [GitHub releases](https://docs.github.com/en/repositories/releasing-projects-on-github/about-releases).
 
-Recommended option for discussion: Cloudflare Pages for the small static site,
-R2 for versioned large artifacts/source. Pages has a 25MiB single-file limit;
-large installers/APKs belong in object storage. R2 includes 10GB-month free
-storage, then standard storage is $0.015/GB-month, with free internet egress;
-operations have separate allowances/prices. A small hobby release can fit the
-free allowances, but this is conditional on actual retained versions/traffic.
-Domain cost depends on Joe's chosen name/TLD/registrar; none was bought or bound.
-The current manifest uses same-origin `downloads/` paths. A Pages/R2 setup needs
-an explicit routing layer (for example a Worker serving that path from R2) and
-fresh download verification; uploading the entire local ZIP to Pages would exceed
-its per-file limit. No provider routing is configured by this preparation.
-[Pages limits](https://developers.cloudflare.com/pages/platform/limits/),
-[R2 pricing](https://developers.cloudflare.com/r2/pricing/).
+**No hosting provider is selected. Joe explicitly requires discussion before any
+service registration, account linking, upload, deployment or purchase.** The
+following are options, not implementation instructions. The local website and
+candidate files remain provider-independent.
+
+| Option | First-release fit | Tradeoff to discuss |
+|---|---|---|
+| Netlify Free site + GitHub Releases downloads | Static HU/EN page; versioned binaries, matching source/notices and checksums in release assets | Anonymous downloads require a public distribution repository; the current private repository stays private unless Joe separately changes that decision |
+| Netlify Free site + itch.io downloads | Dedicated app page with Windows/APK/source files; `No payments` keeps every file free | Extra download-page step and creator upload limits; source/notices retention must be planned |
+| Netlify Free for site and all files | Few services to manage | Binary downloads consume the same limited traffic credits as the site |
+| Cloudflare Pages + separate artifact storage | Another static-site/storage option | Extra storage/routing setup; no account or route is configured |
+
+Official documentation checked on 2026-10-12: new Netlify Free credit plans have
+300 credits/month with a hard limit; bandwidth costs 20 credits/GB, requests
+2 credits/10,000, and production deployments 15 credits each. Exhausting the
+shared balance pauses the team's web projects. Earlier accounts may have legacy
+plans. Keeping binaries on a separate host can reduce Netlify delivery usage;
+it does not remove the website's own limits.
+[Netlify plans](https://docs.netlify.com/manage/accounts-and-billing/billing/billing-for-credit-based-plans/credit-based-pricing-plans/),
+[credit use and pauses](https://docs.netlify.com/manage/accounts-and-billing/billing/billing-for-credit-based-plans/how-credits-work/).
+
+GitHub documents a file limit below 2 GiB with no total release-size or bandwidth
+limit. Itch.io provides free upload/page hosting, supports tools on any platform,
+and permits a `No payments` setting. These are possible download hosts, not
+approval to create a public repository, account or release.
+[GitHub release quotas](https://docs.github.com/en/repositories/releasing-projects-on-github/about-releases),
+[itch.io hosting](https://itch.io/docs/creators/faq),
+[itch.io no-payments pricing](https://itch.io/docs/creators/pricing).
+
+The current manifest uses same-origin `downloads/` paths. Any separate host needs
+a reviewed URL or redirect design and fresh anonymous HTTPS download/hash checks.
+Do not upload the local ZIP unchanged and assume it works with that topology.
+The Windows/APK files exceed Pages' 25 MiB single-file limit; that alternative
+would need separate storage. [Pages limits](https://developers.cloudflare.com/pages/platform/limits/).
+Domain, provider and public support channel remain Joe's choices; none was bought
+or bound. Payment/donation models remain deferred.
 
 Production must use HTTPS, immutable versioned artifact filenames, accurate
 Content-Length/Content-Type, long cache for immutable artifacts and short/no cache

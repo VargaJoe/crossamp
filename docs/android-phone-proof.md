@@ -1,15 +1,28 @@
 # Android original asset proof — Motorola handoff
 
-## First distribution follow-up — 2026-10-11
+## First distribution follow-up — 2026-10-12
 
-CrossAmp0.1.0-rc.1 uses the approved Signal gate brand and production identity
-`app.crossamp.player`; Android remote rows remain preserved but are explicitly
-unavailable, and local traversal skips them. Ordinary release signing has no
-debug-key fallback. These changes are **local release preparation**, not a repeat
-of the historical Motorola proof below. The development install must be retained;
-new identity/SAF data migration and first production-key update remain real-device
-gates. Long-playback work remains deferred. See [release gates, exact artifacts
-and retest commands](release-readiness.md).
+CrossAmp 0.1.0-rc.1+3 uses the approved Signal gate brand and production identity
+`app.crossamp.player`, with release signing that has no debug-key fallback.
+Build 3 corrects Android About/legal routes to use system Back without an app
+arrow; the full offline Flutter/package licence document remains accessible.
+Desktop navigation keeps its Back controls. The source passed fresh local checks.
+
+The production phone evidence is tied to earlier builds: on moto g72, normal
+human SAF selection imported an own WAV into v1 and Joe confirmed hearing it.
+The exact v2 APK upgraded in place, retaining queue, EQ, repeat and selected
+pinned/favourite preset, with no data clear or old-app uninstall. Joe confirmed
+manually changing the app volume. V2 transport, changing own-texture native frames,
+settled branded About and original base main/EQ/playlist/fullscreen were observed.
+Bento selection was not completed before Joe paused. These bounded checks are
+separate from both v3 and the older development checkpoints below.
+
+Joe resumed local work with the phone disconnected. V3 device acceptance, fresh
+post-EQ/mix PCM counters, the complete final two-skin/preset pair, broad lifecycle,
+interruptions/resources, real 16 KiB and full old-ID library/SAF migration remain
+unqualified. Android remote media is explained as unavailable. Long playback
+remains deferred. See [exact artifacts and evidence](release-validation.md)
+and [remaining publication gates](release-readiness.md).
 
 
 The product is a Winamp clone: the same unchanged original skins and MilkDrop
