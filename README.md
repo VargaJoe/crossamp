@@ -8,6 +8,8 @@ The first Windows x64 / Android ARM64 distribution is under [partial local relea
 
 Current feature status and open acceptance work: [Implementation roadmap](docs/implementation-tasks.md).
 
+Before public distribution, a dedicated [repository cleanup session](docs/repository-cleanup-session-hu.md) will review documentation, sensitive content/history, tracked temporary files and repository organization. Public visibility remains a decision after that audit and cleanup.
+
 ## Current desktop milestone
 
 - Classic `.wsz` skins on separate main, equalizer and playlist windows.

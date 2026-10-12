@@ -27,6 +27,7 @@ See [brand guide](../assets/branding/brand-guide.md) and
 | Other dependencies | SPDX, copied full texts, MPL source archives and staged CRT hashes | Resolve runtime legal blockers and confirm VS CRT redistribution entitlement/terms |
 | Branding | Signal gate/CrossAmp approved | Name/logo legal clearance before publication; search is not clearance |
 | Web | Local HU/EN build with verified downloads | Joe chooses hosting/domain/support; anonymous HTTPS production download |
+| Repository publication | Dedicated cleanup session scheduled after the website handoff | Documentation, sensitive-content/history and tracked-junk audit; evidence-backed cleanup and a final public-source route decision |
 | Reliability | Long-playback milestone remains deferred | Joe accepts compatibility first, then agrees measured release reliability scope |
 
 The release manifest, audit and verification reports are generated under
@@ -218,6 +219,27 @@ account, cookie, upload, payment or donation subsystem was added.
 9. Rebuild and replace projectM with a user-modified interface-compatible library,
    real PCM/render on both platforms; resolve complete FFmpeg/legal inventory.
 
+## Repository cleanup before public distribution
+
+Joe requested a dedicated Git cleanup session after the local website handoff,
+before making the repository or a complete release-source snapshot public.
+The [cleanup session packet](repository-cleanup-session-hu.md) defines the work:
+all documentation, sensitive content in the intended public Git history and
+GitHub surfaces, tracked trash/temp files, and justified structural improvements.
+Findings must form a redacted, actionable list before removal. Preserve required
+generated sources, private ignored evidence, user data and existing release files.
+History rewriting, ref deletion and repository visibility changes are separate
+decisions after the concrete findings; normal author metadata is not a cleanup
+target. No full audit or sensitive-data clearance is claimed at this checkpoint.
+
+SourceForge expects accessible source and a valid open-source license; that
+requirement does not itself specify publication of the entire existing private
+development history. A reviewed complete source snapshot is another route to
+evaluate after cleanup. [SourceForge requirements](https://sourceforge.net/p/forge/documentation/userfaq/).
+GitHub publication also exposes Actions history and logs, so the audit includes
+those surfaces and downloadable artifacts.
+[GitHub visibility effects](https://docs.github.com/en/repositories/managing-your-repositorys-settings-and-features/managing-repository-settings/setting-repository-visibility).
+
 ## Promotion, publication and withdrawal
 
 Joe reviews/merges the develop PR, accepts remaining compatibility/reliability and
@@ -225,7 +247,9 @@ legal gates, then promotes develop to main himself. Rebuild from that approved
 commit, reverify signatures/hashes/full packages/device evidence and the manifest.
 Only after hosting/domain/support decisions and explicit publication authorization
 upload the selected binary, notices and complete corresponding source. Repository
-visibility stays private; required component source is handled separately.
+visibility remains private through cleanup. Joe then chooses the audited public
+repository or a complete clean source-release route, and separately authorizes
+its publication. Required component source remains a release gate either way.
 
 For a faulty release: disable/remove its current download advertisement, retain
 the immutable required source/notices, publish a clear known-issue notice and
