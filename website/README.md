@@ -6,6 +6,10 @@ The website is **local only**, unregistered and unpublished. The owner approved
 CrossAmp + Signal gate on 2026-10-11, with the nostalgic cross-platform tagline.
 Header/favicon/social/app/native assets derive from the same geometry master.
 Known name collisions remain documented; the approval is not trademark clearance.
+Hosting selection is deferred until publication. Only free options are in scope;
+Netlify Free and SourceForge are candidates, with no service account, upload or
+provider integration authorized. The local site keeps its relative, same-origin
+download routes until a provider and routing plan are approved.
 The first release is free. The original three concepts and RecallAmp/CarryAmp/
 YesterAmp alternatives remain archived in the gallery. See
 `assets/branding/brand-guide.md` for accepted colors, provenance and export recipes.
@@ -37,6 +41,14 @@ verified frame from original CrossAmp MIT content, not universal compatibility.
 `verify.mjs` checks bilingual text coverage, generated local links, original
 license equality, unsafe manifest rejection and the preview HTTP boundary. Its
 separate loopback preview process is always stopped; it is not browser visual QA.
+
+The home page includes a direct Windows-installer shortcut, separate installer
+and portable guidance, Android file-picker/local-copy behavior, data-preserving
+update instructions and a bilingual candidate changelog. The guide distinguishes
+the historical Android build 1→2 device test from the unrun build 3 phone test.
+Preset-folder import includes PNG/JPEG textures; Android's `.milk` file picker
+does not collect accompanying textures. Full application source publication is
+not implied by the partial source companion download.
 
 ## Release manifest contract
 

@@ -141,6 +141,12 @@ separate Joe decision; no certificate was bought.
 
 ## Download and hosting decision
 
+Joe clarified that the current work is the local HU/EN presentation and download
+website. Hosting selection is deferred until publication. Only free options are
+in scope; paid hosting is excluded. The prepared installer shortcut, installation
+and update guide, candidate changelog and relative download routes require no
+provider registration or configuration.
+
 The local website serves only manifest-listed, checksum-verified artifacts and
 notices/source supplements, never the private repository or sample directory.
 Missing/invalid files disable downloads. See [website operations](../website/README.md).

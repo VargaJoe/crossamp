@@ -114,8 +114,8 @@ Later documentation commits do not change these built application inputs.
 | Complete browser downloads | All five visible download links produced complete files whose bytes/SHA-256 match the manifest | `build/release-readiness/browser-downloads-v3/verification.json` |
 | Per-user Windows install | Locally built, download-identical installer: normal startup/cooperative close, same-version reinstall and uninstall passed; explicit test profile queue/source, EQ, volume, panels, WAV hash and unrelated sentinel retained | `build/release-readiness/windows-install-test.json`, `v3-windows-install-test.log` |
 | Previous v2 downloaded-file launch | Did not reach installation; owned waiting trial stopped before any install registration. Local built copy then exercised; no SmartScreen acceptance claimed | `build/release-readiness/browser-downloads/installer-start-incomplete.log` |
-| Website ZIP | Exact 31-file static allowlist and all five embedded downloads verified; 213 translations and 18 malformed-manifest cases passed | `build/release-readiness/website-package.json`, `v3-website-package.log` |
-| Website UI | Fresh v3 HU/EN desktop/mobile, menu closes on navigation; both 390 px viewport clients/scroll widths 375 px. Earlier unchanged frontend keyboard/privacy/gallery checks remain separate | `build/release-readiness/v3-website-*.jpg`, prior website captures |
+| Website ZIP | Website-only follow-up: exact 30-file static allowlist, ZIP CRC and equality with generated site passed; all five unchanged downloads verified; 247 translations and 18 malformed-manifest cases passed | `build/release-readiness/website-package.json`, `website-followup-package.log`, `website-followup-archive-check.json` |
+| Website UI | Fresh HU/EN desktop and 390/375 px mobile viewports; client/scroll widths equal at 1265/375/360 px, guides stack, menu closes on navigation, Enter/Escape/FAQ keyboard actions work, no console warnings/errors; installer shortcut download matches frozen bytes/hash | `build/release-readiness/website-followup-browser-qa.json`, `website-followup-*.jpg`, `website-followup-download.json` |
 | Production phone upgrade | Real v1→final v2 same-key upgrade; normal SAF audio, no autoplay/cold restoration, listed queue/EQ/repeat/preset fields and v2 transport/native visible frames passed; human hearing v1 only | `build/release-readiness/android-device/final/trial-summary.json`, `upgrade-receipt.json` |
 | Phone capture boundary | 11 own/other-app/picker/dialog/missing/ambiguous/lock cases passed; guard reads only window focus/lock state, without full activity listing | `tests/collect-android-phone-proof-guard-test.ps1` |
 | Public gate | `python tools/package_release.py --publishable` correctly refused this partial candidate | `build/release-readiness/publication-gate.log` |
@@ -173,12 +173,22 @@ and device gates are open. Sizes are exact bytes; hashes cover complete files.
 | [Android ARM64 APK](../build/release-readiness/artifacts/bd7900dc617848308e24a2c396ac4415/CrossAmp-0.1.0-rc.1-android-arm64.apk) | 27,388,011 | `36989cb9baa88b859058cf6b64f1a0f8d4165e21a9c7ad0bfba874859827d025` |
 | [Partial source companion](../build/release-readiness/artifacts/bd7900dc617848308e24a2c396ac4415/CrossAmp-0.1.0-rc.1-source-companion-partial.zip) | 22,331,683 | `725bcd82bf4c3c9150869fd5bbc2277678aba2707862618afa9c049f30e3a132` |
 | [Third-party notices](../build/release-readiness/artifacts/bd7900dc617848308e24a2c396ac4415/CrossAmp-0.1.0-rc.1-third-party-notices.zip) | 1,780,499 | `6cbc37edc0c65461ec404396855dd5ae23cfecf655d238829794779f262e7c92` |
-| [Complete local website ZIP](../build/release-readiness/CrossAmp-0.1.0-rc.1-website-local.zip) | 123,772,876 | `9933e03f9a30b684eede6588308712e39c52e4e64cdb21216b01159cef228f0b` |
+| [Complete local website ZIP](../build/release-readiness/CrossAmp-0.1.0-rc.1-website-local.zip) | 123,776,176 | `033adf12b89872c4711be684cb4cbadfc34d85e9202860253a6d3aad79a0ff5e` |
 
 The final APK is `app.crossamp.player`, versionName `0.1.0-rc.1`, versionCode `3`.
 Its verified public certificate SHA-256 is
 `8d80ff079e83642d71b33ada935ac3c96893f05c139a89e9f3e726880e04e0d6`.
 Windows files are unsigned. These exact hashes do not qualify other rebuilds.
+
+The website-only follow-up adds the installer shortcut, installation/update
+guide, accurate preset-and-texture import instructions and HU/EN changelog. Its
+source and styling changed; the five packaged app/source/notice files did not.
+Focused internal review found no P1/P2 after correcting preset import wording.
+No native app build or device trial was run for this website-only change.
+The previous 123,772,876-byte website ZIP is preserved under
+`build/release-readiness/checkpoints/v3-website-before-followup/`, with SHA-256
+`9933e03f9a30b684eede6588308712e39c52e4e64cdb21216b01159cef228f0b`;
+it is historical evidence, not the current website handoff.
 
 ## Review and manual trial
 
@@ -191,10 +201,14 @@ python tools/verify-release.py
 node website/preview.mjs 4173
 ```
 
-Open `http://127.0.0.1:4173/`, switch HU/EN, open each SHA-256 detail and download
-the files. Compare with this table. Stop the foreground preview with Ctrl+C.
+Open `http://127.0.0.1:4173/`, switch HU/EN, follow the Windows-installer shortcut,
+read the Install guide and candidate changelog, then open each SHA-256 detail
+and download the files. Compare with this table. At 375/390 px, confirm the menu
+closes after navigation and the guide stacks without horizontal page overflow.
+Stop the foreground preview with Ctrl+C.
 The website ZIP contains a complete static site and these same five downloads.
-Hosting is undecided: a separate download host requires reviewed URL/routing
+Hosting selection is deferred until publication; only free options are in scope.
+A separate download host requires reviewed URL/routing
 changes and fresh anonymous HTTPS download/hash checks after Joe authorizes it.
 
 For a manual Windows trial, extract the entire portable ZIP to a new directory,
