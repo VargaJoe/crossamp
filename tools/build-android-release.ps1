@@ -1,6 +1,6 @@
 param(
     [string]$KeyDirectory = (Join-Path $env:LOCALAPPDATA 'CrossAmp/signing'),
-    [ValidateRange(1, 2100000000)][int]$BuildNumber = 2
+    [ValidateRange(1, 2100000000)][int]$BuildNumber = 3
 )
 $ErrorActionPreference = 'Stop'
 Set-StrictMode -Version Latest

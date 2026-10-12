@@ -1,15 +1,22 @@
 import 'package:cross_amp/services/release_metadata.dart';
 import 'package:cross_amp/ui/about_page.dart';
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 void main() {
+  LicenseRegistry.addLicense(() async* {
+    yield LicenseEntryWithLineBreaks(['CrossAmp navigation fixture'],
+        'A package licence navigation fixture.');
+  });
   for (final (size, android) in [
     (const Size(320, 640), true),
     (const Size(560, 360), false),
   ]) {
-    testWidgets('About and offline legal pages work at $size with Back',
+    testWidgets(
+        'About legal navigation at $size uses '
+        '${android ? 'Android system Back' : 'desktop Back arrows'}',
         (tester) async {
       final semantics = tester.ensureSemantics();
       try {
@@ -29,6 +36,10 @@ void main() {
           ]) {
             await rootBundle.loadString(asset);
           }
+          final fullLicenses = await rootBundle
+              .loadString('assets/release-notices/LICENSE_TEXTS.txt');
+          expect(fullLicenses,
+              contains('notices/flutter-generated/android-NOTICES.txt'));
         });
         await tester.pumpWidget(MaterialApp(
             home: Builder(
@@ -47,6 +58,16 @@ void main() {
         expect(find.textContaining('2026 VargaJoe'), findsOneWidget);
         expect(find.textContaining('not affiliated'), findsOneWidget);
 
+        void expectNavigation() {
+          expect(
+              find.byType(BackButton), android ? findsNothing : findsOneWidget);
+          for (final appBar in tester.widgetList<AppBar>(find.byType(AppBar))) {
+            expect(appBar.automaticallyImplyLeading, !android);
+          }
+        }
+
+        expectNavigation();
+
         Future<void> open(String label) async {
           final entry = find.text(label);
           await tester.scrollUntilVisible(entry.hitTestable(), 160,
@@ -64,12 +85,19 @@ void main() {
           await tester.pump();
           await tester.pumpAndSettle();
           expect(tester.takeException(), isNull);
+          expectNavigation();
         }
 
         Future<void> back() async {
-          await tester.binding.handlePopRoute();
+          expectNavigation();
+          if (android) {
+            await tester.binding.handlePopRoute();
+          } else {
+            await tester.tap(find.byType(BackButton));
+          }
           await tester.pumpAndSettle();
           expect(tester.takeException(), isNull);
+          if (find.byType(AppBar).evaluate().isNotEmpty) expectNavigation();
         }
 
         await open('CrossAmp MIT License');
@@ -112,7 +140,22 @@ void main() {
         await back();
         await back();
         await open('Flutter & package licenses');
-        expect(find.byType(LicensePage), findsOneWidget);
+        if (android) {
+          expect(find.byType(LicensePage), findsNothing);
+          final page =
+              tester.widget<BundledNoticePage>(find.byType(BundledNoticePage));
+          expect(page.asset, 'assets/release-notices/LICENSE_TEXTS.txt');
+          expect(
+              find.textContaining('CrossAmp release dependency licence texts'),
+              findsOneWidget);
+        } else {
+          expect(find.byType(LicensePage), findsOneWidget);
+          await open('CrossAmp navigation fixture');
+          expect(find.textContaining('A package licence navigation fixture.'),
+              findsOneWidget);
+          await back();
+          expect(find.byType(LicensePage), findsOneWidget);
+        }
         await back();
         expect(find.byType(CrossAmpAboutPage), findsOneWidget);
         await back();

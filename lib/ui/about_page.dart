@@ -11,11 +11,14 @@ class CrossAmpAboutPage extends StatelessWidget {
 
   Future<void> _asset(BuildContext context, String title, String asset) =>
       Navigator.of(context).push<void>(MaterialPageRoute(
-          builder: (_) => BundledNoticePage(title: title, asset: asset)));
+          builder: (_) =>
+              BundledNoticePage(title: title, asset: asset, android: android)));
 
   @override
   Widget build(BuildContext context) => Scaffold(
-      appBar: AppBar(title: const Text('About CrossAmp')),
+      appBar: AppBar(
+          automaticallyImplyLeading: !android,
+          title: const Text('About CrossAmp')),
       body: SafeArea(
           child: ListView(padding: const EdgeInsets.all(16), children: [
         Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
@@ -59,8 +62,8 @@ class CrossAmpAboutPage extends StatelessWidget {
             title: const Text('Native libraries & bundled assets'),
             subtitle: const Text('projectM, GLEW and other component notices'),
             trailing: const Icon(Icons.chevron_right),
-            onTap: () => Navigator.of(context).push<void>(
-                MaterialPageRoute(builder: (_) => const _NativeNoticesPage()))),
+            onTap: () => Navigator.of(context).push<void>(MaterialPageRoute(
+                builder: (_) => _NativeNoticesPage(android: android)))),
         ListTile(
             contentPadding: EdgeInsets.zero,
             leading: const Icon(Icons.inventory_2_outlined),
@@ -69,26 +72,38 @@ class CrossAmpAboutPage extends StatelessWidget {
                 const Text('Licenses, source availability & RC limitations'),
             trailing: const Icon(Icons.chevron_right),
             onTap: () => Navigator.of(context).push<void>(MaterialPageRoute(
-                builder: (_) => const _ReleaseNoticesPage()))),
+                builder: (_) => _ReleaseNoticesPage(android: android)))),
         ListTile(
             contentPadding: EdgeInsets.zero,
             leading: const Icon(Icons.list_alt),
             title: const Text('Flutter & package licenses'),
             trailing: const Icon(Icons.chevron_right),
-            onTap: () => showLicensePage(
-                context: context,
-                applicationName: 'CrossAmp',
-                applicationVersion: crossAmpVersion,
-                applicationLegalese: crossAmpCopyright)),
+            onTap: () {
+              if (android) {
+                // The bundled document includes Flutter's generated notices.
+                // Flutter's LicensePage adds app Back arrows to its routes.
+                _asset(context, 'Flutter & package licenses',
+                    'assets/release-notices/LICENSE_TEXTS.txt');
+              } else {
+                showLicensePage(
+                    context: context,
+                    applicationName: 'CrossAmp',
+                    applicationVersion: crossAmpVersion,
+                    applicationLegalese: crossAmpCopyright);
+              }
+            }),
       ])));
 }
 
 class _ReleaseNoticesPage extends StatelessWidget {
-  const _ReleaseNoticesPage();
+  const _ReleaseNoticesPage({required this.android});
+  final bool android;
 
   @override
   Widget build(BuildContext context) => Scaffold(
-      appBar: AppBar(title: const Text('Release dependency notices')),
+      appBar: AppBar(
+          automaticallyImplyLeading: !android,
+          title: const Text('Release dependency notices')),
       body: SafeArea(
           child: ListView(padding: const EdgeInsets.all(16), children: [
         const SelectableText('Symphonia components use MPL-2.0; their licence '
@@ -121,7 +136,8 @@ class _ReleaseNoticesPage extends StatelessWidget {
               onTap: () => Navigator.of(context).push<void>(MaterialPageRoute(
                   builder: (_) => BundledNoticePage(
                       title: title,
-                      asset: 'assets/release-notices/$filename')))),
+                      asset: 'assets/release-notices/$filename',
+                      android: android)))),
       ])));
 }
 
@@ -131,7 +147,9 @@ class _PrivacyPage extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => Scaffold(
-      appBar: AppBar(title: const Text('Privacy & local data')),
+      appBar: AppBar(
+          automaticallyImplyLeading: !android,
+          title: const Text('Privacy & local data')),
       body: SafeArea(
           child: ListView(padding: const EdgeInsets.all(16), children: [
         const SelectableText('CrossAmp stores the playlist, playback settings, '
@@ -163,7 +181,8 @@ class _PrivacyPage extends StatelessWidget {
 }
 
 class _NativeNoticesPage extends StatelessWidget {
-  const _NativeNoticesPage();
+  const _NativeNoticesPage({required this.android});
+  final bool android;
   static const notices = <(String, String)>[
     ('Distribution & asset notices', '../NOTICE.md'),
     ('projectM copyright & license', 'projectM-COPYING.txt'),
@@ -182,7 +201,9 @@ class _NativeNoticesPage extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => Scaffold(
-      appBar: AppBar(title: const Text('Native libraries & bundled assets')),
+      appBar: AppBar(
+          automaticallyImplyLeading: !android,
+          title: const Text('Native libraries & bundled assets')),
       body: SafeArea(
           child: ListView(children: [
         const Padding(
@@ -202,14 +223,19 @@ class _NativeNoticesPage extends StatelessWidget {
                       title: title,
                       asset: filename == '../NOTICE.md'
                           ? 'assets/visualizations/NOTICE.md'
-                          : 'assets/visualizations/licenses/$filename')))),
+                          : 'assets/visualizations/licenses/$filename',
+                      android: android)))),
       ])));
 }
 
 class BundledNoticePage extends StatefulWidget {
   const BundledNoticePage(
-      {super.key, required this.title, required this.asset});
+      {super.key,
+      required this.title,
+      required this.asset,
+      this.android = false});
   final String title, asset;
+  final bool android;
 
   @override
   State<BundledNoticePage> createState() => _BundledNoticePageState();
@@ -222,6 +248,7 @@ class _BundledNoticePageState extends State<BundledNoticePage> {
   @override
   Widget build(BuildContext context) => Scaffold(
       appBar: AppBar(
+          automaticallyImplyLeading: !widget.android,
           title:
               Text(widget.title, maxLines: 1, overflow: TextOverflow.ellipsis)),
       body: SafeArea(
