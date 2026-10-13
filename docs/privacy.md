@@ -1,30 +1,35 @@
 # Privacy and local data
 
-CrossAmp plays local files and user-selected HTTP/HTTPS media sources. The current
-application does not implement an account service or a hosted music library. Its
-playback and projectM visualizations run locally. No telemetry or analytics service
+CrossAmp plays local files on Windows and Android. User-selected HTTP/HTTPS media
+playback is currently supported on Windows; Android can retain remote playlist
+entries but does not play them. The current application does not implement an
+account service or a hosted music library. Its playback and projectM visualizations
+run locally. No telemetry or analytics service
 is configured in the current application code.
 
 ## Data kept on the device
 
 Saved state includes the queue, selected source references, player preferences,
 equalizer settings and visualization choices. Imported skins, presets and textures
-are read or copied into application-managed local storage. Local paths, Android
-document-provider references and saved stream URLs can identify personal content;
+are read or copied into application-managed local storage. Local paths, selected
+document names and saved stream URLs can identify personal content;
 treat exported playlists, state files and diagnostic logs accordingly. A stream
 URL's query parameters may contain access tokens even when it has no username or
 password field.
 
-Android file selection uses the system document picker and grants access to the
-selected document/provider. The application does not require broad access to every
-file on the phone for that workflow. Playback notifications and foreground-service
-permissions support ongoing audio playback; internet permission supports streams.
+Android file selection uses the system document picker and grants read access to
+the selected documents or folder. Supported selected files are copied into
+app-private managed storage for later playback/import; the originals remain with
+their provider. The application does not require broad access to every file on
+the phone for that workflow. Playback notifications and foreground-service
+permissions support ongoing audio playback.
 Operating-system backup, document-provider synchronization and other platform
 services are governed by their own settings. A local application does not imply
 that those services are disabled.
 
-The visible System Logs are bounded local diagnostics. Filesystem names, URLs,
-preset names and error details can still be personal. Review diagnostics before
+The visible System Logs are bounded diagnostics held in memory for the current
+session. Filesystem names, URLs, preset names and error details can still be
+personal. Review diagnostics before
 sharing them with maintainers or placing them in issue reports.
 
 ## Network activity
@@ -33,7 +38,8 @@ When a remote source is played, the selected server receives network requests an
 can observe the client's network address and request details. HLS playback can
 also request playlists, media segments and keys from hosts referenced by the
 playlist. Redirects can reach another host. On Windows, CrossAmp's validated
-transport and FFmpeg decoder communicate through a tokenized loopback route on the same device;
+transport and FFmpeg decoder communicate through a tokenized loopback route on
+the same device;
 this route does not replace the upstream provider's privacy policy.
 
 HTTP sources may use cleartext transport. HTTPS protects transport to the provider,

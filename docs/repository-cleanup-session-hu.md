@@ -7,6 +7,11 @@ dedikált repository cleanup, mielőtt nyilvánossá válik a repó vagy a telje
 kiadási forrás. Előbb tényalapú audit és tételes lista, utána a lista szerinti
 rendbetétel, végül ellenőrzött átadás és publikálási döntés.
 
+**2026-10-13-i pontosítás:** a cleanup a még nyitott PR #13-on,
+`feature/release-readiness` ágon folytatódik. A korábbi külön ág/PR tervet
+felülírja a felhasználó kérése. Az elvégzett munkát, találatokat és megmaradt
+publikálási döntéseket a [cleanup audit](repository-cleanup.md) rögzíti.
+
 A session helyi fejlesztési és takarítási feladat. Tárhelyválasztás publikáláskor,
 csak ingyenes megoldásokkal. Szolgáltatásregisztráció, feltöltés, kiadás, merge,
 repo-láthatóság váltás, branch/tag törlés és history rewrite nincs automatikusan
@@ -16,9 +21,10 @@ visszavonása/rotációja külön kezelendő; ne publikálj vagy force-pusholj a
 ## Ellenőrzött induló állapot
 
 - Kizárólag a kanonikus CrossAmp checkoutban dolgozz; ne készíts worktree-t.
-- A webes átadás: `feature/release-readiness`, `2e60066`, privát
+- A cleanup induló állapota: `feature/release-readiness`, `c9e39d7`, privát
   [PR #13](https://github.com/VargaJoe/crossamp/pull/13), célág `develop`.
-  A tényleges kezdéskor ellenőrizd a friss HEAD-et és a PR/merge állapotot.
+  A webes implementáció checkpointja `2e60066`. Folytatáskor ellenőrizd a friss
+  HEAD-et és a PR/merge állapotot.
 - Az appcsomagok forrása `43076a9`; a webes/docs munka nem változtatta őket.
   [Validáció és pontos artefaktumok](release-validation.md),
   [nyitott kiadási kapuk](release-readiness.md).
@@ -38,10 +44,9 @@ szakaszait. Obsidianhoz csak a konfigurált HTTP MCP-t használd, a session ID-t
 Budapest-idős Cody-naplót rögtön ellenőrizd/hozd létre, majd tartsd naprakészen.
 
 Ellenőrizd a munkafát, remote-okat, elérhető brancheket/tageket és nyitott PR-t.
-A cleanup külön mérföldkő: friss `feature/*` ágon, a befejezett webes átadás
-aktuális HEAD-jéből induljon; ha az már merge-elt, annak `develop`-beli
-eredményéből. Ne veszíts el nem commitolt munkát, ne nyiss párhuzamos PR-t
-ugyanarra a kiadási feladatra. A cleanup PR a `develop` ágra célozzon; Joe merge-el.
+A cleanup ezen a nyitott PR #13-on és a meglévő `feature/release-readiness`
+ágon folytatódik; ne hozz létre új ágat, worktree-t vagy párhuzamos PR-t.
+Ne veszíts el nem commitolt munkát. A célág `develop`; Joe merge-el.
 
 ### 1. Leltár és dokumentáció
 
@@ -116,7 +121,7 @@ auditban, ne újonnan publikus dokumentációban.
   dokumentációs módosítás miatt ne rebuildeld az appot. A fagyasztott
   artefaktumok hash-ei és a licencek maradjanak ellenőrizhetőek.
 - Végezz célzott belső review-t. Explicit fájllista alapján stage-elj; ne használj
-  `git add .`-ot. Commit/push és review-ready cleanup PR; merge Joe feladata.
+  `git add .`-ot. Commit/push a meglévő PR #13-ra; merge Joe feladata.
   Frissítsd Obsidian témamodulját, indexét és naplóját, ellenőrizve a metaadatokat
   és wikilinkeket. Adj branch/commitot és másolható manuális próbát.
 - Záráskor konkrétan válasszon Joe: a rendbe tett repository nyilvánossá tétele,

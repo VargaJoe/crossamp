@@ -18,7 +18,7 @@ See [brand guide](../assets/branding/brand-guide.md) and
 |---|---|---|
 | Foundation | PR12 merged into develop at `375beebc01058831cc6d06916cdbcfcc1cd66a5d` | No automatic main promotion |
 | Android identity | `app.crossamp.player`, min API29, ARM64/GLES3; bounded same-key v1→v2 phone upgrade retained queue/EQ/repeat/preset | VersionCode3 corrects legal-route system Back; final v3 device trial pending while phone is disconnected |
-| Original skins/presets | Historical moto g72/API33/4KiB pair/preset proof; production v2 base controls/fullscreen are separately bounded | Final artifact, paired base/Bento controls and ordinary/warp/composite/texture rendering with fresh PCM |
+| Original skins/presets | Historical tested Android/API33/4KiB pair/preset proof; production v2 base controls/fullscreen are separately bounded | Final artifact, paired base/Bento controls and ordinary/warp/composite/texture rendering with fresh PCM |
 | Android remote sources | Unavailable; rows preserved, local traversal supported | Separate scoped Android remote implementation if later desired |
 | Android alignment | Native build/ZIP/ELF checks are independent gates | Real 16KiB runtime still required |
 | Windows package | Per-user installer and complete portable ZIP | Clean machine/user, real controls, cross-version update and observed unsigned warnings |
@@ -27,7 +27,7 @@ See [brand guide](../assets/branding/brand-guide.md) and
 | Other dependencies | SPDX, copied full texts, MPL source archives and staged CRT hashes | Resolve runtime legal blockers and confirm VS CRT redistribution entitlement/terms |
 | Branding | Signal gate/CrossAmp approved | Name/logo legal clearance before publication; search is not clearance |
 | Web | Local HU/EN build with verified downloads | Joe chooses hosting/domain/support; anonymous HTTPS production download |
-| Repository publication | Dedicated cleanup session scheduled after the website handoff | Documentation, sensitive-content/history and tracked-junk audit; evidence-backed cleanup and a final public-source route decision |
+| Repository publication | Documentation/hygiene cleanup and reachable-history/GitHub audit on existing PR13 | Review the redacted findings and residual historical paths; choose the public-source route and separately authorize publication |
 | Reliability | Long-playback milestone remains deferred | Joe accepts compatibility first, then agrees measured release reliability scope |
 
 The release manifest, audit and verification reports are generated under
@@ -230,7 +230,11 @@ Findings must form a redacted, actionable list before removal. Preserve required
 generated sources, private ignored evidence, user data and existing release files.
 History rewriting, ref deletion and repository visibility changes are separate
 decisions after the concrete findings; normal author metadata is not a cleanup
-target. No full audit or sensitive-data clearance is claimed at this checkpoint.
+target. The [redacted cleanup report](repository-cleanup.md) records the completed
+documentation/hygiene work, scan scope and classifications. Historical machine
+paths remain visible in old commits/PR7; cleanup does not authorize history
+rewriting or establish unrestricted publication clearance. The user's
+2026-10-13 instruction keeps this work on the existing PR13 and branch.
 
 SourceForge expects accessible source and a valid open-source license; that
 requirement does not itself specify publication of the entire existing private

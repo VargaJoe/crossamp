@@ -141,9 +141,10 @@ starter list. Its mere load does not prove shader execution.
 
 Validation is Windows x64, WGL/OpenGL 3.3, projectM 4.1.8 with the small strict
 shader-error patch. The [Android GLES adapter](android-phone-proof.md) now shares
-the strict source and decoded PCM lane, but its physical render/preset gates
-remain unverified. Linux/macOS rendering is unqualified. Only the documented
-Windows formats/presets have been qualified.
+the strict source and decoded PCM lane and has bounded earlier Motorola
+render/preset proof. The current production v3 device gates remain unrun; see
+[release qualification](release-validation.md). Linux/macOS rendering is
+unqualified. Windows measurements below do not qualify Android performance.
 
 ## Reproducible build and distribution
 
@@ -173,6 +174,11 @@ The combined SOIL2 Apache 2.0 component requires exercising projectM's LGPL 3 la
 version option; full LGPL 2.1/LGPL 3 / GPL 3 and component notices are supplied.
 Large community packs with uncertain individual distribution rights are not
 bundled. Users may import their own authorized preset copies.
+
+This feature packaging description is not publication approval. The current
+candidate's source, licence and replacement-library limits are tracked in
+[release licences](release-licenses.md), [source relinking](release-source-relinking.md)
+and [release readiness](release-readiness.md).
 
 ## Validation and measured performance
 

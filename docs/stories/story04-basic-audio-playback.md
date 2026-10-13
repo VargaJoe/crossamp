@@ -16,7 +16,11 @@
 
 **Implemented:** Real MP3/FLAC/WAV/OGG playback, file picking, transport, seeking, output volume and time display are implemented; Windows device/E2E and Release evidence is recorded.
 
-**Remaining / scope:** Linux playback and physical input/audio checks there remain unvalidated. Filename-based titles satisfy the filename fallback; ID3 extraction is not implemented.
+**Remaining / scope:** Linux playback and physical input/audio checks there remain
+unvalidated. The September 19 slice used filename titles. The later [local
+library milestone](story05-local-library-management.md) added native tag/duration
+probing in `native/audio_engine/src/metadata.rs`, with filename fallback for
+missing tags.
 
 **Evidence:** `native/audio_engine/src/player.rs`, `native/audio_engine/src/api/player.rs`, `lib/services/player_controller.dart`. See [roadmap](../implementation-tasks.md), [recovery validation](../classic-player-recovery.md) and [spectrum validation](../spectrum-analyzer.md).
 

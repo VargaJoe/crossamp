@@ -12,7 +12,10 @@ build/
 .flutter-plugins
 .flutter-plugins-dependencies
 .packages
+# Application and bundled builder lockfiles are versioned for reproducible builds.
 pubspec.lock
+!/pubspec.lock
+!/rust_builder/cargokit/build_tool/pubspec.lock
 
 # Generated files (flutter_rust_bridge codegen output)
 lib/bridge/bridge_generated.dart
@@ -38,6 +41,7 @@ coverage/
 native/target/
 **/*.rs.bk
 Cargo.lock
+!/native/Cargo.lock
 
 # Cargo registry cache (keep for offline builds if desired, but usually ignored)
 # ~/.cargo/registry is global, not in repo

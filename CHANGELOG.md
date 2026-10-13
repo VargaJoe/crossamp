@@ -14,4 +14,4 @@
   playable-local traversal. Original imported skin/preset/texture bytes retained.
 - Frozen build receipts, SHA256 manifests, signature/ZIP/ELF checks and local
   verified downloads. Public publication, final phone acceptance, complete
-  FFmpeg source and modified-library runtime proof remain blocked.
+  FFmpeg source and remaining modified-library runtime acceptance remain blocked.

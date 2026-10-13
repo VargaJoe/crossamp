@@ -1,5 +1,9 @@
 # Spectrum analyzer — Story07
 
+This handoff preserves the Windows Story07 behavior and September 2026 validation.
+Later Android evidence is recorded separately in [phone proof](android-phone-proof.md);
+the [release ledger](release-validation.md) qualifies the current candidate.
+
 ## Implemented behavior
 
 The main window displays 20 real PCM spectrum bars in its 75×16 logical-pixel area. The signal is measured after EQ and before output volume, so muting does not stop visualization. Peaks hold briefly, then fall with elapsed time. Classic `viscolor.txt` provides the background, gradient and peak colors; missing/invalid entries retain defaults. Without a skin, bars are green, peaks white and background black.
@@ -14,7 +18,7 @@ The 1024-point FFT captures 1024 samples at 44.1/48 kHz. Lower rates use a power
 
 Story06's [gapless source](gapless-playback.md) normalizes playback to 48 kHz stereo before EQ and capture. The analyzer therefore observes that continuous output format, including any resampling artifacts; its low-rate bounds apply to the rate it actually receives. Automatic track boundaries retain capture and filter history. Exact duplicate captured channels share one FFT result; distinct and opposite-phase channels remain independently analyzed. The Story06 rerun measured 67 ms and 1.0113% whole-machine CPU delta; see the gapless handoff for the baseline comparison and the unresolved original <1% CPU target.
 
-## Validation evidence
+## Historical validation evidence — September 2026
 
 - Flutter analysis clean; 27 Flutter tests passed.
 - Rust workspace: 40 tests passed. Device/fixture tests and the manual capture benchmark are opt-in.
@@ -36,17 +40,25 @@ cargo test --release --manifest-path native/Cargo.toml -p rust_lib_cross_amp cap
 
 The Release smoke requires a working Windows audio output and the local `sample/*.wsz` fixtures. It plays generated audio muted, uses real Rust/bridge/UI code, and isolates state under `build/`. The normal Release app is rebuilt in `finally`. CPU uses process CPU time divided by wall time and logical processor count. The separate native benchmark accounts for capture cost excluded by UI on/off comparison.
 
-## Manual check and merge order
+## Manual check
 
 1. Run `build/windows/x64/runner/Release/cross_amp.exe`; open local music and observe moving bars.
 2. Pause/stop must clear bars; resume and click off/on. Change EQ while playing and listen for clean playback.
 3. Switch skin, try 1×/2×, shade and minimize/restore. Check the spectrum fits and colors follow the skin.
 4. Open/close playlist and EQ; confirm prompt application exit.
-5. Merge PR #5 into `develop`, then promote `main` manually as planned. No automatic merge or release tag is created.
+
+PR #5 was the historical Story07 handoff. Use the current session's branch/PR
+and [release gates](release-readiness.md) for present work; merge and promotion
+remain the maintainer's decisions.
 
 ## Platform scope
 
-Windows is validated. Linux, macOS and Android remain unverified. The Android scaffold and Rust/NDK integration exist, but desktop EQ/playlist windows are skipped on mobile. A separate Android milestone must provide mobile navigation/layout and validate ABI builds, file access, touch controls, lifecycle and audio focus/background behavior on a real phone. The core can be reused. Streaming, WAL, gapless and AI remain outside this story.
+The measurements above qualify Windows on the named host. Linux and macOS remain
+unqualified. The later [Android milestone](android-phone-proof.md) adds mobile
+panel composition and bounded earlier Motorola evidence; its current v3 candidate
+device acceptance remains unrun. Windows latency/CPU figures do not qualify phone
+behavior. Remote playback, transitions and projectM visuals have separate handoffs;
+WAL skins and AI remain future work.
 
 ## Code map
 

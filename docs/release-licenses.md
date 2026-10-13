@@ -88,6 +88,17 @@ hashes and declaration. Renderer licensing does not grant redistribution rights
 for separately obtained community presets, textures or Winamp skins. User imports
 are not a release asset pack.
 
+Preserved SOIL2, image-helper, ETC1 and PowerVR notices do not close the remaining
+vendored-source provenance review. The staged Windows package also includes the
+Microsoft Visual C++ x64 release CRT; its redistribution terms and the
+distributor's entitlement remain a separate review gate. See the exact staged
+evidence and open boundaries in the [validation ledger](release-validation.md).
+
+Original branding and approved website artwork have separate provenance records
+in the [brand rights registry](../assets/branding/rights-registry.md) and
+[website media record](../website/media/README.md). Their original MIT attribution
+is preserved. Brand selection does not resolve the documented name/rights checks.
+
 Keep public inventory fields free of personal cache paths, imported libraries,
 stream credentials, signing material and local logs. See [privacy](privacy.md)
 and the [licence directory index](../licenses/README.md).

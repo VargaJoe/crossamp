@@ -5,6 +5,11 @@ artifacts, sizes, SHA256 and production certificate are generated in
 `build/release-readiness/release-manifest.json` and `verification.json`. It is
 not a public-release approval. See [all open gates](release-readiness.md).
 
+Paths under `build/` refer to ignored local receipts and candidate artifacts;
+they are not included in a normal repository clone. The recorded results below
+describe those exact retained files. Repeating the commands creates new evidence
+and does not inherit their qualification.
+
 ## Repeat from the repository root
 
 ```powershell
@@ -31,9 +36,9 @@ Debug/unit testing must remain possible without production keys.
 
 ## Evidence boundaries
 
-- Historical moto g72 proof in [phone proof](android-phone-proof.md) belongs to
+- Historical Android device proof in [phone proof](android-phone-proof.md) belongs to
   its named older development APKs. The following production trial is separate.
-- On moto g72/Android 13/API 33/ARM64/4 KiB, production versionCode1 was installed
+- On the tested Android 13/API 33/ARM64/4 KiB device, production versionCode1 was installed
   alongside the retained development app. After the user unlocked the phone,
   normal SAF selection imported one own 90-second WAV without autoplay. The user
   confirmed hearing it; Play/Pause/seek/resume and cold restoration were observed.
@@ -54,14 +59,14 @@ Debug/unit testing must remain possible without production keys.
   `build/release-readiness/android-device/final/trial-summary.json`.
 - Current versionCode3 corrects Android About/legal routes to use system Back
   without an app arrow. Its full local tests, production build and package
-  verification passed. Joe resumed with the phone disconnected, so v3 install,
+  verification passed. The next session had no connected phone, so v3 install,
   update and device acceptance are **unrun**. Five native Android libraries are
   byte-identical to v2; Dart AOT `libapp.so` changed. This comparison narrows the
   change but does not substitute for device acceptance.
 - Production v2's unchanged original base skin was selected through normal human
   SAF. Its original main/EQ/playlist, Play/Pause/seek/balance, complete 2400×1080
   fullscreen and system-Back return to 1080×2400 were observed. Bento selection
-  was pending when Joe paused; its final production trial is unrun.
+  was pending when the session paused; its final production trial is unrun.
 - Earlier Windows skin/control integration smoke used retained private base/Bento
   files through a test entrypoint. The final ordinary v3 portable was also freshly
   extracted, and both unchanged skins loaded through its normal chooser. Original
@@ -105,10 +110,10 @@ Later documentation commits do not change these built application inputs.
 | Community runner teardown | Initial final guard falsely counted an exited process whose handle was retained; fix committed; complete runner was not rerun after that fix | `f60cb08`; final ordinary build succeeded |
 | Isolated modified projectM DLL | Latest recipe repeat: 152 frames, 85,824 real FFmpeg-decoded PCM frames, 9 framebuffer hashes, clean exit; defaults 30→37 s and compatible setter 42 s | `build/release-readiness/user-library-proof/proof-summary.json` |
 | Previous v2 source ZIP | Fresh baseline and modified DLL built from supplied archives/source; unchanged isolated renderer: 171 frames, 98,496 real decoded PCM frames, 11 framebuffer hashes; all 613 inputs and canonical cache unchanged | `build/release-readiness/sc1/final-source-proof.json` |
-| Exact v3 source ZIP | Fresh supplied-source baseline and modified DLL passed; isolated renderer: 182 frames, 104,256 real decoded PCM frames, 12 framebuffer hashes; all 613 inputs and canonical source/cache unchanged | `build/release-readiness/sc3/final-source-proof.json`, `independent-verification.json` |
+| Exact v3 source ZIP | Fresh supplied-source baseline and modified DLL passed; isolated renderer: 182 frames, 104,256 real decoded PCM frames, 12 framebuffer hashes; all 613 inputs and canonical source/cache unchanged | `build/release-readiness/sc3/final-source-proof.json`, `build/release-readiness/sc3/independent-verification.json` |
 | Ordinary app with v3 user-modified DLL | Exact replacement loaded; remaining 677 portable files unchanged. Playing: +179 rendered frames/+103,104 fresh native PCM frames; paused/stopped: +0 PCM. One stable framebuffer hash, so visible/changing preset output remains unqualified | `build/release-readiness/win-modified-projectm-v3/trial-summary.json` |
 | Source recipe output guards | Six actual lexical/descendant junction and parent-alias rejection cases passed; sentinel unchanged | `build/release-readiness/guard-tests/` |
-| Ordinary final builds | Windows `lib/main.dart` and production ARM64 APK completed; source/notices/output file hashes frozen | `build/release-readiness/v3-ordinary-build.log`, `build-receipt.json` |
+| Ordinary final builds | Windows `lib/main.dart` and production ARM64 APK completed; source/notices/output file hashes frozen | `build/release-readiness/v3-ordinary-build.log`, `build/release-readiness/build-receipt.json` |
 | Offline inventory | 344 components, 20 raw artifacts, 87 assets; full generated Flutter notices read after URI-encoded filename fix | `build/release-readiness/audit/` |
 | Final packages | All five byte counts/SHA-256, ZIP CRC/hygiene, production APK identity/signature/ARM64 and ZIP/ELF alignment checks passed | `build/release-readiness/verification.json` |
 | Complete browser downloads | All five visible download links produced complete files whose bytes/SHA-256 match the manifest | `build/release-readiness/browser-downloads-v3/verification.json` |
@@ -180,8 +185,9 @@ Its verified public certificate SHA-256 is
 `8d80ff079e83642d71b33ada935ac3c96893f05c139a89e9f3e726880e04e0d6`.
 Windows files are unsigned. These exact hashes do not qualify other rebuilds.
 
-The website-only follow-up adds the installer shortcut, installation/update
-guide, accurate preset-and-texture import instructions and HU/EN changelog. Its
+The website-only follow-up at source commit `2e60066` adds the installer shortcut,
+installation/update guide, accurate preset-and-texture import instructions and
+HU/EN changelog. Its
 source and styling changed; the five packaged app/source/notice files did not.
 Focused internal review found no P1/P2 after correcting preset import wording.
 No native app build or device trial was run for this website-only change.
@@ -209,7 +215,7 @@ Stop the foreground preview with Ctrl+C.
 The website ZIP contains a complete static site and these same five downloads.
 Hosting selection is deferred until publication; only free options are in scope.
 A separate download host requires reviewed URL/routing
-changes and fresh anonymous HTTPS download/hash checks after Joe authorizes it.
+changes and fresh anonymous HTTPS download/hash checks after maintainer authorization.
 
 For a manual Windows trial, extract the entire portable ZIP to a new directory,
 launch the EXE, import your chosen audio, then check Play/Pause/Stop/seek, queue,

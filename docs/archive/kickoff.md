@@ -1,3 +1,14 @@
+# Original CrossAmp kickoff — historical proposal
+
+This preserved proposal predates the implemented player. Its AI, voice and
+account-based streaming ideas are aspirations, not current features or acceptance
+criteria. It is retained for context; use the [current roadmap](../implementation-tasks.md),
+[architecture](../architecture.md) and [documentation index](../README.md).
+The scaffold instructions below describe the original start and must not be
+reapplied to the existing application.
+
+---
+
 # PROJECT KICKOFF: CrossAmp
 
 ## 1. VISION

@@ -6,9 +6,15 @@ A Flutter + Rust music player rebuilding the classic Winamp 2.x desktop experien
 
 The first Windows x64 / Android ARM64 distribution is under [partial local release preparation](docs/release-readiness.md), version 0.1.0-rc.1. The original Signal gate brand is approved; public publication remains blocked by explicit device/legal/hosting gates. [Exact local artifacts and validation](docs/release-validation.md) · [Licences](docs/release-licenses.md) · [Privacy](docs/privacy.md) · [HU/EN download site](website/README.md).
 
-Current feature status and open acceptance work: [Implementation roadmap](docs/implementation-tasks.md).
+Start with the [documentation index](docs/README.md) for the code map, build/test
+guides, current support and historical proof. Current feature status and open
+acceptance work: [Implementation roadmap](docs/implementation-tasks.md).
 
-Before public distribution, a dedicated [repository cleanup session](docs/repository-cleanup-session-hu.md) will review documentation, sensitive content/history, tracked temporary files and repository organization. Public visibility remains a decision after that audit and cleanup.
+The repository cleanup continues on release-readiness PR #13. Its
+[redacted audit and action list](docs/repository-cleanup.md) covers documentation,
+sensitive content/history, GitHub surfaces and repository organization. Historical
+machine-path references and the public source route still need a publication
+decision; repository visibility remains private.
 
 ## Current desktop milestone
 
@@ -27,7 +33,7 @@ Before public distribution, a dedicated [repository cleanup session](docs/reposi
 - Named EQ presets through the EQ window's **PRESETS** menu, including built-in Flat plus save, replace and delete.
 - Original, Crossfade and Beat-synced crossfade modes in **Player menu → Transition between tracks**. Crossfade at 5 seconds is the default; Auto (sustained quiet ending) and manual 1/2/3/5/8/10-second settings persist, and the track-title tooltip explains uncertain-beat fallback.
 
-Windows is the validation target for this milestone. Linux runner support is implemented but not validated on Linux. Android has bounded, historical moto g72/API33 original-skin/native-PCM proof; final release/device acceptance remains partial. macOS is not validated. Technical gapless playback and radio-style transitions are implemented; [gapless evidence and codec limits](docs/gapless-playback.md) distinguish inserted silence from source padding. See the [playback transitions handoff](docs/playback-transitions.md) for silence removal, overlap, beat synchronization and current validation evidence. Physical music listening and broader performance qualification remain pending. Modern Winamp skins (`.wal`), account-based streaming services and AI features remain future work. Compatibility is checked against six local classic skins; arbitrary skin compatibility is not guaranteed.
+Windows is the validation target for this milestone. Linux runner support is implemented but not validated on Linux. Android has bounded, historical API33 original-skin/native-PCM proof; final release/device acceptance remains partial. macOS is not validated. Technical gapless playback and radio-style transitions are implemented; [gapless evidence and codec limits](docs/gapless-playback.md) distinguish inserted silence from source padding. See the [playback transitions handoff](docs/playback-transitions.md) for silence removal, overlap, beat synchronization and current validation evidence. Physical music listening and broader performance qualification remain pending. Modern Winamp skins (`.wal`), account-based streaming services and AI features remain future work. Compatibility is checked against six local classic skins; arbitrary skin compatibility is not guaranteed.
 
 ## Build
 
@@ -42,9 +48,13 @@ flutter pub get
 powershell -File tests/setup-remote-backend.ps1
 powershell -File tests/setup-visualization-backend.ps1
 flutter run -d windows
-# Distributable output includes the entire Release directory, not just the EXE:
+# Local build output includes the entire Release tree, not just the EXE:
 flutter build windows --release
 ```
+
+For distribution, use the [release packaging process](docs/release-readiness.md)
+to stage the pinned runtime, notices and source materials. A raw build directory
+is not a qualified release package.
 
 After changing bridge API signatures:
 
@@ -79,7 +89,7 @@ The roadmap and each story distinguish implemented behavior from remaining accep
 ## Android status
 
 Android has a mobile layout, classic skin panels, visualization navigation and
-bounded physical moto g72/API 33 evidence, recorded against specific earlier
+bounded physical API 33 evidence, recorded against specific earlier
 APKs in the [phone proof](docs/android-phone-proof.md). This local release
 candidate uses the approved `app.crossamp.player` identity and a production key.
 Its final playback, state-preserving upgrade and device acceptance are recorded

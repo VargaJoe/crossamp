@@ -65,7 +65,9 @@ rejecting it solely for a changed VCS identity. Build qualification may retain
 strict source/receipt pins; the user modification route must be explicit and
 tested. Record the actual replacement identity in evidence.
 
-The local Windows isolated proof has now passed with a separately built modified
+### Historical isolated proof
+
+An earlier local Windows isolated proof passed with a separately built modified
 projectM DLL (37-second default instead of 30, revision suffix
 `+user-default-duration-37-v1`). Its SHA256 is
 `a3fc1862668b5cfa693eacf161c409f2757d8fa3eb3fb65a9c8ea67c6c30d93d`.
@@ -76,10 +78,42 @@ source/archive/patch/DLL hashes stayed unchanged. Repeatable recipes are include
 under `tests/user-projectm-replacement/`; their README identifies required inputs.
 These counts describe the recorded run, rather than fixed repeat-run thresholds.
 
-This is an isolated renderer/library test. Normal Flutter app playback, Rust
-post-EQ audio, portable/installer replacement, Android replacement and a full
-fresh extracted-source rebuild are still separate acceptance gates. The proof
-does not establish complete corresponding source or public-release qualification.
+That run is an isolated renderer/library test. It does not establish normal
+Flutter app playback, Rust post-EQ audio, portable/installer replacement, Android
+replacement, a fresh extracted-source rebuild or complete corresponding source.
+Its hash and counts remain historical evidence, separate from the v3 trials below.
+
+### Current v3 source and ordinary-app trials
+
+The exact partial v3 source companion, SHA-256
+`725bcd82bf4c3c9150869fd5bbc2277678aba2707862618afa9c049f30e3a132`,
+was extracted into a fresh short physical directory with no prepared source, DLL
+or build cache. Its supplied Windows baseline and separate modified DLL built
+successfully; all 613 supplied inputs and the canonical cache remained unchanged.
+The unchanged isolated renderer consumed 104,256 real FFmpeg-decoded PCM frames,
+rendered 182 frames with 12 distinct framebuffer hashes and exited cleanly. The
+modified default and compatible setter/getter returned 37 and 42 seconds. This
+DLL's SHA-256 is
+`ca3fb5da6fb0bcc2f50eb0ef40c93bb755815349ba0d825f165feae8eb389c3d`.
+The receipts are `build/release-readiness/sc3/final-source-proof.json` and
+`build/release-readiness/sc3/independent-verification.json`. Use a short physical
+extraction/output directory: an earlier deeply nested extraction failed with
+MSBuild FileTracker FTK1011 at 264–272-character tracking paths.
+
+An ordinary v3 portable variant then replaced only `projectM-4.dll` with that
+same DLL; the other 677 files remained unchanged. Normal audio selection and
+Player → Visualisation delivered 179 additional rendered frames and 103,104
+fresh native PCM frames while playing, with no PCM progress while paused or
+stopped. Read-only status sampling and loaded-module hashes bound this evidence
+to the replacement. The selected `101-per_frame` preset kept one framebuffer
+hash, and the UI tool could not select/capture another preset. Visible changing
+output, modified-EQ behavior and acoustic output remain unqualified. The receipt
+is `build/release-readiness/win-modified-projectm-v3/trial-summary.json`.
+
+These trials qualify the stated Windows rebuild/load/PCM slices. Installer
+replacement, Android rebuild/replacement/install/rendering, complete FFmpeg and
+static-dependency source, and public-release qualification remain open. See the
+[validation ledger](release-validation.md) for the exact artifacts and boundaries.
 
 LGPL3 section 4 permits either a suitable shared-library mechanism or provision of
 the minimal corresponding library source and corresponding application code in a

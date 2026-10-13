@@ -15,7 +15,10 @@
 
 **Implemented:** Flutter targets, three Rust crates, bridge ping and Windows build/test workflow exist.
 
-**Remaining / scope:** Linux launch and clean-clone validation across the original targets are not evidenced. Android scaffold is not a validated Android app.
+**Remaining / scope:** Linux launch and clean-clone validation across the original
+targets are not evidenced. The initial Android scaffold did not qualify an app;
+the later [Android milestone](story11-android-mobile-port.md) records bounded
+older physical-device proof, with current v3 acceptance still unrun.
 
 **Evidence:** `lib/main.dart`, `native/Cargo.toml`, `native/audio_engine/src/api/simple.rs`, `tests/run-tests.ps1`. See [roadmap](../implementation-tasks.md), [recovery validation](../classic-player-recovery.md) and [spectrum validation](../spectrum-analyzer.md).
 

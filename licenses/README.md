@@ -8,6 +8,11 @@ The checked-in visualization notices and licence texts are under
 [`assets/visualizations/NOTICE.md`](../assets/visualizations/NOTICE.md). The source
 manifest pins upstream notice/preset hashes. It is not a complete application SBOM.
 
+Original branding and the approved website render are documented in the
+[brand rights registry](../assets/branding/rights-registry.md) and
+[website media provenance](../website/media/README.md), with their MIT attribution
+preserved. These records do not grant rights to imported community content.
+
 Generate the dependency and artifact inventory from the repository root:
 
 ```powershell
@@ -23,7 +28,10 @@ licence compliance or authorize a release.
 See [release licences](../docs/release-licenses.md),
 [source and relinking](../docs/release-source-relinking.md) and
 [privacy](../docs/privacy.md). FFmpeg's exact complete corresponding source and the
-projectM user replacement/relinking route require resolution before publication.
+remaining projectM replacement acceptance gates require resolution before
+publication. The Windows fresh-source rebuild and ordinary-app replacement PCM
+trial are recorded in the [validation ledger](../docs/release-validation.md);
+visible output and Android replacement remain unqualified.
 
 ## Exact upstream evidence
 

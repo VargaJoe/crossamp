@@ -72,4 +72,8 @@ The spectrum analyzer renders 20 animated bars in the main window in real time; 
 
 ## Validation and handoff
 
-See [Spectrum analyzer](../spectrum-analyzer.md) for measured Release latency/CPU, checks, limitations and the manual merge checklist. Performance percentages use whole-machine CPU; one-core equivalents are reported separately. Timeline validation does not measure physical speaker/display latency. PR #5 targets `develop`; `main` promotion remains manual.
+See [Spectrum analyzer](../spectrum-analyzer.md) for historical Release latency/CPU,
+checks, limitations and manual smoke. Performance percentages use whole-machine
+CPU; one-core equivalents are reported separately. Timeline validation does not
+measure physical speaker/display latency. PR #5 was this story's historical
+handoff; current candidate qualification is in [release readiness](../release-readiness.md).

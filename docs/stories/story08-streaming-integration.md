@@ -49,9 +49,11 @@ Acceptance criteria below retain the original target; a working Windows core doe
 - Audio stream: handled by Spotify SDK internally; CrossAmp controls playback via SDK commands.
 
 ### YouTube Music Integration
-- API: YouTube Data API v3 (`youtube.googleapis.com`).
-- Playback: `yt-dlp` (Rust wrapper or subprocess) to resolve stream URL, then play via `audio_engine`.
-- Note: YTM ToS may restrict automated stream extraction; document this limitation.
+The original proposal paired YouTube Data API metadata with `yt-dlp` stream
+extraction. It was flagged in [the historical provider audit](../validation-2026-09-14-hu.md#p2--a-streamingterv-nem-validált-lejátszási-architektúra)
+and is not an accepted playback implementation plan. Provider-supported playback,
+platform feasibility and applicable terms must be revalidated before this story
+is authorized for implementation.
 
 ### Flutter: `StreamingService`
 ```dart

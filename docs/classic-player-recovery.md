@@ -1,6 +1,6 @@
 # Klasszikus lejátszó helyreállítása
 
-Ág: `codex/classic-player-recovery`. Ez a leírás a helyreállítás megvalósítási és tesztbizonyítékait rögzíti. A 2026-09-19-én egyeztetett aktuális készültség és hátralévő kritériumok: [roadmap](implementation-tasks.md). A korábbi audit történeti állapotot rögzít.
+Történeti ág: `codex/classic-player-recovery`. Ez a leírás a 2026. szeptemberi helyreállítás megvalósítási és tesztbizonyítékait őrzi. Az aktuális készültség és hátralévő kritériumok: [roadmap](implementation-tasks.md); a kiadási jelölt külön minősítése: [release preparation](release-readiness.md). Az alábbi mérések nem a legújabb csomag újratesztelését jelentik.
 
 A Story06 óta a sorrendválasztás és automatikus továbblépés natív Rust feladat; a Dart a szerkeszthető metadata-listát publikálja és az állapotot jeleníti meg. Az alábbi recovery-eredmények történetiek; a jelenlegi modell és ellenőrzés: [gapless lejátszás](gapless-playback.md).
 
@@ -42,7 +42,7 @@ Képek és jelentések: `build/recovery-validation/`. A tesztek után a normál 
 
 ## Határok
 
-A Linux runner kiegészült a gyermekablak-pluginokkal, de Linuxon nem futott validálás. Mobil és macOS támogatást ez a mérföldkő nem igazol. Modern WAL skinek, gapless, streaming és AI még nincsenek készen. A spektrumanalizátor a következő Story07-ben elkészült; aktuális leírás: [Spectrum analyzer](spectrum-analyzer.md). A sérült vagy szokatlan skinekhez további kompatibilitási minták szükségesek lehetnek.
+A Linux runner kiegészült a gyermekablak-pluginokkal, de Linuxon nem futott validálás. Mobil és macOS támogatást ez a mérföldkő nem igazol. A recovery idején a gapless, streaming és AI még nem volt kész. A későbbi [átmenetek](playback-transitions.md), [Windows távoli források](remote-media-sources.md), [spektrumanalizátor](spectrum-analyzer.md) és [részleges Android-próba](android-phone-proof.md) külön mérföldkövek; az AI és a modern WAL skinek továbbra is jövőbeli feladatok. A sérült vagy szokatlan skinekhez további kompatibilitási minták szükségesek lehetnek.
 
 ## Igazolt eredmény – 2026-09-15
 
