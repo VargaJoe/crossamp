@@ -51,7 +51,14 @@ Rust owns all audible timing and queue progression. Flutter publishes settings a
 
 Rolling decoded buffers reuse the playback decoder instead of running a second full-file scan. Buffers and packet counts have fixed bounds independent of file length. The worker checks stop/generation cancellation during decoding and DSP. An explicit notice covers preparation-budget exhaustion or source silence longer than retained lookahead; it must not invent trimmed interior audio. Operating-system file I/O itself cannot be given a hard timing guarantee by this code.
 
-The importer already deduplicates paths; the native API rejects duplicate queue paths. Each repeated playback occurrence still has its own native track identity and clock. Constant-format local mono/stereo WAV, FLAC, MP3 and OGG are supported through the existing decoder, with the same codec-padding/multichannel limitations recorded in the gapless handoff. Windows is the validation target; this does not validate Android or streaming.
+Direct file/folder additions deduplicate sources. The later playlist-document
+milestone preserves repeated entries with distinct queue occurrence IDs; native
+queue keys must still be unique. Each repeat/overlap participant has its own
+native track identity and clock. See [playlist formats](playlist-formats.md).
+Constant-format local mono/stereo WAV, FLAC, MP3 and OGG are supported through
+the existing decoder, with the same codec-padding/multichannel limitations
+recorded in the gapless handoff. The transition measurements below target
+Windows; they do not validate Android or streaming transitions.
 
 ## Validation and reproduction
 
@@ -107,7 +114,7 @@ The radio-mix Release test uses actual bridge/device playback with muted output,
 
 Manual listening: compare a fade-plus-silence pair in all three modes; use clearly percussive songs with nearby tempos for beat synchronization, then an ambiguous/ambient pair to verify the explained fallback. Try 1/5/10-second transitions, pause/seek and queue edits around midpoint, and a continuous album in Original. Listen for cut attacks, dead air, doubled drums, pitch changes and loudness dips. Muted automation is not a physical-output listening sign-off.
 
-## PR review and final verification
+## Historical PR #7 review and final verification
 
 The full PR review on 2026-09-20 fixed five regression classes: startup and shutdown preference ordering, obsolete skin application after asynchronous resize, 44.1 kHz resampler phase changes after queue edits, stale overlap telemetry after stop/device failure, and bass pitch drift during beat synchronization. Targeted tests reproduce these cases. The smoke harness also closes its own test process before restoring the normal executable after a failure.
 
@@ -119,7 +126,11 @@ The final actual Windows Release radio probe passes all six mode runs without fa
 
 The final Original-mode WAV/FLAC/MP3/OGG measurement again reports zero player-added samples. The actual gapless Release test passes sequence, queue edits/removal, shuffle/repeat, next/previous, pause/seek/stop and EQ/spectrum. Three EQ/playlist open-hide-reopen runs pass with 17/10/16 ms shutdown. The normal Release executable is restored in the CrossAmp workspace.
 
-Review recommendation: **ready to merge PR #7 into develop**; no blocking code finding remains after the fixes and verification. The maintainer performs the merge. This is distinct from physical-listening/release qualification and the unfinished named-EQ-preset scope.
+The historical review recommended PR #7 for merge into develop after its fixes
+and verification. That recommendation qualified the reviewed transition slice,
+not a current release or physical listening. Named EQ presets were completed in
+a later change; current readiness remains in [the roadmap](implementation-tasks.md)
+and [release gates](release-readiness.md).
 
 Logs: `build/recovery-validation/pr-review-tests.log`, `pr-review-dsp-release.log`, `pr-review-radio-release.log`, `pr-review-gapless-release.log` and `pr-review-panels-release.log`.
 ## Code map

@@ -1,5 +1,11 @@
 # Playlist document formats
 
+These are the shared codec's document rules. Windows file-dialog workflow is
+in [classic workflow](classic-workflow.md); Android's system-picker wrapper and
+managed-copy/export behavior are in [phone proof](android-phone-proof.md).
+Retaining a remote row in an imported document does not enable Android remote
+playback, which remains unavailable in the current candidate.
+
 `lib/services/playlist_codec.dart` reads and writes local `.m3u`, `.m3u8` and
 Winamp PLS version 2 documents. `PlaylistCodec.read(File)` returns the complete
 ordered list of `TrackItem`s or throws a `FormatException` / I/O exception.

@@ -1,0 +1,131 @@
+{
+  "schema_version": 1,
+  "collection": "Exact published crate VCS revision from checksum-verified local .crate; root upstream licence texts retrieved at immutable commit.",
+  "components": [
+    {
+      "component": "cargo-dasp_sample-0.11.0",
+      "version": "0.11.0",
+      "crate_sha256": "0c87e182de0887fd5361989c677c4e8f5000cd9491d6d563161a8f3a5519fc7f",
+      "source_revision": "97c3bb9b2363c0b46ac1633858bf1054fd02a980",
+      "source_path": "",
+      "repository_url": "https://github.com/RustAudio/dasp",
+      "files": [
+        {
+          "file": "dasp-97c3bb9b2363/LICENSE-MIT",
+          "source_url": "https://raw.githubusercontent.com/RustAudio/dasp/97c3bb9b2363c0b46ac1633858bf1054fd02a980/LICENSE-MIT",
+          "sha256": "b1d6df41ed3aa96806e74c729444d7c121d90e6660a6aed01d298e03fde475a0"
+        },
+        {
+          "file": "dasp-97c3bb9b2363/LICENSE-APACHE",
+          "source_url": "https://raw.githubusercontent.com/RustAudio/dasp/97c3bb9b2363c0b46ac1633858bf1054fd02a980/LICENSE-APACHE",
+          "sha256": "756c8d2ab2dc24f256e1455b5f03937f4933d83d7bc9f2d55009fc962377d512"
+        }
+      ],
+      "source_manifest": {
+        "file": "dasp-97c3bb9b2363/dasp_sample-Cargo.toml",
+        "source_url": "https://raw.githubusercontent.com/RustAudio/dasp/97c3bb9b2363c0b46ac1633858bf1054fd02a980/dasp_sample/Cargo.toml",
+        "sha256": "a9debe8da6eca434f82d04bc9ba0df2b84a5ae18b1981ecc7d0781a3c6d5bab3"
+      }
+    },
+    {
+      "component": "cargo-jni-sys-macros-0.4.1",
+      "version": "0.4.1",
+      "crate_sha256": "38c0b942f458fe50cdac086d2f946512305e5631e720728f2a61aabcd47a6264",
+      "source_revision": "64d77b7a5f119d7b55b4e2c169a4668067ff59e6",
+      "source_path": "jni-sys-macros",
+      "repository_url": "https://github.com/jni-rs/jni-sys",
+      "files": [
+        {
+          "file": "jni-sys-64d77b7a5f11/LICENSE-MIT",
+          "source_url": "https://raw.githubusercontent.com/jni-rs/jni-sys/64d77b7a5f119d7b55b4e2c169a4668067ff59e6/LICENSE-MIT",
+          "sha256": "1d85bd754b04ceec93e98e890edd1fa3c6a22e81bcb32135806beeccefa51cd1"
+        },
+        {
+          "file": "jni-sys-64d77b7a5f11/LICENSE-APACHE",
+          "source_url": "https://raw.githubusercontent.com/jni-rs/jni-sys/64d77b7a5f119d7b55b4e2c169a4668067ff59e6/LICENSE-APACHE",
+          "sha256": "c6596eb7be8581c18be736c846fb9173b69eccf6ef94c5135893ec56bd92ba08"
+        }
+      ],
+      "source_manifest": {
+        "file": "jni-sys-64d77b7a5f11/jni-sys-macros-Cargo.toml",
+        "source_url": "https://raw.githubusercontent.com/jni-rs/jni-sys/64d77b7a5f119d7b55b4e2c169a4668067ff59e6/jni-sys-macros/Cargo.toml",
+        "sha256": "6501ef93eff9b37ab65ec846bd06992d79cc28d8ef1f02f13b0488ff441ed90a"
+      }
+    },
+    {
+      "component": "cargo-ndk-0.9.0",
+      "version": "0.9.0",
+      "crate_sha256": "c3f42e7bbe13d351b6bead8286a43aac9534b82bd3cc43e47037f012ebfd62d4",
+      "source_revision": "49bbbba16c58ff63cb8a0ad0eca5a9fb7ecaec25",
+      "source_path": "ndk",
+      "repository_url": "https://github.com/rust-mobile/ndk",
+      "files": [
+        {
+          "file": "ndk-49bbbba16c58/LICENSE-MIT",
+          "source_url": "https://raw.githubusercontent.com/rust-mobile/ndk/49bbbba16c58ff63cb8a0ad0eca5a9fb7ecaec25/LICENSE-MIT",
+          "sha256": "508a77d2e7b51d98adeed32648ad124b7b30241a8e70b2e72c99f92d8e5874d1"
+        },
+        {
+          "file": "ndk-49bbbba16c58/LICENSE-APACHE",
+          "source_url": "https://raw.githubusercontent.com/rust-mobile/ndk/49bbbba16c58ff63cb8a0ad0eca5a9fb7ecaec25/LICENSE-APACHE",
+          "sha256": "c71d239df91726fc519c6eb72d318ec65820627232b2f796219e87dcf35d0ab4"
+        }
+      ],
+      "source_manifest": {
+        "file": "ndk-49bbbba16c58/ndk-Cargo.toml",
+        "source_url": "https://raw.githubusercontent.com/rust-mobile/ndk/49bbbba16c58ff63cb8a0ad0eca5a9fb7ecaec25/ndk/Cargo.toml",
+        "sha256": "2fef16f26085f508a2404e52d4ed9dc54dbc915cf89c2868f25fb49a2e940e2a"
+      }
+    },
+    {
+      "component": "cargo-ndk-context-0.1.1",
+      "version": "0.1.1",
+      "crate_sha256": "27b02d87554356db9e9a873add8782d4ea6e3e58ea071a9adb9a2e8ddb884a8b",
+      "source_revision": "10f2ba388fca20f7349996ebae26ccda7a6fda5c",
+      "source_path": "ndk-context",
+      "repository_url": "https://github.com/rust-mobile/ndk",
+      "files": [
+        {
+          "file": "ndk-10f2ba388fca/LICENSE-MIT",
+          "source_url": "https://raw.githubusercontent.com/rust-mobile/ndk/10f2ba388fca20f7349996ebae26ccda7a6fda5c/LICENSE-MIT",
+          "sha256": "508a77d2e7b51d98adeed32648ad124b7b30241a8e70b2e72c99f92d8e5874d1"
+        },
+        {
+          "file": "ndk-10f2ba388fca/LICENSE-APACHE",
+          "source_url": "https://raw.githubusercontent.com/rust-mobile/ndk/10f2ba388fca20f7349996ebae26ccda7a6fda5c/LICENSE-APACHE",
+          "sha256": "c71d239df91726fc519c6eb72d318ec65820627232b2f796219e87dcf35d0ab4"
+        }
+      ],
+      "source_manifest": {
+        "file": "ndk-10f2ba388fca/ndk-context-Cargo.toml",
+        "source_url": "https://raw.githubusercontent.com/rust-mobile/ndk/10f2ba388fca20f7349996ebae26ccda7a6fda5c/ndk-context/Cargo.toml",
+        "sha256": "762e72071e7cdb369e564ddb2e11b2e489ec80ddfbd422bba774fae5818cf5c7"
+      }
+    },
+    {
+      "component": "cargo-ndk-sys-0.6.0+11769913",
+      "version": "0.6.0+11769913",
+      "crate_sha256": "ee6cda3051665f1fb8d9e08fc35c96d5a244fb1be711a03b71118828afc9a873",
+      "source_revision": "49bbbba16c58ff63cb8a0ad0eca5a9fb7ecaec25",
+      "source_path": "ndk-sys",
+      "repository_url": "https://github.com/rust-mobile/ndk",
+      "files": [
+        {
+          "file": "ndk-49bbbba16c58/LICENSE-MIT",
+          "source_url": "https://raw.githubusercontent.com/rust-mobile/ndk/49bbbba16c58ff63cb8a0ad0eca5a9fb7ecaec25/LICENSE-MIT",
+          "sha256": "508a77d2e7b51d98adeed32648ad124b7b30241a8e70b2e72c99f92d8e5874d1"
+        },
+        {
+          "file": "ndk-49bbbba16c58/LICENSE-APACHE",
+          "source_url": "https://raw.githubusercontent.com/rust-mobile/ndk/49bbbba16c58ff63cb8a0ad0eca5a9fb7ecaec25/LICENSE-APACHE",
+          "sha256": "c71d239df91726fc519c6eb72d318ec65820627232b2f796219e87dcf35d0ab4"
+        }
+      ],
+      "source_manifest": {
+        "file": "ndk-49bbbba16c58/ndk-sys-Cargo.toml",
+        "source_url": "https://raw.githubusercontent.com/rust-mobile/ndk/49bbbba16c58ff63cb8a0ad0eca5a9fb7ecaec25/ndk-sys/Cargo.toml",
+        "sha256": "c860c6b92e9c7fb701d0ab8ba09b2ec6f35c78a3c609fcc32e73581b3e230eb1"
+      }
+    }
+  ]
+}

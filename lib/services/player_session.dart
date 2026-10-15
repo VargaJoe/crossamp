@@ -35,6 +35,7 @@ class PlayerSession extends ChangeNotifier with WindowListener {
   Future<void> Function()? onChooseSource;
   Future<void> Function()? onVisualizations;
   Future<void> Function()? onOpenMenu;
+  Future<void> Function()? onAbout;
   Future<void> Function(String panel)? onShowMobileAuxiliary;
   VisualizationService? visualizations;
   final SystemLog systemLog = SystemLog();
@@ -1624,6 +1625,12 @@ class PlayerSession extends ChangeNotifier with WindowListener {
       return;
     }
     try {
+      if ((op == 'stream' || op == 'addStream') &&
+          owner?.remoteSourcesSupported == false) {
+        await showSystemMessage(owner!.remoteSourceUnavailableReason ??
+            'Remote playback is unavailable on this platform.');
+        return;
+      }
       if ((op == 'files' ||
               op == 'folder' ||
               op == 'stream' ||
@@ -1675,6 +1682,9 @@ class PlayerSession extends ChangeNotifier with WindowListener {
           break;
         case 'menu':
           await openMenu();
+          break;
+        case 'about':
+          await onAbout?.call();
           break;
         case 'sources':
           await openSourceMenu();
@@ -2065,7 +2075,9 @@ class PlayerSession extends ChangeNotifier with WindowListener {
         menus.MenuItem(
             label: 'Add music folder...', onClick: (_) => command('folder')),
         menus.MenuItem(
-            label: 'Stream hozzáadása / Add stream...',
+            label: owner?.remoteSourcesSupported == false
+                ? 'Streams unavailable on Android…'
+                : 'Stream hozzáadása / Add stream...',
             onClick: (_) => command('stream')),
         menus.MenuItem(
             label: 'Open playlist (M3U / M3U8 / PLS)...',
@@ -2155,6 +2167,7 @@ class PlayerSession extends ChangeNotifier with WindowListener {
             {'value': scale == 1 ? 2 : 1}),
         menus.MenuItem.separator(),
       ],
+      item('About CrossAmp · licenses & privacy', 'about'),
       menus.MenuItem(label: 'Exit CrossAmp', onClick: (_) => closeAll()),
     ]);
   }

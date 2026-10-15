@@ -16,7 +16,10 @@
 
 **Implemented:** Classic main/EQ/playlist windows, sprites, transport regions, marquee, shade and 1x/2x scale are implemented and tested on Windows.
 
-**Remaining / scope:** Six-skin visual inspection is recorded, but exact Winamp-reference comparison and Linux rendering validation remain open.
+**Remaining / scope:** Six-skin visual inspection is recorded, but exact
+Winamp-reference comparison and Linux rendering validation remain open. The
+original separate O/A/I/D/V clutter-control criterion is not implemented in
+`ClassicMainPanel`; its current functional menu entry is **Player menu**.
 
 **Evidence:** `lib/ui/skin/skin_panels.dart`, `lib/ui/skin/sprite_atlas.dart`, `lib/services/player_session.dart`, `integration_test/skin_validation_test.dart`. See [roadmap](../implementation-tasks.md), [recovery validation](../classic-player-recovery.md) and [spectrum validation](../spectrum-analyzer.md).
 
@@ -27,10 +30,10 @@ Acceptance criteria below retain the original target; a working Windows core doe
 2. The background renders the `main.bmp` from the loaded skin.
 3. Title bar displays the app name and is draggable (moves the window).
 4. The following regions are rendered as interactive widgets at correct Winamp 2.x coordinates:
-   - Spectrum analyzer placeholder (75×16 px at x:24, y:43)
+   - Spectrum area (75×16 px at x:24, y:43); the initial placeholder was replaced by Story07
    - Time display (track position, MM:SS format) at x:26, y:26
    - Track title marquee at x:111, y:27
-   - Clutter bar buttons (O/A/I/D/V) at y:22
+   - Original clutter bar target (O/A/I/D/V at y:22); the recovered panel does not expose these as separate functional controls
 5. Clicking any non-functional area does not crash the app.
 6. The window renders correctly on Windows and Linux desktop.
 
@@ -41,13 +44,17 @@ Acceptance criteria below retain the original target; a working Windows core doe
 ### Flutter Layout Strategy
 Use a `Stack` widget with `Positioned` children — no flex layout. All coordinates are hardcoded constants derived from the Winamp 2.x specification.
 
+The example below is the original scaffold. Current runtime hit/draw geometry
+is defined in `ClassicMainPanel` / `ClassicSprites` in `skin_panels.dart` and
+`sprite_atlas.dart`; `skin_constants.dart` is not used by the recovered panel.
+
 ```dart
 // lib/ui/skin/skin_constants.dart
 class WinampCoords {
   static const mainWindowSize = Size(275, 116);
   static const timeDisplayRect = Rect.fromLTWH(26, 26, 65, 13);
   static const titleMarqueeRect = Rect.fromLTWH(111, 27, 153, 10);
-  static const spectrumRect    = Rect.fromLTWH(24, 43, 76, 16);
+  static const spectrumRect    = Rect.fromLTWH(24, 43, 75, 16);
   // ... etc.
 }
 ```
@@ -67,7 +74,7 @@ MainWindow (275×116 Stack)
 ├── TitleBar (draggable region, close/minimize buttons)
 ├── TimeDisplay (digit sprites from numbers.bmp)
 ├── TrackTitleMarquee (scrolling text)
-├── SpectrumPlaceholder (grey box for now)
+├── SpectrumAnalyzer (implemented in Story 07)
 ├── ControlButtons (Story 04)
 ├── VolumeBar (Story 04)
 └── PositionBar (Story 04)

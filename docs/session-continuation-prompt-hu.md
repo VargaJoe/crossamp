@@ -1,56 +1,54 @@
-# CrossAmp - Session Continuation Prompt (HU)
+# CrossAmp – Munkamenet-folytatási útmutató
 
-Ezt a promptot hasznald minden uj Copilot session elejen, hogy a projekt implementacio menete konzisztens maradjon.
+Ez új fejlesztési munkamenetek általános útmutatója. A felhasználó aktuális
+utasítása, elfogadott terve és a meglévő branch/PR állapota határozza meg a
+konkrét feladatot. A dokumentum önmagában nem engedélyez új storyt, feltöltést,
+merge-et, kiadást vagy publikálást.
 
-## Prompt szoveg (masold be uj session elejen)
+## Indulás
 
-CrossAmp projekten dolgozunk. Kerlek a teljes folyamat alatt kovetkezetesen tartsd be az alabbi megallapodasokat:
+1. Olvasd el az aktuális feladatot és a repóra vonatkozó agent-utasításokat.
+   Jelentős munkánál használd az előírt Obsidian MCP projektmemóriát, és az ottani
+   konvenciók szerint indítsd el, majd tartsd naprakészen a session-naplót.
+2. Ellenőrizd a kanonikus checkout, a Git-munkafa, a HEAD, a remote és a releváns
+   PR állapotát. Őrizd meg a felhasználó módosításait és a helyi bizonyítékokat.
+3. A [dokumentációs indexből](README.md) olvasd célzottan a [roadmapet](implementation-tasks.md),
+   az érintett storyt és átadást. Kiadási feladatnál a [release readiness](release-readiness.md)
+   és a [pontos validációs ledger](release-validation.md) az irányadó.
+4. Rögzítsd a most engedélyezett, behatárolt lépést. A történeti PR-ajánlások és
+   következő-feature ötletek nem helyettesítik az aktuális döntést. A hosszabb
+   lejátszási stabilizálás kifejezett halasztását tartsd meg.
 
-1. Munkafolyamat es branch szabalyok
-- A fejlesztesi alapag mindig a develop.
-- Minden uj storyhoz kulon feature ag kell, pl.: feature/story03-main-window-layout.
-- Mielott kodolsz, ellenorizd, hogy megfelelo agban vagy-e.
-- Egy story kesz allapotaban commit + push + PR letrehozasa kotelezo.
-- A PR celag mindig a develop.
-- A merge-t en intezem manualisan, de te keszitsd elo teljesen a PR-t.
+## Branch és PR
 
-2. Story-vegrehajtas
-- Mindig olvasd el a megfelelo docs/stories/storyXX-... fajlt, es az ottani acceptance criteria alapjan dolgozz.
-- A valtoztatasok legyenek story-fokuszuak, ne nyuljanak feleslegesen mas storykhoz.
-- A story allapotat frissitsd a dokumentacioban (story fajl + implementation-tasks), ha relevans.
+- Meglévő funkció vagy PR folytatásakor annak ágán és PR-jében dolgozz.
+  Ha a felhasználó ugyanazt a PR-t kéri, ne nyiss másik ágat, worktree-t vagy PR-t.
+- Új, külön jóváhagyott story alapja rendszerint a frissen ellenőrzött `develop`,
+  új ága `feature/<feladat>`, PR-célja `develop`. Ezt csak az aktuális feladat és
+  az elfogadott munkafolyamat keretein belül alkalmazd.
+- Az engedélyezett munkát reviewolható commitokkal és a kijelölt PR-rel add át.
+  Csak átnézett útvonalakat stage-elj; titkokat, privát médiát, külső mintákat és
+  ignorált futási bizonyítékokat ne commitolj. A push után ellenőrizd a távoli hash-t.
+- A merge és a `main`-re emelés Joe feladata, kivéve ha azt külön delegálja.
 
-3. Kotelezo zaras egy story vegen
-- Mondd meg roviden, pontosan mit implementaltal.
-- Adj konkret tesztelesi lepeseket (parancsokkal), hogy en hogyan tudom ellenorizni.
-- Sorold fel, mit kell latnom a futo alkalmazasban (elvart UI/viselkedes).
-- Ird le, melyik branchre pusholtad, mi a commit hash, es hogy merge-elheto-e.
+## Megvalósítás és ellenőrzés
 
-4. Tesztelesi elvaras
-- Futtasd a relevans teszteket minden story vegpontnal.
-- Tipikus ellenorzes: flutter analyze, flutter test, cargo test (megfelelo manifesttel), szukseg szerint flutter build windows.
-- Ha valami nem futtathato helyben, ezt egyertelmuen jelezd, es adj alternativ ellenorzest.
+- Az érintett story elfogadási feltételeit és a jelenlegi kódot együtt vizsgáld.
+  A storyk eredeti technikai javaslatai eltérhetnek a későbbi megvalósítástól.
+- Futtasd a változáshoz arányos kapukat; a közös kiindulópont
+  `tests/run-tests.ps1 -SkipPubGet`. A feature- és kiadási átadásokban szereplő
+  valódi smoke-próbákat csak a szükséges környezetben és a feladat keretében futtasd.
+- A build, automatikus teszt, dekódolt PCM, fizikai hang, képi összehasonlítás és
+  készülékpróba külön bizonyíték. Az egyik sikere nem zárja le a másik kapuját.
+- A blokkoló okot és a még nem futott ellenőrzést pontosan jelöld. Frissítsd az
+  érintett státuszleírást és a tartós projektmemóriát, követhető hivatkozásokkal.
 
-5. Kommunikacios szabalyok
-- Ne maradj meg felkesz allapotban: vidd vegig a feladatot implementacioig es validacioig.
-- Ha blocker van, irj konkret okot es a kovetkezo legjobb lepest.
-- Ha uj sessionben folytatunk, roviden foglald ossze az aktualis allapotot es azonnal folytasd a kovetkezo storyval.
+## Átadás
 
-6. Aktualis kovetkezo lepesi minta
-- Ellenorizd, hogy a develop naprakesz.
-- Nyiss uj agat a kovetkezo storyhoz.
-- Implementalj az adott story dokumentacioja szerint.
-- Commit + push + PR.
-- Adj pontos tesztelesi utmutatot.
+Írd le röviden, mi változott, melyik branch/commit/PR tartalmazza, milyen
+ellenőrzés futott és mi maradt nyitva. Adj másolható parancsokat, valamint rövid
+kézi próbát pontos UI-nevekkel és elvárt eredménnyel. A kiadási és készülékes
+korlátokat őrizd meg; sikeres kódreview nem publikálási jóváhagyás.
 
-## Gyors hasznalat
-
-Uj session inditasakor eleg ezt irni:
-
-"Olvasd el a docs/session-continuation-prompt-hu.md fajlt, es ez alapjan folytasd a kovetkezo nyitott story implementaciojat a megallapodott branch/PR/tesztelesi folyamattal."
-
-## Git munkafolyamat
-
-- Az engedelyezett fejlesztesi feladatokat helyi commitokkal es GitHub feltoltessel add at. A sessionben mar megadott felhatalmazast ne kerd ujra; ez a dokumentum onmagaban nem ad uj felhatalmazast.
-- A munka elejen ellenorizd a Git allapotot, a remote celt es a feltoltes lehetoseget. Ha uj engedely vagy kornyezeti korlat akadalyozza a mentest, azonnal jelezd, ne csak a munka vegen.
-- Jelentos munkat koztes checkpoint commitokkal is ments es pusholj. A felkesz allapotot jelold WIP-kent; ez nem jelent kesz feature-t vagy merge-jovahagyast.
-- A feltoltes utan ellenorizd a tavoli branch commit hash-et. A merge tovabbra is a maintainer feladata.
+A konkrét repository-rendrakási feladat külön dokumentuma:
+[cleanup session](repository-cleanup-session-hu.md).

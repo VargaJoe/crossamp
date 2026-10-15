@@ -1,4 +1,2 @@
-# Preserve checksum-qualified upstream notices/presets and unified diff context.
-assets/visualizations/licenses/*.txt -text
-assets/visualizations/presets/*.milk -text
-tests/patches/*.patch -text whitespace=-blank-at-eol
+# Preserve exact upstream evidence bytes, including original trailing blank lines.
+licenses/evidence/** whitespace=-blank-at-eof

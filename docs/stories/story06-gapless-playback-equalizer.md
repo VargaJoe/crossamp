@@ -18,7 +18,7 @@
 
 **Implemented:** Native queue progression, bounded rolling source-edge analysis using the playback decoder, overlapping PCM, midpoint source-time handover, queue/transport invalidation and continuous EQ/analyzer output. Beat-synced crossfade aligns reliable local beat estimates with pitch-preserving tempo correction and explains ordinary-crossfade fallback when confidence or preparation is insufficient. **Player menu → Transition between tracks** exposes three checked choices and Auto or manual 1/2/3/5/8/10-second lengths. Auto follows sustained quiet source endings while retaining interior pauses; fixed durations remain available. Missing preferences default to Crossfade at 5 seconds; startup never autoplays. Settings persist and auxiliary windows share the main audio owner. The track-title tooltip shows mode, progress and fallback notices. Ten real EQ bands, preamp, on/off and skin controls work. The EQ window's **PRESETS** menu applies built-in Flat, saves/replaces/deletes named presets, and restores them from JSON.
 
-**Remaining / scope:** Physical music listening sign-off and broader long/short-file, spectrum on/off and 100-transition performance qualification remain pending. Current numerical gates and Release results are recorded in the [transition handoff](../playback-transitions.md). Windows is the validation target; other platforms remain unvalidated. Technical gapless evidence and codec limits are recorded in [gapless playback](../gapless-playback.md). UI polling only observes native transitions.
+**Remaining / scope:** Physical music listening sign-off and broader long/short-file, spectrum on/off and 100-transition performance qualification remain pending. Numerical gates and dated Release results are recorded in the [transition handoff](../playback-transitions.md). Those transition measurements target Windows; the later [Android proof](../android-phone-proof.md) has separate bounded local-player evidence and does not qualify this performance matrix. Technical gapless evidence and codec limits are recorded in [gapless playback](../gapless-playback.md). UI polling only observes native transitions. Longer playback stabilization remains deferred under [the roadmap's accepted order](../implementation-tasks.md#planning-order).
 
 **Evidence:** `native/audio_engine/src/player.rs` (`Equalized`), `lib/services/player_controller.dart` (`pollNow`, `setEqualizer`), `lib/ui/skin/skin_panels.dart`. See [roadmap](../implementation-tasks.md), [recovery validation](../classic-player-recovery.md) and [spectrum validation](../spectrum-analyzer.md).
 
@@ -48,7 +48,7 @@ Acceptance criteria below retain the original target; a working Windows core doe
 - See [measurement and codec limits](../gapless-playback.md).
 
 ### Equalizer (Rust)
-- Implement a cascade of **10 biquad IIR bandpass filters** (one per band).
+- Implement a cascade of **10 biquad IIR peaking EQ filters** (one per band).
 - Use the Audio EQ Cookbook (R. Bristow-Johnson) formulas for peaking EQ filters.
 - Apply filters in the audio processing pipeline before the output sink.
 - Expose per-band gain via:
@@ -59,9 +59,9 @@ Acceptance criteria below retain the original target; a working Windows core doe
   ```
 
 ### Flutter: EQ Window
-- Render using `eq.bmp` sprite from the loaded skin.
+- Render using `eqmain.bmp` sprites from the loaded skin.
 - Each band slider: vertical `GestureDetector` that maps Y-drag to ±12 dB.
-- Preset save/load via a dropdown in the EQ window title bar.
+- Named preset save/load uses the EQ panel's **PRESETS** menu.
 
 ---
 

@@ -7,7 +7,10 @@ confirmed removal, and qualifies six external presets through the production
 Windows audio/render path. No external preset or texture is tracked or bundled.
 
 These are Windows results. The [Android adapter/proof handoff](android-phone-proof.md)
-tracks the separate same-file GLES/PCM comparison, currently unverified on hardware.
+tracks the separate same-file GLES/PCM comparison and bounded older Motorola
+evidence. Current v3 phone acceptance remains unrun; see [release qualification](release-validation.md).
+The dated native revisions and measurements below are historical evidence, not
+fresh qualification of every current package.
 
 ## Reproduce
 

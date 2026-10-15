@@ -1,5 +1,14 @@
 # Story 11 – Android original skin and MilkDrop proof
 
+## Current production qualification — 2026-10-13
+
+The local candidate is 0.1.0-rc.1+3, `app.crossamp.player`; **v3 device acceptance
+is unrun**. Exact artifacts, bounded production v1/v2 trials and all remaining
+device/source/licence/publication gates are maintained in [release validation](../release-validation.md)
+and [release readiness](../release-readiness.md). The named earlier development
+checkpoints below retain their own qualification. Android remote playback is
+unavailable; long playback remains deferred.
+
 **Status:** Partial — bounded Motorola device proof recorded; full acceptance pending
 
 **Priority:** First, ahead of deferred long playback stabilization

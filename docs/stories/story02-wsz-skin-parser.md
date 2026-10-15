@@ -65,11 +65,14 @@ skin_engine/
 - Cache decoded images in a `SkinImageCache` singleton.
 - Expose a `SkinProvider` InheritedWidget for downstream widgets.
 
-### Winamp 2.x Coordinate Reference
-The canonical sprite sheet layout is documented in the [Winamp Skin Archive](https://skins.webamp.org). Key reference:
+### Implemented Winamp 2.x Coordinate Reference
+The current geometry is in `lib/ui/skin/sprite_atlas.dart`; archive validation
+and number-sheet alias handling are in `native/skin_engine/src/parser.rs`.
+The historical 161×18 transport-sheet assumption was corrected during recovery.
+
 - `main.bmp` — 275×116 px, full player background.
-- `cbuttons.bmp` — 161×18 px, transport button sprites (prev/play/pause/stop/next).
-- `numbers.bmp` — 99×13 px, digit sprites 0–9 + colon.
+- `cbuttons.bmp` — separate 18-pixel-high normal/pressed rows; transport slots are 23 px wide, except Next at 22 px.
+- `numbers.bmp` / `nums_ex.bmp` — 9×13 px digit glyphs; parser rules distinguish supported sheet variants.
 
 ---
 

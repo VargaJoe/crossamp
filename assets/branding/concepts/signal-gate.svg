@@ -1,0 +1,6 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" fill="none" role="img" aria-labelledby="title desc">
+  <title id="title">CrossAmp concept 03 — Signal gate</title>
+  <desc id="desc">An open rounded frame contains three rising signal bars.</desc>
+  <path d="M24 8H16a8 8 0 0 0-8 8v32a8 8 0 0 0 8 8h8M40 8h8a8 8 0 0 1 8 8v32a8 8 0 0 1-8 8h-8" stroke="currentColor" stroke-width="6" stroke-linecap="round"/>
+  <path d="M23 39V29m9 14V21m9 18V25" stroke="currentColor" stroke-width="6" stroke-linecap="round"/>
+</svg>

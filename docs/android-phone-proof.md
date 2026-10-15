@@ -1,5 +1,18 @@
 # Android original asset proof — Motorola handoff
 
+## Current production qualification — 2026-10-13
+
+The current local candidate is 0.1.0-rc.1+3, production identity
+`app.crossamp.player`, with release signing and no debug-key fallback.
+The [release ledger](release-validation.md) owns exact artifact hashes and the
+bounded production v1/v2 trial. **V3 device acceptance is unrun.** Earlier
+development proof below does not qualify v3, complete old-ID library/SAF
+migration, real 16 KiB devices or the remaining final skin/preset/PCM/lifecycle
+gates. Android remote playback is unavailable; long playback remains deferred.
+See [remaining publication gates](release-readiness.md).
+
+## Historical development proof — 2026-10-10 to 2026-10-11
+
 The product is a Winamp clone: the same unchanged original skins and MilkDrop
 presets must work across Windows and Android. This slice implements the Android
 path with bounded physical evidence on a **Motorola moto g72, Android 13/API 33**.
@@ -25,6 +38,8 @@ Commands below start at the repository root. Requirements: Flutter/Dart, Java 17
 Rust `aarch64-linux-android`, Python 3.12+, Android SDK, NDK `27.0.12077973` and
 CMake 3.22.1/Ninja. First prepare the pinned strict projectM source with the
 existing Windows recipe; the Android helper verifies that cache offline.
+Current release APK builds also require the owner's external signing setup;
+follow [release build and signing instructions](release-readiness.md).
 
 ```powershell
 rustup target add aarch64-linux-android
@@ -52,11 +67,17 @@ to the community runner. Local paths belong in the command invocation, not Git.
 Cargo.lock retains all existing version pins; Android adds only direct JNI/context
 dependency references. The existing Flutter lockfile remains unchanged.
 
-Output: `build/app/outputs/flutter-apk/app-release.apk`. This is a local test APK
-using the existing debug signing configuration, not a store release. Minimum
-API 29, ARM64 and GLES3 are build constraints; only the tested phone is qualified.
+Output: `build/app/outputs/flutter-apk/app-release.apk`. Building today produces
+a new locally signed candidate; qualify its hash separately from frozen receipts.
+Minimum API 29, ARM64 and GLES3 are build constraints, not universal runtime proof.
 The Cargokit manifest path uses forward slashes. JNI initializes the application
 NDK context before Rust/CPAL. The native `.so` files are packaged with the app.
+
+### Historical development APK receipt — 2026-10-11
+
+The development APK below used `com.example.cross_amp` and debug signing.
+Current production signing and identity are separate; do not use this old hash
+to verify a production candidate.
 
 Local navigation-follow-up validation on 2026-10-11: clean Flutter analysis;
 414 passing Flutter tests (28 focused mobile); successful ARM64 APK and Windows
@@ -274,12 +295,14 @@ library hashes differ from the unstripped build receipt. Android projectM's
 unstripped SHA-256 is 94f08b317b3425495b93fcf72e6d2db649d57a372112050e215f2f9e8ff8108f;
 the packaged library is b00e034c453c82ece838d3b92179c922e209d7b8bb0af6ff5ea6eab7724f2139.
 
-**Phone proof details** shows actual dp/insets/DPR/font scale plus GPU, frames,
-PCM serial/frames, RMS/FPS and imported original asset hashes from the current
-run. Its central 64×64 frame hash sampled about 250ms apart supports liveness,
-not full-frame correctness. Record two visible moments first; the details/menu
-route intentionally suspends drawing, so counters there should remain stable.
-Do not infer fresh PCM merely from nonzero stale counters.
+The historical development **Phone proof details** route exposed actual
+dp/insets/DPR/font scale plus GPU, frames, PCM serial/frames, RMS/FPS and imported
+asset hashes. Its central 64×64 frame hash sampled about 250ms apart supported
+liveness, not full-frame correctness; entering its details/menu route suspended
+drawing. The ordinary production candidate does not expose this route or raw
+fresh PCM counters. That gate remains open in [the release ledger](release-validation.md)
+and needs separately scoped device proof. Nonzero stale counters or changing
+pixels alone cannot satisfy it.
 
 ## Paired original files
 
@@ -453,23 +476,30 @@ Screenshots, filtered receipts and pixel comparisons are under ignored
 and are intentionally excluded from GitHub. Failed/stale captures and immediate
 old-preset transition frames were excluded from the pixel comparisons.
 
-## Device acceptance steps
+## Device acceptance steps — current production candidate
 
 Connect the Motorola with USB debugging authorized. These commands never
 uninstall the app or clear its data. A signing mismatch requires an owner
 decision; do not work around it by deleting the existing installation.
+This is an unrun acceptance checklist. Verify the frozen APK against
+[the release ledger](release-validation.md), and choose a new output directory
+per trial so earlier receipts survive. Substitute a later candidate only after
+recording its own identity, signature and hash.
 
 ```powershell
-.\tests\collect-android-phone-proof.ps1 -Install
-adb shell am start -n com.example.cross_amp/.MainActivity
+$candidateApk = 'build/release-readiness/artifacts/bd7900dc617848308e24a2c396ac4415/CrossAmp-0.1.0-rc.1-android-arm64.apk'
+$trialOutput = 'build/android-phone-proof/production-v3-new-trial'
+.\tests\collect-android-phone-proof.ps1 -Apk $candidateApk -PackageName app.crossamp.player -OutputDirectory $trialOutput -Install
+adb shell am start -n app.crossamp.player/.MainActivity
 # Repeat while each required layout/preset is visible; retain uniquely named copies.
-.\tests\collect-android-phone-proof.ps1 -Capture
+.\tests\collect-android-phone-proof.ps1 -Apk $candidateApk -PackageName app.crossamp.player -OutputDirectory $trialOutput -Capture
 ```
 
 The collector requires exactly one authorized device and saves filtered model/
 API/ABI/screen/GPU, APK receipt and optional screenshot/CPU/memory under ignored
 `build/android-phone-proof`. It excludes serials and never sets acceptance passed.
-Record actual usable dp and insets from **Phone proof details** as well.
+Record actual usable dp, insets and font scale as part of the separate device
+proof. The historical **Phone proof details** menu is absent from production.
 
 1. Open cold: expect restored queue/EQ/skin and **no autoplay**. Import two local
    music files with the system picker. Play: hear music; Pause/Stop/Seek/Next/
@@ -491,11 +521,13 @@ Record actual usable dp and insets from **Phone proof details** as well.
    Fullscreen requests landscape and restores the previous orientation
    rule on exit; an ignored OS preference still fits the real available window.
    Open a Player menu submenu: system Back returns one level, then closes the
-   root menu. Settings, System logs and Phone proof details also return using
+   root menu. Settings, System logs, About and legal documents also return using
    system Back, with no app Back arrows.
 4. Select ordinary, active warp/composite and external-texture presets from
    unchanged files. Capture two visibly different frames per preset with matching
-   asset hashes and advancing decoded PCM serial/frames. Test a malformed shader:
+   asset hashes. Fresh decoded PCM serial/frame qualification requires the
+   separately scoped proof above; the ordinary production UI cannot close it.
+   Test a malformed shader:
    expect visible diagnostics, then explicit recovery with a good preset.
 5. Background and lock for a short interval: hear continuing music and use
    notification/system Play/Pause/Next/Previous/Seek. Return: position continued.
@@ -517,18 +549,21 @@ derived from those documentation checks.
 
 ## Remaining gate and next milestone
 
-Installed/audio/SAF/original-panel and bounded preset/texture/PCM/GLES gates now
-have actual Motorola evidence above. Joe accepted whole-player fullscreen
+The named historical development checkpoints have Motorola evidence for
+installed/audio/SAF/original-panel and bounded preset/texture/PCM/GLES checks.
+Joe accepted whole-player fullscreen
 Play/Pause/seek and original EQ/playlist usability, and confirmed headphone
 route-loss pause without auto-resume. The requested landscape separation has
 real-device captures/Back/rotation evidence and Joe's human acceptance.
 The fullscreen preset app Back overlay was subsequently removed and system Back
 was verified on the same phone.
-The latest main/menu/auxiliary Back cleanup now has the Motorola navigation
+The development main/menu/auxiliary Back cleanup has the Motorola navigation
 captures and system-Back trials above; Joe accepted the complete main fullscreen
 view and its own-system-Back return. Earlier touch and four-preset evidence stays
 attributed to its original checkpoints.
-Remaining checks are small title controls and optional focus/panning comfort,
+Current production v3 acceptance is unrun; the complete gate is in [release
+readiness](release-readiness.md). Remaining compatibility checks include small
+title controls and optional focus/panning comfort,
 broader rotation/reopen resource qualification and complete manual two-skin
 panel/control comparison. Both skins now have actual Windows main/EQ/playlist
 renders, native EQ gain/reset and mouse main/volume/shade checks.

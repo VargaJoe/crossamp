@@ -93,5 +93,45 @@
     "license": "LGPL-2.1-or-later (repository COPYING; no file-specific exception)",
     "attribution": "projectM Team",
     "sha256": "b5d7bf8e812a50b568b8427fd93f7faba6a4f0d64463ab71c9482af38aa0ec65"
+  },
+  {
+    "file": "presets/CrossAmp - audio chroma.milk",
+    "source": "CrossAmp original contribution",
+    "license": "MIT",
+    "attribution": "Copyright (c) 2026 VargaJoe",
+    "modified": false,
+    "sha256": "91b7e92540c7a574f79096a4f1e321633d4c12920e96ae1f8d6199d1b5ebd902"
+  },
+  {
+    "file": "presets/CrossAmp - stereo aurora.milk",
+    "source": "CrossAmp original contribution",
+    "license": "MIT",
+    "attribution": "Copyright (c) 2026 VargaJoe",
+    "modified": false,
+    "sha256": "ecb7afad7a029e2007ac069e4273ea72c0bcbdff00f90d14167f72b8860005c2"
+  },
+  {
+    "file": "presets/CrossAmp - texture lattice.milk",
+    "source": "CrossAmp original contribution",
+    "license": "MIT",
+    "attribution": "Copyright (c) 2026 VargaJoe",
+    "modified": false,
+    "sha256": "1fac76ba3de614153cc850ccfbcd40096162a073e441b0ff5dd106847987294e"
+  },
+  {
+    "file": "presets/textures/crossamp_grid.png",
+    "source": "CrossAmp original contribution",
+    "license": "MIT",
+    "attribution": "Copyright (c) 2026 VargaJoe",
+    "modified": false,
+    "sha256": "80cf1d2858228575ff01ce25cca09fd342ed8175c0dc378aac25cf12285a0959"
+  },
+  {
+    "file": "licenses/CrossAmp-MIT.txt",
+    "source": "CrossAmp original contribution",
+    "license": "MIT",
+    "attribution": "Copyright (c) 2026 VargaJoe",
+    "modified": false,
+    "sha256": "d5b48a9750025656a1c69e934a173cf1adf159ec5582503f574378c5810ea0f3"
   }
 ]

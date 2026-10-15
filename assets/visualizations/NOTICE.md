@@ -55,7 +55,7 @@ both comparison expressions and explicit Boolean casts.
 - HLSL parser, Unknown Worlds Entertainment, Inc. (2013–2014):
   [MIT notice](licenses/hlslparser-MIT.txt), from
   [the pinned vendor source](https://github.com/projectM-visualizer/projectm/blob/e0b0a967f0ffd7d332106c366668ed271718472b/vendor/hlslparser/LICENSE).
-- projectm-eval 1.0.6, projectM Team (2023): [MIT notice](licenses/projectm-eval-MIT.txt),
+- projectm-eval 1.0.7, projectM Team (2023): [MIT notice](licenses/projectm-eval-MIT.txt),
   included in the projectM source release.
 - GLM 0.9.9.0, G-Truc Creation (2005–2017): the MIT alternative from its
   [official versioned manual](https://github.com/g-truc/glm/blob/fe7c7b5ac15ba8d5c9c45984831dc2e830726b33/manual.md#licenses),

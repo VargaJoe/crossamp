@@ -94,7 +94,7 @@ its tooltip and accessibility text. Values beyond those slots display `++` kHz
 or `+++` kbps instead of silently clipping to another number. Numeric widgets
 preserve MAIN.BMP's neighboring unit labels at both 1x and 2x scale.
 
-## Winamp research and next features
+## Historical Winamp research and follow-up ideas — 2026-10-03
 
 The original Classic main/EQ used fixed size or double size; playlist/video/library
 windows could be resized at the bottom-right. This matches the implemented size
@@ -109,12 +109,14 @@ MilkDrop uses editable presets; the author's original implementation/source is
 documented at [Geisswerks](https://www.geisswerks.com/about_milkdrop.html).
 [AVS upstream](https://github.com/grandchild/vis_avs) distinguishes its rendering
 library from its Winamp plugin frontend. WSZ skin loading does not imply native
-Winamp DLL plugin support. A future cross-platform MilkDrop investigation should
-start with [projectM](https://github.com/projectM-visualizer/projectm), whose
-library accepts host-provided PCM and renders compatible presets. GPU embedding,
-licensing, performance and actual preset compatibility need a separate proof.
+Winamp DLL plugin support. The subsequent projectM implementation and bounded
+preset/PCM proof are documented in [community visualizations](community-visualizations.md)
+and [Android proof](android-phone-proof.md). Their current source/licence/device
+limits remain in [release readiness](release-readiness.md).
 
-Recommended next slices, based on CrossAmp's current gaps:
+The following ideas preserve the research backlog, rather than an authorized
+execution order. Dedicated projectM visuals were implemented later. The current
+priority and explicit playback deferral are in [the roadmap](implementation-tasks.md).
 
 | Priority | Feature | Why it helps |
 |---|---|---|
@@ -123,7 +125,7 @@ Recommended next slices, based on CrossAmp's current gaps:
 | 1 | Global/media-key controls, output device selection | Everyday desktop use outside the foreground app |
 | 2 | Stream now-playing metadata and station bookmarks/history | Identify and revisit radio sources |
 | 2 | Detailed file information, tag editing, sorting | Better organization without a full library database |
-| 2 | Dedicated visualization window with projectM presets | Community visuals while retaining the same audio owner |
+| 2 | Dedicated visualization window with projectM presets | Implemented later; see the community visualization handoff |
 | 3 | Media library/smart views, podcasts, modern skins | Larger independently scoped features |
 | 3 | Video, CD rip/burn, transcoding and device sync | Legacy parity only if required |
 

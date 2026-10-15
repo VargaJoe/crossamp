@@ -1,6 +1,14 @@
 # Story06 — radio-style continuous playback plan
 
-Status: **implemented in source; acceptance qualification remains partial**. Continues on `feature/story06-gapless`, PR #7 targeting `develop`. The agreed scope includes three selectable modes, including actual beat synchronization. This document retains design history and broader acceptance targets. [Playback transitions](playback-transitions.md) is the canonical implementation and current evidence handoff. Physical music listening and broader performance qualification remain pending; target numbers below are not automatically measured results.
+Status: **implemented in source; acceptance qualification remains partial**.
+Historical implementation branch: `feature/story06-gapless`, PR #7 to `develop`.
+The agreed scope includes three selectable modes, including actual beat
+synchronization. This document retains design history and broader acceptance
+targets. [Playback transitions](playback-transitions.md) is the implementation
+handoff. Physical music listening and broader performance qualification remain
+pending; target numbers below are not measured results unless a dated receipt
+says so. Longer playback stabilization remains deferred under [the roadmap's
+accepted order](implementation-tasks.md#planning-order).
 
 ## User-visible outcome
 
@@ -57,7 +65,12 @@ Measure rolling preparation and DSP against Original mode on the same files; do 
 | Change mix mode/duration | Apply at the next uncommitted transition; finish an already audible ramp smoothly. A seek/stop still takes effect immediately. |
 | Queue exhausted | End current track naturally at the appropriate mode's endpoint. |
 
-Track each playback **occurrence** with a distinct native Track identity: a one-item repeat overlaps two instances with independent clocks and must never introduce a third audible instance. The existing Flutter importer deduplicates paths; the native queue explicitly rejects duplicate path entries rather than silently confusing their identity. Adding duplicate playlist entries is not part of this feature.
+Track each playback **occurrence** with a distinct native Track identity: a
+one-item repeat overlaps two instances with independent clocks and must never
+introduce a third audible instance. The original transition slice deduplicated
+paths and rejected duplicate native keys. The later [playlist-document
+milestone](playlist-formats.md) preserves repeated source entries with unique
+occurrence IDs; direct file/folder additions still deduplicate sources.
 
 ### Beat synchronization
 
@@ -88,7 +101,7 @@ The previous zero-player-added-samples measurement proves only the technical bas
 | Known decoded frame counts, including mixed sample rates and mono/stereo | Output length equals sum of trimmed playable frame counts minus planned overlap; reference gains/source offsets match rendered samples within float tolerance. |
 | Nonzero low-level tails, music in one stereo channel, quiet intro, interior pause | No trim based on the other silent channel; internal pauses retained; detector decisions documented and listening checked. |
 | Unrelated signals, identical/in-phase and antiphase full-scale signals | Mixer never exceeds the input peak bound before EQ; gain ramps are continuous. Document possible phase cancellation and loudness dips instead of calling the mix perceptually perfect. |
-| Short, silent, one-track-repeat, duplicate-path and 100 tiny-track queues | No negative overlap, three-way mix, busy loop, runaway memory or identity confusion; duplicate queue paths are rejected explicitly. |
+| Short, silent, one-track-repeat, repeated-source and 100 tiny-track queues | No negative overlap, three-way mix, busy loop, runaway memory or occurrence identity confusion; duplicate native queue keys are rejected explicitly. |
 | Queue changes, pause/seek/stop/removal at beginning/midpoint/end of overlap | Exact state/clock rules above, no stale audio revival or late snapshot rollback. |
 | Original mode | Existing PCM reference and zero inserted-gap fixtures unchanged; source silence preserved. |
 | Slow/failed analysis, modified/deleted files, unknown duration | Bounded cancellation/memory, explicit fallback/error, no analysis-induced audio waiting. |

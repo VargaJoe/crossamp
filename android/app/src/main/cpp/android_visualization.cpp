@@ -19,8 +19,6 @@
 
 namespace {
 using Clock = std::chrono::steady_clock;
-constexpr char kRevision[] =
-    "4967dc003e5206d7df3ff447287f7609c47d2343+crossamp-strict-shaders-v4";
 std::string Quote(const std::string &value) {
   std::ostringstream output;
   output << '"';
@@ -110,7 +108,7 @@ public:
   int maxWidth = 4096, maxHeight = 4096, targetFps = 30;
   uint64_t frames = 0, pcmFrames = 0, hash = 0, lastSerial = 0, fpsFrames = 0;
   double rms = 0, fps = 0;
-  std::string preset, attemptedPreset, error, gpu, loadError, phase = "startup";
+  std::string preset, attemptedPreset, error, gpu, loadError, revision = "unknown", phase = "startup";
   Clock::time_point fpsStart = Clock::now(), hashTime = Clock::now();
 
   bool Visible() const { return running && ready && requestedVisible && foreground; }
@@ -208,14 +206,16 @@ public:
     if (!enable || !read) throw std::runtime_error("Missing versioned visualization PCM exports");
     enable(0);
 
-    phase = "projectM identity";
+    phase = "projectM interface";
     int major = 0, minor = 0, patch = 0;
     projectm_get_version_components(&major, &minor, &patch);
     char *identity = projectm_get_vcs_version_string();
-    const bool exact = identity && std::string(identity) == kRevision;
+    revision = identity ? identity : "unknown";
     projectm_free_string(identity);
-    if (!exact || major != 4 || minor != 1 || patch != 8 || projectm_pcm_get_max_samples() != 576)
-      throw std::runtime_error("Expected projectM 4.1.8 strict shaders v4 / 576-frame PCM API");
+    // Qualification pins are checked at build/package time. Do not reject an
+    // interface-compatible user modification based on its version/VCS label.
+    if (major != 4 || projectm_pcm_get_max_samples() < 576)
+      throw std::runtime_error("Incompatible projectM C API / PCM capacity");
     phase = "projectM creation";
     engine = projectm_create();
     if (!engine) throw std::runtime_error("projectM could not initialize GLES 3");
@@ -358,7 +358,7 @@ public:
           << ",\"audioActive\":" << audioActive << ",\"preset\":" << Quote(preset)
           << ",\"attemptedPreset\":" << Quote(attemptedPreset)
           << ",\"gpu\":" << Quote(gpu) << ",\"error\":" << Quote(error)
-          << ",\"backend\":\"projectM GLES 3\",\"revision\":" << Quote(kRevision) << '}';
+          << ",\"backend\":\"projectM GLES 3\",\"revision\":" << Quote(revision) << '}';
     return state.str();
   }
   ~Renderer() {
@@ -393,35 +393,35 @@ template <class Action> void Guard(Renderer *renderer, Action action) {
 } // namespace
 
 extern "C" JNIEXPORT jlong JNICALL
-Java_com_example_cross_1amp_AndroidVisualizationNative_create(JNIEnv *env, jobject, jobject surface) {
+Java_app_crossamp_player_AndroidVisualizationNative_create(JNIEnv *env, jobject, jobject surface) {
   auto *renderer = new (std::nothrow) Renderer;
   if (!renderer) return 0;
   Guard(renderer, [&] { renderer->Initialize(env, surface); });
   return reinterpret_cast<jlong>(renderer);
 }
 extern "C" JNIEXPORT void JNICALL
-Java_com_example_cross_1amp_AndroidVisualizationNative_command(JNIEnv *env, jobject,
+Java_app_crossamp_player_AndroidVisualizationNative_command(JNIEnv *env, jobject,
     jlong handle, jlong sequence, jint op, jint a, jint b, jstring path) {
   auto *renderer = From(handle);
   Guard(renderer, [&] { renderer->Command(static_cast<uint32_t>(sequence), op, a, b, Utf8(env, path)); });
   if (renderer) renderer->commands = static_cast<uint32_t>(sequence);
 }
 extern "C" JNIEXPORT void JNICALL
-Java_com_example_cross_1amp_AndroidVisualizationNative_foreground(JNIEnv *, jobject, jlong handle, jboolean value) {
+Java_app_crossamp_player_AndroidVisualizationNative_foreground(JNIEnv *, jobject, jlong handle, jboolean value) {
   auto *renderer = From(handle);
   Guard(renderer, [&] { renderer->Foreground(value); });
 }
 extern "C" JNIEXPORT void JNICALL
-Java_com_example_cross_1amp_AndroidVisualizationNative_frame(JNIEnv *, jobject, jlong handle) {
+Java_app_crossamp_player_AndroidVisualizationNative_frame(JNIEnv *, jobject, jlong handle) {
   auto *renderer = From(handle);
   Guard(renderer, [&] { renderer->Frame(); });
 }
 extern "C" JNIEXPORT jstring JNICALL
-Java_com_example_cross_1amp_AndroidVisualizationNative_state(JNIEnv *env, jobject, jlong handle) {
+Java_app_crossamp_player_AndroidVisualizationNative_state(JNIEnv *env, jobject, jlong handle) {
   try { return JavaString(env, From(handle)->Snapshot()); }
   catch (...) { return env->NewStringUTF("{\"running\":false,\"ready\":false,\"error\":\"State snapshot failed\"}"); }
 }
 extern "C" JNIEXPORT void JNICALL
-Java_com_example_cross_1amp_AndroidVisualizationNative_destroy(JNIEnv *, jobject, jlong handle) {
+Java_app_crossamp_player_AndroidVisualizationNative_destroy(JNIEnv *, jobject, jlong handle) {
   delete From(handle);
 }

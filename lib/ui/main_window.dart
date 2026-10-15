@@ -10,7 +10,7 @@ import 'skin/spectrum_analyzer.dart';
 import 'skin/classic_auxiliary_panel.dart';
 import 'auxiliary_content.dart';
 import 'mobile/mobile_player_menu.dart';
-import 'mobile/mobile_phone_proof_details.dart';
+import 'about_page.dart';
 import 'mobile/mobile_route_guard.dart';
 import 'mobile/mobile_skin_composition.dart';
 import '../src/rust/api/player.dart' as native;
@@ -35,6 +35,7 @@ class _MainWindowPageState extends State<MainWindowPage> {
     s.onChooseAddMode = _chooseAddMode;
     s.onShowMessage = _showError;
     s.onVisualizations = _visualizations;
+    s.onAbout = _about;
     if (!s.desktop) {
       s.onOpenMenu = _openMobileMenu;
       s.onShowMobileAuxiliary = _showMobileAuxiliary;
@@ -60,6 +61,7 @@ class _MainWindowPageState extends State<MainWindowPage> {
     s.onChooseAddMode = null;
     s.onShowMessage = null;
     s.onVisualizations = null;
+    s.onAbout = null;
     if (!s.desktop) {
       s.onOpenMenu = null;
       s.onShowMobileAuxiliary = null;
@@ -94,29 +96,22 @@ class _MainWindowPageState extends State<MainWindowPage> {
     if (!mounted) return;
     final selected = await s.withReadableDialog(() async {
       final route = MaterialPageRoute<menus.MenuItem>(
-          builder: (_) => MobilePlayerMenu(
-                  menu: menus.Menu(items: [
-                ...s.buildMenu().items!,
-                menus.MenuItem.separator(),
-                menus.MenuItem(
-                    label: 'Phone proof details',
-                    onClick: (_) => _phoneProofDetails()),
-              ])));
+          builder: (_) => MobilePlayerMenu(menu: s.buildMenu()));
       return await _pushRoute(route);
     });
     if (mounted && selected != null) await _selectMenuItem(selected);
   }
 
-  Future<void> _phoneProofDetails() async {
-    await _runMobileRoute(_phoneProofDetailsNow);
+  Future<void> _about() async {
+    await _runMobileRoute(_aboutNow);
   }
 
-  Future<void> _phoneProofDetailsNow() async {
+  Future<void> _aboutNow() async {
     if (!mounted) return;
     await s.withReadableDialog(() async {
       final route = MaterialPageRoute<void>(
-          builder: (_) => MobilePhoneProofDetails(
-              animation: s, snapshot: () => s.visualizationSnapshot));
+          builder: (_) => CrossAmpAboutPage(
+              android: s.owner?.remoteSourcesSupported == false));
       await _pushRoute(route);
     });
   }

@@ -1,6 +1,21 @@
 # CrossAmp — Implementation Roadmap
 
-Updated on **2026-10-11** for the [Android original skin and MilkDrop implementation/proof handoff](android-phone-proof.md), including the mobile system-Back cleanup and its accepted Motorola main fullscreen retest. This is the current status inventory; acceptance targets remain in each story. See [gapless evidence](gapless-playback.md) for the technical baseline and [playback transitions](playback-transitions.md) for the implementation and current validation evidence. The [radio mix plan](radio-mix-playback-plan.md) retains design history and broader acceptance targets.
+## Current qualification — 2026-10-13
+
+The local production candidate is 0.1.0-rc.1+3, `app.crossamp.player`.
+[Release validation](release-validation.md) records exact frozen artifacts and
+the bounded production v1/v2 phone trial; **v3 device acceptance is unrun**.
+The [release gates](release-readiness.md) remain partial and publication is
+blocked. The [Android handoff](android-phone-proof.md) preserves earlier
+development evidence separately. Android remote playback is unavailable.
+Longer playback stabilization remains deferred until Joe accepts the bounded
+Windows–Motorola compatibility result.
+
+This is the status inventory; acceptance targets and dated evidence remain in
+each story. See [gapless evidence](gapless-playback.md) for the technical baseline
+and [playback transitions](playback-transitions.md) for transition behavior.
+The [radio mix plan](radio-mix-playback-plan.md) retains design history and
+broader acceptance targets.
 
 **Story status:** Partial means an implemented subset exists but the full original acceptance scope is not complete. Done is explicitly platform-scoped. Validation pending is not a failed test.
 
@@ -20,7 +35,7 @@ Updated on **2026-10-11** for the [Android original skin and MilkDrop implementa
 | [Story 08 – Streaming Service Integration](stories/story08-streaming-integration.md) | Not started | Provider feasibility, OAuth and playback integration |
 | [Story 09 – Offline Voice Commands](stories/story09-offline-voice-commands.md) | Not started | Voice recognition and controls |
 | [Story 10 – AI Smart Shuffle](stories/story10-ai-smart-shuffle.md) | Not started | AI selection and evaluation |
-| [Story 11 – Android original skin and MilkDrop proof](stories/story11-android-mobile-port.md) | Partial — bounded moto g72 device proof recorded | Finish full paired pointer/visual comparison, small title/focus comfort and broader lifecycle checks |
+| [Story 11 – Android original skin and MilkDrop proof](stories/story11-android-mobile-port.md) | Partial — bounded older moto g72 proof; v3 acceptance unrun | Final paired pointer/visual/preset/PCM comparison, small title/focus comfort and broader lifecycle checks |
 
 ## Platform validation
 
@@ -85,7 +100,10 @@ Bounded WSZ decoding, generated sprite fallbacks, Flutter image cache/provider a
 
 Classic main/EQ/playlist windows, sprites, transport regions, marquee, shade and 1x/2x scale are implemented and tested on Windows.
 
-**Remaining:** Six-skin visual inspection is recorded, but exact Winamp-reference comparison and Linux rendering validation remain open.
+**Remaining:** Six-skin visual inspection is recorded, but exact Winamp-reference
+comparison and Linux rendering validation remain open. The original separate
+O/A/I/D/V clutter-control criterion is not implemented in `ClassicMainPanel`;
+the recovered panel provides **Player menu**.
 
 | # | Task | Status |
 |---|---|---|
@@ -107,7 +125,10 @@ Classic main/EQ/playlist windows, sprites, transport regions, marquee, shade and
 
 Real MP3/FLAC/WAV/OGG playback, file picking, transport, seeking, output volume and time display are implemented; Windows device/E2E and Release evidence is recorded.
 
-**Remaining:** Linux playback and physical input/audio checks there remain unvalidated. Filename-based titles satisfy the filename fallback; ID3 extraction is not implemented.
+**Remaining:** Linux playback and physical input/audio checks there remain
+unvalidated. The initial audio slice used filename titles; the later [local
+library milestone](stories/story05-local-library-management.md) added native
+title/artist/album/duration probing with filename fallback for missing tags.
 
 | # | Task | Status |
 |---|---|---|

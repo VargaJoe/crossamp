@@ -3,7 +3,8 @@
 ## Vision
 CrossAmp is a Winamp clone whose distinguishing goal is cross-platform use of
 the same original `.wsz` skin graphics/controls and `.milk` presets/textures.
-Windows is the qualified baseline; Android is the next proof. Linux and iPhone
+Windows is the qualified baseline; Android has bounded historical device proof
+and a separate partial [release preparation](release-readiness.md). Linux and iPhone
 are future architectural targets. AI and provider integrations remain separate
 future stories, not implemented product promises.
 
@@ -27,23 +28,20 @@ future stories, not implemented product promises.
 ```
 crossamp/
 ├── lib/                        # Flutter app (Dart)
-│   ├── ui/
-│   │   ├── skin/               # Skin rendering widgets
-│   │   ├── player/             # Main window, equalizer, playlist
-│   │   └── settings/           # App settings screen
-│   ├── services/
-│   │   ├── library_service.dart
-│   │   ├── streaming_service.dart
-│   │   └── ai_service.dart
-│   └── bridge/                 # flutter_rust_bridge generated glue
+│   ├── ui/skin/                # Original main/EQ/playlist panels and spectrum
+│   ├── ui/mobile/              # Phone composition, focus and navigation
+│   ├── services/               # PlayerController/PlayerSession, import and state
+│   └── src/rust/               # Generated flutter_rust_bridge bindings
 ├── native/                     # Rust workspace
-│   ├── audio_engine/           # Playback, EQ, gapless
+│   ├── audio_engine/           # Playback, metadata, EQ, transitions, PCM bridge
 │   ├── skin_engine/            # .wsz parser
-│   └── ai_engine/              # ONNX Whisper + LLM inference
-└── docs/
-    ├── architecture.md         # This file
-    ├── stories/                # User story specs
-    └── implementation-tasks.md # Progress tracker
+│   └── ai_engine/              # Compile-tested stub; no inference implementation
+├── windows/                    # Desktop runner and isolated visualization host
+├── android/app/src/main/       # Kotlin lifecycle/SAF/media service and EGL/JNI
+├── tests/                      # Backend preparation, fixture and smoke runners
+├── tools/                      # Release preparation and packaging
+├── website/                    # Local HU/EN presentation and downloads
+└── docs/                       # Index, handoffs, historical proof and story specs
 ```
 
 ---
@@ -54,7 +52,7 @@ crossamp/
 |---|---|---|
 | Phase 1 | Classic Foundation | Windows implemented; bounded qualification |
 | Phase 2 | Modern Audio & Streaming | Windows increments implemented; provider work future |
-| Phase 3 | AI & Mobile Port | Android local slice; physical proof pending; AI future |
+| Phase 3 | AI & Mobile Port | Android local slice with bounded earlier phone proof; final candidate acceptance pending; AI future |
 
 ---
 
@@ -62,7 +60,7 @@ crossamp/
 - **Audio thread isolation**: Rust audio engine runs in dedicated threads; never blocked by UI or AI workloads.
 - **Skin pixel accuracy**: Main window is exactly 275×116 px; sprite coordinates must match original Winamp 2.x layout.
 - **Portability**: Share skin parsing, panel widgets, queue/audio state and decoded PCM. Use explicit native adapters for file access, audio lifecycle and rendering.
-- **Local-first AI**: All AI features (voice, recommendations) work fully offline.
+- **Local-first AI target**: Future voice/recommendation stories require offline operation; these features are not implemented.
 
 ## Implemented remote source architecture — 2026-09-30
 

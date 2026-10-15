@@ -2,6 +2,8 @@
 
 Dátum: 2026-09-14. Vizsgált branch: `feature/story03-main-window-layout`, HEAD: `08868f9`.
 
+**Történeti audit:** az alábbi hibák, állapotok és javaslatok erre a checkpointra vonatkoznak. A későbbi javítások és a mai készültség a [helyreállítási átadásban](classic-player-recovery.md), a [roadmapben](implementation-tasks.md) és a [kiadási kapuknál](release-readiness.md) követhetők. Ez a jelentés nem aktuális hibajegyzék vagy publikálási jóváhagyás.
+
 **Javaslat: részleges újraépítés a meglévő repóban.** A Flutter–Rust kapcsolat és a Windows build működik; nincs bizonyíték arra, hogy a teljes technológiai alapot el kellene dobni. A skin-renderelő, az alkalmazásállapot és a validálási folyamat viszont jelenleg nem alkalmas stabil funkciófejlesztésre. Az audio- és streamingréteg még nincs megírva, így ezeknél új implementációról, nem hibajavításról beszélünk.
 
 Ez döntés-előkészítő audit. A termékkódot és a felhasználó meglévő módosításait nem változtattam meg. Új fájl: ez a jelentés és az `integration_test/skin_validation_test.dart` diagnosztika. Nem történt commit, push vagy PR.
