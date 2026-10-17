@@ -2,14 +2,16 @@
 
 Buildless HTML/CSS/ES modules, no dependency install or external fonts. HU is the
 default; `?lang=en` opens EN. Language changes do not use cookies or storage.
-The website is **local only**, unregistered and unpublished. The owner approved
+The website is **not deployed**; its existing Netlify project is empty. The owner approved
 CrossAmp + Signal gate on 2026-10-11, with the nostalgic cross-platform tagline.
 Header/favicon/social/app/native assets derive from the same geometry master.
 Known name collisions remain documented; the approval is not trademark clearance.
-Hosting selection is deferred until publication. Only free options are in scope;
-Netlify Free and SourceForge are candidates, with no service account, upload or
-provider integration authorized. The local site keeps its relative, same-origin
-download routes until a provider and routing plan are approved.
+Only free hosting is in scope. An empty Netlify project, `crossamp` in the
+`vargajoe` team, was created by explicit authorization. The current follow-up
+prepares Git linking and build settings with automatic builds/deploys stopped;
+the [Netlify setup guide](netlify-setup.md) records the configuration, tested
+local slice and remaining remote setup. App publication and download-host routing
+remain separate decisions. The local release site keeps its same-origin routes.
 The first release is free. The original three concepts and RecallAmp/CarryAmp/
 YesterAmp alternatives remain archived in the gallery. See
 `assets/branding/brand-guide.md` for accepted colors, provenance and export recipes.

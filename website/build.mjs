@@ -6,7 +6,13 @@ import { createReadStream } from 'node:fs';
 import { validateManifest } from './release-contract.mjs';
 
 const root = path.dirname(fileURLToPath(import.meta.url));
-const dist = path.join(root, 'dist');
+const args = process.argv.slice(2);
+if (args.length > 1 || (args.length === 1 && args[0] !== '--site-only')) {
+  throw new Error('Usage: node website/build.mjs [--site-only]');
+}
+const siteOnly = args[0] === '--site-only';
+const outputName = siteOnly ? 'dist-netlify' : 'dist';
+const dist = path.join(root, outputName);
 const publicRoot = path.join(root, 'public');
 const sourceFiles = ['index.html', 'privacy.html', 'legal.html', 'brand-concepts.html', 'styles.css', 'site.js', 'release-contract.mjs'];
 const brandRoot = path.join(root, '..', 'assets', 'branding');
@@ -30,7 +36,7 @@ async function digest(file) {
   return hash.digest('hex');
 }
 let manifest = null;
-try {
+if (!siteOnly) try {
   await regularDirectory(publicRoot);
   await regularFile(path.join(publicRoot, 'release-manifest.json'));
   manifest = validateManifest(JSON.parse(await fs.readFile(path.join(publicRoot, 'release-manifest.json'), 'utf8')));
@@ -72,7 +78,7 @@ if (mediaRights.schemaVersion !== 1 || mediaRights.images?.length !== 1 ||
   throw new Error('Runtime image provenance/hash mismatch');
 }
 await regularFile(path.join(root, '..', 'LICENSE'));
-if (path.dirname(dist) !== root || path.basename(dist) !== 'dist') throw new Error('Unsafe generated-output path');
+if (path.dirname(dist) !== root || path.basename(dist) !== outputName) throw new Error('Unsafe generated-output path');
 try {
   await rejectOutputSymlinks(dist);
 } catch (error) { if (error.code !== 'ENOENT') throw error; }
@@ -101,7 +107,8 @@ await fs.writeFile(legalPath, (await fs.readFile(legalPath, 'utf8')).replace(/(<
 await fs.writeFile(path.join(dist, 'LICENSE.txt'), license);
 // Write the sanitized allowlist of fields only after all copied files verify.
 if (manifest) await fs.writeFile(path.join(dist, 'release-manifest.json'), JSON.stringify(manifest, null, 2) + '\n');
-console.log(JSON.stringify({output:'website/dist', pages:4, verifiedDownloadFiles:availableFiles.length,
+console.log(JSON.stringify({output:`website/${outputName}`, pages:4, verifiedDownloadFiles:availableFiles.length,
   verifiedPrimaryFiles:manifest?.artifacts.filter(item => item.status === 'available').length ?? 0,
   verifiedSupplementFiles:manifest?.supplements.filter(item => item.status === 'available').length ?? 0,
-  qualification:manifest?.qualification ?? 'pending', manifest:manifest ? 'validated' : 'absent; downloads disabled', publication:'local-only'}, null, 2));
+  qualification:manifest?.qualification ?? 'pending', manifest:manifest ? 'validated' : 'absent; downloads disabled',
+  publication:siteOnly ? 'presentation-preview; downloads disabled' : 'local-only'}, null, 2));
