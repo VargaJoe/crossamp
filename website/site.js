@@ -68,7 +68,7 @@ const english = {
   changesLimits:'This is a partly qualified local release candidate. Device testing of the final Android package, clean-machine Windows checks and complete license and source-package verification remain open. There is no published release yet.',
   changesHelp:'Known limits and help ↑',
   closingEyebrow:'Independent hobby project', closingTitle:'Music. Character. Your own space.', closingCopy:'CrossAmp is an independent hobby project with a free first release and an approved identity. Publication, the support model and final rights checks remain in preparation.',
-  brandLink:'Brand & original concepts ↗', privacyLink:'Privacy', legalLink:'Licenses & legal information', conceptsLink:'Brand', footerNote:'MIT · VargaJoe · Independent of the Winamp, MilkDrop and projectM projects.', backHome:'Back to the player ↗',
+  brandLink:'The CrossAmp identity ↗', privacyLink:'Privacy', legalLink:'Licenses & legal information', brandPageLink:'Brand', footerNote:'MIT · VargaJoe · Independent of the Winamp, MilkDrop and projectM projects.', backHome:'Back to the player ↗',
   privacyEyebrow:'Clear boundaries', privacyTitle:'Privacy, without the small print.',
   privacyLead:'This is a local, static website preparation. Hosting and public support are not configured. The statements below describe this website and the relevant music-player data flows separately.',
   privacySiteTitle:'This website', privacySiteCopy:'This source contains no cookies, analytics, advertising, accounts, payment systems, donations, contact forms, external fonts or embedded third-party media. Language selection lives in the current page URL and memory, without browser storage.',
@@ -80,21 +80,19 @@ const english = {
   legalCodeTitle:'Project code', legalCodeCopy:'The root project license is MIT, attributed to VargaJoe. The attribution below follows the repository license; it has not been replaced with the working publisher brand. Third-party components retain their own licenses.',
   legalThirdTitle:'Third-party components and imported content', legalThirdCopy:'Flutter, Rust libraries, projectM and other bundled components retain their respective license terms and notices. The selected release package must include its applicable notices. Classic skins, presets and textures can have separate authors, terms and redistribution rules; a community link does not grant permission to distribute them.',
   legalIndependentTitle:'Independent project', legalIndependentCopy:'CrossAmp is independent of, and is not endorsed by, the Winamp, MilkDrop or projectM projects. Those names identify compatibility references or components. No third-party brand marks are used as the CrossAmp identity.',
-  legalBrandTitle:'Approved identity and original concepts', legalBrandCopy:'The approved Signal gate SVG and three preserved original concepts are original vector artwork. Web and native icons derive from the same master. No copied Winamp lightning mark or external font files are distributed. Original geometry and owner approval do not establish trademark clearance. CrossAmp has known existing uses; jurisdiction-specific trademark and domain checks remain open.',
+  legalBrandTitle:'The CrossAmp identity', legalBrandCopy:'CrossAmp’s Signal gate mark is original vector artwork under the project’s MIT license. Web and native icons derive from the same master. No copied Winamp lightning mark or external font files are distributed. Original geometry and owner approval do not establish trademark clearance. CrossAmp has known existing uses; jurisdiction-specific trademark and domain checks remain open.',
   legalPublisherTitle:'Publisher and support', legalPublisherCopy:'CrossAmp is the approved publisher brand, not a claim of incorporation or legal name clearance. Public contact details and the complete publisher notice remain pending. This local preparation has not been published and does not sell anything.',
-  conceptsEyebrow:'Approved identity · Original concepts', conceptsTitle:'One identity. Across platforms.', conceptsLead:'CrossAmp is the selected brand, with the approved Signal gate mark. The final master refines the open frame and the same three signal bars for small-size legibility. All three original concepts remain here as an archive.',
-  approvedLabel:'OWNER APPROVAL · 11 OCTOBER 2026', approvedTagline:'Classic player feel, new platforms.', approvedScope:'The brand choice is approved. Release qualification is partial; hosting and a public support channel have not been selected.', approvedSvgDownload:'Approved SVG master ↗',
-  concept1Label:'ARCHIVED CONCEPT 01', concept1Copy:'Two independent, rounded audio paths meet. The open curves suggest movement and a shared listening space without a lightning motif.',
-  concept2Label:'ARCHIVED CONCEPT 02', concept2Copy:'Two circular tracks share a centre. Calm, connected and suited to music; deliberately separate from the angular classic-player visual language.',
-  concept3Label:'SELECTED CONCEPT 03', concept3Copy:'An open frame holds three signal bars. A compact, technical direction that stays simple in monochrome and small interface contexts.',
-  dark:'Dark', light:'Light', mono:'Mono', svgDownload:'Original concept SVG ↗', conceptsNote:'The original 48/32/24/16-pixel concept examples are preserved for comparison. The refined approved Signal gate master now supplies web, Windows and Android icons, the adaptive and monochrome icon, and Android startup artwork. Complete platform release qualification remains a separate task.',
-  namesEyebrow:'Naming decision · CrossAmp approved', namesTitle:'CrossAmp, with classic roots.', namesIntro:'The owner selected CrossAmp and the tagline emphasizing a classic player experience. The earlier three alternatives remain as an archive and are not part of the active identity.',
-  nameRecallAmp:'A familiar player brought back: recall the classic controls, skins and atmosphere on today’s platforms. Hungarian pronunciation: ri-kól-emp.',
-  nameCarryAmp:'Carry the classic listening experience from desktop to phone. The name puts continuity across platforms first. Hungarian pronunciation: ke-ri-emp.',
-  nameYesterAmp:'A direct nod to yesterday’s music-player era, with room for a present-day app. The most nostalgic direction. Hungarian pronunciation: jesz-ter-emp.',
-  nameCrossAmp:'Classic player feel, new platforms.', nameCrossStatus:'Approved product & publisher brand',
-  nameStatus:'Archived alternative · Not selected', namesNote:'Preliminary exact-name web searches were performed on 11 October 2026. No directly relevant audio-software use was observed in the returned results for RecallAmp, CarryAmp or YesterAmp. CrossAmp has known existing uses. Neither finding is trademark clearance: domain, store, similarity and trademark checks remain open.',
-  rightsLink:'View the brand rights registry ↗'
+  brandEyebrow:'The CrossAmp identity', brandTitle:'Familiar feel. A mark of its own.', brandLead:'Classic player feel, new platforms. The CrossAmp name and mark carry this idea forward.',
+  approvedTagline:'Classic player feel, new platforms.',
+  brandNameTitle:'Why CrossAmp?', brandNameCopy:'“Cross” points to moving across platforms; “Amp” recalls the classic music-player era. Familiar controls, your own music and a personal look — on desktop and phone.',
+  brandMarkCopy:'Three equalizer bars inside an open frame: a simple mark for music and a player you can make your own. The same shape appears on the website and in the app icons.',
+  brandAssetsEyebrow:'Downloadable logos', brandAssetsTitle:'One mark, across surfaces.', brandAssetsCopy:'The vector SVG scales to any size; the PNG is ready to use as an image. These are the final CrossAmp identity variants.',
+  brandPrimaryTitle:'Primary mark', brandPrimaryCopy:'Signal green on a transparent background. Recommended for dark surfaces.',
+  brandMonoTitle:'Monochrome mark', brandMonoCopy:'For light surfaces and single-color use.',
+  brandIconTitle:'App icon', brandIconCopy:'The shared mark on a dark, rounded icon canvas.',
+  brandSvgDownload:'Download SVG ↗', brandPngDownload:'Download PNG ↗',
+  brandUsage:'Keep the proportions, leave space around the mark and choose a contrasting background. Signal green is #a7ef74; the dark canvas is #10151a.',
+  brandLicense:'The logo files are available under the project’s MIT license, with VargaJoe attribution.', brandLegalLink:'Licenses and legal information ↗'
 };
 
 const defaultText = new Map([...document.querySelectorAll('[data-i18n]')].map(el => [el.dataset.i18n, el.textContent]));
@@ -164,7 +162,7 @@ function setLanguage(next, updateUrl = true) {
     if (next === 'en') url.searchParams.set('lang', 'en'); else url.searchParams.delete('lang');
     link.href = `${url.pathname}${url.search}${url.hash}`;
   }
-  const titles = { home: ['CrossAmp — Klasszikus lejátszóélmény, új platformokon.', 'CrossAmp — Classic player feel, new platforms.'], privacy:['CrossAmp — Adatkezelés', 'CrossAmp — Privacy'], legal:['CrossAmp — Licencek és jogi tudnivalók', 'CrossAmp — Licenses & legal information'], concepts:['CrossAmp — Jóváhagyott arculat', 'CrossAmp — Approved identity'] };
+  const titles = { home: ['CrossAmp — Klasszikus lejátszóélmény, új platformokon.', 'CrossAmp — Classic player feel, new platforms.'], privacy:['CrossAmp — Adatkezelés', 'CrossAmp — Privacy'], legal:['CrossAmp — Licencek és jogi tudnivalók', 'CrossAmp — Licenses & legal information'], brand:['CrossAmp — Arculat', 'CrossAmp — Brand'] };
   document.title = titles[document.body.dataset.page]?.[next === 'en' ? 1 : 0] ?? 'CrossAmp';
   if (updateUrl) {
     const url = new URL(location.href);

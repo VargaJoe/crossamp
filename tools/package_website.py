@@ -9,16 +9,13 @@ for script in ('website/build.mjs', 'website/verify.mjs'):
 
 dist = ROOT / 'website/dist'
 manifest = json.loads((dist / 'release-manifest.json').read_text(encoding='utf8'))
-expected = set(('index.html', 'privacy.html', 'legal.html', 'brand-concepts.html',
+expected = set(('index.html', 'privacy.html', 'legal.html', 'brand.html',
                 'styles.css', 'site.js', 'release-contract.mjs', 'LICENSE.txt',
                 'release-manifest.json'))
 expected.update('brand/' + name for name in (
     'crossamp-mark.svg', 'crossamp-mark.png', 'crossamp-mark-mono.svg',
     'crossamp-app-icon.svg', 'crossamp-app-icon.png', 'favicon.ico',
-    'apple-touch-icon.png', 'crossamp-social.svg', 'crossamp-social.png',
-    'brand-guide.md', 'rights-registry.md'))
-expected.update('brand/concepts/' + name for name in
-                ('crossflow.svg', 'dual-orbit.svg', 'signal-gate.svg'))
+    'apple-touch-icon.png', 'crossamp-social.svg', 'crossamp-social.png'))
 expected.update(('media/texture.png', 'media/rights.json'))
 for entry in manifest['artifacts'] + manifest.get('supplements', []):
     if entry['status'] != 'available':

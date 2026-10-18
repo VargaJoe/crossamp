@@ -14,11 +14,11 @@ const siteOnly = args[0] === '--site-only';
 const outputName = siteOnly ? 'dist-site' : 'dist';
 const dist = path.join(root, outputName);
 const publicRoot = path.join(root, 'public');
-const sourceFiles = ['index.html', 'privacy.html', 'legal.html', 'brand-concepts.html', 'styles.css', 'site.js', 'release-contract.mjs'];
+const sourceFiles = ['index.html', 'privacy.html', 'legal.html', 'brand.html', 'styles.css', 'site.js', 'release-contract.mjs'];
 const brandRoot = path.join(root, '..', 'assets', 'branding');
-const brandFiles = ['crossamp-mark.svg','crossamp-mark.png','crossamp-mark-mono.svg','crossamp-app-icon.svg','crossamp-app-icon.png','favicon.ico','apple-touch-icon.png','crossamp-social.svg','crossamp-social.png','brand-guide.md','rights-registry.md'];
-const conceptRoot = path.join(brandRoot, 'concepts');
-const conceptFiles = ['crossflow.svg','dual-orbit.svg','signal-gate.svg'];
+// Public identity assets only. Concept/name archives and internal brand records
+// remain in the repository and never enter either website output mode.
+const brandFiles = ['crossamp-mark.svg','crossamp-mark.png','crossamp-mark-mono.svg','crossamp-app-icon.svg','crossamp-app-icon.png','favicon.ico','apple-touch-icon.png','crossamp-social.svg','crossamp-social.png'];
 const mediaRoot = path.join(root, 'media');
 const mediaFiles = ['texture.png', 'rights.json'];
 async function regularFile(file) {
@@ -67,8 +67,6 @@ await regularDirectory(path.join(root, '..', 'assets'));
 await regularDirectory(path.join(root, '..', 'assets', 'branding'));
 await regularDirectory(brandRoot);
 for (const file of brandFiles) await regularFile(path.join(brandRoot, file));
-await regularDirectory(conceptRoot);
-for (const file of conceptFiles) await regularFile(path.join(conceptRoot, file));
 await regularDirectory(mediaRoot);
 for (const file of mediaFiles) await regularFile(path.join(mediaRoot, file));
 const mediaRights = JSON.parse(await fs.readFile(path.join(mediaRoot, 'rights.json'), 'utf8'));
@@ -96,8 +94,6 @@ for (const artifact of availableFiles) {
 }
 await fs.mkdir(path.join(dist, 'brand'), {recursive:true});
 for (const file of brandFiles) await fs.copyFile(path.join(brandRoot, file), path.join(dist, 'brand', file));
-await fs.mkdir(path.join(dist, 'brand', 'concepts'), {recursive:true});
-for (const file of conceptFiles) await fs.copyFile(path.join(conceptRoot, file), path.join(dist, 'brand', 'concepts', file));
 await fs.mkdir(path.join(dist, 'media'), {recursive:true});
 for (const file of mediaFiles) await fs.copyFile(path.join(mediaRoot, file), path.join(dist, 'media', file));
 const license = await fs.readFile(path.join(root, '..', 'LICENSE'), 'utf8');

@@ -17,7 +17,21 @@ if (siteOnly) {
   await assert.rejects(fs.access(path.join(dist,'downloads')),{code:'ENOENT'});
   await assert.rejects(fs.access(path.join(dist,'release-manifest.json')),{code:'ENOENT'});
 }
-const pages = ['index.html', 'privacy.html', 'legal.html', 'brand-concepts.html'];
+const pages = ['index.html', 'privacy.html', 'legal.html', 'brand.html'];
+const archivedBrandPaths = ['brand-concepts.html', 'brand/concepts', 'brand/brand-guide.md', 'brand/rights-registry.md'];
+async function verifyPublicBrand(directory) {
+  for (const file of archivedBrandPaths) await assert.rejects(fs.access(path.join(directory, file)), {code:'ENOENT'});
+  for (const file of [...pages, 'site.js']) {
+    assert.doesNotMatch(await fs.readFile(path.join(directory, file), 'utf8'), /Crossflow|Dual orbit|RecallAmp|CarryAmp|YesterAmp/i, `Archived brand content in ${file}`);
+  }
+  const brandHtml = await fs.readFile(path.join(directory, 'brand.html'), 'utf8');
+  assert.match(brandHtml, /Signal gate/);
+  for (const file of ['crossamp-mark.svg', 'crossamp-mark.png', 'crossamp-mark-mono.svg', 'crossamp-app-icon.png']) {
+    assert.ok(brandHtml.includes(`download="${file}"`), `Missing final logo download: ${file}`);
+    assert.equal(await fs.readFile(path.join(directory, 'brand', file), 'hex'), await fs.readFile(path.join(root, '..', 'assets', 'branding', file), 'hex'));
+  }
+}
+await verifyPublicBrand(dist);
 const script = await fs.readFile(path.join(root, 'site.js'), 'utf8');
 const expression = script.slice(script.indexOf('const english =') + 'const english ='.length, script.indexOf('const defaultText')).trim().replace(/;$/, '');
 const english = vm.runInNewContext(`(${expression})`, Object.create(null), {timeout:1000});
@@ -127,6 +141,12 @@ try {
   assert.equal((await fetch(`${origin}/.git/config`)).status, 404);
   assert.equal((await fetch(`${origin}/%2e%2e%2fREADME.md`)).status, 404);
   assert.equal((await fetch(`${origin}/`, {method:'POST'})).status, 405);
+  for (const file of ['brand.html', 'brand/crossamp-mark.svg', 'brand/crossamp-mark.png', 'brand/crossamp-mark-mono.svg', 'brand/crossamp-app-icon.png']) {
+    assert.equal((await fetch(`${origin}/${file}`)).status, 200, file);
+  }
+  for (const file of [...archivedBrandPaths, 'brand/concepts/crossflow.svg', 'brand/concepts/dual-orbit.svg', 'brand/concepts/signal-gate.svg']) {
+    assert.equal((await fetch(`${origin}/${file}`)).status, 404, file);
+  }
   if (siteOnly) {
     assert.equal((await fetch(`${origin}/release-manifest.json`)).status,404);
     assert.equal((await fetch(`${origin}/downloads/`)).status,404);
@@ -150,7 +170,7 @@ const runBuild = (args = []) => new Promise((resolve, reject) => {
 });
 try {
   await fs.mkdir(replica, {recursive:true});
-  for (const file of ['build.mjs','release-contract.mjs','index.html','privacy.html','legal.html','brand-concepts.html','styles.css','site.js']) {
+  for (const file of ['build.mjs','release-contract.mjs','index.html','privacy.html','legal.html','brand.html','styles.css','site.js']) {
     await fs.copyFile(path.join(root,file), path.join(replica,file));
   }
   const replicaMedia = path.join(replica, 'media');
@@ -186,6 +206,7 @@ try {
   await fs.writeFile(path.join(replica,'public','sample-output.txt'),'Must not be copied');
   const built = await runBuild();
   assert.equal(built.code,0,built.errors);
+  await verifyPublicBrand(path.join(replica, 'dist'));
   assert.deepEqual((await fs.readdir(path.join(replica, 'dist', 'media'))).sort(), mediaNames);
   const served = JSON.parse(await fs.readFile(path.join(replica,'dist','release-manifest.json'),'utf8'));
   assert.equal(served.supplements.length,3);
@@ -200,6 +221,7 @@ try {
   assert.equal(JSON.parse(siteOnly.stdout).verifiedDownloadFiles,0);
   const siteOutput = path.join(replica,'dist-site');
   await fs.access(path.join(siteOutput,'index.html'));
+  await verifyPublicBrand(siteOutput);
   assert.deepEqual((await fs.readdir(path.join(siteOutput,'media'))).sort(),mediaNames);
   await assert.rejects(fs.access(path.join(siteOutput,'downloads')),{code:'ENOENT'});
   await assert.rejects(fs.access(path.join(siteOutput,'release-manifest.json')),{code:'ENOENT'});
@@ -228,7 +250,7 @@ try {
   const rejectedSiteImage = await runBuild(['--site-only']);
   assert.notEqual(rejectedSiteImage.code,0);
   assert.match(rejectedSiteImage.errors,/Runtime image provenance\/hash mismatch/);
-  console.log(JSON.stringify({siteOnlyBuild:'passed',downloadsAndManifestExcluded:true,privateStagingNotReadOrChanged:true,localReleaseOutputPreserved:true,invalidBuildArgumentsRejected:true,tamperedSiteImageRejected:true},null,2));
+  console.log(JSON.stringify({siteOnlyBuild:'passed',downloadsAndManifestExcluded:true,privateStagingNotReadOrChanged:true,localReleaseOutputPreserved:true,archivedBrandContentExcludedInBothModes:true,finalLogoDownloadsUnchanged:true,invalidBuildArgumentsRejected:true,tamperedSiteImageRejected:true},null,2));
   console.log(JSON.stringify({isolatedPackageFixture:'passed',advertisedPrimaryAndSupplementFiles:4,unlistedSampleFilesExcluded:true,privateReceiptFieldsStripped:true,tamperedSupplementHashRejected:true,runtimeImageRightsAndDimensions:'passed',unlistedImagesExcluded:true,tamperedRuntimeImageRejected:true},null,2));
 } finally {
   if (path.dirname(temporary) !== root || !path.basename(temporary).startsWith('.verify-')) throw new Error('Unsafe verification cleanup path');
