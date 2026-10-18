@@ -6,7 +6,7 @@ import { createReadStream } from 'node:fs';
 
 const siteOnly = process.argv[3] === '--site-only';
 if (process.argv.length > 4 || (process.argv[3] && !siteOnly)) throw new Error('Usage: node website/preview.mjs [port] [--site-only]');
-const root = path.join(path.dirname(fileURLToPath(import.meta.url)), siteOnly ? 'dist-netlify' : 'dist');
+const root = path.join(path.dirname(fileURLToPath(import.meta.url)), siteOnly ? 'dist-site' : 'dist');
 const port = Number(process.argv[2] ?? 4173);
 if (!Number.isSafeInteger(port) || port < 1024 || port > 65535) throw new Error('Use an unprivileged port from 1024 to 65535');
 await fs.access(path.join(root, 'index.html'));

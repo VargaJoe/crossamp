@@ -1,5 +1,5 @@
 /dist/
-/dist-netlify/
+/dist-site/
 /public/release-manifest.json
 /public/downloads/
 /.verify-*/

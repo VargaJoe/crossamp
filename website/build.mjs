@@ -11,7 +11,7 @@ if (args.length > 1 || (args.length === 1 && args[0] !== '--site-only')) {
   throw new Error('Usage: node website/build.mjs [--site-only]');
 }
 const siteOnly = args[0] === '--site-only';
-const outputName = siteOnly ? 'dist-netlify' : 'dist';
+const outputName = siteOnly ? 'dist-site' : 'dist';
 const dist = path.join(root, outputName);
 const publicRoot = path.join(root, 'public');
 const sourceFiles = ['index.html', 'privacy.html', 'legal.html', 'brand-concepts.html', 'styles.css', 'site.js', 'release-contract.mjs'];

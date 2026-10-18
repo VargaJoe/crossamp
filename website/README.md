@@ -2,21 +2,36 @@
 
 Buildless HTML/CSS/ES modules, no dependency install or external fonts. HU is the
 default; `?lang=en` opens EN. Language changes do not use cookies or storage.
-The website is **not deployed**; its existing Netlify project is empty. The owner approved
-CrossAmp + Signal gate on 2026-10-11, with the nostalgic cross-platform tagline.
+The owner approved CrossAmp + Signal gate on 2026-10-11, with the nostalgic
+cross-platform tagline.
 Header/favicon/social/app/native assets derive from the same geometry master.
 Known name collisions remain documented; the approval is not trademark clearance.
-Only free hosting is in scope. An empty Netlify project, `crossamp` in the
-`vargajoe` team, was created by explicit authorization. The current follow-up
-prepares Git linking and build settings with automatic builds/deploys stopped;
-the [Netlify setup guide](netlify-setup.md) records the configuration, tested
-local slice and remaining remote setup. App publication and download-host routing
-remain separate decisions. The local release site keeps its same-origin routes.
+The website builds into ordinary static files. The local release site keeps
+its same-origin download routes; app publication requires separate qualification.
 The first release is free. The original three concepts and RecallAmp/CarryAmp/
 YesterAmp alternatives remain archived in the gallery. See
 `assets/branding/brand-guide.md` for accepted colors, provenance and export recipes.
 
-From the repository root, with Node.js on PATH:
+## Presentation build
+
+From the repository root, with Node.js 22 on PATH:
+
+```powershell
+node website/build.mjs --site-only
+node website/verify.mjs --site-only
+node website/preview.mjs 4174 --site-only
+```
+
+Open `http://127.0.0.1:4174/` and switch HU/EN. This mode creates
+`website/dist-site/` with four pages and the approved brand/media assets.
+It never reads the release manifest or staged downloads, so every download
+control stays disabled. `/release-manifest.json` and `/downloads/` return 404.
+It preserves `website/dist/` and local release staging. The generated directory
+is ignored. Stop the owned preview with Ctrl+C.
+
+## Local release build
+
+To include verified packages from local release staging:
 
 ```powershell
 node website/build.mjs

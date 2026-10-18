@@ -12,7 +12,7 @@ const root = path.dirname(fileURLToPath(import.meta.url));
 const args = process.argv.slice(2);
 if (args.length > 1 || (args.length === 1 && args[0] !== '--site-only')) throw new Error('Usage: node website/verify.mjs [--site-only]');
 const siteOnly = args[0] === '--site-only';
-const dist = path.join(root, siteOnly ? 'dist-netlify' : 'dist');
+const dist = path.join(root, siteOnly ? 'dist-site' : 'dist');
 if (siteOnly) {
   await assert.rejects(fs.access(path.join(dist,'downloads')),{code:'ENOENT'});
   await assert.rejects(fs.access(path.join(dist,'release-manifest.json')),{code:'ENOENT'});
@@ -198,7 +198,7 @@ try {
   const siteOnly = await runBuild(['--site-only']);
   assert.equal(siteOnly.code,0,siteOnly.errors);
   assert.equal(JSON.parse(siteOnly.stdout).verifiedDownloadFiles,0);
-  const siteOutput = path.join(replica,'dist-netlify');
+  const siteOutput = path.join(replica,'dist-site');
   await fs.access(path.join(siteOutput,'index.html'));
   assert.deepEqual((await fs.readdir(path.join(siteOutput,'media'))).sort(),mediaNames);
   await assert.rejects(fs.access(path.join(siteOutput,'downloads')),{code:'ENOENT'});
