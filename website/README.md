@@ -2,19 +2,38 @@
 
 Buildless HTML/CSS/ES modules, no dependency install or external fonts. HU is the
 default; `?lang=en` opens EN. Language changes do not use cookies or storage.
-The website is **local only**, unregistered and unpublished. The owner approved
-CrossAmp + Signal gate on 2026-10-11, with the nostalgic cross-platform tagline.
+The owner approved CrossAmp + Signal gate on 2026-10-11, with the nostalgic
+cross-platform tagline.
 Header/favicon/social/app/native assets derive from the same geometry master.
 Known name collisions remain documented; the approval is not trademark clearance.
-Hosting selection is deferred until publication. Only free options are in scope;
-Netlify Free and SourceForge are candidates, with no service account, upload or
-provider integration authorized. The local site keeps its relative, same-origin
-download routes until a provider and routing plan are approved.
-The first release is free. The original three concepts and RecallAmp/CarryAmp/
-YesterAmp alternatives remain archived in the gallery. See
+The website builds into ordinary static files. The local release site keeps
+its same-origin download routes; app publication requires separate qualification.
+The first release is free. `brand.html` presents only the CrossAmp name and final
+Signal gate identity, with usable logo downloads. Earlier concepts, unselected
+names and internal brand records remain in `assets/branding/`; they are excluded
+from both website build modes and from the website archive. See
 `assets/branding/brand-guide.md` for accepted colors, provenance and export recipes.
 
-From the repository root, with Node.js on PATH:
+## Presentation build
+
+From the repository root, with Node.js 22 on PATH:
+
+```powershell
+node website/build.mjs --site-only
+node website/verify.mjs --site-only
+node website/preview.mjs 4174 --site-only
+```
+
+Open `http://127.0.0.1:4174/` and switch HU/EN. This mode creates
+`website/dist-site/` with four pages and the approved brand/media assets.
+It never reads the release manifest or staged downloads, so every download
+control stays disabled. `/release-manifest.json` and `/downloads/` return 404.
+It preserves `website/dist/` and local release staging. The generated directory
+is ignored. Stop the owned preview with Ctrl+C.
+
+## Local release build
+
+To include verified packages from local release staging:
 
 ```powershell
 node website/build.mjs
@@ -28,7 +47,7 @@ download hashes and archives only the explicit output allowlist. The ZIP and
 size/SHA256 receipt stay under ignored `build/release-readiness/`. It is a local
 handoff archive; hosting/provider routing and anonymous HTTPS remain unqualified.
 
-Open `http://127.0.0.1:4173/` and `/brand-concepts.html`. Preview binds loopback,
+Open `http://127.0.0.1:4173/` and `/brand.html`. Preview binds loopback,
 serves only generated `website/dist/`, rejects hidden/traversal/symlink paths,
 and sends a local-only content security policy. Stop the owned server with Ctrl+C.
 `dist/` is generated and ignored; the build replaces only that exact directory.
@@ -132,7 +151,9 @@ complete release qualification. No-JavaScript rendering keeps downloads disabled
 
 ## Review checks
 
-- HU/EN on home, privacy, legal and concepts; EN query preserved between pages.
+- HU/EN on home, privacy, legal and brand; EN query preserved between pages.
+- Final identity files are downloadable; concept/name archives, internal brand
+  records and the old `/brand-concepts.html` route are absent from output.
 - At narrow widths, menu, table scrolling, download cards and language controls.
 - Keyboard skip link, menu Escape, focus visibility, FAQ and checksum disclosures.
 - Missing/invalid manifest and missing artifact visibly disable affected downloads.

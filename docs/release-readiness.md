@@ -140,13 +140,11 @@ SmartScreen reputation or represent a clean machine. Never use instructions that
 bypass Windows security warnings. Certificate purchase/provider selection is a
 separate Joe decision; no certificate was bought.
 
-## Download and hosting decision
+## Download publication requirements
 
-Joe clarified that the current work is the local HU/EN presentation and download
-website. Hosting selection is deferred until publication. Only free options are
-in scope; paid hosting is excluded. The prepared installer shortcut, installation
-and update guide, candidate changelog and relative download routes require no
-provider registration or configuration.
+The HU/EN presentation and download website builds into static files. The
+installer shortcut, installation/update guide, candidate changelog and relative
+download routes work independently of the hosting provider.
 
 The local website serves only manifest-listed, checksum-verified artifacts and
 notices/source supplements, never the private repository or sample directory.
@@ -154,42 +152,9 @@ Missing/invalid files disable downloads. See [website operations](../website/REA
 A private GitHub release is not an anonymous public download route; no token is
 embedded in the client. [GitHub releases](https://docs.github.com/en/repositories/releasing-projects-on-github/about-releases).
 
-**No hosting provider is selected. Joe explicitly requires discussion before any
-service registration, account linking, upload, deployment or purchase.** The
-following are options, not implementation instructions. The local website and
-candidate files remain provider-independent.
-
-| Option | First-release fit | Tradeoff to discuss |
-|---|---|---|
-| Netlify Free site + GitHub Releases downloads | Static HU/EN page; versioned binaries, matching source/notices and checksums in release assets | Anonymous downloads require a public distribution repository; the current private repository stays private unless Joe separately changes that decision |
-| Netlify Free site + itch.io downloads | Dedicated app page with Windows/APK/source files; `No payments` keeps every file free | Extra download-page step and creator upload limits; source/notices retention must be planned |
-| Netlify Free for site and all files | Few services to manage | Binary downloads consume the same limited traffic credits as the site |
-| Cloudflare Pages + separate artifact storage | Another static-site/storage option | Extra storage/routing setup; no account or route is configured |
-
-Official documentation checked on 2026-10-12: new Netlify Free credit plans have
-300 credits/month with a hard limit; bandwidth costs 20 credits/GB, requests
-2 credits/10,000, and production deployments 15 credits each. Exhausting the
-shared balance pauses the team's web projects. Earlier accounts may have legacy
-plans. Keeping binaries on a separate host can reduce Netlify delivery usage;
-it does not remove the website's own limits.
-[Netlify plans](https://docs.netlify.com/manage/accounts-and-billing/billing/billing-for-credit-based-plans/credit-based-pricing-plans/),
-[credit use and pauses](https://docs.netlify.com/manage/accounts-and-billing/billing/billing-for-credit-based-plans/how-credits-work/).
-
-GitHub documents a file limit below 2 GiB with no total release-size or bandwidth
-limit. Itch.io provides free upload/page hosting, supports tools on any platform,
-and permits a `No payments` setting. These are possible download hosts, not
-approval to create a public repository, account or release.
-[GitHub release quotas](https://docs.github.com/en/repositories/releasing-projects-on-github/about-releases),
-[itch.io hosting](https://itch.io/docs/creators/faq),
-[itch.io no-payments pricing](https://itch.io/docs/creators/pricing).
-
 The current manifest uses same-origin `downloads/` paths. Any separate host needs
 a reviewed URL or redirect design and fresh anonymous HTTPS download/hash checks.
 Do not upload the local ZIP unchanged and assume it works with that topology.
-The Windows/APK files exceed Pages' 25 MiB single-file limit; that alternative
-would need separate storage. [Pages limits](https://developers.cloudflare.com/pages/platform/limits/).
-Domain, provider and public support channel remain Joe's choices; none was bought
-or bound. Payment/donation models remain deferred.
 
 Production must use HTTPS, immutable versioned artifact filenames, accurate
 Content-Length/Content-Type, long cache for immutable artifacts and short/no cache

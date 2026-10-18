@@ -6,13 +6,19 @@ import { createReadStream } from 'node:fs';
 import { validateManifest } from './release-contract.mjs';
 
 const root = path.dirname(fileURLToPath(import.meta.url));
-const dist = path.join(root, 'dist');
+const args = process.argv.slice(2);
+if (args.length > 1 || (args.length === 1 && args[0] !== '--site-only')) {
+  throw new Error('Usage: node website/build.mjs [--site-only]');
+}
+const siteOnly = args[0] === '--site-only';
+const outputName = siteOnly ? 'dist-site' : 'dist';
+const dist = path.join(root, outputName);
 const publicRoot = path.join(root, 'public');
-const sourceFiles = ['index.html', 'privacy.html', 'legal.html', 'brand-concepts.html', 'styles.css', 'site.js', 'release-contract.mjs'];
+const sourceFiles = ['index.html', 'privacy.html', 'legal.html', 'brand.html', 'styles.css', 'site.js', 'release-contract.mjs'];
 const brandRoot = path.join(root, '..', 'assets', 'branding');
-const brandFiles = ['crossamp-mark.svg','crossamp-mark.png','crossamp-mark-mono.svg','crossamp-app-icon.svg','crossamp-app-icon.png','favicon.ico','apple-touch-icon.png','crossamp-social.svg','crossamp-social.png','brand-guide.md','rights-registry.md'];
-const conceptRoot = path.join(brandRoot, 'concepts');
-const conceptFiles = ['crossflow.svg','dual-orbit.svg','signal-gate.svg'];
+// Public identity assets only. Concept/name archives and internal brand records
+// remain in the repository and never enter either website output mode.
+const brandFiles = ['crossamp-mark.svg','crossamp-mark.png','crossamp-mark-mono.svg','crossamp-app-icon.svg','crossamp-app-icon.png','favicon.ico','apple-touch-icon.png','crossamp-social.svg','crossamp-social.png'];
 const mediaRoot = path.join(root, 'media');
 const mediaFiles = ['texture.png', 'rights.json'];
 async function regularFile(file) {
@@ -30,7 +36,7 @@ async function digest(file) {
   return hash.digest('hex');
 }
 let manifest = null;
-try {
+if (!siteOnly) try {
   await regularDirectory(publicRoot);
   await regularFile(path.join(publicRoot, 'release-manifest.json'));
   manifest = validateManifest(JSON.parse(await fs.readFile(path.join(publicRoot, 'release-manifest.json'), 'utf8')));
@@ -61,8 +67,6 @@ await regularDirectory(path.join(root, '..', 'assets'));
 await regularDirectory(path.join(root, '..', 'assets', 'branding'));
 await regularDirectory(brandRoot);
 for (const file of brandFiles) await regularFile(path.join(brandRoot, file));
-await regularDirectory(conceptRoot);
-for (const file of conceptFiles) await regularFile(path.join(conceptRoot, file));
 await regularDirectory(mediaRoot);
 for (const file of mediaFiles) await regularFile(path.join(mediaRoot, file));
 const mediaRights = JSON.parse(await fs.readFile(path.join(mediaRoot, 'rights.json'), 'utf8'));
@@ -72,7 +76,7 @@ if (mediaRights.schemaVersion !== 1 || mediaRights.images?.length !== 1 ||
   throw new Error('Runtime image provenance/hash mismatch');
 }
 await regularFile(path.join(root, '..', 'LICENSE'));
-if (path.dirname(dist) !== root || path.basename(dist) !== 'dist') throw new Error('Unsafe generated-output path');
+if (path.dirname(dist) !== root || path.basename(dist) !== outputName) throw new Error('Unsafe generated-output path');
 try {
   await rejectOutputSymlinks(dist);
 } catch (error) { if (error.code !== 'ENOENT') throw error; }
@@ -90,8 +94,6 @@ for (const artifact of availableFiles) {
 }
 await fs.mkdir(path.join(dist, 'brand'), {recursive:true});
 for (const file of brandFiles) await fs.copyFile(path.join(brandRoot, file), path.join(dist, 'brand', file));
-await fs.mkdir(path.join(dist, 'brand', 'concepts'), {recursive:true});
-for (const file of conceptFiles) await fs.copyFile(path.join(conceptRoot, file), path.join(dist, 'brand', 'concepts', file));
 await fs.mkdir(path.join(dist, 'media'), {recursive:true});
 for (const file of mediaFiles) await fs.copyFile(path.join(mediaRoot, file), path.join(dist, 'media', file));
 const license = await fs.readFile(path.join(root, '..', 'LICENSE'), 'utf8');
@@ -101,7 +103,8 @@ await fs.writeFile(legalPath, (await fs.readFile(legalPath, 'utf8')).replace(/(<
 await fs.writeFile(path.join(dist, 'LICENSE.txt'), license);
 // Write the sanitized allowlist of fields only after all copied files verify.
 if (manifest) await fs.writeFile(path.join(dist, 'release-manifest.json'), JSON.stringify(manifest, null, 2) + '\n');
-console.log(JSON.stringify({output:'website/dist', pages:4, verifiedDownloadFiles:availableFiles.length,
+console.log(JSON.stringify({output:`website/${outputName}`, pages:4, verifiedDownloadFiles:availableFiles.length,
   verifiedPrimaryFiles:manifest?.artifacts.filter(item => item.status === 'available').length ?? 0,
   verifiedSupplementFiles:manifest?.supplements.filter(item => item.status === 'available').length ?? 0,
-  qualification:manifest?.qualification ?? 'pending', manifest:manifest ? 'validated' : 'absent; downloads disabled', publication:'local-only'}, null, 2));
+  qualification:manifest?.qualification ?? 'pending', manifest:manifest ? 'validated' : 'absent; downloads disabled',
+  publication:siteOnly ? 'presentation-preview; downloads disabled' : 'local-only'}, null, 2));
