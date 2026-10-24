@@ -1,9 +1,10 @@
 # Isolated user-modified projectM replacement proof
 
 These recipes prepare ignored local evidence. Nothing here is a public release,
-licence-compliance certification or change to the normal application. The same
+licence-compliance certification or change to the normal application. The Windows
 recipes work in the checkout and an extracted source companion, after its strict
-Windows baseline has been prepared.
+Windows baseline has been prepared. The Android recipe below derives its own
+source directly from the pinned archive.
 
 The test derives a separate source tree from the checksum-verified projectM
 4.1.8 archive plus the current CrossAmp strict-shaders-v4 patch. The only code
@@ -90,7 +91,7 @@ FFmpeg actually decodes the repository-generated `tone.wav` fixture, looped for
 decoded samples; it does not generate float sine waves or mock PCM. The original
 fixture and selected preset bytes remain unchanged.
 
-## Limits
+## Windows proof limits
 
 This proves an isolated Windows x64 unchanged renderer consuming real decoded
 WAV PCM with a user-modified shared library, and an observable compatible library
@@ -98,3 +99,76 @@ behavior change. It does not prove the Flutter application, Rust post-EQ lane,
 native audio output, clean-user installation, portable/installer replacement,
 Android replacement/alignment/signing/install/rendering, broad preset/device
 compatibility, complete corresponding source or public-release qualification.
+
+## Android fresh-source build and signed replacement
+
+`run-android-proof.py` is a separate Android route. It reads and hash-checks the
+supplied projectM release archive and strict patch, derives all sources into a
+new directory, and applies a marked 30-to-37-second default-duration change. It
+does not need the Windows baseline DLL, a prepared source tree or an Android
+build cache. The pinned archives must be at the supplied
+`build/projectm-4.1.8/` paths; missing inputs are an error, never a download.
+
+Install the Android SDK, NDK `27.0.12077973`, CMake `3.22.1`, build-tools `35.0.1`
+and a JDK exposing `keytool` on PATH. Then run from the checkout or extracted
+companion root, using an APK you have received or built:
+
+```powershell
+python -B tests/user-projectm-replacement/run-android-proof.py --apk C:/path/CrossAmp.apk --output build/android-user-proof --jobs 1
+```
+
+Use `--sdk` for a non-default Android SDK. Each run requires a **new** output
+directory beneath the selected root's `build/`; canonical dependency trees,
+links/junctions, existing proof outputs and path traversal are rejected. A
+`--prepare-only` run writes the derived source, modification patch and exact
+CMake command without invoking a compiler. Use a different output directory
+for the subsequent full run.
+
+The recipe builds `arm64-v8a`, API 29, shared C++ runtime, GLES and the same
+16 KiB ELF LOAD/RELRO flags as the strict Android backend. It verifies required
+C API exports and the modified revision in the binary, replaces only
+`lib/arm64-v8a/libprojectM-4.so` with the supplied replacement tool, and signs
+the aligned APK with a newly generated disposable RSA test key. The random key
+password is passed through the child environment and is not logged or saved.
+No existing key, including a production key, is read. A recipient wishing to
+use a persistent key can instead align with `tools/replace_android_projectm.py`
+and sign that output using Android's `apksigner` and their own key.
+
+`proof-summary.json`, `commands.json`, `commands.log`, `elf-headers.txt`,
+`signature-verification.txt` and `alignment-verification.txt` record the actual
+build and packaging checks. `inputs-before.json` and `inputs-after.json` bind
+the unchanged archive, patch, recipes, input APK and any existing baseline
+libraries/source. Every non-signature APK payload entry must remain byte-for-
+byte unchanged except the replaced library; the final signed APK must pass
+both `apksigner verify` and `zipalign -c -P 16 -v 4`.
+
+This script never calls `adb`, installs, uninstalls or reads application data.
+The build and APK checks do not query the modified library on Android or prove
+installation, decoded PCM, presets or GPU rendering. Runtime acceptance still
+requires a spare device/emulator on which the user chooses to install their
+signed APK, then verifies ordinary import/playback and visualisation. A new
+signature cannot update an existing differently signed installation. Removing
+that installation can erase app-private saved state; make any export/backup and
+removal decision yourself. No removal command is part of this proof.
+
+The 2026-10-24 isolated trial rebuilt all 669 source inputs with NDK 27/API 29.
+Its modified SO SHA-256 is
+`be264470b6262078a7a60ba33bb9601029d1dd821e1aec7d16165d6c410f7172`;
+the test-signed APK is
+`439d37feef3347e31aeac6772e9c091b9cd8d70bc2bc91fbdbeb0b5fedb8a94f`.
+All 99 other non-signature APK payload entries stayed byte-identical. ARM64 ELF
+LOAD/RELRO alignment, APK alignment after signing and APK Signature Scheme v3
+verification passed. Independent raw-ELF/hash checks confirmed those artifact
+properties. The revision string was inspected in binary bytes; the Android API
+and modified default were not queried at runtime. No device was accessed.
+
+Run the offline source/notice provenance check and device-free safety guards:
+
+```powershell
+python -B tests/user-projectm-replacement/verify-vendored-provenance.py
+python -B tests/user-projectm-replacement/test_android_proof.py
+```
+
+The provenance check verifies hashes and inherited notices while preserving the
+specific historical PowerVR permission blocker. See
+[the provenance record](../../docs/projectm-vendored-sources.md).

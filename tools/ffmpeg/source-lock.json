@@ -1,0 +1,38 @@
+{
+  "schema_version": 1,
+  "candidate": "ffmpeg-7.1.1-crossamp-audio-1",
+  "upstream_revision": "db69d06eeeab4f46da15030a80d539efb4503ca8",
+  "patches": [],
+  "toolchain_image": "mstorsjo/llvm-mingw@sha256:5008a0c83a770713a1dfdc3d9431a64b2264a7f3da670dfa25b0025b76787cc6",
+  "toolchain_llvm_revision": "24a30daaa559829ad079f2ff7f73eb4e18095f88",
+  "files": [
+    {
+      "id": "ffmpeg",
+      "file": "FFmpeg-db69d06.tar.gz",
+      "url": "https://codeload.github.com/FFmpeg/FFmpeg/tar.gz/db69d06eeeab4f46da15030a80d539efb4503ca8",
+      "revision": "db69d06eeeab4f46da15030a80d539efb4503ca8",
+      "sha256": "173ba614d8636491106cba08d79db469b5dee4b479388bc4fbcead8ca1fb79b1"
+    },
+    {
+      "id": "toolchain-recipe",
+      "file": "llvm-mingw-dc3e0ec.tar.gz",
+      "url": "https://codeload.github.com/mstorsjo/llvm-mingw/tar.gz/dc3e0ecbe646d504ef616eafe5c454ee4293e8a7",
+      "revision": "dc3e0ecbe646d504ef616eafe5c454ee4293e8a7",
+      "sha256": "dc6f5c0074d89d8c9dbfca429d13d1c27bff5fcff9c8c360ddfe2a2da99c11ab"
+    },
+    {
+      "id": "mingw-w64",
+      "file": "mingw-w64-2be9e0f.tar.gz",
+      "url": "https://codeload.github.com/mingw-w64/mingw-w64/tar.gz/2be9e0f319990e48bfb0b2dd7b9e7045791b465f",
+      "revision": "2be9e0f319990e48bfb0b2dd7b9e7045791b465f",
+      "sha256": "728fa2f99a490e1ced14edc068e5cc0034ab08a8adc3c4f0318ba0746f9604c2"
+    },
+    {
+      "id": "compiler-rt",
+      "file": "compiler-rt-20.1.0.src.tar.xz",
+      "url": "https://github.com/llvm/llvm-project/releases/download/llvmorg-20.1.0/compiler-rt-20.1.0.src.tar.xz",
+      "revision": "24a30daaa559829ad079f2ff7f73eb4e18095f88",
+      "sha256": "85798479b6762433a6fc8a87f4cbdb1dc050926220a8240d9e0e126f08e6f25f"
+    }
+  ]
+}

@@ -1,0 +1,31 @@
+{
+  "schema_version": 1,
+  "scope": "Curated bounded proof for these exact historical test artifacts; not automatic acceptance of a future staged app",
+  "projectm_commit": "4967dc003e5206d7df3ff447287f7609c47d2343",
+  "strict_patch_sha256": "81547abd073f59bffe276a9aea7708c0dab9a023f48ba5c931b3098f6ed3b540",
+  "source_archive_sha256": "f72135e8b8e5fd807f908537255b41ac7ba4830309265e830cb756535487239e",
+  "windows": {
+    "app_sha256": "f837cc18d04f39c230cecda8b7f559abe456838c78a29c9d38b81be0d4e66450",
+    "modified_dll_sha256": "ca3fb5da6fb0bcc2f50eb0ef40c93bb755815349ba0d825f165feae8eb389c3d",
+    "unchanged_other_portable_files": 677,
+    "playing_pcm_frames": 103104,
+    "playing_render_frames": 179,
+    "distinct_nonblack_framebuffer_hashes": 11,
+    "paused_pcm_frames": 0,
+    "preamp_requested_db": -12,
+    "preamp_measured_db": -11.996046184949147,
+    "ipc_commands_or_pcm_injection": false,
+    "receipts": ["build/pv4/preservation.json", "build/pv4/comparison.json"],
+    "remaining": "Final staged installation/replacement acceptance, visual panel capture and physical acoustic acceptance"
+  },
+  "android": {
+    "original_apk_sha256": "36989cb9baa88b859058cf6b64f1a0f8d4165e21a9c7ad0bfba874859827d025",
+    "modified_so_sha256": "be264470b6262078a7a60ba33bb9601029d1dd821e1aec7d16165d6c410f7172",
+    "test_signed_apk_sha256": "439d37feef3347e31aeac6772e9c091b9cd8d70bc2bc91fbdbeb0b5fedb8a94f",
+    "other_payload_entries_unchanged": 99,
+    "elf_zip_16kib_and_signature_verified": true,
+    "installed_or_runtime_queried": false,
+    "receipts": ["build/pm4/proof-summary.json", "build/pm4/independent-verification.json"],
+    "remaining": "Isolated-device install and actual modified-library GPU/PCM/runtime acceptance"
+  }
+}

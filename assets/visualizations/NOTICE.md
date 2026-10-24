@@ -70,9 +70,12 @@ both comparison expressions and explicit Boolean casts.
   [image-helper MIT terms](licenses/SOIL2-image-helper-MIT.txt), and
   [the complete Apache 2.0 text](licenses/Apache-2.0.txt).
 - The SOIL2 PVRTC decompressor retains its Imagination Technologies Limited
-  copyright notice. The originating [PowerVR SDK](https://github.com/powervr-graphics/Native_SDK)
-  is MIT-licensed; its [full MIT text](licenses/PowerVR-MIT.txt) is included,
-  together with the original attribution in `SOIL2-NOTICE.txt`.
+  copyright notice. The reviewed [PowerVR SDK](https://github.com/powervr-graphics/Native_SDK)
+  releases carry MIT terms; [modern](licenses/PowerVR-MIT.txt) and
+  [historical](licenses/PowerVR-SDK-R14.2-MIT.txt) full texts are included,
+  together with the original attribution in `SOIL2-NOTICE.txt`. The exact older
+  copied decoder's permission chain remains unresolved; see the
+  [version-bound provenance review](../../docs/projectm-vendored-sources.md).
 
 `licenses/SOURCE_MANIFEST.json` records source URLs and SHA-256 hashes for the
 copied notices and presets. No license for a curated community pack is inferred

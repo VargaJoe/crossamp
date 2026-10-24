@@ -23,6 +23,7 @@ import tomllib
 from urllib.parse import quote, unquote, urljoin, urlsplit
 import uuid
 import zipfile
+import setup_ffmpeg_backend
 from datetime import datetime, timezone
 
 TARGETS = {"windows": "x86_64-pc-windows-msvc", "android": "aarch64-linux-android"}
@@ -523,9 +524,21 @@ class Inventory:
                     source_material=self.components["projectm"].get("source_material"),
                     source_revision=revision, license_evidence="copied vendored notices; aggregate terms may require review")
                 if vendor == "SOIL2":
+                    provenance_path = self.root / "assets/visualizations/licenses/PROJECTM_VENDORED_PROVENANCE.json"
+                    provenance = json_file(provenance_path)
+                    if provenance["projectmCommit"] != revision:
+                        raise RuntimeError("Vendored provenance belongs to another projectM revision")
+                    for filename, expected in provenance["preservedNotices"].items():
+                        path = provenance_path.parent / filename
+                        if digest(path.read_bytes()) != expected:
+                            raise RuntimeError("Vendored notice hash mismatch: " + filename)
+                        record = self.copy(path, f"notices/{ident}/" + filename)
+                        if record not in item["notices"]:
+                            item["notices"].append(record)
+                    item["provenance"] = self.copy(provenance_path, f"notices/{ident}/PROJECTM_VENDORED_PROVENANCE.json")
                     item["declared_license"] = "NOASSERTION"
                     self.block("soil2-provenance-review", ident,
-                        "Review public-domain/MIT/Apache2 and PowerVR decompressor provenance together")
+                        provenance["releaseBlocker"])
                 self.components["projectm"]["dependencies"].append(ident)
                 notice_text = (self.root / "assets/visualizations/NOTICE.md").read_text()
                 if vendor == "projectm-eval" and f"projectm-eval {version}" not in notice_text:
@@ -565,9 +578,15 @@ class Inventory:
                 item["source_bundle_status"] = "materials collected; standalone rebuild/relink not certified"
                 if item.get("source_material"):
                     self.projectm_vendors(archive, pin["COMMIT"])
+                proof_path = self.root / "tests/user-projectm-replacement/qualification.json"
+                proof = json_file(proof_path)
+                if proof["projectm_commit"] != pin["COMMIT"] or proof["strict_patch_sha256"] != patch["patch_sha256"]:
+                    raise RuntimeError("Curated replacement evidence belongs to different projectM sources")
+                item["bounded_replacement_evidence"] = self.copy(proof_path,
+                    "source/materials/native/projectm-replacement-qualification.json")
                 for platform in platforms:
                     self.block("projectm-replacement-unverified", name,
-                        "Demonstrate interface-compatible replacement or provide complete rebuild/relinkable application", platform)
+                        proof[platform]["remaining"] + "; bounded verified slices are recorded separately", platform)
         notice_root = self.root / "assets/visualizations/licenses"
         for name in ["projectm", "glew"]:
             if name in self.components:
@@ -576,43 +595,58 @@ class Inventory:
                 self.components[name]["notices"] = [self.copy(path, f"notices/{name}/{path.name}")
                     for path in sorted(notice_root.glob("*.txt"))]
         if "windows" in self.platforms:
-            ffmpeg = self.component("ffmpeg", "FFmpeg Gyan essentials", "7.1.1", platforms=["windows"], scopes=["runtime"],
-                declared_license="GPL-3.0-or-later", linkage="separate-executable-with-static-dependencies",
-                source_url="https://github.com/GyanD/codexffmpeg/releases/tag/7.1.1")
-            self.notices(ffmpeg, self.root / "vendor/ffmpeg")
-            binary = self.root / "vendor/ffmpeg/ffmpeg.exe"
-            if binary.is_file():
-                text = run([str(binary), "-version"], self.root)
-                ffmpeg["configuration_flags"] = re.findall(r"--(?:enable|disable)-[A-Za-z0-9_-]+", text)
-                ffmpeg["configuration"] = next(line.removeprefix("configuration: ") for line in text.splitlines()
-                                                 if line.startswith("configuration:"))
-                ffmpeg["binary_sha256"] = digest(binary.read_bytes())
-                expected = re.search(r"\$expected\s*=\s*'([A-Fa-f0-9]{64})'",
-                                     (self.root / "tests/setup-remote-backend.ps1").read_text())[1].lower()
-                ffmpeg["expected_binary_sha256"] = expected
-                ffmpeg["reported_version"] = re.search(r"ffmpeg version\s+(\S+)", text)[1]
-                if ffmpeg["binary_sha256"] != expected:
-                    self.block("ffmpeg-pin-mismatch", "ffmpeg", "Binary differs from setup script qualification pin", "windows")
-                ffmpeg["readme"] = self.copy(self.root / "vendor/ffmpeg/README.txt", "notices/ffmpeg/README.txt")
-                readme = (self.root / "vendor/ffmpeg/README.txt").read_text(errors="replace")
-                match = re.search(r"external libraries' versions:\s*(.*)", readme, re.S)
-                if match:
-                    for line in match[1].splitlines():
-                        fields = line.strip().split(None, 1)
-                        if len(fields) != 2:
-                            continue
-                        name, version = fields
-                        ident = "ffmpeg-library-" + re.sub(r"[^a-z0-9-]", "-", name.lower())
-                        self.component(ident, name, version, ecosystem="ffmpeg-vendored", platforms=["windows"],
-                            scopes=["runtime"], linkage="reported-external-dependency; static/header distinction unresolved", declared_license="NOASSERTION",
-                            source_url="NOASSERTION", notices=[ffmpeg["readme"]],
-                            version_evidence="Gyan distribution README; exact library source pins/notices unresolved")
-                        ffmpeg["dependencies"].append(ident)
-                self.ffmpeg_source_evidence(ffmpeg)
+            folder = self.root / "vendor/ffmpeg"
+            binary = folder / "ffmpeg.exe"
+            pin = json_file(self.root / "tools/ffmpeg/qualified-build.json")
+            ffmpeg = self.component("ffmpeg", "FFmpeg CrossAmp audio", "7.1.1-crossamp-audio-1",
+                platforms=["windows"], scopes=["runtime"], declared_license="LGPL-2.1-or-later",
+                linkage="separate-static-executable", source_url="https://github.com/FFmpeg/FFmpeg/commit/" +
+                "db69d06eeeab4f46da15030a80d539efb4503ca8")
+            ffmpeg["expected_binary_sha256"] = pin["binary_sha256"]
+            if not binary.is_file():
+                self.block("missing-ffmpeg-binary", "ffmpeg", "Run the qualified source-build setup", "windows")
             else:
-                self.block("missing-ffmpeg-binary", "ffmpeg", "Audited FFmpeg is absent")
-            self.block("ffmpeg-corresponding-source-incomplete", "ffmpeg",
-                "Exact static dependency source/patch/build closure and the complete FFmpeg rebuild recipe remain uncollected; an upstream archive or commit link is insufficient", "windows")
+                ffmpeg["binary_sha256"] = digest(binary.read_bytes())
+                text = run([str(binary), "-version"], self.root)
+                ffmpeg["reported_version"] = re.search(r"ffmpeg version\s+(\S+)", text)[1]
+                ffmpeg["configuration"] = next(line.removeprefix("configuration: ") for line in text.splitlines()
+                    if line.startswith("configuration:"))
+                if ffmpeg["binary_sha256"] != pin["binary_sha256"]:
+                    ffmpeg["name"] = "FFmpeg unqualified/historical build"
+                    ffmpeg["declared_license"] = "NOASSERTION"
+                    if ffmpeg["binary_sha256"] == "b90225987bdd042cca09a1efb5e34e9848f2d1dbf5fbcd388753a44145522997":
+                        ffmpeg["version"] = "7.1.1-Gyan-essentials"
+                        ffmpeg["declared_license"] = "GPL-3.0-or-later"
+                        self.ffmpeg_source_evidence(ffmpeg)
+                    self.block("ffmpeg-corresponding-source-incomplete", "ffmpeg",
+                        "Historical/unknown executable is not covered by the qualified CrossAmp source build", "windows")
+                else:
+                    source = folder / "ffmpeg-source.zip"
+                    installed = json_file(folder / "QUALIFIED.json")
+                    if digest(source.read_bytes()) != installed.get("selected_source_package_sha256", installed["source_package_sha256"]):
+                        raise RuntimeError("Installed FFmpeg source ZIP differs from its receipt")
+                    receipt = setup_ffmpeg_backend.verify(folder, source, pin, installed=True)
+                    ffmpeg["source_material"] = self.copy(source, "source/materials/ffmpeg/ffmpeg-source.zip")
+                    ffmpeg["build_receipt"] = self.copy(folder / "BUILD.json", "source/materials/ffmpeg/BUILD.json")
+                    ffmpeg["qualification"] = self.copy(folder / "QUALIFIED.json", "source/materials/ffmpeg/QUALIFIED.json")
+                    ffmpeg["upstream_revision"] = "db69d06eeeab4f46da15030a80d539efb4503ca8"
+                    ffmpeg["source_bundle_status"] = "Exact FFmpeg/runtime source, notices and offline build recipe verified; fresh extracted rebuild and remote PCM tests recorded"
+                    ffmpeg["toolchain_image"] = receipt["toolchain_image"]
+                    ffmpeg["source_patches"] = []
+                    lock = json_file(self.root / "tools/ffmpeg/source-lock.json")
+                    for ident, prefix in [("mingw-w64", "mingw-"), ("compiler-rt", "compiler-rt-")]:
+                        spec = next(x for x in lock["files"] if x["id"] == ident)
+                        child = self.component("ffmpeg-" + ident, ident, spec["revision"],
+                            platforms=["windows"], scopes=["runtime"], ecosystem="native-runtime",
+                            linkage="runtime-object-code-in-FFmpeg", source_url=spec["url"],
+                            source_material=ffmpeg["source_material"], source_archive_sha256=spec["sha256"],
+                            source_archive_in_zip="tools/ffmpeg/inputs/" + spec["file"], notices=[])
+                        for path in sorted((folder / "notices").glob(prefix + "*")):
+                            child["notices"].append(self.copy(path, "notices/ffmpeg-" + ident + "/" + path.name))
+                        self.aggregate_license(child, "LicenseRef-FFmpeg-" + ident,
+                            "Exact upstream runtime notice aggregate; source and complete original terms in the companion")
+                        ffmpeg["dependencies"].append(child["id"])
+            self.notices(ffmpeg, folder, recursive=True)
         if "android" in self.platforms:
             receipt = self.root / "build/android-projectm-4.1.8/arm64-v8a/install/build-receipt.json"
             if receipt.is_file():
@@ -675,6 +709,9 @@ class Inventory:
                 component = candidate if candidate in self.components else None
             self.artifacts.append({"path": path, "platform": platform, "sha256": digest(data),
                                    "bytes": len(data), "component": component})
+            if component == "ffmpeg" and digest(data) != self.components[component].get("binary_sha256"):
+                self.block("packaged-ffmpeg-source-mismatch", component,
+                    "Raw built FFmpeg differs from the binary covered by the selected source companion; rebuild or restage", platform)
             if component == "android-libcxx":
                 origin = self.components[component].get("runtime_origin", {})
                 build_id = elf_build_id(data)

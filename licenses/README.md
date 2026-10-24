@@ -27,11 +27,14 @@ licence compliance or authorize a release.
 
 See [release licences](../docs/release-licenses.md),
 [source and relinking](../docs/release-source-relinking.md) and
-[privacy](../docs/privacy.md). FFmpeg's exact complete corresponding source and the
-remaining projectM replacement acceptance gates require resolution before
-publication. The Windows fresh-source rebuild and ordinary-app replacement PCM
-trial are recorded in the [validation ledger](../docs/release-validation.md);
-visible output and Android replacement remain unqualified.
+[privacy](../docs/privacy.md). New Windows builds carry the separately verified
+[FFmpeg source/build ZIP](../docs/ffmpeg-source-build.md); it does not cover the
+different Gyan executable in historical frozen RCs. The remaining PowerVR,
+projectM device/runtime and CRT entitlement gates require resolution before
+publication. Fresh-source rebuilds, changing ordinary-app framebuffer/PCM and
+Android rebuild/replacement/signing slices are recorded in the
+[validation ledger](../docs/release-validation.md). Device rendering, full visual
+capture and human acoustic acceptance remain separate.
 
 ## Exact upstream evidence
 

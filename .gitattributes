@@ -1,2 +1,5 @@
 # Preserve exact upstream evidence bytes, including original trailing blank lines.
 licenses/evidence/** whitespace=-blank-at-eof
+assets/visualizations/licenses/PROJECTM_VENDORED_PROVENANCE.json -text
+assets/visualizations/licenses/PowerVR-SDK-R14.2-MIT.txt -text
+tools/ffmpeg/build-source.sh text eol=lf

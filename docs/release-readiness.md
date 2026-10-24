@@ -22,8 +22,8 @@ See [brand guide](../assets/branding/brand-guide.md) and
 | Android remote sources | Unavailable; rows preserved, local traversal supported | Separate scoped Android remote implementation if later desired |
 | Android alignment | Native build/ZIP/ELF checks are independent gates | Real 16KiB runtime still required |
 | Windows package | Per-user installer and complete portable ZIP | Clean machine/user, real controls, cross-version update and observed unsigned warnings |
-| projectM LGPL | Exact v3 companion rebuilt fresh; modified DLL loaded in ordinary Windows app and received fresh native PCM | Visible/changing preset output with normal replacement, Android user-modified library install/render; each changed companion needs fresh qualification |
-| FFmpeg GPL | Exact bundled binary/build identified | Complete matching source, all static dependencies and rebuild route |
+| projectM LGPL | Fresh Windows source rebuild; ordinary modified DLL receives PCM and changing GPU frames; independent Android modified SO/APK signing and alignment pass | Android user-modified library install/render, visual panel capture/acoustic acceptance and precise PowerVR permission chain |
+| FFmpeg | New source-built LGPL audio CLI, full source/runtime/build ZIP, identical fresh extracted rebuild and 24 real HTTP/HTTPS/ICY/HLS PCM tests | Rebuild/restage future app packages with this binary; historical Gyan RCs retain their own source blocker |
 | Other dependencies | SPDX, copied full texts, MPL source archives and staged CRT hashes | Resolve runtime legal blockers and confirm VS CRT redistribution entitlement/terms |
 | Branding | Signal gate/CrossAmp approved | Name/logo legal clearance before publication; search is not clearance |
 | Web | Local HU/EN build with verified downloads | Joe chooses hosting/domain/support; anonymous HTTPS production download |
@@ -42,7 +42,7 @@ directory and excludes stale projectM material before adding the pinned bundle.
 Pinned local toolchain: Flutter3.32.1 / Dart3.8.1, Rust1.96.0, FRB2.12.0,
 Android NDK27.0.12077973, CMake3.22.1, AGP8.7.3, Gradle8.12, API29 minimum,
 projectM4.1.8 `4967dc003e5206d7df3ff447287f7609c47d2343` with strict-shaders-v4,
-Gyan FFmpeg7.1.1 essentials GPLv3, NSIS3.13. NSIS's official archive hash is
+FFmpeg7.1.1 CrossAmp audio source build, NSIS3.13. NSIS's official archive hash is
 verified by [setup-release-tools](../tools/setup-release-tools.ps1). No dependency
 upgrade was needed. Windows requires the installed VS2022 release REDIST files;
 only app-local release CRT DLLs are copied, subject to confirmation of applicable
@@ -52,6 +52,7 @@ Visual Studio entitlement and the
 ```powershell
 # One-time backend prerequisites, with pinned source/hash checks:
 flutter pub get --offline
+python tools/build_ffmpeg_source.py --output build/ffmpeg-source --build --package
 .\tests\setup-remote-backend.ps1
 .\tests\setup-visualization-backend.ps1
 .\tests\setup-android-visualization-backend.ps1

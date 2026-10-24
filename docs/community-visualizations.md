@@ -288,7 +288,7 @@ For tools outside PATH, pass `-Flutter`, `-Python` or `-OpenSsl` to the runner.
 ```powershell
 flutter analyze
 flutter test --concurrency=1
-.\tests\run-community-visualization-smoke.ps1 -TimeoutSeconds 300
+.\tests\run-community-visualization-smoke.ps1 -FixtureEncoder C:/path/to/full/ffmpeg.exe -TimeoutSeconds 300
 ```
 
 ## Historical accepted-window polish validation — 2026-10-07

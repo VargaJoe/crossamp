@@ -45,6 +45,8 @@ Validated toolchain: Flutter 3.32.1 / Dart 3.8.1, Rust 1.96.0, Visual Studio C++
 
 ```powershell
 flutter pub get
+# Docker Linux containers + Python 3.12+; exact toolchain/setup: docs/ffmpeg-source-build.md
+python tools/build_ffmpeg_source.py --output build/ffmpeg-source --build --package
 powershell -File tests/setup-remote-backend.ps1
 powershell -File tests/setup-visualization-backend.ps1
 flutter run -d windows
@@ -69,7 +71,7 @@ flutter_rust_bridge_codegen generate
 .\tests\run-tests.ps1
 .\tests\run-gapless-smoke.ps1
 .\tests\run-radio-mix-smoke.ps1
-.\tests\run-community-visualization-smoke.ps1
+.\tests\run-community-visualization-smoke.ps1 -FixtureEncoder C:/path/to/full/ffmpeg.exe
 ```
 
 This checks analysis, Flutter unit/widget tests and Rust workspace tests, stopping on errors. A working audio output device is needed for the optional native device test and desktop integration test. See [the recovery handoff](docs/classic-player-recovery.md) for exact commands, implementation boundaries and manual checks. See [spectrum implementation and validation](docs/spectrum-analyzer.md) for Release performance checks and the merge checklist. [The original audit](docs/validation-2026-09-14-hu.md) describes the pre-recovery state.

@@ -21,13 +21,22 @@ Remote duration arrives asynchronously from decoder metadata. Live sources alway
 
 ## Qualified runtime
 
-The Windows package includes FFmpeg **7.1.1 essentials, Gyan build**. `tests/setup-remote-backend.ps1` copies the exact distribution and verifies executable SHA-256:
+New Windows builds select the separately source-built **7.1.1-crossamp-audio-1**
+CLI, LGPL-2.1-or-later. Follow [source build](ffmpeg-source-build.md), then run
+`tests/setup-remote-backend.ps1`; setup verifies the executable and complete
+source/runtime/build ZIP. The executable SHA-256 is:
 
 ```text
-b90225987bdd042cca09a1efb5e34e9848f2d1dbf5fbcd388753a44145522997
+be645874d64b404400c8b0a454889528fce540c1720e713e5333ad9f02d77d31
 ```
 
-Run that script before a Windows build. CMake refuses to package an absent or different binary and installs the executable plus its GPLv3 licence and build/source README. Binary artifacts are ignored under `vendor/ffmpeg`; they are not committed. Obtain the distribution from [the pinned release](https://github.com/GyanD/codexffmpeg/releases/tag/7.1.1). The upstream build identifies [FFmpeg source commit db69d06eee](https://github.com/FFmpeg/FFmpeg/commit/db69d06eee). Distributors should retain the accompanying notices and provide corresponding source for the FFmpeg build and its included libraries. CrossAmp communicates with the separate program through pipes. A backend upgrade requires rerunning this matrix and updating the checksum.
+CMake refuses an absent/different binary and installs the executable, full
+notices, receipts and exact source ZIP. Artifacts remain ignored under
+`vendor/ffmpeg`. CrossAmp communicates through ordinary PCM pipes. The final source
+ZIP was rebuilt independently and the same executable passed all 24 HTTP/HTTPS
+production-decoder tests, including ICY/HLS. Historical frozen RCs retain the old
+Gyan binary and its unresolved source obligation; the new source does not cover
+those bytes. Future backend changes require repeating the relevant matrix and pins.
 
 `CROSSAMP_FFMPEG` selects a developer/test executable. `CROSSAMP_CA_FILE` adds a test/private CA while retaining certificate verification. Normal users need neither variable. Windows is qualified; Linux/Android/macOS packaging and device acceptance remain open.
 
@@ -69,7 +78,7 @@ flutter analyze --no-pub
 flutter test --no-pub
 cargo test --locked --manifest-path native/Cargo.toml --workspace
 cargo clippy --locked --manifest-path native/Cargo.toml --workspace --all-targets
-./tests/run-remote-tests.ps1
+./tests/run-remote-tests.ps1 -FixtureEncoder C:/path/to/full/ffmpeg.exe
 flutter build windows --release --no-pub
 ```
 
@@ -80,7 +89,7 @@ For the real Flutter AOT/bridge/device path, start the fixture server below and 
 ## Manual smoke
 
 ```powershell
-python tests/remote_fixture_server.py --ffmpeg vendor/ffmpeg/ffmpeg.exe
+python tests/remote_fixture_server.py --ffmpeg C:/path/to/full/ffmpeg.exe
 # In another terminal:
 & ./build/windows/x64/runner/Release/cross_amp.exe
 ```

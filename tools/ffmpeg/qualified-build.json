@@ -1,0 +1,24 @@
+{
+  "candidate": "ffmpeg-7.1.1-crossamp-audio-1",
+  "binary_sha256": "be645874d64b404400c8b0a454889528fce540c1720e713e5333ad9f02d77d31",
+  "source_lock_sha256": "eb28a9aaba8ac0ed4ff348ef57419ecbb5a7bd525abf8b6464e0f5885f94b5f7",
+  "build_script_sha256": "915fb93a2731fbe279eae879631e97dafa92c8111f331e984ef77686b712dc28",
+  "toolchain_image": "mstorsjo/llvm-mingw@sha256:5008a0c83a770713a1dfdc3d9431a64b2264a7f3da670dfa25b0025b76787cc6",
+  "schema_version": 1,
+  "source_package_sha256": "cc2b88b3bb7e73a4ae85f833b2e01972c268c2d42dae385d6530629a55c301e8",
+  "license": "LGPL-2.1-or-later",
+  "source_patches": [],
+  "source_archive_inputs": 4,
+  "independent_rebuild_binary_identical": true,
+  "remote_acceptance": {
+    "http": 12,
+    "https": 12,
+    "real_decoded_pcm": true,
+    "icy_hls": true
+  },
+  "qualification": "bounded Windows decoder/source proof; full application/publication remains separate",
+  "source_entrypoints": {
+    "tools/build_ffmpeg_source.py": "9340abea15608f0fdf452aa4edc88dc5bce1dcbdc45d64cb6bdd504663a8aea1",
+    "README.txt": "e7e015f885461ad0235229fde7804a37564db08740d18c8a6a44d9f4ee59021f"
+  }
+}

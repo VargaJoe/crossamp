@@ -35,7 +35,7 @@ In the extracted companion root, prepare the strict baseline in this order:
 .\tests\setup-android-visualization-backend.ps1
 ```
 
-The Android recipe imports the Windows source-verification module and requires
+The strict Android qualification recipe imports the Windows source-verification module and requires
 its prepared, derived source tree. Qualification helpers intentionally reject
 edited sources. For a user modification, retain a separate prepared baseline,
 copy its source/build configuration, apply the change there and invoke CMake with
@@ -64,6 +64,20 @@ The runtime must support an interface-compatible modified library rather than
 rejecting it solely for a changed VCS identity. Build qualification may retain
 strict source/receipt pins; the user modification route must be explicit and
 tested. Record the actual replacement identity in evidence.
+
+The independent user-modification route now derives its own source directly from
+the exact archive and strict patch, without a prepared Windows tree or build cache:
+
+```powershell
+python -B tests/user-projectm-replacement/run-android-proof.py --apk C:/path/to/CrossAmp.apk --output build/android-user-proof --jobs 1
+```
+
+It builds ARM64/API29/GLES with NDK27.0.12077973, replaces only projectM, aligns,
+signs with a newly generated disposable local test key and verifies the signature,
+16KiB ELF/ZIP alignment and all other APK payload hashes. It never installs,
+uninstalls or reads app-private data. A differently signed app cannot update the
+production installation; use an isolated Android user/test device for eventual
+runtime acceptance. Preserve the everyday app and its data.
 
 ### Historical isolated proof
 
@@ -110,9 +124,39 @@ hash, and the UI tool could not select/capture another preset. Visible changing
 output, modified-EQ behavior and acoustic output remain unqualified. The receipt
 is `build/release-readiness/win-modified-projectm-v3/trial-summary.json`.
 
-These trials qualify the stated Windows rebuild/load/PCM slices. Installer
-replacement, Android rebuild/replacement/install/rendering, complete FFmpeg and
-static-dependency source, and public-release qualification remain open. See the
+These historical trials qualify the stated Windows rebuild/load/PCM slices.
+The following follow-up extends them without changing those frozen artifacts.
+
+### Source-closure follow-up, 2026-10-24
+
+In a separate ordinary portable copy, only the same modified projectM DLL was
+replaced. A test-only saved profile selected the bundled MIT audio-chroma preset;
+Play/Pause used normal app controls. Six seconds produced 179 new rendered frames,
+103,104 fresh native PCM frames and 11 different GPU framebuffer hashes. The
+loaded DLL hash matched `ca3fb5da...`; renderer status reported visible output,
+48kHz PCM and no shader/GL error. Pause produced no new PCM and a stable hash.
+An independently restored test profile with EQ enabled and -12 dB preamp produced
+102,528 PCM frames/178 renderframes/12 hashes, with median RMS attenuated by
+11.996 dB. All sampled hashes differed from the renderer's all-black RGBA hashes.
+This extends the changing-framebuffer proof; the UI provider could not capture
+the separate visualisation panel, so no screenshot or human acoustic acceptance
+is claimed. Receipts: `build/pv4/status-playing.json`, `status-paused.json`,
+`status-eq-playing.json` and `comparison.json`.
+
+The independent Android route built a new modified SO, SHA-256
+`be264470b6262078a7a60ba33bb9601029d1dd821e1aec7d16165d6c410f7172`,
+and a disposable-key signed APK,
+`439d37feef3347e31aeac6772e9c091b9cd8d70bc2bc91fbdbeb0b5fedb8a94f`.
+All 99 other non-signature payload entries, original APK, archives, patch,
+canonical sources and baseline libraries remained unchanged. ELF/ZIP 16KiB checks,
+required exports, revision string and APK signature passed; the revision/default
+was not queried at runtime. Evidence: `build/pm4/proof-summary.json` and
+`independent-verification.json`. No phone was attached; install/render/PCM remain
+unrun. A fresh extracted companion also prepared all 669 source files successfully.
+
+Installer replacement, physical acoustic acceptance, Android install/rendering,
+the exact older PowerVR permission chain and public-release qualification remain
+open. See the
 [validation ledger](release-validation.md) for the exact artifacts and boundaries.
 
 LGPL3 section 4 permits either a suitable shared-library mechanism or provision of
@@ -123,15 +167,26 @@ application source helps but does not prove that its toolchain, dependency and
 installation route is complete. [LGPL3](https://www.gnu.org/licenses/lgpl-3.0.en.html),
 [GPLv3](https://www.gnu.org/licenses/gpl-3.0.html).
 
-## FFmpeg and MPL source
+## Selected FFmpeg and MPL source
 
-The Windows FFmpeg executable's exact complete corresponding-source route remains
-a release blocker. Include the actual FFmpeg revision, external library revisions,
+New Windows builds select the separately built LGPL audio CLI and complete
+runtime/source/build ZIP documented in [FFmpeg source build](ffmpeg-source-build.md).
+Its exact source ZIP was rebuilt from an empty extraction without network; the
+executable matched its pin and all 24 real HTTP/HTTPS/ICY/HLS transport/PCM tests
+passed. The archive includes FFmpeg, MinGW-w64 runtime, compiler-rt, toolchain build
+scripts, notices and configuration. No external codec/TLS libraries or FFmpeg
+patches are used. The offline inventory validates this pair and packaging includes
+the source ZIP. This is a bounded source/build qualification, not legal certification.
+
+### Historical Gyan packages
+
+The historical Gyan executable's exact complete corresponding-source route remains
+a blocker for those frozen packages. Include the actual FFmpeg revision, external library revisions,
 their source and required notices, patches and reproducible build instructions, or
 verify an equivalent source-hosting route permitted by GPLv3. A source link for
 FFmpeg alone does not resolve the statically linked dependencies.
 
-The actual pinned Windows binary is **Gyan 7.1.1 essentials, static GPLv3**, SHA256
+The historical RC+3 Windows binary is **Gyan 7.1.1 essentials, static GPLv3**, SHA256
 `b90225987bdd042cca09a1efb5e34e9848f2d1dbf5fbcd388753a44145522997`.
 It reports GCC 14.2.0 (Rev1, MSYS2), `--enable-gpl --enable-version3
 --enable-static`, and no `--enable-shared`. This distribution contains the
@@ -156,9 +211,9 @@ fontconfig, iconv, GnuTLS, libxml2, GMP, bzip2, xz/liblzma, zlib and OpenJPEG.
 The inspected vendor mirror tag contains only its support README. Complete exact
 external source archives, vendor patches, dependency/transitive build pins and
 the toolchain recipe remain uncollected. A configure banner alone does not close
-that gap. Obtain those materials for the exact existing build, or separately
-authorize and qualify a source-pinned replacement; this collection changes no
-binary or locked dependency. [Vendor mirror](https://github.com/GyanD/codexffmpeg/tree/7.1.1),
+that gap. The separately qualified source-built candidate above replaces it for
+new builds; it does not supply source for those older bytes.
+[Vendor mirror](https://github.com/GyanD/codexffmpeg/tree/7.1.1),
 [vendor build description](https://www.gyan.dev/ffmpeg/builds/).
 
 For MPL Symphonia crates, `tools/release_inventory.py` collects checksum-verified
@@ -166,7 +221,8 @@ cached `.crate` source archives when available. Include these archives, the MPL
 source-availability notice and exact versions/checksums with the release source
 materials. Missing archives are recorded explicitly; the generator downloads none.
 
-The generated `source/materials/` directory has a flat evidence-oriented layout.
-It is not advertised as directly executable. The maintainer must assemble and test
-the final standalone source/relinking bundle and preserve access while required.
+The generated inventory has an evidence-oriented layout. Assemble the companion
+with `tools/package_release.py --source-only --audit <audit> --source-output <new>`.
+The root projectM recipes and the separately extracted nested FFmpeg ZIP have their
+own documented build entrypoints. Preserve exact source access while required.
 See [release licences](release-licenses.md).

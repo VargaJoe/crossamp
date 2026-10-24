@@ -58,7 +58,7 @@ flutter test
 cargo fmt --manifest-path native/Cargo.toml --all --check
 cargo test --manifest-path native/Cargo.toml --workspace --locked
 .\tests\run-release-smoke.ps1 -Runs 3
-.\tests\run-community-visualization-smoke.ps1 -TimeoutSeconds 600
+.\tests\run-community-visualization-smoke.ps1 -FixtureEncoder C:/path/to/full/ffmpeg.exe -TimeoutSeconds 600
 .\tests\run-original-skin-pair-smoke.ps1
 ```
 

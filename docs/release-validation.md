@@ -90,6 +90,41 @@ Debug/unit testing must remain possible without production keys.
 
 ## Recorded local results
 
+### Dependency source closure, 2026-10-24
+
+These new artifacts are separate from the frozen RC+3 application packages below.
+No full app release was rebuilt, published or requalified by this slice.
+
+| Check | Observed result | Ignored evidence |
+|---|---|---|
+| Selected FFmpeg source build | Exact upstream 7.1.1 + MinGW runtime/compiler-rt source and notices, no external codec/TLS libraries or FFmpeg patch; binary `be645874...` | `build/fc4/`, `tools/ffmpeg/qualified-build.json` |
+| Final FFmpeg source ZIP | `cc2b88b3...` extracted fresh, offline build in empty output; executable byte-identical to the selected pin | `build/fz4/`; `tools/verify_ffmpeg_source.py` |
+| Candidate actual network/PCM | 12 HTTP +12 HTTPS Rust tests passed: finite formats, ICY/HLS, TLS/redirect rejection, seek, errors/cancel, EQ/balance and queues/transitions | `build/ff4/remote-acceptance/` |
+| Source recipe safety | All 7 guards passed on the host, including descendant-junction rejection and unchanged target sentinel; 7 Android proof guards passed | `tests/test_ffmpeg_source.py`, `tests/user-projectm-replacement/test_android_proof.py` |
+| Ordinary modified projectM DLL | Same exact DLL loaded in fresh portable copy; 677 other files unchanged. Playing 6s: +179 frames/+103,104 PCM/11 hashes, all nonblack; paused +0 PCM. Persisted -12dB EQ profile measured -11.996dB and +178 frames/+102,528 PCM/12 hashes | `build/pv4/comparison.json`, status receipts |
+| Android modified-library preparation/build | Fresh 669-file archive-derived source, modified default/revision; SO `be264470...`; ARM64/API29/GLES/16KiB ELF, required exports and revision string passed | `build/pm4/proof-summary.json`, `independent-verification.json` |
+| Android replacement/signing | Test-signed APK `439d37fe...`, signature and 16KiB ZIP checks passed; all 99 other payload entries and input/canonical data unchanged; no production key or device access | Same Android receipts |
+| SOIL2/ETC1 notices/source | 21 exact source files, 9 preserved notices, 5 primary-source byte comparisons and 2 exact projectM licence copies verified | `PROJECTM_VENDORED_PROVENANCE.json`; verifier recipe |
+| Source-only companion | Assembled independently of app/website outputs; exact file-hash membership, 10 MPL archives, nested selected FFmpeg source and no executable/signing-key entries verified; fresh extraction prepared all 669 Android source files | `build/sp4/`, `build/sx4/` (precommit trial) |
+| Windows packaging configure | Fresh Visual Studio x64 CMake configure passed with the selected source-built backend and source/notice install rules | `build/wc4/` |
+
+The UI provider exposed normal main-app Play/Pause and menus, but could not
+capture the separate visualization panel. GPU framebuffer readback and native
+visibility status establish the changing/nonblack rendering slice; no panel
+screenshot or human acoustic acceptance is claimed. Android install/render/PCM
+is unrun because no device was attached. The exact older PowerVR decoder
+permission chain and owner CRT entitlement remain open; see
+[vendored provenance](projectm-vendored-sources.md) and
+[CRT evidence](windows-crt-redistribution.md).
+
+The inventory deliberately reports stale raw application assets and the historical
+Gyan FFmpeg in the untouched old Windows build. Those warnings do not describe the
+selected new decoder's source ZIP. Packaging rejects mixing that old executable
+with the new source. The old five frozen packages retain their original hashes;
+`release_ready: false` and publication blocking remain in effect.
+
+### Frozen RC+3 history
+
 Application and packaging commit: `43076a9edbb772e5c55e54a592b4643ad156bea7`.
 Frozen source/notices digest: `358ffa7525faab5e647244e2e4f262ce31dda20afcd7ef0ef81161893995a920`.
 Later documentation commits do not change these built application inputs.
