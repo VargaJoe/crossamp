@@ -95,6 +95,7 @@ def source_companion(artifacts, audit, ver, staged_sbom_path=None):
     selected = ['tests/setup_android_visualization_backend.py', 'tests/setup-android-visualization-backend.ps1',
                 'tools/replace_android_projectm.py', 'docs/release-source-relinking.md', 'docs/release-licenses.md',
                 'docs/projectm-vendored-sources.md', 'docs/ffmpeg-source-build.md',
+                'docs/windows-crt-redistribution.md', 'docs/release-validation.md', 'docs/privacy.md', 'licenses/README.md',
                 'android/app/src/main/cpp/android_visualization.cpp', 'android/app/src/main/cpp/CMakeLists.txt',
                 'android/app/src/main/cpp/community_pcm.h',
                 'windows/runner/visualization_renderer.cpp', 'windows/runner/visualization_ipc.h',
@@ -118,7 +119,9 @@ def source_companion(artifacts, audit, ver, staged_sbom_path=None):
         'CrossAmp ' + ver + ' source companion — PARTIAL, local preparation only.\n'
         'Contains pinned projectM/GLEW source archives, strict patch, Windows/Android recipes,\n'
         'bridge source, copied notices and checksum-verified Symphonia/MPL .crate archives.\n'
-        'Run the scripts from this extracted directory. See docs/release-source-relinking.md.\n'
+        'Run the projectM scripts from this extracted directory. See docs/release-source-relinking.md.\n'
+        'For FFmpeg, extract source/materials/ffmpeg/ffmpeg-source.zip into a separate folder\n'
+        'and follow its own README.txt and tools/build_ffmpeg_source.py entrypoint there.\n'
         + ffmpeg_statement +
         'This is not a complete licence-compliance certificate. Historical Gyan binaries\n'
         'are not covered by the separately source-built candidate. PowerVR provenance,\n'
