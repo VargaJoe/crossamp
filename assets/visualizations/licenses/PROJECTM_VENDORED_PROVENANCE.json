@@ -1,0 +1,114 @@
+{
+  "schema": 1,
+  "scope": "Exact vendored SOIL2/ETC1/PowerVR source evidence; not licence-compliance certification",
+  "projectmCommit": "4967dc003e5206d7df3ff447287f7609c47d2343",
+  "archive": {
+    "file": "libprojectM-4.1.8.tar.gz",
+    "url": "https://github.com/projectM-visualizer/projectm/releases/download/v4.1.8/libprojectM-4.1.8.tar.gz",
+    "sha256": "f72135e8b8e5fd807f908537255b41ac7ba4830309265e830cb756535487239e"
+  },
+  "strictPatchChangesSOIL2": false,
+  "files": {
+    "vendor/SOIL2/CMakeLists.txt": "19e10507e40fd795a96eeaed163ea2c736f02ec67fe2c649203866b4bef42bcc",
+    "vendor/SOIL2/etc1_utils.c": "3a668a0bcb1ec10b7b6b8d131332e54dc717c93de6af4a4216e404ccf2ef8f52",
+    "vendor/SOIL2/etc1_utils.h": "85819550e267234b027f20dae36263e2152924ac73c6506c876040200218b27b",
+    "vendor/SOIL2/image_DXT.c": "0b6aeed6184d6d385197da0f814b74549888d3de1a8887caaff11b7363d2e72f",
+    "vendor/SOIL2/image_DXT.h": "6017536a387578abad20d2c10d1afbbfa6eb0ad83af966ff0c354c3289b158a1",
+    "vendor/SOIL2/image_helper.c": "32a815a9ab732664ec2e01023392da23d49b0b6acd690a752e7a30a1f47cf559",
+    "vendor/SOIL2/image_helper.h": "8e9b2de703648c5dcf28eaa9a5c9fad4a05f12d5a8079d96d02f262749542f6d",
+    "vendor/SOIL2/pkm_helper.h": "63d5b9e2b99870289a580be93e103dbab5037305072958784ce25a1fe0612290",
+    "vendor/SOIL2/pvr_helper.h": "af692dfd7ce27eac515e070b82f79412f062fd13f23bad4c1afd4a552ca51ffe",
+    "vendor/SOIL2/SOIL2.c": "26da238a6e2872d29193cb6285d25cfb503b56041e39ee968d3af579b9ad5276",
+    "vendor/SOIL2/SOIL2.h": "c9b159aa0f368e7437be695a29ae6c6ca781c5882c8ae4b599a995e0dc77a204",
+    "vendor/SOIL2/stb_image.h": "0b91cc0d5e522aabaa5347a3c20b4b6d7b09fcd9b30d0879ab6901517a1943c9",
+    "vendor/SOIL2/stb_image_write.h": "5a857f4eb4b88d349f26401b56aaffd85c867dbfc5160c1472c75234fbc825a9",
+    "vendor/SOIL2/stbi_DDS.h": "e15e1da58813e4ccecb9a8bbd7a24fcaf5b673ed4fc503a39564ebd9ce08fbd0",
+    "vendor/SOIL2/stbi_DDS_c.h": "06c8c6c3eb344bcdeba7c9d78a47e0a464fa3123e30507592d9d130a8051fe71",
+    "vendor/SOIL2/stbi_ext.h": "d0f60f12a9f1514d3e058cc3db84585824fe793f7f5ee957a2fbf1a33d2b8df0",
+    "vendor/SOIL2/stbi_ext_c.h": "9af1f1e1bfeaac1a0901f1026cc5de31f52d3b165c87d64a72f26a24549fc14c",
+    "vendor/SOIL2/stbi_pkm.h": "de31bcc610d1a6f7abb5913a9ed6b7d44d5247819b1f4afbdfb78a975f056f05",
+    "vendor/SOIL2/stbi_pkm_c.h": "0bd5dc495c40ff6c6669573e17fbe7488c85392c3982f48ece6eac8eec128115",
+    "vendor/SOIL2/stbi_pvr.h": "20ced33431bb075b254bbaa033b9c3952f3d9c93c7f3b94a4899bfac80c492e2",
+    "vendor/SOIL2/stbi_pvr_c.h": "aeea702600c5765824de3bff71fee088bbb3f4ce7ed0fb5bee2a6eec98a90df4"
+  },
+  "primaryProjectmByteComparisons": [
+    {
+      "source": "https://raw.githubusercontent.com/projectM-visualizer/projectm/4967dc003e5206d7df3ff447287f7609c47d2343/vendor/SOIL2/etc1_utils.c",
+      "sha256": "3a668a0bcb1ec10b7b6b8d131332e54dc717c93de6af4a4216e404ccf2ef8f52",
+      "matchesReleaseArchive": true
+    },
+    {
+      "source": "https://raw.githubusercontent.com/projectM-visualizer/projectm/4967dc003e5206d7df3ff447287f7609c47d2343/vendor/SOIL2/etc1_utils.h",
+      "sha256": "85819550e267234b027f20dae36263e2152924ac73c6506c876040200218b27b",
+      "matchesReleaseArchive": true
+    },
+    {
+      "source": "https://raw.githubusercontent.com/projectM-visualizer/projectm/4967dc003e5206d7df3ff447287f7609c47d2343/vendor/SOIL2/image_helper.c",
+      "sha256": "32a815a9ab732664ec2e01023392da23d49b0b6acd690a752e7a30a1f47cf559",
+      "matchesReleaseArchive": true
+    },
+    {
+      "source": "https://raw.githubusercontent.com/projectM-visualizer/projectm/4967dc003e5206d7df3ff447287f7609c47d2343/vendor/SOIL2/stbi_pvr_c.h",
+      "sha256": "aeea702600c5765824de3bff71fee088bbb3f4ce7ed0fb5bee2a6eec98a90df4",
+      "matchesReleaseArchive": true
+    },
+    {
+      "source": "https://raw.githubusercontent.com/projectM-visualizer/projectm/4967dc003e5206d7df3ff447287f7609c47d2343/vendor/SOIL2/pvr_helper.h",
+      "sha256": "af692dfd7ce27eac515e070b82f79412f062fd13f23bad4c1afd4a552ca51ffe",
+      "matchesReleaseArchive": true
+    }
+  ],
+  "historicalPowerVR": {
+    "repository": "https://github.com/powervr-graphics/Native_SDK",
+    "tag": "R14.2-v3.4",
+    "commit": "8350f668a443f88c22107c4b81d79675e3d6b536",
+    "materials": [
+      {
+        "url": "https://raw.githubusercontent.com/powervr-graphics/Native_SDK/8350f668a443f88c22107c4b81d79675e3d6b536/LICENSE_POWERVR_SDK.txt",
+        "file": "LICENSE_POWERVR_SDK.txt",
+        "sha256": "d13ca884079437bd4ff3ad76d454e913a501304e11de8ee0d5dc1d010be3dd76",
+        "bytes": 1235
+      },
+      {
+        "url": "https://raw.githubusercontent.com/powervr-graphics/Native_SDK/8350f668a443f88c22107c4b81d79675e3d6b536/Tools/PVRTDecompress.cpp",
+        "file": "PVRTDecompress.cpp",
+        "sha256": "d5ad432ce8540358080db03f035ecd5de16a51cb0dd59100631c8acfc3eb1d7c",
+        "bytes": 33911
+      },
+      {
+        "url": "https://raw.githubusercontent.com/powervr-graphics/Native_SDK/8350f668a443f88c22107c4b81d79675e3d6b536/Tools/PVRTTexture.h",
+        "file": "PVRTTexture.h",
+        "sha256": "9757e1a2b6290ba9b6ef95925f2631887d611cf80a9c832da7cf9bc43e9285eb",
+        "bytes": 26206
+      }
+    ],
+    "historicalLicensePreservedAs": "PowerVR-SDK-R14.2-MIT.txt",
+    "exactVendoredDecompressorMatched": false,
+    "unresolved": "Vendored Unpack5554Colour/InterpolateColours/AMTC_BLOCK_STRUCT implementation is older/different; the reviewed SDK MIT licence does not prove that exact copied code permission chain.",
+    "preservedLicenseSha256": "d13ca884079437bd4ff3ad76d454e913a501304e11de8ee0d5dc1d010be3dd76",
+    "preservedLicenseFormatting": "Complete original text with repository LF line endings; raw downloaded historical file hash is recorded separately in materials."
+  },
+  "preservedNotices": {
+    "SOIL2-NOTICE.txt": "b97fc3e9336d5182ea589eeff1d1fd98f5d00d7e255ceceb649c4a4ce369ae2f",
+    "SOIL2-image-helper-MIT.txt": "bc4a7631be0841eb75284e530e7a01da2a417f35a2c57d8c1962c9e3b0f51871",
+    "Apache-2.0.txt": "cfc7749b96f63bd31c3c42b5c471bf756814053e847c10f3eb003417bc523d30",
+    "PowerVR-MIT.txt": "b1aea79afab593649ede742eccbb7feb74d216d52d120b99c4d349133871ba9f",
+    "PowerVR-SDK-R14.2-MIT.txt": "d13ca884079437bd4ff3ad76d454e913a501304e11de8ee0d5dc1d010be3dd76",
+    "projectM-COPYING.txt": "ffc0dee05d3fd4ecd0defe7fc6684c5d5d64f2125c7329208706128997bbbcf9",
+    "projectM-LGPL-2.1.txt": "0fecfb1582cb164c14e948a4f28447689b3fbf2866d03c09a353c9c5fc93610d",
+    "LGPL-3.0.txt": "e3a994d82e644b03a792a930f574002658412f62407f5fee083f2555c5f23118",
+    "GPL-3.0.txt": "3972dc9744f6499f0f9b2dbf76696f2ae7ad8af9b23dde66d6af86c9dfb36986"
+  },
+  "releaseBlocker": "Exact historical PowerVR decoder permission remains unresolved; a future exclusion/replacement must be qualified separately.",
+  "details": "docs/projectm-vendored-sources.md",
+  "sourceNoticeByteComparisons": {
+    "COPYING": {
+      "notice": "projectM-COPYING.txt",
+      "sha256": "ffc0dee05d3fd4ecd0defe7fc6684c5d5d64f2125c7329208706128997bbbcf9"
+    },
+    "LICENSE.txt": {
+      "notice": "projectM-LGPL-2.1.txt",
+      "sha256": "0fecfb1582cb164c14e948a4f28447689b3fbf2866d03c09a353c9c5fc93610d"
+    }
+  }
+}

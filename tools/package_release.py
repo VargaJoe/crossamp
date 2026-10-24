@@ -87,13 +87,15 @@ def copy_tree(source, destination):
             copy_file(path, destination / path.relative_to(source))
 
 
-def source_companion(artifacts, audit, ver):
+def source_companion(artifacts, audit, ver, staged_sbom_path=None):
     companion = artifacts / 'source-companion'
     projectm = ROOT / 'build/projectm-4.1.8/install/share/source/projectM'
     copy_tree(projectm, companion)
     # Fresh, explicitly selected material; never package the private repository.
     selected = ['tests/setup_android_visualization_backend.py', 'tests/setup-android-visualization-backend.ps1',
                 'tools/replace_android_projectm.py', 'docs/release-source-relinking.md', 'docs/release-licenses.md',
+                'docs/projectm-vendored-sources.md', 'docs/ffmpeg-source-build.md',
+                'docs/windows-crt-redistribution.md', 'docs/release-validation.md', 'docs/privacy.md', 'licenses/README.md',
                 'android/app/src/main/cpp/android_visualization.cpp', 'android/app/src/main/cpp/CMakeLists.txt',
                 'android/app/src/main/cpp/community_pcm.h',
                 'windows/runner/visualization_renderer.cpp', 'windows/runner/visualization_ipc.h',
@@ -108,19 +110,22 @@ def source_companion(artifacts, audit, ver):
     copy_tree(audit / 'notices', companion / 'notices')
     for name in ['source-obligations.json', 'sbom.spdx.json', 'THIRD_PARTY_NOTICES.txt']:
         copy_file(audit / name, companion / name)
-    copy_file(OUT / 'staged-package.spdx.json', companion / 'staged-package.spdx.json')
-    ffmpeg_statement = ('Partial FFmpeg upstream-source/configuration evidence is included.\n'
-                        if (audit / 'source/materials/ffmpeg/MANIFEST.json').is_file() else
-                        'FFmpeg upstream-source/configuration evidence is absent.\n')
+    if staged_sbom_path:
+        copy_file(staged_sbom_path, companion / 'staged-package.spdx.json')
+    ffmpeg_complete = (audit / 'source/materials/ffmpeg/QUALIFIED.json').is_file()
+    ffmpeg_statement = ('The selected CrossAmp FFmpeg source/runtime/build ZIP is included under source/materials/ffmpeg/.\n'
+                        if ffmpeg_complete else 'Exact FFmpeg corresponding source remains incomplete.\n')
     (companion / 'README.txt').write_text(
         'CrossAmp ' + ver + ' source companion — PARTIAL, local preparation only.\n'
         'Contains pinned projectM/GLEW source archives, strict patch, Windows/Android recipes,\n'
         'bridge source, copied notices and checksum-verified Symphonia/MPL .crate archives.\n'
-        'Run the scripts from this extracted directory. See docs/release-source-relinking.md.\n'
+        'Run the projectM scripts from this extracted directory. See docs/release-source-relinking.md.\n'
+        'For FFmpeg, extract source/materials/ffmpeg/ffmpeg-source.zip into a separate folder\n'
+        'and follow its own README.txt and tools/build_ffmpeg_source.py entrypoint there.\n'
         + ffmpeg_statement +
-        'Exact FFmpeg static dependency source/patch/build materials remain incomplete.\n'
-        'This is not a complete\n'
-        'licence-compliance package. Modified-library runtime acceptance is still required.\n', encoding='utf8')
+        'This is not a complete licence-compliance certificate. Historical Gyan binaries\n'
+        'are not covered by the separately source-built candidate. PowerVR provenance,\n'
+        'remaining modified-library runtime acceptance and CRT entitlement remain separate.\n', encoding='utf8')
     write_json(companion / 'SOURCE_HASHES.json', {p.relative_to(companion).as_posix(): sha(p)
                for p in sorted(companion.rglob('*')) if p.is_file()})
     output = artifacts / f'CrossAmp-{ver}-source-companion-partial.zip'
@@ -136,6 +141,18 @@ def nsis_quote(value):
 
 def stage_windows(staging, audit):
     release = ROOT / 'build/windows/x64/runner/Release'
+    pin = json.loads((ROOT / 'tools/ffmpeg/qualified-build.json').read_text())
+    if sha(release / 'ffmpeg.exe') != pin['binary_sha256']:
+        raise RuntimeError('Windows Release still contains a historical FFmpeg; rebuild before packaging the new source-built dependency')
+    vendor = ROOT / 'vendor/ffmpeg'
+    built_materials = release / 'data/ffmpeg'
+    expected_materials = [vendor / name for name in ['LICENSE.txt', 'README.txt', 'BUILD.json',
+                          'QUALIFIED.json', 'ffmpeg-source.zip']]
+    expected_materials += sorted(p for p in (vendor / 'notices').rglob('*') if p.is_file())
+    for origin in expected_materials:
+        packaged = built_materials / origin.relative_to(vendor)
+        if not packaged.is_file() or sha(packaged) != sha(origin):
+            raise RuntimeError('Built FFmpeg source/notice material differs from the selected dependency: ' + origin.name)
     required = ['cross_amp.exe', 'flutter_windows.dll', 'rust_lib_cross_amp.dll',
                 'crossamp_visualizer.exe', 'projectM-4.dll', 'glew32.dll', 'ffmpeg.exe', 'data/app.so']
     for name in required:
@@ -239,7 +256,26 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--publishable', action='store_true')
     parser.add_argument('--record-build', action='store_true')
+    parser.add_argument('--source-only', action='store_true', help='Assemble a source companion without changing app/website artifacts')
+    parser.add_argument('--audit', type=Path)
+    parser.add_argument('--source-output', type=Path)
     args = parser.parse_args()
+    if args.source_only:
+        if args.publishable or args.record_build or not args.audit or not args.source_output:
+            parser.error('--source-only requires --audit and --source-output and cannot publish/record an app build')
+        output = args.source_output.absolute()
+        if any(p.is_symlink() or p.is_junction() for p in [output, *output.parents]):
+            raise RuntimeError('Source output may not traverse links/junctions')
+        output.mkdir(parents=True, exist_ok=False)
+        source = source_companion(output, args.audit, version())
+        write_json(output / 'source-package.json', {'qualification': 'partial-source-companion',
+                   'publication': 'blocked', 'sourceCommit': run(['git', 'rev-parse', 'HEAD']),
+                   'workingTreeDirty': bool(run(['git', 'status', '--porcelain'])),
+                   'file': source.name, 'bytes': source.stat().st_size, 'sha256': sha(source)})
+        print('Source companion assembled; no application build, frozen artifact or website output changed.')
+        return
+    if args.audit or args.source_output:
+        parser.error('--audit and --source-output are for --source-only')
     OUT.mkdir(parents=True, exist_ok=True)
     ver = version()
     receipt_file = OUT / 'build-receipt.json'
@@ -282,7 +318,7 @@ def main():
     installer = make_installer(staging, artifacts, ver)
     apk = artifacts / f'CrossAmp-{ver}-android-arm64.apk'
     copy_file(artifact_inputs[1], apk)
-    source = source_companion(artifacts, audit, ver)
+    source = source_companion(artifacts, audit, ver, OUT / 'staged-package.spdx.json')
     notices = artifacts / f'CrossAmp-{ver}-third-party-notices.zip'
     notice_tree = artifacts / 'notice-companion'
     copy_tree(audit / 'notices', notice_tree / 'notices')
@@ -300,10 +336,12 @@ def main():
                 'packagingCommit': run(['git', 'rev-parse', 'HEAD']),
                 'sourceDigest': receipt['sourceDigest'], 'windowsRuntimeHashes': hashes,
                 'stagingPath': staging.relative_to(ROOT).as_posix(),
-                'artifacts': entries, 'blockers': ['final-device-acceptance', 'FFmpeg-corresponding-source',
+                'artifacts': entries, 'blockers': ['final-device-acceptance', 'projectm-vendored-permission',
                 'modified-library-runtime-proof', 'name-rights', 'support-hosting', 'private-key-backup',
                 'clean-machine-install', 'Windows-signing-reputation', 'long-reliability-gate',
                 'Microsoft-CRT-redistribution-review']}
+    if not (audit / 'source/materials/ffmpeg/QUALIFIED.json').is_file():
+        manifest['blockers'].append('FFmpeg-corresponding-source')
     write_json(OUT / 'release-manifest.json', manifest)
     website_entries, supplements = [], []
     for entry in entries:

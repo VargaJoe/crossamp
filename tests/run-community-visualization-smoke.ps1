@@ -2,6 +2,7 @@ param(
     [string]$Flutter,
     [string]$Python,
     [string]$OpenSsl,
+    [string]$FixtureEncoder,
     [string]$ExternalPresetManifest,
     [ValidateRange(1, 600)][int]$TimeoutSeconds = 240
 )
@@ -16,7 +17,8 @@ $reportPath = Join-Path $root 'smoke.json'
 $restartReportPath = Join-Path $root 'restart-smoke.json'
 $phasePath = Join-Path $root 'phase.json'
 $telemetryPath = Join-Path $root 'telemetry.json'
-$ffmpeg = Join-Path $repo 'vendor/ffmpeg/ffmpeg.exe'
+if (-not $FixtureEncoder) { throw 'Pass -FixtureEncoder <full FFmpeg with lavfi/libmp3lame/libvorbis>; the bundled decoder is audio-decode-only.' }
+$ffmpeg = (Resolve-Path -LiteralPath $FixtureEncoder).Path
 $fixtureScript = Join-Path $PSScriptRoot 'remote_fixture_server.py'
 $servers = [System.Collections.Generic.List[object]]::new()
 $helpers = @{}
@@ -274,7 +276,7 @@ try {
     $Flutter = Resolve-Tool $Flutter 'flutter'
     $Python = Resolve-Tool $Python 'python.exe'
     $OpenSsl = Resolve-Tool $OpenSsl 'openssl.exe'
-    if (-not (Test-Path -LiteralPath $ffmpeg)) { throw 'Run tests/setup-remote-backend.ps1 before this smoke test' }
+    if (-not (Test-Path -LiteralPath (Join-Path $repo 'vendor/ffmpeg/ffmpeg.exe'))) { throw 'Run tests/setup-remote-backend.ps1 before this smoke test' }
     if (-not (Test-Path -LiteralPath (Join-Path $repo 'tool/community_visualization_smoke.dart'))) { throw 'Community visualization harness is not ready' }
     foreach ($port in @(18785, 18786)) {
         if (Test-LoopbackPort $port) { throw "Loopback port $port is already occupied; existing processes will not be stopped" }

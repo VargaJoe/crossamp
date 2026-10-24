@@ -51,7 +51,12 @@ packages from a clean directory and rerun the audit after the final build.
 
 ## Material obligations
 
-The pinned Windows Gyan FFmpeg 7.1.1 essentials executable is GPLv3 and statically
+New Windows builds use a separately source-built LGPL-2.1-or-later audio CLI.
+Its exact source, runtime sources, build recipe and notices are verified together;
+see [FFmpeg source build](ffmpeg-source-build.md). Full application/publication
+qualification remains separate. Historical RC packages retain a different binary:
+
+The historical Windows Gyan FFmpeg 7.1.1 essentials executable is GPLv3 and statically
 incorporates external libraries. Its GPL text and upstream FFmpeg commit link do
 not prove that the exact complete corresponding source, dependency sources and
 build scripts are available. Preserve a release blocker until this route is
@@ -88,10 +93,11 @@ hashes and declaration. Renderer licensing does not grant redistribution rights
 for separately obtained community presets, textures or Winamp skins. User imports
 are not a release asset pack.
 
-Preserved SOIL2, image-helper, ETC1 and PowerVR notices do not close the remaining
-vendored-source provenance review. The staged Windows package also includes the
+The exact SOIL2/image-helper/ETC1 source and notices are now verified together in
+the [vendored-source record](projectm-vendored-sources.md). The older copied PowerVR
+decoder's permission chain remains unresolved. The staged Windows package includes the
 Microsoft Visual C++ x64 release CRT; its redistribution terms and the
-distributor's entitlement remain a separate review gate. See the exact staged
+distributor's entitlement remain a separate [review gate](windows-crt-redistribution.md). See the exact staged
 evidence and open boundaries in the [validation ledger](release-validation.md).
 
 Original branding and approved website artwork have separate provenance records

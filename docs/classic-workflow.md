@@ -190,7 +190,7 @@ cargo test --locked --manifest-path native/Cargo.toml --workspace
 cargo clippy --locked --manifest-path native/Cargo.toml --workspace --all-targets
 .\tests\run-remote-tests.ps1 -Port 18835
 # In another terminal for the AOT/device smoke:
-python tests/remote_fixture_server.py --ffmpeg vendor/ffmpeg/ffmpeg.exe --port 18785
+python tests/remote_fixture_server.py --ffmpeg C:/path/to/full/ffmpeg.exe --port 18785
 .\tests\run-remote-release-smoke.ps1 -FixtureUrl http://127.0.0.1:18785
 ```
 

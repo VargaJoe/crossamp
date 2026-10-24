@@ -1,6 +1,8 @@
 """Reproducible loopback HTTP/ICY/HLS audio fixtures. No third-party Python packages.
 
-python tests/remote_fixture_server.py --ffmpeg vendor/ffmpeg/ffmpeg.exe
+python tests/remote_fixture_server.py --ffmpeg C:/path/to/full/ffmpeg.exe
+The supplied executable encodes test fixtures; it is separate from CrossAmp's
+audio-only runtime decoder and needs lavfi/libmp3lame/libvorbis.
 """
 import argparse
 import json

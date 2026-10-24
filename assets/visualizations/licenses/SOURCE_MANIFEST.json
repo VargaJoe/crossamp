@@ -133,5 +133,17 @@
     "attribution": "Copyright (c) 2026 VargaJoe",
     "modified": false,
     "sha256": "d5b48a9750025656a1c69e934a173cf1adf159ec5582503f574378c5810ea0f3"
+  },
+  {
+    "file": "licenses/PowerVR-SDK-R14.2-MIT.txt",
+    "source": "https://raw.githubusercontent.com/powervr-graphics/Native_SDK/8350f668a443f88c22107c4b81d79675e3d6b536/LICENSE_POWERVR_SDK.txt",
+    "sha256": "d13ca884079437bd4ff3ad76d454e913a501304e11de8ee0d5dc1d010be3dd76",
+    "formatting": "Complete original historical SDK licence; LF line endings"
+  },
+  {
+    "file": "licenses/PROJECTM_VENDORED_PROVENANCE.json",
+    "source": "CrossAmp provenance record for pinned projectM 4.1.8 release archive and linked primary upstream files",
+    "sha256": "03b3341073792e2ecd0f1c2a1a64e6e6a7a34eb8d305d45ca14e7a6f53a19e03",
+    "qualification": "Historical PowerVR decoder permission remains unresolved"
   }
 ]

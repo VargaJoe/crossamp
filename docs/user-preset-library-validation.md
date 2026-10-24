@@ -22,7 +22,7 @@ OpenSSL on PATH. If a tool is outside PATH, pass its executable path with
 .\tests\setup-user-preset-examples.ps1
 flutter analyze
 flutter test
-.\tests\run-community-visualization-smoke.ps1 -TimeoutSeconds 360
+.\tests\run-community-visualization-smoke.ps1 -FixtureEncoder C:/path/to/full/ffmpeg.exe -TimeoutSeconds 360
 ```
 
 The example setup fetches six unchanged `.milk` files and one JPEG from pinned
@@ -200,7 +200,7 @@ flutter analyze
 flutter test
 cargo test --manifest-path native/Cargo.toml --workspace
 cargo test --manifest-path native/Cargo.toml -p rust_lib_cross_amp gapless::tests::community_lane_rejects_real_stream_underruns_but_keeps_decoded_silence -- --exact --ignored --test-threads=1
-.\tests\run-community-visualization-smoke.ps1 -TimeoutSeconds 600
+.\tests\run-community-visualization-smoke.ps1 -FixtureEncoder C:/path/to/full/ffmpeg.exe -TimeoutSeconds 600
 ```
 
 The smoke accepts an optional ignored local comparison manifest through
