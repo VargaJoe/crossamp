@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Approved CrossAmp mark; skin assets are independent of the startup identity. -->
+<layer-list xmlns:android="http://schemas.android.com/apk/res/android">
+    <item android:drawable="@color/crossamp_background" />
+    <item android:gravity="center" android:width="96dp" android:height="96dp" android:drawable="@drawable/crossamp_mark" />
+</layer-list>

@@ -1,0 +1,26 @@
+[package]
+name = "rust_lib_cross_amp"
+version.workspace = true
+edition.workspace = true
+authors.workspace = true
+license.workspace = true
+
+[lib]
+crate-type = ["staticlib", "cdylib", "lib"]
+
+[dependencies]
+flutter_rust_bridge = "=2.12.0"
+skin_engine = { path = "../skin_engine" }
+anyhow = "1"
+url = "2.5"
+reqwest = { version = "0.12", default-features = false, features = ["blocking", "rustls-tls-native-roots"] }
+tokio = { version = "1", features = ["rt", "net", "time", "io-util", "sync"] }
+base64 = "0.22"
+getrandom = "0.2"
+rodio = { version = "0.22.2", default-features = false, features = ["playback", "mp3", "flac", "wav", "vorbis"] }
+rustfft = "6.4"
+symphonia = { version = "0.5.5", default-features = false, features = ["mp3", "flac", "wav", "ogg", "vorbis"] }
+
+[target.'cfg(target_os = "android")'.dependencies]
+ndk-context = "0.1"
+jni = "0.21"

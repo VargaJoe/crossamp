@@ -1,7 +1,7 @@
 # Story 09 – Offline Voice Commands
 
 **Phase:** 3 – AI & Mobile Port  
-**Status:** Not started  
+**Status:** Not started
 **Priority:** Medium  
 **Depends on:** Story 05
 
@@ -11,6 +11,16 @@
 > As a user, I want to give voice commands to the player without an internet connection so that I can control playback hands-free and privately.
 
 ---
+
+## Verified state — 2026-09-19
+
+**Implemented:** Only the AI workspace crate scaffold exists.
+
+**Remaining / scope:** No microphone capture, recognition model, intent parser or voice-command UI is implemented.
+
+**Evidence:** `native/ai_engine/src/lib.rs` is a stub. See [roadmap](../implementation-tasks.md), [recovery validation](../classic-player-recovery.md) and [spectrum validation](../spectrum-analyzer.md).
+
+Acceptance criteria below retain the original target; a working Windows core does not imply every criterion/platform is complete. Technical notes are the original proposal where the current implementation above differs.
 
 ## Acceptance Criteria
 1. A **microphone button** in the skin UI activates voice capture.
@@ -63,15 +73,17 @@ ai_engine/
 ---
 
 ## Tasks
-- [ ] Obtain / convert Whisper small model to ONNX format
-- [ ] Rust: add `ort` and `cpal` crates, implement Whisper inference in `whisper.rs`
-- [ ] Rust: implement energy-threshold VAD
-- [ ] Rust: implement intent parser in `command.rs`
-- [ ] Rust: expose `start_listening()`, `stop_listening()`, `get_last_command()` via bridge
-- [ ] Flutter: implement `AiService` and mic button widget
-- [ ] Flutter: microphone permission handling
-- [ ] Flutter: command toast notifications
-- [ ] Performance test: measure end-to-end latency
+
+- [ ] 9.1: Obtain / convert Whisper small ONNX model
+- [ ] 9.2: Rust: `ort` + `cpal` + Whisper inference
+- [ ] 9.3: Rust: energy-threshold VAD
+- [ ] 9.4: Rust: intent parser (command.rs)
+- [ ] 9.5: Rust: bridge API (start/stop/get_last_command)
+- [ ] 9.6: Flutter: `AiService` + mic button widget
+- [ ] 9.7: Flutter: microphone permission handling
+- [ ] 9.8: Flutter: command toast notifications
+- [ ] 9.9: Latency performance test
+- [ ] 9.10: End-to-end voice command evaluation
 
 ---
 

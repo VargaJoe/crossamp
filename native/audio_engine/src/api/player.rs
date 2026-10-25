@@ -1,0 +1,121 @@
+//! Asynchronous Flutter bridge entry points. All device ownership stays on one Rust thread.
+use anyhow::Result;
+
+use crate::player as engine;
+
+#[derive(Clone, Debug, PartialEq)]
+pub struct PlayerSnapshot {
+    pub path: String,
+    pub title: String,
+    /// Zero when the decoder cannot determine a duration.
+    pub duration_ms: u64,
+    pub position_ms: u64,
+    /// Linear gain from 0 (mute) to 1 (full volume).
+    pub volume: f64,
+    /// Stereo attenuation: -1 is left, 0 preserves both channels, 1 is right.
+    pub balance: f64,
+    /// Original input format, before resampling/downmixing; unknown is None.
+    pub sample_rate: Option<u32>,
+    pub channels: Option<u32>,
+    /// Input stream bitrate, or the local file's average encoded bitrate.
+    pub bitrate_kbps: Option<u32>,
+    /// stopped, playing, paused, or ended.
+    pub status: String,
+    pub error: Option<String>,
+    pub transition_mode: String,
+    pub transition_phase: String,
+    pub transition_progress: f64,
+    pub transition_outgoing_path: String,
+    pub transition_incoming_path: String,
+    pub transition_notice: Option<String>,
+}
+
+/// Read display metadata without loading a source into the audio queue. The
+/// bridge runs this synchronous probe on its worker pool, so large imports do
+/// not block Flutter's UI isolate or create another audio-device owner.
+pub fn track_probe(paths: Vec<String>) -> Vec<crate::metadata::TrackMetadata> {
+    crate::metadata::probe_tracks(paths)
+}
+
+/// Prepare a local file at position zero; call player_play to start playback.
+pub fn player_load(path: String) -> Result<PlayerSnapshot> {
+    engine::request(engine::Command::Load(path))
+}
+
+pub fn player_play() -> Result<PlayerSnapshot> {
+    engine::request(engine::Command::Play)
+}
+
+pub fn player_pause() -> Result<PlayerSnapshot> {
+    engine::request(engine::Command::Pause)
+}
+
+/// Stop playback and reset the loaded track to position zero.
+pub fn player_stop() -> Result<PlayerSnapshot> {
+    engine::request(engine::Command::Stop)
+}
+
+pub fn player_seek(position_ms: u64) -> Result<PlayerSnapshot> {
+    engine::request(engine::Command::Seek(position_ms))
+}
+
+pub fn player_set_volume(volume: f64) -> Result<PlayerSnapshot> {
+    engine::request(engine::Command::Volume(volume))
+}
+
+pub fn player_set_balance(balance: f64) -> Result<PlayerSnapshot> {
+    engine::request(engine::Command::Balance(balance))
+}
+
+pub fn player_snapshot() -> Result<PlayerSnapshot> {
+    engine::request(engine::Command::Snapshot)
+}
+
+/// Publish the editable queue. Native playback owns automatic progression.
+pub fn player_set_queue(paths: Vec<String>, shuffle: bool, repeat: bool) -> Result<PlayerSnapshot> {
+    engine::request(engine::Command::Queue(crate::gapless::Queue {
+        paths,
+        shuffle,
+        repeat,
+    }))
+}
+
+pub fn player_next() -> Result<PlayerSnapshot> {
+    engine::request(engine::Command::Next)
+}
+
+pub fn player_previous() -> Result<PlayerSnapshot> {
+    engine::request(engine::Command::Previous)
+}
+
+/// Configure the ten classic frequency bands (60, 170, 310, 600, 1000,
+/// 3000, 6000, 12000, 14000, 16000 Hz). Gains must be within -12..12 dB.
+pub fn player_set_equalizer(
+    enabled: bool,
+    preamp_db: f64,
+    bands_db: Vec<f64>,
+) -> Result<PlayerSnapshot> {
+    engine::request(engine::Command::Equalizer {
+        enabled,
+        preamp_db,
+        bands_db,
+    })
+}
+
+/// Twenty logarithmic 20 Hz–20 kHz post-EQ, pre-volume magnitudes (0..1).
+/// Paused, stopped, ended, missing or stale PCM frames return zeroes.
+pub fn visualizer_get_bands() -> Vec<f32> {
+    let (reply, result) = std::sync::mpsc::channel();
+    if engine::request(engine::Command::Visualizer(reply)).is_err() {
+        return vec![0.; 20];
+    }
+    result.recv().unwrap_or_else(|_| vec![0.; 20])
+}
+
+/// Configure Original, Crossfade, or beat-synchronised Crossfade. Changes apply
+/// to the next transition which has not started being heard.
+pub fn player_set_transition(mode: String, duration_ms: u32) -> Result<PlayerSnapshot> {
+    engine::request(engine::Command::Transition(
+        crate::gapless::TransitionConfig::validated(mode, duration_ms)?,
+    ))
+}

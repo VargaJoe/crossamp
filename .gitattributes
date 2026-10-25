@@ -1,0 +1,7 @@
+# Preserve exact upstream evidence bytes, including original trailing blank lines.
+licenses/evidence/** whitespace=-blank-at-eof
+assets/visualizations/licenses/PROJECTM_VENDORED_PROVENANCE.json -text
+licenses/Microsoft-Visual-Cpp-Runtime-2015-2022.txt -text whitespace=-blank-at-eol
+tools/ffmpeg/build-source.sh text eol=lf
+tests/patches/projectm-4.1.8-no-pvr.json -text
+assets/visualizations/licenses/SOIL2-NOTICE.txt -text whitespace=-blank-at-eol,-space-before-tab

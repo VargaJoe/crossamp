@@ -1,0 +1,17 @@
+[package]
+name = "skin_engine"
+version.workspace = true
+edition.workspace = true
+authors.workspace = true
+license.workspace = true
+
+[lib]
+crate-type = ["lib"]
+
+[dependencies]
+zip = { version = "2", default-features = false, features = ["deflate"] }
+image = { version = "0.25", default-features = false, features = ["bmp"] }
+log = "0.4"
+
+[dev-dependencies]
+tempfile = "3"

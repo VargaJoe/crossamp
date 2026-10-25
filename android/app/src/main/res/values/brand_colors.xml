@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+  <color name="crossamp_background">#10151A</color>
+  <color name="crossamp_signal">#A7EF74</color>
+</resources>

@@ -1,0 +1,1349 @@
+import 'dart:async';
+import 'dart:convert';
+import 'dart:io';
+import 'dart:math';
+import 'package:flutter/foundation.dart';
+import 'package:path/path.dart' as p;
+import '../src/rust/api/player.dart' as native;
+import 'window_layout.dart';
+
+enum TransitionMode {
+  original('original', 'Original',
+      'Preserves the original audio, including silence between tracks.'),
+  crossfade('crossfade', 'Crossfade',
+      'Skips edge silence and overlaps consecutive tracks.'),
+  beatSync('beatSync', 'Beat-synced crossfade',
+      'Aligns the overlap to detected beats when reliable; otherwise uses crossfade.');
+
+  const TransitionMode(this.wire, this.label, this.description);
+  final String wire, label, description;
+
+  static TransitionMode parse(Object? value) =>
+      values.firstWhere((mode) => mode.wire == value, orElse: () => crossfade);
+}
+
+// Zero selects native automatic timing; fixed durations and the default stay stable.
+const transitionDurationsMs = [0, 1000, 2000, 3000, 5000, 8000, 10000];
+const autoTransitionDescription =
+    'Auto responds to a sustained quiet ending; quiet passages within a track are preserved.';
+
+int restoreTransitionDuration(Object? value) =>
+    value is num && transitionDurationsMs.contains(value)
+        ? value.toInt()
+        : 5000;
+
+double restoreBalance(Object? value) =>
+    value is num && value.toDouble().isFinite
+        ? value.toDouble().clamp(-1.0, 1.0)
+        : 0;
+
+class Playback {
+  const Playback(
+      {this.path = '',
+      this.title = '',
+      this.status = 'stopped',
+      this.positionMs = 0,
+      this.durationMs = 0,
+      this.volume = 0.7,
+      this.balance = 0,
+      this.sampleRate,
+      this.channels,
+      this.bitrateKbps,
+      this.transitionMode = 'original',
+      this.transitionPhase = 'idle',
+      this.transitionProgress = 0,
+      this.transitionOutgoingPath = '',
+      this.transitionIncomingPath = '',
+      this.transitionNotice,
+      this.error});
+  final String path, title, status;
+  final String? error;
+  final int positionMs, durationMs;
+  final double volume;
+  final double balance;
+  final int? sampleRate, channels, bitrateKbps;
+  final String transitionMode, transitionPhase;
+  final double transitionProgress;
+  final String transitionOutgoingPath, transitionIncomingPath;
+  final String? transitionNotice;
+  Playback copyWith({String? title, int? durationMs, double? balance}) =>
+      Playback(
+          path: path,
+          title: title ?? this.title,
+          status: status,
+          positionMs: positionMs,
+          durationMs: durationMs ?? this.durationMs,
+          volume: volume,
+          balance: balance ?? this.balance,
+          sampleRate: sampleRate,
+          channels: channels,
+          bitrateKbps: bitrateKbps,
+          transitionMode: transitionMode,
+          transitionPhase: transitionPhase,
+          transitionProgress: transitionProgress,
+          transitionOutgoingPath: transitionOutgoingPath,
+          transitionIncomingPath: transitionIncomingPath,
+          transitionNotice: transitionNotice,
+          error: error);
+  Map<String, dynamic> toJson() => {
+        'path': path,
+        'title': title,
+        'status': status,
+        'positionMs': positionMs,
+        'durationMs': durationMs,
+        'volume': volume,
+        'balance': balance,
+        'sampleRate': sampleRate,
+        'channels': channels,
+        'bitrateKbps': bitrateKbps,
+        'error': error,
+        'transitionMode': transitionMode,
+        'transitionPhase': transitionPhase,
+        'transitionProgress': transitionProgress,
+        'transitionOutgoingPath': transitionOutgoingPath,
+        'transitionIncomingPath': transitionIncomingPath,
+        'transitionNotice': transitionNotice,
+      };
+  factory Playback.fromJson(Map<String, dynamic> data) => Playback(
+      path: data['path'] as String? ?? '',
+      title: data['title'] as String? ?? '',
+      status: data['status'] as String? ?? 'stopped',
+      positionMs: (data['positionMs'] as num?)?.toInt() ?? 0,
+      durationMs: (data['durationMs'] as num?)?.toInt() ?? 0,
+      volume: (data['volume'] as num?)?.toDouble() ?? 0.7,
+      balance: (data['balance'] as num?)?.toDouble() ?? 0,
+      sampleRate: (data['sampleRate'] as num?)?.toInt(),
+      channels: (data['channels'] as num?)?.toInt(),
+      bitrateKbps: (data['bitrateKbps'] as num?)?.toInt(),
+      error: data['error'] as String?,
+      transitionMode: data['transitionMode'] as String? ?? 'original',
+      transitionPhase: data['transitionPhase'] as String? ?? 'idle',
+      transitionProgress: (data['transitionProgress'] as num?)?.toDouble() ?? 0,
+      transitionOutgoingPath: data['transitionOutgoingPath'] as String? ?? '',
+      transitionIncomingPath: data['transitionIncomingPath'] as String? ?? '',
+      transitionNotice: data['transitionNotice'] as String?);
+}
+
+abstract class AudioBackend {
+  Future<Playback> load(String path);
+  Future<Playback> play();
+  Future<Playback> pause();
+  Future<Playback> stop();
+  Future<Playback> seek(int ms);
+  Future<Playback> volume(double value);
+  Future<Playback> snapshot();
+  Future<Playback> queue(List<String> paths, bool shuffle, bool repeat);
+  Future<Playback> next();
+  Future<Playback> previous();
+  Future<Playback> equalizer(bool enabled, double preamp, List<double> bands);
+  Future<Playback> transition(TransitionMode mode, int durationMs);
+  Future<List<TrackMetadataProbe>> probe(List<String> paths);
+}
+
+class TrackMetadataProbe {
+  const TrackMetadataProbe(
+      {required this.path,
+      this.title = '',
+      this.artist = '',
+      this.album = '',
+      this.durationMs = 0,
+      this.error});
+  final String path, title, artist, album;
+  final int durationMs;
+  final String? error;
+}
+
+abstract interface class BalanceAudioBackend {
+  Future<Playback> balance(double value);
+}
+
+/// Platforms can retain shared playlists without offering unsupported playback.
+abstract interface class RemoteSourceAudioBackend {
+  bool get supportsRemoteSources;
+  String? get remoteSourceUnavailableReason;
+}
+
+class NativeAudioBackend implements AudioBackend, BalanceAudioBackend {
+  Playback _convert(native.PlayerSnapshot s) {
+    return Playback(
+        path: s.path,
+        title: s.title,
+        status: s.status,
+        positionMs: s.positionMs.toInt(),
+        durationMs: s.durationMs.toInt(),
+        volume: s.volume,
+        balance: s.balance,
+        sampleRate: s.sampleRate,
+        channels: s.channels,
+        bitrateKbps: s.bitrateKbps,
+        error: s.error,
+        transitionMode: s.transitionMode,
+        transitionPhase: s.transitionPhase,
+        transitionProgress: s.transitionProgress,
+        transitionOutgoingPath: s.transitionOutgoingPath,
+        transitionIncomingPath: s.transitionIncomingPath,
+        transitionNotice: s.transitionNotice);
+  }
+
+  @override
+  Future<Playback> load(String path) async =>
+      _convert(await native.playerLoad(path: path));
+  @override
+  Future<Playback> play() async => _convert(await native.playerPlay());
+  @override
+  Future<Playback> pause() async => _convert(await native.playerPause());
+  @override
+  Future<Playback> stop() async => _convert(await native.playerStop());
+  @override
+  Future<Playback> seek(int ms) async =>
+      _convert(await native.playerSeek(positionMs: BigInt.from(ms)));
+  @override
+  Future<Playback> volume(double value) async =>
+      _convert(await native.playerSetVolume(volume: value));
+  @override
+  Future<Playback> balance(double value) async =>
+      _convert(await native.playerSetBalance(balance: value));
+  @override
+  Future<Playback> snapshot() async => _convert(await native.playerSnapshot());
+  @override
+  Future<Playback> queue(List<String> paths, bool shuffle, bool repeat) async =>
+      _convert(await native.playerSetQueue(
+          paths: paths, shuffle: shuffle, repeat: repeat));
+  @override
+  Future<Playback> next() async => _convert(await native.playerNext());
+  @override
+  Future<Playback> previous() async => _convert(await native.playerPrevious());
+  @override
+  Future<Playback> transition(TransitionMode mode, int durationMs) async =>
+      _convert(await native.playerSetTransition(
+          mode: mode.wire, durationMs: durationMs));
+  @override
+  Future<Playback> equalizer(
+          bool enabled, double preamp, List<double> bands) async =>
+      _convert(await native.playerSetEqualizer(
+          enabled: enabled, preampDb: preamp, bandsDb: bands));
+  @override
+  Future<List<TrackMetadataProbe>> probe(List<String> paths) async =>
+      (await native.trackProbe(paths: paths))
+          .map((item) => TrackMetadataProbe(
+              path: item.path,
+              title: item.title,
+              artist: item.artist,
+              album: item.album,
+              durationMs: item.durationMs.toInt(),
+              error: item.error))
+          .toList(growable: false);
+}
+
+enum SourceKind { localFile, httpMedia, liveStream }
+
+enum SourceAddMode {
+  replaceAndPlay,
+  appendAndPlay,
+  appendKeepState;
+
+  bool get replacesQueue => this == replaceAndPlay;
+  bool get startsPlayback => this != appendKeepState;
+  String get label => switch (this) {
+        replaceAndPlay => 'Sor cseréje és lejátszás',
+        appendAndPlay => 'Hozzáfűzés és lejátszás',
+        appendKeepState => 'Hozzáfűzés, állapot megtartása',
+      };
+
+  static SourceAddMode fromArguments(Map<String, dynamic> args) {
+    if (args.containsKey('addMode')) {
+      for (final mode in values) {
+        if (mode.name == args['addMode']) return mode;
+      }
+      throw const FormatException('Unknown source addition mode.');
+    }
+    return args['autoplay'] == false ? appendKeepState : appendAndPlay;
+  }
+}
+
+/// The native bridge keeps string identities; remote identities carry a type prefix.
+class MediaSource {
+  const MediaSource.localFile(this.locator) : kind = SourceKind.localFile;
+  const MediaSource._(this.kind, this.locator);
+  final SourceKind kind;
+  final String locator;
+  bool get isRemote => kind != SourceKind.localFile;
+  bool get isLive => kind == SourceKind.liveStream;
+  String get wire => switch (kind) {
+        SourceKind.localFile => locator,
+        SourceKind.httpMedia => 'crossamp-http:$locator',
+        SourceKind.liveStream => 'crossamp-live:$locator',
+      };
+
+  factory MediaSource.remote(String input,
+      {SourceKind kind = SourceKind.liveStream}) {
+    if (kind == SourceKind.localFile) {
+      throw const FormatException('Choose HTTP media or a live stream.');
+    }
+    if (input.length > 4096) {
+      throw const FormatException('The URL must be at most 4096 characters.');
+    }
+    if (RegExp(r'[\x00-\x1f\x7f]').hasMatch(input)) {
+      throw const FormatException('The URL contains control characters.');
+    }
+    var value = input.trim();
+    if (value.toLowerCase().startsWith('icy://')) {
+      value = 'http://${value.substring(6)}';
+    }
+    final uri = Uri.tryParse(value);
+    if (uri == null ||
+        !['http', 'https'].contains(uri.scheme.toLowerCase()) ||
+        uri.host.isEmpty ||
+        uri.userInfo.isNotEmpty ||
+        uri.authority.contains('@') ||
+        RegExp(r'^[^:]+://[^/?#]*@').hasMatch(value) ||
+        uri.hasFragment ||
+        RegExp(r'\s|\\|%(?:0[0-9a-f]|1[0-9a-f]|7f)', caseSensitive: false)
+            .hasMatch(value)) {
+      throw const FormatException(
+          'Enter an HTTP(S) URL without credentials, fragments or whitespace.');
+    }
+    try {
+      if (uri.port < 1 || uri.port > 65535) {
+        throw const FormatException('Invalid URL port.');
+      }
+    } on FormatException {
+      throw const FormatException('Invalid URL port.');
+    }
+    return MediaSource._(
+        kind, uri.replace(scheme: uri.scheme.toLowerCase()).toString());
+  }
+
+  factory MediaSource.fromWire(String path) {
+    if (path.startsWith('crossamp-http:')) {
+      return MediaSource.remote(path.substring(14), kind: SourceKind.httpMedia);
+    }
+    if (path.startsWith('crossamp-live:')) {
+      return MediaSource.remote(path.substring(14));
+    }
+    return MediaSource.localFile(path);
+  }
+
+  Map<String, dynamic> toJson() => {'kind': kind.name, 'locator': locator};
+  factory MediaSource.fromJson(Map<String, dynamic> data) {
+    final kind = SourceKind.values.firstWhere(
+        (kind) => kind.name == data['kind'],
+        orElse: () =>
+            throw const FormatException('Unknown media source kind.'));
+    final locator = data['locator'] as String;
+    return kind == SourceKind.localFile
+        ? MediaSource.localFile(locator)
+        : MediaSource.remote(locator, kind: kind);
+  }
+}
+
+class TrackItem {
+  const TrackItem(this._path, this.title,
+      [this.durationMs = 0,
+      this.artist = '',
+      this.album = '',
+      this.metadataProbed = false])
+      : _source = null,
+        queueId = null;
+  const TrackItem.fromSource(MediaSource source, this.title,
+      [this.durationMs = 0,
+      this.artist = '',
+      this.album = '',
+      this.metadataProbed = false])
+      : _source = source,
+        _path = '',
+        queueId = null;
+  TrackItem.occurrence(TrackItem item, this.queueId)
+      : _source = item.source,
+        _path = '',
+        title = item.title,
+        durationMs = item.durationMs,
+        artist = item.artist,
+        album = item.album,
+        metadataProbed = item.metadataProbed;
+  final String? queueId;
+  final MediaSource? _source;
+  final String _path, title, artist, album;
+  MediaSource get source => _source ?? MediaSource.fromWire(_path);
+  String get path =>
+      queueId == null ? source.wire : 'crossamp-entry:$queueId:${source.wire}';
+  String get locator => source.locator;
+  final int durationMs;
+  final bool metadataProbed;
+  String get displayTitle => artist.isEmpty ? title : '$artist – $title';
+  Map<String, dynamic> toJson() => {
+        'path': path,
+        'queueId': queueId,
+        'source': source.toJson(),
+        'title': title,
+        'artist': artist,
+        'album': album,
+        'durationMs': durationMs,
+        'metadataProbed': metadataProbed
+      };
+  factory TrackItem.fromJson(Map<String, dynamic> data) {
+    final item = TrackItem.fromSource(
+        data['source'] is Map
+            ? MediaSource.fromJson(
+                Map<String, dynamic>.from(data['source'] as Map))
+            : MediaSource.fromWire(data['path'] as String),
+        data['title'] as String,
+        (data['durationMs'] as num?)?.toInt() ?? 0,
+        data['artist'] as String? ?? '',
+        data['album'] as String? ?? '',
+        data['metadataProbed'] == true);
+    final id = data['queueId'];
+    if (id == null) return item;
+    if (id is! String || !RegExp(r'^[A-Za-z0-9-]{1,64}$').hasMatch(id)) {
+      throw const FormatException('Invalid playlist occurrence ID.');
+    }
+    return TrackItem.occurrence(item, id);
+  }
+}
+
+class EqualizerPreset {
+  const EqualizerPreset(
+      {required this.name,
+      required this.enabled,
+      required this.preamp,
+      required this.bands});
+
+  static const flatName = 'Flat';
+  static const customName = 'Custom';
+  static const flat = EqualizerPreset(
+      name: flatName,
+      enabled: false,
+      preamp: 0,
+      bands: [0, 0, 0, 0, 0, 0, 0, 0, 0, 0]);
+
+  final String name;
+  final bool enabled;
+  final double preamp;
+  final List<double> bands;
+
+  static bool isValidName(String value) {
+    final name = value.trim();
+    if (name.isEmpty ||
+        name.length > 64 ||
+        name.contains(RegExp(r'[\x00-\x1f\x7f]'))) {
+      return false;
+    }
+    final lower = name.toLowerCase();
+    return lower != flatName.toLowerCase() && lower != customName.toLowerCase();
+  }
+
+  Map<String, dynamic> toJson() => {
+        'name': name,
+        'enabled': enabled,
+        'preamp': preamp,
+        'bands': bands,
+      };
+
+  static EqualizerPreset? tryFromJson(Object? value) {
+    if (value is! Map) return null;
+    final data = <String, dynamic>{};
+    for (final entry in value.entries) {
+      if (entry.key is! String) return null;
+      data[entry.key as String] = entry.value;
+    }
+    final rawName = data['name'];
+    final rawEnabled = data['enabled'];
+    final rawPreamp = data['preamp'];
+    final rawBands = data['bands'];
+    if (rawName is! String ||
+        rawEnabled is! bool ||
+        rawPreamp is! num ||
+        rawBands is! List ||
+        rawBands.length != 10) {
+      return null;
+    }
+    final name = rawName.trim();
+    if (!isValidName(name)) return null;
+    final values = <double>[];
+    for (final value in rawBands) {
+      if (value is! num || !value.toDouble().isFinite) return null;
+      values.add(value.toDouble().clamp(-12.0, 12.0));
+    }
+    final preamp = rawPreamp.toDouble();
+    if (!preamp.isFinite) return null;
+    return EqualizerPreset(
+        name: name,
+        enabled: rawEnabled,
+        preamp: preamp.clamp(-12.0, 12.0),
+        bands: List.unmodifiable(values));
+  }
+}
+
+/// Owns editable playlist metadata and UI commands. Rust owns playback order
+/// and automatic advancement; auxiliary windows only send commands here.
+class PlayerController extends ChangeNotifier {
+  PlayerController(
+      {required this.backend,
+      required this.storage,
+      this.poll = true,
+      this.errorLifetime = const Duration(seconds: 12),
+      this.noticeLifetime = const Duration(seconds: 12)});
+  final AudioBackend backend;
+  final File storage;
+  final bool poll;
+  final Duration errorLifetime;
+  final Duration noticeLifetime;
+  bool get remoteSourcesSupported =>
+      backend is! RemoteSourceAudioBackend ||
+      (backend as RemoteSourceAudioBackend).supportsRemoteSources;
+  String? get remoteSourceUnavailableReason => remoteSourcesSupported
+      ? null
+      : (backend as RemoteSourceAudioBackend).remoteSourceUnavailableReason;
+  bool _playable(TrackItem track) =>
+      remoteSourcesSupported || !track.source.isRemote;
+  void _requirePlayable(TrackItem track) {
+    if (!_playable(track)) {
+      throw UnsupportedError(remoteSourceUnavailableReason ??
+          'Remote playback is unavailable on this platform.');
+    }
+  }
+
+  static const extensions = {'.mp3', '.flac', '.wav', '.ogg'};
+  List<TrackItem> tracks = [];
+  Playback playback = const Playback();
+  int currentIndex = -1;
+  String? skinPath, _error, latestError, _nativeErrorFingerprint;
+  Timer? _errorTimer;
+  Timer? _transitionNoticeTimer;
+  String? visibleTransitionNotice, latestTransitionNotice;
+  String? _nativeTransitionNoticeFingerprint;
+  Playback? _nativeTransitionNoticeContext;
+  int transitionNoticeRevision = 0;
+  String? get error => _error;
+  set error(String? value) {
+    _errorTimer?.cancel();
+    _error = value;
+    if (value == null) return;
+    latestError = value;
+    _errorTimer = Timer(errorLifetime, dismissError);
+  }
+
+  bool eqVisible = false,
+      playlistVisible = true,
+      shuffle = false,
+      repeat = false,
+      eqEnabled = false;
+  double scale = 1,
+      playlistHeight = defaultPlaylistHeight,
+      playlistWidth = classicPanelWidth,
+      preamp = 0;
+  TransitionMode transitionMode = TransitionMode.original;
+  int transitionDurationMs = 5000;
+  List<double> bands = List.filled(10, 0);
+  List<EqualizerPreset> eqPresets = [];
+  String? activeEqPreset = EqualizerPreset.flatName;
+  Timer? _timer, _saveTimer;
+  Future<void> _commands = Future.value(), _writes = Future.value();
+  int _pending = 0;
+  int _commandRevision = 0;
+  int _stateRevision = 0;
+  bool _polling = false, _disposed = false;
+
+  Future<void> initialize() {
+    // Startup participates in the same command order as user actions. No source
+    // may load before restored queue, transition, volume and EQ are applied.
+    _pending++;
+    _commandRevision++;
+    return _commands = _commands.then((_) async {
+      try {
+        await _initialize();
+      } catch (e) {
+        // Keep the command chain usable even if startup fails outside its
+        // storage/backend recovery blocks.
+        error = 'Could not initialize player: $e';
+        _notify();
+      } finally {
+        _pending--;
+      }
+    });
+  }
+
+  Future<void> _initialize() async {
+    var restoredMode = TransitionMode.crossfade;
+    var restoredDuration = 5000;
+    var metadataMigration = false;
+    try {
+      if (await storage.exists()) {
+        final data =
+            jsonDecode(await storage.readAsString()) as Map<String, dynamic>;
+        restoredMode = TransitionMode.parse(data['transitionMode']);
+        restoredDuration =
+            restoreTransitionDuration(data['transitionDurationMs']);
+        tracks = (data['tracks'] as List? ?? [])
+            .map((e) => TrackItem.fromJson(Map<String, dynamic>.from(e as Map)))
+            .toList();
+        currentIndex = (data['currentIndex'] as num?)?.toInt() ?? -1;
+        if (currentIndex >= tracks.length || currentIndex < -1) {
+          currentIndex = -1;
+        }
+        skinPath = data['skinPath'] as String?;
+        eqVisible = data['eqVisible'] == true;
+        playlistVisible = data['playlistVisible'] != false;
+        shuffle = data['shuffle'] == true;
+        repeat = data['repeat'] == true;
+        scale = data['scale'] == 2 ? 2 : 1;
+        playlistHeight = normalizePlaylistHeight(data['playlistHeight']);
+        playlistWidth = normalizePlaylistWidth(data['playlistWidth']);
+        playback = Playback(
+            balance: restoreBalance(data['balance']),
+            volume:
+                ((data['volume'] as num?)?.toDouble() ?? 0.7).clamp(0.0, 1.0));
+        eqEnabled = data['eqEnabled'] == true;
+        preamp = ((data['preamp'] as num?)?.toDouble() ?? 0).clamp(-12.0, 12.0);
+        final saved = data['bands'];
+        if (saved is List && saved.length == 10) {
+          final restoredBands = <double>[];
+          for (final value in saved) {
+            if (value is! num || !value.toDouble().isFinite) {
+              restoredBands.clear();
+              break;
+            }
+            restoredBands.add(value.toDouble().clamp(-12.0, 12.0));
+          }
+          if (restoredBands.length == 10) bands = restoredBands;
+        }
+        _restoreEqualizerPresets(data['eqPresets']);
+        final savedActive = data['activeEqPreset'];
+        activeEqPreset = savedActive is String &&
+                _presetMatches(savedActive, eqEnabled, preamp, bands)
+            ? _canonicalPresetName(savedActive)
+            : _matchingPresetName(eqEnabled, preamp, bands);
+      }
+    } catch (e) {
+      error = 'Could not restore player: $e';
+    }
+    try {
+      // Restore before publishing any sources; startup must remain idle.
+      final restoredVolume = playback.volume;
+      final restoredBalance = playback.balance;
+      _adopt(await backend.transition(restoredMode, restoredDuration));
+      transitionMode = restoredMode;
+      transitionDurationMs = restoredDuration;
+      playback = await backend.volume(restoredVolume);
+      if (backend case final BalanceAudioBackend balanced) {
+        playback = await balanced.balance(restoredBalance);
+      }
+      playback = await backend.equalizer(eqEnabled, preamp, bands);
+      metadataMigration = tracks
+          .any((track) => !track.source.isRemote && !track.metadataProbed);
+      if (metadataMigration) tracks = await _probeMetadata(tracks);
+      await _publishQueue(tracks);
+      if (tracks.any((track) => !_playable(track))) {
+        error = remoteSourceUnavailableReason;
+      }
+    } catch (e) {
+      error = 'Could not restore player: $e';
+    }
+    if (poll) {
+      _timer =
+          Timer.periodic(const Duration(milliseconds: 250), (_) => pollNow());
+    }
+    _notify();
+    if (metadataMigration) scheduleSave();
+  }
+
+  void _notify() {
+    _stateRevision++;
+    if (!_disposed) notifyListeners();
+  }
+
+  Future<void> _run(Future<void> Function() operation) {
+    _pending++;
+    _commandRevision++;
+    return _commands = _commands.then((_) async {
+      try {
+        error = null;
+        await operation();
+      } catch (e) {
+        error = e.toString();
+      } finally {
+        _pending--;
+        _notify();
+        scheduleSave();
+      }
+    });
+  }
+
+  Future<void> pollNow() async {
+    if (_pending > 0 || _polling || _disposed) return;
+    _polling = true;
+    final revision = _commandRevision;
+    try {
+      final snapshot = await backend.snapshot();
+      if (_pending > 0 || _disposed || revision != _commandRevision) return;
+      final changedTrack = snapshot.path != playback.path ||
+          snapshot.title != playback.title ||
+          snapshot.durationMs != playback.durationMs;
+      _adopt(snapshot);
+      _notify();
+      if (changedTrack) scheduleSave();
+    } catch (e) {
+      if (_disposed || revision != _commandRevision) return;
+      error = e.toString();
+      _notify();
+    } finally {
+      _polling = false;
+    }
+  }
+
+  void _adopt(Playback snapshot) {
+    playback = snapshot;
+    final notice = snapshot.transitionNotice;
+    final hasPair = snapshot.transitionOutgoingPath.isNotEmpty ||
+        snapshot.transitionIncomingPath.isNotEmpty;
+    final previousNotice = _nativeTransitionNoticeContext;
+    final continuesPair = !hasPair &&
+        previousNotice != null &&
+        previousNotice.transitionIncomingPath.isNotEmpty &&
+        snapshot.path == previousNotice.transitionIncomingPath &&
+        notice == previousNotice.transitionNotice;
+    final noticeSource = hasPair
+        ? '${snapshot.transitionOutgoingPath}\u0000${snapshot.transitionIncomingPath}'
+        : snapshot.path;
+    final noticeFingerprint = notice == null || notice.trim().isEmpty
+        ? null
+        : continuesPair
+            ? _nativeTransitionNoticeFingerprint
+            : '$noticeSource\u0000$notice';
+    if (noticeFingerprint != _nativeTransitionNoticeFingerprint) {
+      _transitionNoticeTimer?.cancel();
+      visibleTransitionNotice = noticeFingerprint == null ? null : notice;
+      if (noticeFingerprint != null) {
+        latestTransitionNotice = notice;
+        final revision = ++transitionNoticeRevision;
+        _transitionNoticeTimer = Timer(noticeLifetime,
+            () => dismissTransitionNotice(expectedRevision: revision));
+      }
+      _nativeTransitionNoticeFingerprint = noticeFingerprint;
+      _nativeTransitionNoticeContext =
+          noticeFingerprint == null ? null : snapshot;
+    }
+    final fingerprint = snapshot.error == null
+        ? null
+        : '${snapshot.path}\u0000${snapshot.error}';
+    if (fingerprint != null && fingerprint != _nativeErrorFingerprint) {
+      error = snapshot.error;
+    }
+    _nativeErrorFingerprint = fingerprint;
+    if (snapshot.path.isEmpty) return; // Retain the restored, idle selection.
+    currentIndex = tracks.indexWhere((track) => track.path == snapshot.path);
+    if (currentIndex >= 0) {
+      final old = tracks[currentIndex];
+      final nativeTitle = old.source.isRemote &&
+              (snapshot.title.contains('crossamp-http:') ||
+                  snapshot.title.contains('crossamp-live:'))
+          ? old.locator
+          : snapshot.title;
+      final updated = TrackItem.fromSource(
+          old.source,
+          ((old.source.isRemote && old.queueId == null) || old.title.isEmpty) &&
+                  nativeTitle.isNotEmpty
+              ? nativeTitle
+              : old.title,
+          old.source.isLive
+              ? 0
+              : old.source.isRemote
+                  ? snapshot.durationMs
+                  : snapshot.durationMs > 0
+                      ? snapshot.durationMs
+                      : old.durationMs,
+          old.artist,
+          old.album,
+          old.metadataProbed);
+      tracks[currentIndex] = old.queueId == null
+          ? updated
+          : TrackItem.occurrence(updated, old.queueId);
+      playback = snapshot.copyWith(
+          title: updated.displayTitle, durationMs: updated.durationMs);
+    }
+  }
+
+  Future<void> _publishQueue(List<TrackItem> updated,
+      {bool? shuffled, bool? repeated}) async {
+    final selectedPath = currentIndex >= 0 && currentIndex < tracks.length
+        ? tracks[currentIndex].path
+        : null;
+    final nextShuffle = shuffled ?? shuffle;
+    final nextRepeat = repeated ?? repeat;
+    final snapshot = await backend.queue(
+        updated.where(_playable).map((track) => track.path).toList(),
+        nextShuffle,
+        nextRepeat);
+    tracks = updated;
+    shuffle = nextShuffle;
+    repeat = nextRepeat;
+    if (snapshot.path.isEmpty) {
+      currentIndex = tracks.indexWhere((track) => track.path == selectedPath);
+    }
+    _adopt(snapshot);
+  }
+
+  Future<void> _loadIndex(int index) async {
+    if (index < 0 || index >= tracks.length) return;
+    _requirePlayable(tracks[index]);
+    final loaded = await backend.load(tracks[index].path);
+    _adopt(loaded);
+    _adopt(await backend.play());
+  }
+
+  Future<void> _loadPlayableFrom(int start,
+      {bool wrap = false, int step = 1}) async {
+    final count = wrap ? tracks.length : tracks.length - start;
+    for (var offset = 0; offset < count; offset++) {
+      final index = (start + step * offset) % tracks.length;
+      if (_playable(tracks[index])) {
+        await _loadIndex(index);
+        return;
+      }
+    }
+    if (start >= 0 && start < tracks.length) _requirePlayable(tracks[start]);
+  }
+
+  Future<void> playIndex(int index) => _run(() => _loadIndex(index));
+  Future<void> play() => _run(() async {
+        if (tracks.isEmpty) return;
+        _adopt(await backend.snapshot());
+        if (playback.path.isEmpty ||
+            currentIndex < 0 ||
+            !_playable(tracks[currentIndex])) {
+          await _loadPlayableFrom(currentIndex < 0 ? 0 : currentIndex,
+              wrap: true);
+        } else {
+          _requirePlayable(tracks[currentIndex]);
+          _adopt(await backend.play());
+        }
+      });
+  Future<void> pause() => _run(() async {
+        _adopt(await backend.pause());
+      });
+  Future<void> stop() => _run(() async {
+        _adopt(await backend.stop());
+      });
+  Future<void> seek(Duration value) => _run(() async {
+        if (currentIndex >= 0 &&
+            currentIndex < tracks.length &&
+            (tracks[currentIndex].source.isLive ||
+                (tracks[currentIndex].source.isRemote &&
+                    playback.durationMs <= 0))) {
+          return;
+        }
+        _adopt(await backend
+            .seek(value.inMilliseconds < 0 ? 0 : value.inMilliseconds));
+      });
+  Future<void> setVolume(double value) => _run(() async {
+        _adopt(await backend.volume(value.clamp(0.0, 1.0)));
+      });
+  Future<void> setBalance(double value) => _run(() async {
+        if (!value.isFinite || value < -1 || value > 1) {
+          throw ArgumentError(
+              'Balance must be between left (-1) and right (1).');
+        }
+        if (backend case final BalanceAudioBackend balanced) {
+          _adopt(await balanced.balance(value));
+        } else {
+          throw StateError('The audio backend does not support balance.');
+        }
+      });
+  Future<void> next() => _run(() async {
+        if (tracks.any(_playable)) {
+          if (!shuffle &&
+              currentIndex >= 0 &&
+              !_playable(tracks[currentIndex])) {
+            await _loadPlayableFrom((currentIndex + 1) % tracks.length,
+                wrap: true);
+          } else {
+            _adopt(await backend.next());
+          }
+        } else if (tracks.isNotEmpty) {
+          _requirePlayable(tracks.first);
+        }
+      });
+  Future<void> previous() => _run(() async {
+        if (tracks.any(_playable)) {
+          if (!shuffle &&
+              currentIndex >= 0 &&
+              !_playable(tracks[currentIndex])) {
+            await _loadPlayableFrom((currentIndex - 1) % tracks.length,
+                wrap: true, step: -1);
+          } else {
+            _adopt(await backend.previous());
+          }
+        } else if (tracks.isNotEmpty) {
+          _requirePlayable(tracks.first);
+        }
+      });
+
+  Future<void> addFiles(List<String> paths,
+          {bool autoplay = true, SourceAddMode? mode}) =>
+      _run(() async {
+        final action = mode ??
+            (autoplay
+                ? SourceAddMode.appendAndPlay
+                : SourceAddMode.appendKeepState);
+        final updated =
+            action.replacesQueue ? <TrackItem>[] : List<TrackItem>.of(tracks);
+        final start = updated.length;
+        final existing = updated
+            .map((t) => t.source.isRemote
+                ? t.source.wire
+                : p.normalize(p.absolute(t.locator)))
+            .toSet();
+        final candidates = <String>[];
+        for (final path in paths) {
+          final absolute = p.normalize(p.absolute(path));
+          if (!extensions.contains(p.extension(absolute).toLowerCase()) ||
+              !existing.add(absolute)) {
+            continue;
+          }
+          if (await File(absolute).exists()) {
+            candidates.add(absolute);
+          }
+        }
+        if (candidates.isEmpty) {
+          error = 'No new supported audio files were found.';
+          return;
+        }
+        final imported = await _probeMetadata([
+          for (final path in candidates)
+            TrackItem(path, p.basenameWithoutExtension(path))
+        ]);
+        if (action.replacesQueue &&
+            imported.any((track) => !track.metadataProbed)) {
+          error = 'Some selected audio files could not be read. '
+              'The current queue was kept.';
+          return;
+        }
+        updated.addAll(imported);
+        await _publishQueue(updated);
+        if (action.startsPlayback) await _loadIndex(start);
+      });
+
+  Future<void> addSource(MediaSource source,
+          {bool autoplay = true, SourceAddMode? mode}) =>
+      _run(() async {
+        if (!source.isRemote) {
+          throw ArgumentError('Use Open files for local audio.');
+        }
+        _requirePlayable(TrackItem.fromSource(source, source.locator));
+        final action = mode ??
+            (autoplay
+                ? SourceAddMode.appendAndPlay
+                : SourceAddMode.appendKeepState);
+        final existing = action.replacesQueue
+            ? -1
+            : tracks.indexWhere((track) => track.source.wire == source.wire);
+        if (existing >= 0) {
+          if (action.startsPlayback) await _loadIndex(existing);
+          return;
+        }
+        final index = action.replacesQueue ? 0 : tracks.length;
+        await _publishQueue([
+          if (!action.replacesQueue) ...tracks,
+          TrackItem.fromSource(source, source.locator),
+        ]);
+        if (action.startsPlayback) await _loadIndex(index);
+      });
+
+  Future<List<TrackItem>> _probeMetadata(List<TrackItem> items) async {
+    final paths = [
+      for (final item in items)
+        if (!item.source.isRemote && !item.metadataProbed) item.source.wire
+    ];
+    if (paths.isEmpty) return items;
+    final probed = await backend.probe(paths);
+    final byPath = {for (final item in probed) p.normalize(item.path): item};
+    return [
+      for (final existing in items)
+        if (existing.source.isRemote || existing.metadataProbed)
+          existing
+        else
+          _withMetadata(existing, byPath[p.normalize(existing.source.wire)])
+    ];
+  }
+
+  TrackItem _withMetadata(TrackItem existing, TrackMetadataProbe? item) {
+    // A playlist document's explicit display metadata wins over file tags,
+    // including restoration. Probe duration/readability without retitling it.
+    final taggedTitle =
+        existing.queueId != null ? existing.title : item?.title.trim() ?? '';
+    final taggedArtist =
+        existing.queueId != null ? existing.artist : item?.artist.trim() ?? '';
+    final taggedAlbum =
+        existing.queueId != null ? existing.album : item?.album.trim() ?? '';
+    final updated = TrackItem.fromSource(
+        existing.source,
+        taggedTitle.isEmpty ? existing.title : taggedTitle,
+        (item?.durationMs ?? 0) > 0 ? item!.durationMs : existing.durationMs,
+        taggedArtist.isEmpty ? existing.artist : taggedArtist,
+        taggedAlbum.isEmpty ? existing.album : taggedAlbum,
+        item != null && item.error == null);
+    return existing.queueId == null
+        ? updated
+        : TrackItem.occurrence(updated, existing.queueId);
+  }
+
+  Future<void> addFolder(String path, {SourceAddMode? mode}) async {
+    try {
+      final files = <String>[];
+      await for (final entity
+          in Directory(path).list(recursive: true, followLinks: false)) {
+        if (entity is File &&
+            extensions.contains(p.extension(entity.path).toLowerCase())) {
+          files.add(entity.path);
+        }
+      }
+      files.sort();
+      await addFiles(files, autoplay: tracks.isEmpty, mode: mode);
+    } catch (e) {
+      error = 'Could not scan folder: $e';
+      _notify();
+    }
+  }
+
+  Future<void> remove(int index) => removeIndices([index]);
+  Future<void> removeIndices(List<int> indices,
+          {List<String>? expectedPaths}) =>
+      _run(() async {
+        final selected = indices.toSet();
+        if (selected.any((i) => i < 0 || i >= tracks.length)) return;
+        if (expectedPaths != null &&
+            (expectedPaths.length != indices.length ||
+                List.generate(indices.length,
+                        (i) => tracks[indices[i]].path != expectedPaths[i])
+                    .any((v) => v))) {
+          return;
+        }
+        final updated = [
+          for (var i = 0; i < tracks.length; i++)
+            if (!selected.contains(i)) tracks[i]
+        ];
+        await _publishQueue(updated);
+      });
+
+  Future<void> importTracks(List<TrackItem> imported,
+          {required SourceAddMode mode}) =>
+      _run(() async {
+        if (imported.isEmpty) {
+          throw const FormatException(
+              'The playlist contains no playable entries.');
+        }
+        // Each imported occurrence has its own queue identity, including repeats.
+        final random = Random.secure();
+        final items = [
+          for (final item in imported)
+            TrackItem.occurrence(
+                item,
+                List.generate(
+                    16,
+                    (_) => random
+                        .nextInt(256)
+                        .toRadixString(16)
+                        .padLeft(2, '0')).join())
+        ];
+        final start = mode.replacesQueue ? 0 : tracks.length;
+        await _publishQueue([if (!mode.replacesQueue) ...tracks, ...items]);
+        if (mode.startsPlayback) await _loadPlayableFrom(start);
+        if (items.any((track) => !_playable(track))) {
+          error = remoteSourceUnavailableReason;
+        }
+      });
+  Future<void> clear() => _run(() async {
+        await _publishQueue([]);
+        currentIndex = -1;
+      });
+  Future<void> reorder(int oldIndex, int newIndex) => _run(() async {
+        if (oldIndex < 0 ||
+            oldIndex >= tracks.length ||
+            newIndex < 0 ||
+            newIndex > tracks.length) {
+          return;
+        }
+        final updated = List<TrackItem>.of(tracks);
+        if (newIndex > oldIndex) newIndex--;
+        updated.insert(newIndex, updated.removeAt(oldIndex));
+        await _publishQueue(updated);
+      });
+  void setSkin(String? path) {
+    skinPath = path;
+    _notify();
+    scheduleSave();
+  }
+
+  void setPanel(String panel, bool visible) {
+    if (panel == 'equalizer') eqVisible = visible;
+    if (panel == 'playlist') playlistVisible = visible;
+    _notify();
+    scheduleSave();
+  }
+
+  void setScale(double value) {
+    scale = value == 2 ? 2 : 1;
+    _notify();
+    scheduleSave();
+  }
+
+  void setPlaylistHeight(double value) {
+    final next = normalizePlaylistHeight(value);
+    if (next == playlistHeight) return;
+    playlistHeight = next;
+    _notify();
+    scheduleSave();
+  }
+
+  void setPlaylistSize(double width, double height) {
+    playlistWidth = normalizePlaylistWidth(width);
+    playlistHeight = normalizePlaylistHeight(height);
+    _notify();
+    scheduleSave();
+  }
+
+  Future<void> toggleShuffle() =>
+      _run(() => _publishQueue(List<TrackItem>.of(tracks), shuffled: !shuffle));
+
+  Future<void> toggleRepeat() =>
+      _run(() => _publishQueue(List<TrackItem>.of(tracks), repeated: !repeat));
+
+  Future<void> setTransition({TransitionMode? mode, int? durationMs}) =>
+      _run(() async {
+        final nextMode = mode ?? transitionMode;
+        final nextDuration = durationMs ?? transitionDurationMs;
+        if (!transitionDurationsMs.contains(nextDuration)) {
+          throw ArgumentError(
+              'Choose Auto or a transition length of 1, 2, 3, 5, 8 or 10 seconds.');
+        }
+        final snapshot = await backend.transition(nextMode, nextDuration);
+        // Native errors must not commit a preference that was never applied.
+        _adopt(snapshot);
+        transitionMode = nextMode;
+        transitionDurationMs = nextDuration;
+      });
+
+  void dismissError() {
+    error = null;
+    _notify();
+  }
+
+  void dismissTransitionNotice({int? expectedRevision}) {
+    if (expectedRevision != null &&
+        expectedRevision != transitionNoticeRevision) {
+      return;
+    }
+    _transitionNoticeTimer?.cancel();
+    visibleTransitionNotice = null;
+    _notify();
+  }
+
+  void reportError(Object e) {
+    error = e.toString();
+    _notify();
+  }
+
+  Future<void> setEqualizer(
+          {bool? enabled,
+          double? gain,
+          int? band,
+          double? preampDb,
+          bool reset = false}) =>
+      _run(() async {
+        final nextBands =
+            reset ? List<double>.filled(10, 0) : List<double>.from(bands);
+        if (band != null && band >= 0 && band < 10 && gain != null) {
+          nextBands[band] = gain.clamp(-12.0, 12.0);
+        }
+        final nextPreamp =
+            reset ? 0.0 : (preampDb ?? preamp).clamp(-12.0, 12.0);
+        final nextEnabled = enabled ?? eqEnabled;
+        _adopt(await backend.equalizer(nextEnabled, nextPreamp, nextBands));
+        bands = nextBands;
+        preamp = nextPreamp;
+        eqEnabled = nextEnabled;
+        activeEqPreset =
+            _matchingPresetName(nextEnabled, nextPreamp, nextBands);
+      });
+
+  Future<void> applyEqualizerPreset(String name) => _run(() async {
+        final preset = _presetNamed(name);
+        if (preset == null) throw ArgumentError('Unknown EQ preset: $name');
+        final nextBands = List<double>.from(preset.bands);
+        _adopt(
+            await backend.equalizer(preset.enabled, preset.preamp, nextBands));
+        eqEnabled = preset.enabled;
+        preamp = preset.preamp;
+        bands = nextBands;
+        activeEqPreset = preset.name;
+      });
+
+  Future<void> saveEqualizerPreset(String name, {bool overwrite = false}) =>
+      _run(() async {
+        final normalized = name.trim();
+        if (!EqualizerPreset.isValidName(normalized)) {
+          final reserved = normalized.toLowerCase() ==
+                  EqualizerPreset.flatName.toLowerCase() ||
+              normalized.toLowerCase() ==
+                  EqualizerPreset.customName.toLowerCase();
+          if (reserved) {
+            throw ArgumentError('$normalized is a reserved preset name.');
+          }
+          throw ArgumentError('Preset names must contain 1 to 64 characters.');
+        }
+        final reserved = normalized.toLowerCase();
+        final existing = eqPresets
+            .indexWhere((preset) => preset.name.toLowerCase() == reserved);
+        if (existing >= 0 && !overwrite) {
+          throw StateError('EQ preset "$normalized" already exists.');
+        }
+        final preset = EqualizerPreset(
+            name: normalized,
+            enabled: eqEnabled,
+            preamp: preamp,
+            bands: List.unmodifiable(List<double>.from(bands)));
+        if (existing >= 0) {
+          eqPresets[existing] = preset;
+        } else {
+          eqPresets.add(preset);
+          eqPresets.sort(
+              (a, b) => a.name.toLowerCase().compareTo(b.name.toLowerCase()));
+        }
+        activeEqPreset = preset.name;
+      });
+
+  Future<void> deleteEqualizerPreset(String name) => _run(() async {
+        final normalized = name.trim().toLowerCase();
+        final before = eqPresets.length;
+        eqPresets
+            .removeWhere((preset) => preset.name.toLowerCase() == normalized);
+        if (eqPresets.length == before) {
+          throw ArgumentError('Unknown EQ preset: $name');
+        }
+        activeEqPreset = _matchingPresetName(eqEnabled, preamp, bands);
+      });
+
+  void _restoreEqualizerPresets(Object? value) {
+    eqPresets = [];
+    if (value is! List) return;
+    for (final raw in value) {
+      final preset = EqualizerPreset.tryFromJson(raw);
+      if (preset == null) continue;
+      final duplicate = eqPresets.indexWhere((candidate) =>
+          candidate.name.toLowerCase() == preset.name.toLowerCase());
+      if (duplicate >= 0) {
+        eqPresets[duplicate] = preset;
+      } else {
+        eqPresets.add(preset);
+      }
+    }
+    eqPresets
+        .sort((a, b) => a.name.toLowerCase().compareTo(b.name.toLowerCase()));
+  }
+
+  EqualizerPreset? _presetNamed(String name) {
+    if (name.toLowerCase() == EqualizerPreset.flatName.toLowerCase()) {
+      return EqualizerPreset.flat;
+    }
+    for (final preset in eqPresets) {
+      if (preset.name.toLowerCase() == name.toLowerCase()) return preset;
+    }
+    return null;
+  }
+
+  String? _canonicalPresetName(String name) => _presetNamed(name)?.name;
+
+  bool _presetMatches(
+      String name, bool enabled, double preamp, List<double> bands) {
+    final preset = _presetNamed(name);
+    if (preset == null ||
+        preset.enabled != enabled ||
+        preset.preamp != preamp) {
+      return false;
+    }
+    if (preset.bands.length != bands.length) return false;
+    for (var i = 0; i < bands.length; i++) {
+      if (preset.bands[i] != bands[i]) return false;
+    }
+    return true;
+  }
+
+  String? _matchingPresetName(bool enabled, double preamp, List<double> bands) {
+    if (_presetMatches(EqualizerPreset.flatName, enabled, preamp, bands)) {
+      return EqualizerPreset.flatName;
+    }
+    for (final preset in eqPresets) {
+      if (_presetMatches(preset.name, enabled, preamp, bands)) {
+        return preset.name;
+      }
+    }
+    return null;
+  }
+
+  Map<String, dynamic> toJson() => {
+        'stateRevision': _stateRevision,
+        'tracks': tracks.map((t) => t.toJson()).toList(),
+        'currentIndex': currentIndex,
+        'playback': playback.toJson(),
+        'skinPath': skinPath,
+        'error': error,
+        'latestError': latestError,
+        'visibleTransitionNotice': visibleTransitionNotice,
+        'latestTransitionNotice': latestTransitionNotice,
+        'transitionNoticeRevision': transitionNoticeRevision,
+        'eqVisible': eqVisible,
+        'playlistVisible': playlistVisible,
+        'shuffle': shuffle,
+        'repeat': repeat,
+        'transitionMode': transitionMode.wire,
+        'transitionDurationMs': transitionDurationMs,
+        'scale': scale,
+        'playlistHeight': playlistHeight,
+        'playlistWidth': playlistWidth,
+        'eqEnabled': eqEnabled,
+        'preamp': preamp,
+        'bands': bands,
+        'eqPresets': eqPresets.map((preset) => preset.toJson()).toList(),
+        'activeEqPreset': activeEqPreset,
+        'volume': playback.volume,
+        'balance': playback.balance,
+      };
+  void scheduleSave() {
+    if (_disposed) return;
+    _saveTimer?.cancel();
+    _saveTimer = Timer(const Duration(milliseconds: 300), () => save());
+  }
+
+  Future<void> save() {
+    _saveTimer?.cancel();
+    final contents = jsonEncode(toJson()
+      ..remove('playback')
+      ..remove('stateRevision')
+      ..remove('latestError')
+      ..remove('visibleTransitionNotice')
+      ..remove('latestTransitionNotice')
+      ..remove('transitionNoticeRevision')
+      ..remove('error'));
+    return _writes = _writes.then((_) async {
+      try {
+        await storage.parent.create(recursive: true);
+        final temporary = File('${storage.path}.tmp');
+        await temporary.writeAsString(contents, flush: true);
+        await temporary.rename(storage.path);
+      } catch (e) {
+        error = 'Could not save playlist: $e';
+        _notify();
+      }
+    });
+  }
+
+  @override
+  void dispose() {
+    _disposed = true;
+    _timer?.cancel();
+    _saveTimer?.cancel();
+    _errorTimer?.cancel();
+    _transitionNoticeTimer?.cancel();
+    super.dispose();
+  }
+}

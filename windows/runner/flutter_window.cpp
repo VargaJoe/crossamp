@@ -1,0 +1,238 @@
+#include "flutter_window.h"
+#include "visualization_host.h"
+
+#include <dwmapi.h>
+#include <optional>
+#include <string>
+#include <vector>
+#include <flutter/standard_method_codec.h>
+
+#include "flutter/generated_plugin_registrant.h"
+#include "desktop_multi_window/desktop_multi_window_plugin.h"
+#include "window_manager/window_manager_plugin.h"
+
+// DWMWA_WINDOW_CORNER_PREFERENCE is only defined in Windows SDK >= 10.0.22000
+#ifndef DWMWA_WINDOW_CORNER_PREFERENCE
+#define DWMWA_WINDOW_CORNER_PREFERENCE 33
+#endif
+#ifndef DWMWCP_DONOTROUND
+#define DWMWCP_DONOTROUND 1
+#endif
+
+namespace {
+constexpr UINT kShutdownWindows = WM_APP + 51;
+HWND classicOwner = nullptr;
+std::vector<std::unique_ptr<flutter::MethodChannel<flutter::EncodableValue>>> surfaceChannels;
+struct OwnedWindowCounts { HWND owner; int total = 0; int visible = 0; };
+bool IsClassicPanel(HWND window, HWND owner) {
+  if (GetWindow(window, GW_OWNER) != owner) return false;
+  wchar_t class_name[128]{};
+  GetClassNameW(window, class_name, 128);
+  // Native menus/IME can also own hidden HWNDs; they are not classic panels.
+  return std::wstring(class_name) == L"FLUTTER_MULTI_WINDOW_WIN32_WINDOW" ||
+         std::wstring(class_name) == L"CrossAmpVisualization";
+}
+BOOL CALLBACK CountOwnedWindow(HWND window, LPARAM context) {
+  auto* counts = reinterpret_cast<OwnedWindowCounts*>(context);
+  if (IsClassicPanel(window, counts->owner)) {
+    ++counts->total;
+    if (IsWindowVisible(window)) ++counts->visible;
+  }
+  return TRUE;
+}
+void ConfigureClassicWindow(HWND window) {
+  // A hidden caption still imposes the system minimum caption height. Remove
+  // the native frame so a classic 14-pixel windowshade can have its real size.
+  const LONG_PTR style = GetWindowLongPtr(window, GWL_STYLE);
+  SetWindowLongPtr(window, GWL_STYLE, style & ~(WS_CAPTION | WS_THICKFRAME));
+  SetWindowPos(window, nullptr, 0, 0, 0, 0,
+               SWP_NOMOVE | SWP_NOSIZE | SWP_NOZORDER | SWP_FRAMECHANGED);
+}
+BOOL CALLBACK RaiseOwnedWindow(HWND window, LPARAM owner) {
+  if (IsClassicPanel(window, reinterpret_cast<HWND>(owner)) && IsWindowVisible(window)) {
+    SetWindowPos(window, HWND_TOP, 0, 0, 0, 0,
+                 SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE);
+    RedrawWindow(window, nullptr, nullptr, RDW_INVALIDATE | RDW_ALLCHILDREN);
+  }
+  return TRUE;
+}
+}  // namespace
+
+FlutterWindow::FlutterWindow(const flutter::DartProject& project)
+    : project_(project) {}
+
+FlutterWindow::~FlutterWindow() {}
+
+bool FlutterWindow::OnCreate() {
+  if (!Win32Window::OnCreate()) {
+    return false;
+  }
+
+  RECT frame = GetClientArea();
+
+  // The size here must match the window dimensions to avoid unnecessary surface
+  // creation / destruction in the startup path.
+  flutter_controller_ = std::make_unique<flutter::FlutterViewController>(
+      frame.right - frame.left, frame.bottom - frame.top, project_);
+  // Ensure that basic setup of the controller was successful.
+  if (!flutter_controller_->engine() || !flutter_controller_->view()) {
+    return false;
+  }
+  ConfigureClassicWindow(GetHandle());
+  RegisterPlugins(flutter_controller_->engine());
+  lifecycle_channel_ = std::make_unique<flutter::MethodChannel<flutter::EncodableValue>>(
+      flutter_controller_->engine()->messenger(), "crossamp/lifecycle",
+      &flutter::StandardMethodCodec::GetInstance());
+  lifecycle_channel_->SetMethodCallHandler([this](const auto& call, auto result) {
+    if (call.method_name() == "shutdown") {
+      result->Success();
+      PostMessage(GetHandle(), kShutdownWindows, 0, 0);
+    } else if (call.method_name() == "raiseOwnedWindows") {
+      EnumWindows(RaiseOwnedWindow, reinterpret_cast<LPARAM>(GetHandle()));
+      result->Success();
+    } else if (call.method_name() == "workArea") {
+      MONITORINFO monitor{sizeof(MONITORINFO)};
+      if (!GetMonitorInfoW(MonitorFromWindow(GetHandle(), MONITOR_DEFAULTTONEAREST), &monitor)) {
+        result->Error("monitor", "Could not read monitor work area");
+        return;
+      }
+      const double ratio = static_cast<double>(GetDpiForWindow(GetHandle())) / 96.0;
+      result->Success(flutter::EncodableMap{
+          {flutter::EncodableValue("x"), flutter::EncodableValue(monitor.rcWork.left / ratio)},
+          {flutter::EncodableValue("y"), flutter::EncodableValue(monitor.rcWork.top / ratio)},
+          {flutter::EncodableValue("w"), flutter::EncodableValue((monitor.rcWork.right - monitor.rcWork.left) / ratio)},
+          {flutter::EncodableValue("h"), flutter::EncodableValue((monitor.rcWork.bottom - monitor.rcWork.top) / ratio)}});
+    } else if (call.method_name() == "ownedWindowInfo") {
+      OwnedWindowCounts counts{GetHandle()};
+      EnumWindows(CountOwnedWindow, reinterpret_cast<LPARAM>(&counts));
+      result->Success(flutter::EncodableMap{
+          {flutter::EncodableValue("total"), flutter::EncodableValue(counts.total)},
+          {flutter::EncodableValue("visible"), flutter::EncodableValue(counts.visible)}});
+    } else {
+      result->NotImplemented();
+    }
+  });
+  visualization_ = std::make_unique<VisualizationHost>(GetHandle());
+  visualization_channel_ = std::make_unique<flutter::MethodChannel<flutter::EncodableValue>>(
+      flutter_controller_->engine()->messenger(), "crossamp/visualizations",
+      &flutter::StandardMethodCodec::GetInstance());
+  visualization_channel_->SetMethodCallHandler([this](const auto& call, auto result) {
+    using V = flutter::EncodableValue;
+    if(call.method_name() == "open") { std::string error; if(visualization_->Open(error)) result->Success(); else result->Error("visualization",error); }
+    else if(call.method_name() == "close") { visualization_->Close(); result->Success(); }
+    else if(call.method_name() == "state") result->Success(V(visualization_->State()));
+    else if(call.method_name() == "bind") {
+      const auto* args = call.arguments() ? std::get_if<flutter::EncodableMap>(call.arguments()) : nullptr;
+      if (!args) { result->Error("arguments", "Invalid visualization surface"); return; }
+      auto number = [&](const char* key) -> int64_t {
+        auto found = args->find(V(key));
+        if (found != args->end()) {
+          if (auto value = std::get_if<int64_t>(&found->second)) return *value;
+          if (auto value = std::get_if<int32_t>(&found->second)) return *value;
+        }
+        return 0;
+      };
+      if (visualization_->Bind(reinterpret_cast<HWND>(static_cast<uintptr_t>(number("handle"))),
+          static_cast<int>(number("x")), static_cast<int>(number("y")),
+          static_cast<int>(number("width")), static_cast<int>(number("height")))) result->Success();
+      else result->Error("surface", "A vizualizációs panel nem érhető el.");
+    }
+    else if(call.method_name() == "command") {
+      const auto* args = call.arguments() ? std::get_if<flutter::EncodableMap>(call.arguments()) : nullptr;
+      if(!args) { result->Error("arguments","Invalid visualization command"); return; }
+      auto number=[&](const char* key,int fallback) { auto found=args->find(V(key)); if(found != args->end()) { if(auto value=std::get_if<int32_t>(&found->second)) return *value; } return fallback; };
+      std::wstring path; auto found=args->find(V("path"));
+      if(found != args->end()) { if(auto value=std::get_if<std::string>(&found->second)) { int size=MultiByteToWideChar(CP_UTF8,0,value->c_str(),-1,nullptr,0); if(size > 0 && size <= 32768) { path.resize(static_cast<size_t>(size)); MultiByteToWideChar(CP_UTF8,0,value->c_str(),-1,path.data(),size); path.pop_back(); } } }
+      int op=number("op",0);
+      uint32_t sequence = 0;
+      if(op < 1 || op > 8 || !visualization_->Send(static_cast<visualization::Op>(op),number("a",0),number("b",0),path,&sequence)) result->Error("busy","A vizualizáció nem érhető el vagy foglalt. Próbáld újra.");
+      else result->Success(V(static_cast<int64_t>(sequence)));
+    } else result->NotImplemented();
+  });
+  classicOwner = GetHandle();
+  DesktopMultiWindowSetWindowCreatedCallback([](void* controller) {
+    auto* view = reinterpret_cast<flutter::FlutterViewController*>(controller);
+    // Register only services used by auxiliary engines. Native menus are
+    // dispatched through main because contextual_menu owns a process-global channel.
+    auto* engine = view->engine();
+    DesktopMultiWindowPluginRegisterWithRegistrar(engine->GetRegistrarForPlugin("DesktopMultiWindowPlugin"));
+    WindowManagerPluginRegisterWithRegistrar(engine->GetRegistrarForPlugin("WindowManagerPlugin"));
+    DWORD squareCorners = DWMWCP_DONOTROUND;
+    HWND window = GetAncestor(view->view()->GetNativeWindow(), GA_ROOT);
+    auto channel = std::make_unique<flutter::MethodChannel<flutter::EncodableValue>>(
+        engine->messenger(), "crossamp/surface", &flutter::StandardMethodCodec::GetInstance());
+    const HWND surface = view->view()->GetNativeWindow();
+    channel->SetMethodCallHandler([surface](const auto& call, auto result) {
+      if (call.method_name() == "handle")
+        result->Success(flutter::EncodableValue(static_cast<int64_t>(reinterpret_cast<uintptr_t>(surface))));
+      else result->NotImplemented();
+    });
+    surfaceChannels.push_back(std::move(channel));
+    ConfigureClassicWindow(window);
+    // Owned top-level windows follow the player through Alt+Tab/minimize and
+    // stay in its z-order group without becoming globally always-on-top.
+    SetWindowLongPtr(window, GWLP_HWNDPARENT, reinterpret_cast<LONG_PTR>(classicOwner));
+    DwmSetWindowAttribute(window, DWMWA_WINDOW_CORNER_PREFERENCE,
+                         &squareCorners, sizeof(squareCorners));
+  });
+  SetChildContent(flutter_controller_->view()->GetNativeWindow());
+
+  // Disable Windows 11 rounded corners so the skin renders pixel-accurate.
+  DWORD cornerPref = DWMWCP_DONOTROUND;
+  DwmSetWindowAttribute(GetHandle(), DWMWA_WINDOW_CORNER_PREFERENCE,
+                        &cornerPref, sizeof(cornerPref));
+
+  flutter_controller_->engine()->SetNextFrameCallback([&]() {
+    this->Show();
+  });
+
+  // Flutter can complete the first frame before the "show window" callback is
+  // registered. The following call ensures a frame is pending to ensure the
+  // window is shown. It is a no-op if the first frame hasn't completed yet.
+  flutter_controller_->ForceRedraw();
+
+  return true;
+}
+
+void FlutterWindow::OnDestroy() {
+  visualization_channel_.reset();
+  visualization_.reset();
+  lifecycle_channel_.reset();
+  if (flutter_controller_) {
+    flutter_controller_ = nullptr;
+  }
+
+  Win32Window::OnDestroy();
+}
+
+LRESULT
+FlutterWindow::MessageHandler(HWND hwnd, UINT const message,
+                              WPARAM const wparam,
+                              LPARAM const lparam) noexcept {
+  if (message == kShutdownWindows) {
+    // Only the main Dart owner requests this after stopping audio and flushing
+    // preferences. Multi-engine teardown stalls for 6-7 seconds even when all
+    // child HWNDs are destroyed first. End our own process without running the
+    // problematic plugin/engine destructors; Windows releases its resources.
+    if (visualization_) visualization_->Close();
+    TerminateProcess(GetCurrentProcess(), EXIT_SUCCESS);
+    return 0;
+  }
+  // Give Flutter, including plugins, an opportunity to handle window messages.
+  if (flutter_controller_) {
+    std::optional<LRESULT> result =
+        flutter_controller_->HandleTopLevelWindowProc(hwnd, message, wparam,
+                                                      lparam);
+    if (result) {
+      return *result;
+    }
+  }
+
+  switch (message) {
+    case WM_FONTCHANGE:
+      flutter_controller_->engine()->ReloadSystemFonts();
+      break;
+  }
+
+  return Win32Window::MessageHandler(hwnd, message, wparam, lparam);
+}

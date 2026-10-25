@@ -1,0 +1,371 @@
+import fs from 'node:fs/promises';
+import path from 'node:path';
+import vm from 'node:vm';
+import assert from 'node:assert/strict';
+import { spawn } from 'node:child_process';
+import { fileURLToPath } from 'node:url';
+import { once } from 'node:events';
+import { createHash } from 'node:crypto';
+import { validateManifest, SUPPLEMENT_KINDS } from './release-contract.mjs';
+
+const root = path.dirname(fileURLToPath(import.meta.url));
+const args = process.argv.slice(2);
+if (args.length > 1 || (args.length === 1 && !['--site-only','--external-downloads'].includes(args[0]))) throw new Error('Usage: node website/verify.mjs [--site-only | --external-downloads]');
+const siteOnly = args[0] === '--site-only';
+const externalDownloads = args[0] === '--external-downloads';
+const dist = path.join(root, siteOnly ? 'dist-site' : externalDownloads ? 'dist-external' : 'dist');
+if (externalDownloads) {
+  await assert.rejects(fs.access(path.join(dist,'downloads')),{code:'ENOENT'});
+  const externalManifest = validateManifest(JSON.parse(await fs.readFile(path.join(dist,'release-manifest.json'),'utf8')));
+  const entries = [...externalManifest.artifacts,...externalManifest.supplements].filter(item=>item.status === 'available');
+  assert.ok(entries.length && entries.every(item=>item.downloadPage));
+}
+if (siteOnly) {
+  await assert.rejects(fs.access(path.join(dist,'downloads')),{code:'ENOENT'});
+  await assert.rejects(fs.access(path.join(dist,'release-manifest.json')),{code:'ENOENT'});
+}
+const pages = ['index.html', 'privacy.html', 'legal.html', 'brand.html'];
+const archivedBrandPaths = ['brand-concepts.html', 'brand/concepts', 'brand/brand-guide.md', 'brand/rights-registry.md'];
+async function verifyPublicBrand(directory) {
+  for (const file of archivedBrandPaths) await assert.rejects(fs.access(path.join(directory, file)), {code:'ENOENT'});
+  for (const file of [...pages, 'site.js']) {
+    assert.doesNotMatch(await fs.readFile(path.join(directory, file), 'utf8'), /Crossflow|Dual orbit|RecallAmp|CarryAmp|YesterAmp/i, `Archived brand content in ${file}`);
+  }
+  const brandHtml = await fs.readFile(path.join(directory, 'brand.html'), 'utf8');
+  assert.match(brandHtml, /Signal gate/);
+  for (const file of ['crossamp-mark.svg', 'crossamp-mark.png', 'crossamp-mark-mono.svg', 'crossamp-app-icon.png']) {
+    assert.ok(brandHtml.includes(`download="${file}"`), `Missing final logo download: ${file}`);
+    assert.equal(await fs.readFile(path.join(directory, 'brand', file), 'hex'), await fs.readFile(path.join(root, '..', 'assets', 'branding', file), 'hex'));
+  }
+}
+await verifyPublicBrand(dist);
+const script = await fs.readFile(path.join(root, 'site.js'), 'utf8');
+const expression = script.slice(script.indexOf('const english =') + 'const english ='.length, script.indexOf('const defaultText')).trim().replace(/;$/, '');
+const english = vm.runInNewContext(`(${expression})`, Object.create(null), {timeout:1000});
+let translationCount = 0;
+for (const page of pages) {
+  const html = await fs.readFile(path.join(dist, page), 'utf8');
+  assert.match(html, /<html lang="hu">/);
+  assert.match(html, /name="viewport"/);
+  assert.match(html, /data-language="hu"/);
+  assert.match(html, /data-language="en"/);
+  const ids = [...html.matchAll(/\bid="([^"]+)"/g)].map(match => match[1]);
+  assert.equal(new Set(ids).size, ids.length, `Duplicate IDs in ${page}`);
+  for (const match of html.matchAll(/data-i18n(?:-aria|-alt)?="([^"]+)"/g)) {
+    assert.equal(typeof english[match[1]], 'string', `Missing EN text: ${page} / ${match[1]}`);
+    assert.ok(english[match[1]].trim());
+    translationCount++;
+  }
+  for (const match of html.matchAll(/(?:href|src)="([^"]+)"/g)) {
+    const value = match[1];
+    if (/^(?:https?:|#)/.test(value)) {
+      if (value.startsWith('#')) assert.ok(ids.includes(value.slice(1)), `Broken fragment in ${page}: ${value}`);
+      continue;
+    }
+    const [pathname, fragment] = value.split('?')[0].split('#');
+    await fs.access(path.join(dist, pathname));
+    if (fragment && pathname.endsWith('.html')) {
+      const targetHtml = await fs.readFile(path.join(dist, pathname), 'utf8');
+      assert.ok(targetHtml.includes(`id="${fragment}"`), `Broken cross-page fragment: ${value}`);
+    }
+  }
+}
+assert.equal(await fs.readFile(path.join(dist, 'LICENSE.txt'), 'utf8'), await fs.readFile(path.join(root, '..', 'LICENSE'), 'utf8'));
+const mediaNames = ['rights.json', 'texture.png'];
+assert.deepEqual((await fs.readdir(path.join(dist, 'media'))).sort(), mediaNames);
+const rights = JSON.parse(await fs.readFile(path.join(dist, 'media', 'rights.json'), 'utf8'));
+assert.equal(rights.schemaVersion, 1);
+assert.equal(rights.images.length, 1);
+const imageRights = rights.images[0];
+assert.equal(imageRights.file, 'texture.png');
+assert.equal(imageRights.preset, 'CrossAmp - texture lattice.milk');
+assert.equal(imageRights.texture, 'crossamp_grid.png');
+assert.equal(imageRights.license, 'MIT');
+assert.equal(imageRights.copyright, 'Copyright (c) 2026 VargaJoe');
+const runtimeImage = await fs.readFile(path.join(dist, 'media', imageRights.file));
+assert.equal(runtimeImage.subarray(0, 8).toString('hex'), '89504e470d0a1a0a');
+assert.equal(runtimeImage.readUInt32BE(16), imageRights.width);
+assert.equal(runtimeImage.readUInt32BE(20), imageRights.height);
+assert.equal(createHash('sha256').update(runtimeImage).digest('hex'), imageRights.pngSha256);
+assert.equal(await fs.readFile(path.join(dist, 'media', 'rights.json'), 'utf8'), await fs.readFile(path.join(root, 'media', 'rights.json'), 'utf8'));
+assert.doesNotMatch(JSON.stringify(rights), /(?:[A-Za-z]:[\\/]|\\\\[^\\\s]+\\|\/(?:Users|home|private)\/|Authorization\s*:|Bearer\s+)/i);
+const galleryHtml = await fs.readFile(path.join(dist, 'index.html'), 'utf8');
+assert.match(galleryHtml, /aria-labelledby="runtime-title"/);
+assert.match(galleryHtml, /src="media\/texture.png"[^>]*width="768"[^>]*height="542"[^>]*data-i18n-alt="runtimeImageAlt"/);
+assert.doesNotMatch(galleryHtml, /media\/(?:tone|external|imported)[^"\s]*/);
+assert.deepEqual([...galleryHtml.matchAll(/data-supplement="([^"]+)"/g)].map(match=>match[1]).sort(), [...SUPPLEMENT_KINDS].sort());
+
+// In-memory examples test the boundary contract; no sample download is created.
+const base = {schemaVersion:1, version:'0.1.0-rc.1', channel:'release-candidate', qualification:'partial', generatedAt:'2026-10-11T00:00:00Z', artifacts:[]};
+const good = {platform:'windows-x64', status:'available', file:'downloads/CrossAmp-0.1.0-rc.1-windows-x64.zip', filename:'CrossAmp-0.1.0-rc.1-windows-x64.zip', bytes:100, sha256:'a'.repeat(64), artifactVerified:true, qualification:'partial', evidence:{testedAt:'2026-10-11T00:00:00Z', summary:{hu:'Tesztkör', en:'Test scope'}}};
+assert.equal(validateManifest({...base, artifacts:[good]}).artifacts.length, 1);
+const externalPage = 'https://example.org/file/public-release#public-file-key';
+assert.equal(validateManifest({...base, artifacts:[{...good,downloadPage:externalPage}]}).artifacts[0].downloadPage, externalPage);
+const invalid = [
+  {...good, file:'downloads/../private.zip'}, {...good, file:'https://example.org/fake.zip'},
+  {...good, artifactVerified:false}, {...good, bytes:0}, {...good, sha256:'missing'},
+  {...good, qualification:'pending'}, {...good, evidence:{testedAt:'2026-10-11', summary:{hu:'',en:'Only English'}}},
+  {...good, filename:'wrong.zip'}, {...good, filename:'fake.apk',file:'downloads/fake.apk'}
+];
+for (const downloadPage of ['', null, 'http://example.org/release', 'javascript:alert(1)',
+    '//example.org/release', 'https://user:password@example.org/release',
+    'https://localhost/release', 'https://127.0.0.1/release', 'https://[::1]/release',
+    'https://192.168.1.4/release', 'https://example.local/release',
+    'https://example.org/release?access_token=secret', 'https://example.org/release#access_token=secret',
+    'https://example.org/release?%61ccess_token=secret', 'https://example.org:8443/release']) {
+  invalid.push({...good,downloadPage});
+}
+for (const item of invalid) assert.throws(() => validateManifest({...base, artifacts:[item]}));
+assert.throws(() => validateManifest({...base, artifacts:[good,good]}));
+assert.throws(() => validateManifest({...base, version:'release-ready'}));
+const supplement = { ...good, kind:'windows-installer', file:'downloads/fixture-installer.exe', filename:'fixture-installer.exe' };
+delete supplement.platform;
+assert.equal(validateManifest({...base, artifacts:[good], supplements:[supplement]}).supplements.length, 1);
+const checksums = {...supplement,kind:'checksums',filename:'SHA256SUMS.txt',file:'downloads/SHA256SUMS.txt'};
+assert.equal(validateManifest({...base,artifacts:[],supplements:[checksums]}).supplements[0].kind,'checksums');
+assert.throws(()=>validateManifest({...base,artifacts:[],supplements:[{...checksums,filename:'wrong.apk',file:'downloads/wrong.apk'}]}));
+const invalidSupplements = [
+  {...supplement, kind:'unknown'}, {...supplement, filename:'bad.zip',file:'downloads/bad.zip'},
+  {...supplement, artifactVerified:false}, {...supplement, file:'downloads/../escape.exe'},
+  {...supplement, evidence:{testedAt:'2026-10-11T00:00:00Z',summary:{hu:'C:\\Users\\private\\file',en:'Test'}}}
+];
+for (const item of invalidSupplements) assert.throws(() => validateManifest({...base, artifacts:[], supplements:[item]}));
+assert.throws(() => validateManifest({...base, artifacts:[], supplements:[supplement,supplement]}));
+assert.throws(() => validateManifest({...base, artifacts:[good], supplements:[{...good, kind:'corresponding-source'}]}));
+const sanitized = validateManifest({...base, buildReceipt:{privatePath:'fixture'}, artifacts:[{...good, receiptToken:'fixture'}], supplements:[supplement]});
+assert.equal(sanitized.publication, 'local-only');
+assert.equal('buildReceipt' in sanitized, false);
+assert.equal('receiptToken' in sanitized.artifacts[0], false);
+
+// Use a separate owned loopback preview process and always tear it down.
+const port = 44173;
+const child = spawn(process.execPath, [path.join(root, 'preview.mjs'), String(port), ...(siteOnly ? ['--site-only'] : externalDownloads ? ['--external-downloads'] : [])], {stdio:['ignore','pipe','pipe'], windowsHide:true});
+let startup = '';
+child.stdout.on('data', chunk => { startup += chunk; });
+let stderr = '';
+child.stderr.on('data', chunk => { stderr += chunk; });
+try {
+  await new Promise((resolve, reject) => {
+    const timeout = setTimeout(() => reject(new Error(`Preview startup timed out: ${stderr}`)), 5000);
+    child.once('exit', code => { clearTimeout(timeout); reject(new Error(`Preview exited ${code}: ${stderr}`)); });
+    child.stdout.on('data', () => { if (startup.includes('Local:')) { clearTimeout(timeout); resolve(); } });
+  });
+  const origin = `http://127.0.0.1:${port}`;
+  const index = await fetch(`${origin}/`);
+  assert.equal(index.status, 200);
+  assert.ok(index.headers.get('Content-Security-Policy').includes("default-src 'self'"));
+  const body = await index.text();
+  assert.match(body, /data-page="home"/);
+  const head = await fetch(`${origin}/index.html`, {method:'HEAD'});
+  assert.equal(head.status, 200);
+  assert.equal(Number(head.headers.get('Content-Length')), (await fs.stat(path.join(dist, 'index.html'))).size);
+  assert.equal((await fetch(`${origin}/.git/config`)).status, 404);
+  assert.equal((await fetch(`${origin}/%2e%2e%2fREADME.md`)).status, 404);
+  assert.equal((await fetch(`${origin}/`, {method:'POST'})).status, 405);
+  for (const file of ['brand.html', 'brand/crossamp-mark.svg', 'brand/crossamp-mark.png', 'brand/crossamp-mark-mono.svg', 'brand/crossamp-app-icon.png']) {
+    assert.equal((await fetch(`${origin}/${file}`)).status, 200, file);
+  }
+  for (const file of [...archivedBrandPaths, 'brand/concepts/crossflow.svg', 'brand/concepts/dual-orbit.svg', 'brand/concepts/signal-gate.svg']) {
+    assert.equal((await fetch(`${origin}/${file}`)).status, 404, file);
+  }
+  if (siteOnly) {
+    assert.equal((await fetch(`${origin}/release-manifest.json`)).status,404);
+    assert.equal((await fetch(`${origin}/downloads/`)).status,404);
+  }
+  if (externalDownloads) {
+    const served = validateManifest(await (await fetch(`${origin}/release-manifest.json`)).json());
+    assert.ok([...served.artifacts,...served.supplements].filter(item=>item.status === 'available').every(item=>item.downloadPage));
+    assert.equal((await fetch(`${origin}/downloads/`)).status,404);
+  }
+  console.log(JSON.stringify({output:path.basename(dist), pages:pages.length, translatedElements:translationCount, unsafeManifestCasesRejected:invalid.length + invalidSupplements.length + 4, localLinkAndLicenseChecks:'passed', previewHttpChecks:'passed', browserVisualQA:'not performed by this check'}, null, 2));
+} finally {
+  if (child.exitCode === null) { const exited = once(child, 'exit'); child.kill(); await exited; }
+}
+
+// A disposable replica exercises package whitelisting and checksum gates without
+// writing a sample manifest or fake download into the real website staging area.
+const temporary = await fs.mkdtemp(path.join(root, '.verify-'));
+const replica = path.join(temporary, 'website');
+const runBuild = (args = [], overrides = {}) => new Promise((resolve, reject) => {
+  const environment = {...process.env};
+  for (const key of Object.keys(environment)) if (key.startsWith('CROSSAMP_DOWNLOAD_')) delete environment[key];
+  const build = spawn(process.execPath, [path.join(replica, 'build.mjs'), ...args], {env:{...environment,...overrides},stdio:['ignore','pipe','pipe'], windowsHide:true});
+  let stdout = '', errors = '';
+  build.stdout.on('data', chunk => { stdout += chunk; });
+  build.stderr.on('data', chunk => { errors += chunk; });
+  build.once('error', reject);
+  build.once('exit', code => resolve({code, stdout, errors}));
+});
+try {
+  await fs.mkdir(replica, {recursive:true});
+  for (const file of ['build.mjs','release-contract.mjs','release-config.mjs','index.html','privacy.html','legal.html','brand.html','styles.css','site.js']) {
+    await fs.copyFile(path.join(root,file), path.join(replica,file));
+  }
+  const replicaMedia = path.join(replica, 'media');
+  await fs.mkdir(replicaMedia);
+  for (const file of mediaNames) await fs.copyFile(path.join(root, 'media', file), path.join(replicaMedia, file));
+  await fs.writeFile(path.join(replicaMedia, 'unlisted-screen.png'), 'Unapproved image fixture; must not be copied');
+  await fs.writeFile(path.join(replicaMedia, 'README.md'), 'Source documentation; must not be copied');
+  const brand = path.join(temporary,'assets','branding');
+  await fs.mkdir(brand, {recursive:true});
+  for (const file of ['crossamp-mark.svg','crossamp-mark.png','crossamp-mark-mono.svg','crossamp-app-icon.svg','crossamp-app-icon.png','favicon.ico','apple-touch-icon.png','crossamp-social.svg','crossamp-social.png','brand-guide.md','rights-registry.md']) await fs.copyFile(path.join(root,'..','assets','branding',file),path.join(brand,file));
+  await fs.mkdir(path.join(brand,'concepts'),{recursive:true});
+  for (const file of ['crossflow.svg','dual-orbit.svg','signal-gate.svg']) await fs.copyFile(path.join(root,'..','assets','branding','concepts',file),path.join(brand,'concepts',file));
+  await fs.copyFile(path.join(root,'..','LICENSE'),path.join(temporary,'LICENSE'));
+  const staging = path.join(replica,'public','downloads');
+  await fs.mkdir(staging, {recursive:true});
+  const files = [
+    {platform:'windows-x64', filename:'fixture-windows.zip'},
+    {kind:'windows-installer', filename:'fixture-installer.exe'},
+    {kind:'corresponding-source', filename:'fixture-source.zip'},
+    {kind:'third-party-notices', filename:'fixture-notices.txt'}
+  ];
+  const entries = [];
+  for (const item of files) {
+    const content = Buffer.from(`Isolated verification fixture only: ${item.filename}`);
+    await fs.writeFile(path.join(staging,item.filename),content);
+    entries.push({...good,...item,file:`downloads/${item.filename}`,bytes:content.length,sha256:createHash('sha256').update(content).digest('hex'),internalReceipt:{privatePath:'fixture'}});
+  }
+  for (const entry of entries.filter(item => item.kind)) delete entry.platform;
+  const fixture = {...base,buildReceipt:{privatePath:'fixture'},artifacts:[entries[0]],supplements:entries.slice(1)};
+  const manifestFile = path.join(replica,'public','release-manifest.json');
+  await fs.writeFile(manifestFile,JSON.stringify(fixture));
+  await fs.writeFile(path.join(staging,'unlisted-sample.zip'),'Must not be copied');
+  await fs.writeFile(path.join(replica,'public','sample-output.txt'),'Must not be copied');
+  const built = await runBuild();
+  assert.equal(built.code,0,built.errors);
+  await verifyPublicBrand(path.join(replica, 'dist'));
+  assert.deepEqual((await fs.readdir(path.join(replica, 'dist', 'media'))).sort(), mediaNames);
+  const served = JSON.parse(await fs.readFile(path.join(replica,'dist','release-manifest.json'),'utf8'));
+  assert.equal(served.supplements.length,3);
+  assert.equal(served.publication,'local-only');
+  assert.equal(JSON.stringify(served).includes('privatePath'),false);
+  for (const entry of entries) await fs.access(path.join(replica,'dist',entry.file));
+  await assert.rejects(fs.access(path.join(replica,'dist','downloads','unlisted-sample.zip')),{code:'ENOENT'});
+  await assert.rejects(fs.access(path.join(replica,'dist','sample-output.txt')),{code:'ENOENT'});
+  const originalServedManifest = await fs.readFile(path.join(replica,'dist','release-manifest.json'),'utf8');
+  const siteOnly = await runBuild(['--site-only']);
+  assert.equal(siteOnly.code,0,siteOnly.errors);
+  assert.equal(JSON.parse(siteOnly.stdout).verifiedDownloadFiles,0);
+  const siteOutput = path.join(replica,'dist-site');
+  await fs.access(path.join(siteOutput,'index.html'));
+  await verifyPublicBrand(siteOutput);
+  assert.deepEqual((await fs.readdir(path.join(siteOutput,'media'))).sort(),mediaNames);
+  await assert.rejects(fs.access(path.join(siteOutput,'downloads')),{code:'ENOENT'});
+  await assert.rejects(fs.access(path.join(siteOutput,'release-manifest.json')),{code:'ENOENT'});
+  assert.equal(await fs.readFile(path.join(replica,'dist','release-manifest.json'),'utf8'),originalServedManifest);
+  // External-page output has no native downloads and works without local staged binaries.
+  // Keep the test-only URLs in this disposable replica, never in real release staging.
+  const linkedFixture = structuredClone(fixture);
+  for (const [number, entry] of [...linkedFixture.artifacts, ...linkedFixture.supplements].entries()) {
+    entry.downloadPage = `https://example.org/file/release-${number}#public-file-key`;
+  }
+  const linkedManifest = path.join(temporary, 'linked-fixture.json');
+  await fs.writeFile(linkedManifest, JSON.stringify(linkedFixture));
+  const heldStaging = path.join(replica,'held-download-fixtures');
+  assert.ok(staging.startsWith(temporary + path.sep) && heldStaging.startsWith(temporary + path.sep));
+  await fs.rename(staging,heldStaging);
+  let external;
+  try { external = await runBuild(['--external-downloads','--manifest',linkedManifest]); }
+  finally { await fs.rename(heldStaging,staging); }
+  assert.equal(external.code,0,external.errors);
+  assert.equal(JSON.parse(external.stdout).verifiedDownloadFiles,0);
+  assert.equal(JSON.parse(external.stdout).linkedDownloadPages,4);
+  const externalOutput = path.join(replica,'dist-external');
+  await assert.rejects(fs.access(path.join(externalOutput,'downloads')),{code:'ENOENT'});
+  await verifyPublicBrand(externalOutput);
+  const externalServed = await fs.readFile(path.join(externalOutput,'release-manifest.json'),'utf8');
+  assert.equal(JSON.parse(externalServed).artifacts[0].downloadPage,linkedFixture.artifacts[0].downloadPage);
+  assert.equal(externalServed.includes('privatePath'),false);
+  assert.equal(await fs.readFile(path.join(replica,'dist','release-manifest.json'),'utf8'),originalServedManifest);
+  const envOverride = 'https://example.net/relocated-release#replacement-public-key';
+  const envBuilt = await runBuild(['--external-downloads','--manifest',linkedManifest], {
+    CROSSAMP_DOWNLOAD_WINDOWS_PORTABLE_URL:envOverride,
+    CROSSAMP_PRIVATE_BUILD_SECRET:'do-not-publish-this-fixture-value'});
+  assert.equal(envBuilt.code,0,envBuilt.errors);
+  const envServed = await fs.readFile(path.join(externalOutput,'release-manifest.json'),'utf8');
+  const envManifest = JSON.parse(envServed);
+  assert.equal(envManifest.artifacts[0].downloadPage,envOverride);
+  assert.equal(envManifest.artifacts[0].sha256,linkedFixture.artifacts[0].sha256);
+  assert.equal(envManifest.supplements[0].downloadPage,linkedFixture.supplements[0].downloadPage);
+  assert.equal(envServed.includes('do-not-publish-this-fixture-value'),false);
+  assert.equal(envBuilt.stdout.includes(envOverride),false);
+  assert.equal(envBuilt.stdout.includes('do-not-publish-this-fixture-value'),false);
+  for (const overrides of [
+    {CROSSAMP_DOWNLOAD_WINDOWS_PORTABLE_URL:''},
+    {CROSSAMP_DOWNLOAD_WINDOWS_PORTABLE_URL:'http://example.org/insecure'},
+    {CROSSAMP_DOWNLOAD_WINDOWS_PORTABLE_URL:'https://user:password@example.org/private'},
+    {CROSSAMP_DOWNLOAD_WINDOWS_PORTABLE_URL_TYPO:envOverride},
+  ]) {
+    const rejectedEnv = await runBuild(['--external-downloads','--manifest',linkedManifest],overrides);
+    assert.notEqual(rejectedEnv.code,0);
+    assert.equal(await fs.readFile(path.join(externalOutput,'release-manifest.json'),'utf8'),envServed);
+    assert.equal(rejectedEnv.errors.includes('user:password'),false);
+  }
+  const manifestWithoutLinks = structuredClone(linkedFixture);
+  for (const entry of [...manifestWithoutLinks.artifacts,...manifestWithoutLinks.supplements]) delete entry.downloadPage;
+  await fs.writeFile(linkedManifest,JSON.stringify(manifestWithoutLinks));
+  const allEnvPages = {
+    CROSSAMP_DOWNLOAD_WINDOWS_PORTABLE_URL:'https://example.net/portable#public-file-key',
+    CROSSAMP_DOWNLOAD_WINDOWS_SETUP_URL:'https://example.net/setup#public-file-key',
+    CROSSAMP_DOWNLOAD_SOURCE_URL:'https://example.net/source#public-file-key',
+    CROSSAMP_DOWNLOAD_NOTICES_URL:'https://example.net/notices#public-file-key',
+  };
+  const allEnvBuilt = await runBuild(['--external-downloads','--manifest',linkedManifest],allEnvPages);
+  assert.equal(allEnvBuilt.code,0,allEnvBuilt.errors);
+  const allEnvServed = await fs.readFile(path.join(externalOutput,'release-manifest.json'),'utf8');
+  assert.equal(JSON.parse(allEnvServed).artifacts[0].downloadPage,allEnvPages.CROSSAMP_DOWNLOAD_WINDOWS_PORTABLE_URL);
+  const missingEnvPage = {...allEnvPages}; delete missingEnvPage.CROSSAMP_DOWNLOAD_SOURCE_URL;
+  const missingEnvBuild = await runBuild(['--external-downloads','--manifest',linkedManifest],missingEnvPage);
+  assert.notEqual(missingEnvBuild.code,0);
+  assert.match(missingEnvBuild.errors,/CROSSAMP_DOWNLOAD_SOURCE_URL/);
+  assert.equal(await fs.readFile(path.join(externalOutput,'release-manifest.json'),'utf8'),allEnvServed);
+  const presentationEnv = await runBuild(['--site-only'],{CROSSAMP_DOWNLOAD_WINDOWS_PORTABLE_URL:'invalid'});
+  assert.equal(presentationEnv.code,0,presentationEnv.errors);
+  await fs.writeFile(linkedManifest,JSON.stringify(linkedFixture));
+  const restoredLinks = await runBuild(['--external-downloads','--manifest',linkedManifest]);
+  assert.equal(restoredLinks.code,0,restoredLinks.errors);
+  assert.equal(await fs.readFile(path.join(externalOutput,'release-manifest.json'),'utf8'),externalServed);
+  console.log(JSON.stringify({environmentDownloadUrls:'passed',envOverridesManifest:true,
+    metadataOnlyManifestSupported:true,missingEmptyUnsafeAndUnknownEnvRejected:true,
+    unrelatedEnvironmentNotPublished:true,presentationIgnoresDownloadEnvironment:true,
+    rejectedBuildRetainsPreviousOutput:true},null,2));
+  delete linkedFixture.supplements[0].downloadPage;
+  await fs.writeFile(linkedManifest,JSON.stringify(linkedFixture));
+  const incompleteExternal = await runBuild(['--external-downloads','--manifest',linkedManifest]);
+  assert.notEqual(incompleteExternal.code,0);
+  assert.match(incompleteExternal.errors,/downloadPage/);
+  assert.equal(await fs.readFile(path.join(externalOutput,'release-manifest.json'),'utf8'),externalServed);
+  console.log(JSON.stringify({externalDownloadBuild:'passed',localBinariesNotRequired:true,
+    binaryDownloadsExcluded:true,publicUrlFragmentsPreserved:true,privateReceiptFieldsStripped:true,
+    incompleteExternalManifestRejectedBeforeOutputChange:true},null,2));
+  // Presentation builds must not even parse the private local release staging.
+  await fs.writeFile(manifestFile,'Deliberately invalid private staging fixture');
+  const siteWithoutManifest = await runBuild(['--site-only']);
+  assert.equal(siteWithoutManifest.code,0,siteWithoutManifest.errors);
+  assert.equal(await fs.readFile(manifestFile,'utf8'),'Deliberately invalid private staging fixture');
+  const invalidArgs = await runBuild(['--unexpected']);
+  assert.notEqual(invalidArgs.code,0);
+  assert.match(invalidArgs.errors,/Usage:/);
+  await fs.writeFile(manifestFile,JSON.stringify(fixture));
+  const originalSupplementHash = fixture.supplements[0].sha256;
+  fixture.supplements[0].sha256 = '0'.repeat(64);
+  await fs.writeFile(manifestFile,JSON.stringify(fixture));
+  const rejected = await runBuild();
+  assert.notEqual(rejected.code,0);
+  assert.match(rejected.errors,/Artifact hash mismatch/);
+  fixture.supplements[0].sha256 = originalSupplementHash;
+  await fs.writeFile(manifestFile,JSON.stringify(fixture));
+  await fs.appendFile(path.join(replicaMedia, 'texture.png'), 'tampered-image-fixture');
+  const rejectedImage = await runBuild();
+  assert.notEqual(rejectedImage.code,0);
+  assert.match(rejectedImage.errors,/Runtime image provenance\/hash mismatch/);
+  const rejectedSiteImage = await runBuild(['--site-only']);
+  assert.notEqual(rejectedSiteImage.code,0);
+  assert.match(rejectedSiteImage.errors,/Runtime image provenance\/hash mismatch/);
+  console.log(JSON.stringify({siteOnlyBuild:'passed',downloadsAndManifestExcluded:true,privateStagingNotReadOrChanged:true,localReleaseOutputPreserved:true,archivedBrandContentExcludedInBothModes:true,finalLogoDownloadsUnchanged:true,invalidBuildArgumentsRejected:true,tamperedSiteImageRejected:true},null,2));
+  console.log(JSON.stringify({isolatedPackageFixture:'passed',advertisedPrimaryAndSupplementFiles:4,unlistedSampleFilesExcluded:true,privateReceiptFieldsStripped:true,tamperedSupplementHashRejected:true,runtimeImageRightsAndDimensions:'passed',unlistedImagesExcluded:true,tamperedRuntimeImageRejected:true},null,2));
+} finally {
+  if (path.dirname(temporary) !== root || !path.basename(temporary).startsWith('.verify-')) throw new Error('Unsafe verification cleanup path');
+  await fs.rm(temporary,{recursive:true,force:true});
+}

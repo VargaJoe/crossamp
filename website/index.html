@@ -1,0 +1,157 @@
+<!doctype html>
+<html lang="hu">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="dark">
+  <meta name="description" content="CrossAmp — saját zenék, klasszikus skinek és zenei vizualizációk. Ingyenes nyilvános béta Windowsra és Androidra.">
+  <title>CrossAmp — Klasszikus lejátszóélmény, új platformokon.</title>
+  <link rel="stylesheet" href="styles.css">
+  <script src="site.js" type="module"></script>
+<link rel="icon" href="brand/favicon.ico" sizes="16x16 32x32 48x48"><link rel="icon" href="brand/crossamp-app-icon.svg" type="image/svg+xml"><link rel="apple-touch-icon" href="brand/apple-touch-icon.png"><meta property="og:title" content="CrossAmp — Klasszikus lejátszóélmény, új platformokon."><meta property="og:description" content="Klasszikus skinek és zenei vizualizációk, Windowsra és Androidra. Ingyenes nyilvános béta Windowsra és Androidra."><meta property="og:image" content="brand/crossamp-social.png"><meta property="og:image:width" content="1200"><meta property="og:image:height" content="630">
+</head>
+<body data-page="home">
+  <a class="skip-link" href="#main" data-i18n="skip">Ugrás a tartalomra</a>
+  <div class="preparation-bar"><span class="status-dot"></span><span data-i18n="preparation">Első nyilvános béta · 0.1.0-rc.2 · Ingyenesen letölthető</span></div>
+  <header class="site-header">
+    <a class="wordmark" href="index.html" data-preserve-language aria-label="CrossAmp főoldal" data-i18n-aria="homeLink"><img class="identity-mark" src="brand/crossamp-mark.svg" width="32" height="32" alt="" aria-hidden="true"><span class="wordmark-name">Cross<span>Amp</span><span class="wordmark-period">.</span></span></a>
+    <button class="menu-toggle" type="button" aria-expanded="false" aria-controls="main-nav" data-i18n="menu">Menü</button>
+    <nav class="main-nav" id="main-nav" aria-label="Fő navigáció" data-i18n-aria="navigation">
+      <a href="#downloads" data-i18n="navDownloads">Letöltés</a>
+      <a href="#compatibility" data-i18n="navCompatibility">Kompatibilitás</a>
+      <a href="#make-it-yours" data-i18n="navImport">Importálás</a>
+      <a href="#install" data-i18n="navInstall">Telepítés</a>
+      <div class="language-switch" role="group" aria-label="Nyelv" data-i18n-aria="language">
+        <button type="button" data-language="hu" aria-pressed="true">HU</button><span aria-hidden="true">/</span><button type="button" data-language="en" aria-pressed="false">EN</button>
+      </div>
+    </nav>
+  </header>
+  <main id="main">
+    <section class="hero section-wrap">
+      <div class="hero-copy">
+        <p class="eyebrow"><span class="small-rule"></span><span data-i18n="heroEyebrow">Klasszikus lejátszóélmény, új platformokon.</span></p>
+        <h1><span data-i18n="heroLine1">Klasszikus.</span><span class="muted" data-i18n="heroLine2">Újra.</span><span class="accent" data-i18n="heroLine3">Veled.</span></h1>
+        <p class="hero-intro" data-i18n="heroIntro">A régi Winamp-élmény mai eszközökön. Saját zenék, eredeti .wsz skinek és .milk vizualizációk — egy független hobbi projekt Windowsra és Androidra.</p>
+        <div class="hero-actions"><a class="button button-primary" href="#downloads"><span data-i18n="heroAction">Kiadás és letöltések</span><span aria-hidden="true">↗</span></a><a class="text-link" href="#compatibility" data-i18n="heroSecondary">Mire számíthatsz?</a></div>
+        <p class="hero-note" data-i18n="heroNote">Ingyenes nyilvános béta · Windows x64 és Android ARM64.</p>
+      </div>
+      <div class="sound-art" aria-hidden="true">
+        <div class="art-caption"><span>CROSSAMP / LISTENING SPACE</span><span>01—03</span></div>
+        <svg class="sound-landscape" viewBox="0 0 560 540" fill="none">
+          <defs><linearGradient id="sound-gradient" x1="70" y1="100" x2="500" y2="460" gradientUnits="userSpaceOnUse"><stop stop-color="#b4f08e"/><stop offset="1" stop-color="#7fbd53"/></linearGradient></defs>
+          <path class="art-grid" d="M40 105h480M40 215h480M40 325h480M40 435h480M105 40v460M215 40v460M325 40v460M435 40v460"/>
+          <circle cx="280" cy="270" r="190" stroke="#34424b" stroke-width="1"/><circle cx="280" cy="270" r="150" stroke="#34424b" stroke-width="1"/>
+          <path d="M90 270h30c25 0 19-100 46-100s23 205 50 205 23-310 51-310 21 400 50 400 22-300 51-300 20 205 50 205 22-100 48-100h18" stroke="url(#sound-gradient)" stroke-width="30" stroke-linecap="round" stroke-linejoin="round"/>
+          <circle cx="280" cy="270" r="12" fill="#a7ef74"/>
+        </svg>
+        <div class="art-bottom"><span data-i18n="artLocal">SAJÁT ZENÉK</span><span data-i18n="artSkins">KLASSZIKUS SKINEK</span><span data-i18n="artVisuals">VIZUALIZÁCIÓK</span></div>
+      </div>
+    </section>
+    <div class="section-divider section-wrap"><span data-i18n="introDivider">Kezdd azzal, amit már szeretsz.</span><span aria-hidden="true">↓</span></div>
+    <section class="feature-section section-wrap" aria-labelledby="features-title">
+      <div class="section-heading"><p class="eyebrow" data-i18n="featuresEyebrow">A lejátszó</p><h2 id="features-title" data-i18n="featuresTitle">Ismerős alapok. Szabadabb hangulat.</h2></div>
+      <div class="feature-list">
+        <article class="feature-row"><span class="feature-number">01</span><div><h3 data-i18n="featureLocalTitle">A saját zenei könyvtárad</h3><p data-i18n="featureLocalCopy">MP3, FLAC, WAV és OGG Vorbis. Lejátszási lista, tízsávos EQ és választható átmenetek a számok között.</p></div><span class="feature-tag" data-i18n="featureLocalTag">HELYI FÁJLOK</span></article>
+        <article class="feature-row"><span class="feature-number">02</span><div><h3 data-i18n="featureSkinTitle">Klasszikus skinek, saját karakter</h3><p data-i18n="featureSkinCopy">Importálj eredeti .wsz skineket. A külön ablakok a windowsos felület részei; a támogatás ellenőrzött mintákra korlátozott.</p></div><span class="feature-tag">.WSZ</span></article>
+        <article class="feature-row"><span class="feature-number">03</span><div><h3 data-i18n="featureVisualTitle">A zene képet kap</h3><p data-i18n="featureVisualCopy">projectM alapú vizualizációk .milk presetekkel és külön textúrákkal. A kompatibilitás presettől, eszköztől és grafikus környezettől függ.</p></div><span class="feature-tag">.MILK</span></article>
+      </div>
+    </section>
+    <section class="runtime-gallery section-wrap" aria-labelledby="runtime-title">
+      <div class="section-heading"><p class="eyebrow" data-i18n="runtimeEyebrow">A lejátszóból</p><h2 id="runtime-title" data-i18n="runtimeTitle">Valódi zenei vizualizáció.</h2><p class="section-intro" data-i18n="runtimeIntro">A CrossAmp saját, MIT-licencű presetje és textúrája, Windows alatt megjelenítve. A képet változtatás nélkül mutatjuk.</p></div>
+      <figure class="runtime-figure">
+        <a class="runtime-image-link" href="media/texture.png"><img src="media/texture.png" width="768" height="542" loading="lazy" decoding="async" alt="Lila-zöld rács a CrossAmp saját texture lattice presetjének Windows-renderjéből. Teljes méret megnyitása." data-i18n-alt="runtimeImageAlt"></a>
+        <figcaption><h3>CrossAmp — texture lattice</h3><p data-i18n="runtimeCaption">Friss Windows-natív integrációs felvétel, lejátszott és dekódolt hang mellett. Saját CrossAmp preset és crossamp_grid.png textúra. Egy képkocka; nem minden preset vagy eszköz kompatibilitási garanciája.</p><a class="text-link" href="media/rights.json" data-i18n="runtimeRights">Képforrás és MIT-licenc ↗</a></figcaption>
+      </figure>
+    </section>
+    <section class="downloads-section section-wrap" id="downloads" aria-labelledby="downloads-title">
+      <div class="section-heading"><p class="eyebrow" data-i18n="downloadsEyebrow">Első nyilvános béta</p><h2 id="downloads-title" data-i18n="downloadsTitle">Válassz platformot.</h2><p class="section-intro" data-i18n="downloadsIntro">A készülékedhez illő csomagot a külső letöltési oldalon találod. Ellenőrizd az itt látható fájlnevet és SHA-256 összeget. A kompatibilitás az ellenőrzött környezetekre korlátozott.</p></div>
+      <div class="release-status" role="status" aria-live="polite"><span class="status-dot"></span><p id="release-status-text" data-i18n="manifestLoading">A kiadási jegyzék ellenőrzése…</p></div>
+      <noscript><p class="notice">A fájlok biztonságos ellenőrzéséhez JavaScript szükséges. Downloads stay disabled without JavaScript.</p></noscript>
+      <div class="download-grid">
+        <article class="download-card" data-platform="windows-x64">
+          <div class="platform-heading"><svg viewBox="0 0 32 32" aria-hidden="true"><path d="M3 6l12-2v11H3zm14-2 12-2v13H17zM3 17h12v11L3 26zm14 0h12v13l-12-2z" fill="currentColor"/></svg><span class="platform-state" data-artifact-state data-i18n="artifactPending">Ellenőrzésre vár</span></div>
+          <h3>Windows</h3><p class="platform-detail" data-i18n="windowsDetail">64 bites Windows · ZIP csomag</p>
+          <p class="download-copy" data-i18n="windowsCopy">Klasszikus ablakos felület és minősített távoli audioforrások. A teljes csomagot ki kell bontani; az EXE önmagában nem elég.</p>
+          <a class="button button-download" data-download aria-disabled="true" tabindex="-1"><span data-download-label data-i18n="downloadUnavailable">Letöltés még nem elérhető</span><span aria-hidden="true">↓</span></a>
+          <a class="download-alternative text-link" href="#windows-installer" data-i18n="installerAlternative">Telepítőt keresel? Windows-telepítő ↓</a>
+          <div class="artifact-info" data-artifact-info hidden><p data-artifact-meta></p><details><summary data-i18n="checksum">SHA-256 ellenőrzőösszeg</summary><code data-artifact-hash></code></details><p class="evidence-copy" data-artifact-evidence></p></div>
+        </article>
+        <article class="download-card" data-platform="android-arm64">
+          <div class="platform-heading"><svg viewBox="0 0 32 32" aria-hidden="true"><rect x="8" y="2" width="16" height="28" rx="4" stroke="currentColor" stroke-width="2.4" fill="none"/><path d="M13 25h6" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"/></svg><span class="platform-state" data-artifact-state data-i18n="artifactPending">Ellenőrzésre vár</span></div>
+          <h3>Android</h3><p class="platform-detail" data-i18n="androidDetail">ARM64 · Android 10+ / API 29 · APK</p>
+          <p class="download-copy" data-i18n="androidCopy">OpenGL ES 3 szükséges. Szűk fizikai tesztkör: moto g72, Android 13 / API 33. Távoli audioforrások ezen a platformon nem támogatottak.</p>
+          <a class="button button-download" data-download aria-disabled="true" tabindex="-1"><span data-download-label data-i18n="downloadUnavailable">Letöltés még nem elérhető</span><span aria-hidden="true">↓</span></a>
+          <div class="artifact-info" data-artifact-info hidden><p data-artifact-meta></p><details><summary data-i18n="checksum">SHA-256 ellenőrzőösszeg</summary><code data-artifact-hash></code></details><p class="evidence-copy" data-artifact-evidence></p></div>
+        </article>
+      </div>
+      <div class="supplements-heading"><h3 data-i18n="supplementsTitle">Kiegészítő kiadási fájlok</h3><p data-i18n="supplementsIntro">A bétához tartozó források, újraépítési anyagok, licencértesítések és ellenőrzőösszegek. Őrizd meg őket a programcsomagok mellett.</p></div>
+      <div class="supplement-grid">
+        <article class="supplement-card" id="windows-installer" data-supplement="windows-installer"><span class="platform-state" data-artifact-state data-i18n="artifactPending">Ellenőrzésre vár</span><h4 data-i18n="installerTitle">Windows-telepítő</h4><p class="download-copy" data-i18n="installerCopy">Telepítés a saját Windows-fiókodba, Start menü bejegyzéssel. A jelenlegi csomag nincs digitálisan aláírva; a tiszta gépes és rendszerfigyelmeztetési próba még nyitott.</p><a class="button button-download" data-download aria-disabled="true" tabindex="-1"><span data-download-label data-i18n="downloadUnavailable">Letöltés még nem elérhető</span><span aria-hidden="true">↓</span></a><div class="artifact-info" data-artifact-info hidden><p data-artifact-meta></p><details><summary data-i18n="checksum">SHA-256 ellenőrzőösszeg</summary><code data-artifact-hash></code></details><p class="evidence-copy" data-artifact-evidence></p></div></article>
+        <article class="supplement-card" data-supplement="corresponding-source"><span class="platform-state" data-artifact-state data-i18n="artifactPending">Ellenőrzésre vár</span><h4 data-i18n="sourceTitle">Megfelelő forráscsomag</h4><p class="download-copy" data-i18n="sourceCopy">A csomagolt natív komponensekhez tartozó források és újraépítési/újralinkelési anyagok, a PVR nélküli projectM-verzióval.</p><a class="button button-download" data-download aria-disabled="true" tabindex="-1"><span data-download-label data-i18n="downloadUnavailable">Letöltés még nem elérhető</span><span aria-hidden="true">↓</span></a><div class="artifact-info" data-artifact-info hidden><p data-artifact-meta></p><details><summary data-i18n="checksum">SHA-256 ellenőrzőösszeg</summary><code data-artifact-hash></code></details><p class="evidence-copy" data-artifact-evidence></p></div></article>
+        <article class="supplement-card" data-supplement="third-party-notices"><span class="platform-state" data-artifact-state data-i18n="artifactPending">Ellenőrzésre vár</span><h4 data-i18n="noticesTitle">Külső komponensek licencei</h4><p class="download-copy" data-i18n="noticesCopy">Licencszövegek és attribúciós értesítések a csomaghoz. Ez a fájl nem helyettesíti a szükséges forrásokat vagy az újraépítési anyagokat.</p><a class="button button-download" data-download aria-disabled="true" tabindex="-1"><span data-download-label data-i18n="downloadUnavailable">Letöltés még nem elérhető</span><span aria-hidden="true">↓</span></a><div class="artifact-info" data-artifact-info hidden><p data-artifact-meta></p><details><summary data-i18n="checksum">SHA-256 ellenőrzőösszeg</summary><code data-artifact-hash></code></details><p class="evidence-copy" data-artifact-evidence></p></div></article>
+        <article class="supplement-card" data-supplement="checksums"><span class="platform-state" data-artifact-state data-i18n="artifactPending">Ellenőrzésre vár</span><h4 data-i18n="checksumsTitle">SHA-256 ellenőrzőösszegek</h4><p class="download-copy" data-i18n="checksumsCopy">Az öt kiadási fájl elvárt ellenőrzőösszegei. Hasonlítsd össze őket a letöltött fájlokkal.</p><a class="button button-download" data-download aria-disabled="true" tabindex="-1"><span data-download-label data-i18n="downloadUnavailable">Letöltés még nem elérhető</span><span aria-hidden="true">↓</span></a><div class="artifact-info" data-artifact-info hidden><p data-artifact-meta></p><details><summary data-i18n="checksum">SHA-256 ellenőrzőösszeg</summary><code data-artifact-hash></code></details><p class="evidence-copy" data-artifact-evidence></p></div></article>
+      </div>
+      <p class="section-footnote" data-i18n="releaseFootnote">A 0.1.0-rc.2 az első ingyenes nyilvános béta. A tiszta Windows-gépes próba és a több Android-készülékes ellenőrzés még hátravan.</p>
+    </section>
+    <section class="install-section section-wrap" id="install" aria-labelledby="install-title">
+      <div class="section-heading"><p class="eyebrow" data-i18n="installEyebrow">A letöltéstől az első számig</p><h2 id="install-title" data-i18n="installTitle">Így kezdj hozzá.</h2><p class="section-intro" data-i18n="installIntro">Válaszd ki a készülékedhez illő csomagot, és hasonlítsd össze az ellenőrzőösszegét. Ezek a lépések a jelenlegi nyilvános bétához tartoznak.</p></div>
+      <div class="install-grid">
+        <article class="install-guide"><p class="eyebrow" data-i18n="installWindowsLabel">Windows x64</p><h3 data-i18n="installWindowsTitle">Telepítő vagy portable?</h3>
+          <dl class="package-choices"><dt data-i18n="installSetupName">Telepítő · .exe</dt><dd data-i18n="installSetupCopy">A saját felhasználói fiókodba telepít, és bejegyzést készít a Start menüben. Ha rendes telepítést szeretnél, ezt válaszd.</dd><dt data-i18n="installPortableName">Portable · .zip</dt><dd data-i18n="installPortableCopy">Bontsd ki a teljes mappát, majd indítsd a cross_amp.exe fájlt. A DLL-ek és a data mappa maradjanak mellette. A portable csomag is ment helyi beállításokat.</dd></dl>
+          <ol class="install-steps"><li data-i18n="installWindowsStep1">Töltsd le a kiválasztott fájlt, és ellenőrizd az SHA-256 értékét.</li><li data-i18n="installWindowsStep2">Telepítsd vagy bontsd ki, majd indítsd a CrossAmpot.</li><li data-i18n="installWindowsStep3">Az Open audio files menüpontban válassz saját zenét. A hozzáadási mód határozza meg, hogy a lista megmarad-e, és elindul-e a lejátszás.</li></ol>
+          <p class="install-note" data-i18n="installWindowsNote">A Windows-csomag jelenleg nincs digitálisan aláírva. A tiszta gépes ellenőrzés még hátravan; a rendszer figyelmeztetéseit ne hagyd figyelmen kívül.</p>
+        </article>
+        <article class="install-guide"><p class="eyebrow" data-i18n="installAndroidLabel">Android ARM64</p><h3 data-i18n="installAndroidTitle">APK, majd saját zenék.</h3>
+          <ol class="install-steps"><li data-i18n="installAndroidStep1">Ellenőrizd: Android 10 vagy újabb, ARM64 és OpenGL ES 3. Az rc.2 verziót Android 13-as moto g72-n próbáltuk.</li><li data-i18n="installAndroidStep2">Töltsd le az APK-t, és ellenőrizd az SHA-256 értékét. Nyisd meg a fájlt; a rendszer a használt telepítési forráshoz külön engedélyt kérhet.</li><li data-i18n="installAndroidStep3">A CrossAmp Open audio files menüpontjából a rendszer fájlválasztójában válassz saját zenét. A kijelölt fájlokról az app helyi másolatot készít.</li><li data-i18n="installAndroidStep4">A hozzáadási módot te választod. A megőrző import nem indít automatikus lejátszást; a Play gombbal indulhat a zene.</li></ol>
+          <p class="install-note" data-i18n="installAndroidNote">Ez közvetlen APK-telepítés. A korábbi fejlesztői tesztapp külön alkalmazás: a listája és fájlhozzáférései nem költöznek át automatikusan.</p>
+        </article>
+      </div>
+      <div class="update-guide"><div><p class="eyebrow" data-i18n="updateEyebrow">Már használod?</p><h3 data-i18n="updateTitle">Frissítés adatmegőrzéssel.</h3></div><div>
+        <p data-i18n="updateWindows">Windows: zárd be a lejátszót. A telepítőt ugyanahhoz a felhasználói fiókhoz használd. Portable esetén az új csomagot új mappába bontsd ki; a beállításmappát hagyd meg. Eltérő verziók közti frissítés még nincs teljesen ellenőrizve.</p>
+        <p data-i18n="updateAndroid">Android: azonos alkalmazásazonosítóval és aláírással készült, magasabb verziókódú APK-t telepíts a meglévő appra. Adatmegőrzéshez ne távolítsd el az appot, és ne töröld az adatait. A 2→4 frissítési próba megőrizte a skint, listát, EQ-t, hangerőt, balanszot és ismétlési beállítást a vizsgált telefonon.</p>
+        <a class="text-link" href="#help" data-i18n="installHelp">Kérdések és ismert korlátok ↓</a>
+      </div></div>
+    </section>
+    <section class="compatibility-section section-wrap" id="compatibility" aria-labelledby="compatibility-title">
+      <div class="section-heading"><p class="eyebrow" data-i18n="compatibilityEyebrow">Tudd, mire számíthatsz</p><h2 id="compatibility-title" data-i18n="compatibilityTitle">Ellenőrzött határok.</h2><p class="section-intro" data-i18n="compatibilityIntro">Az alábbiak támogatási határok. A kiadás minősítése külön folyamat; a táblázat nem helyettesíti az adott fájl tesztbizonyítékát.</p></div>
+      <div class="table-scroll" role="region" aria-labelledby="compatibility-title" tabindex="0"><table><caption class="sr-only" data-i18n="compatibilityCaption">Platformok és támogatási határok</caption><thead><tr><th scope="col" data-i18n="tableFeature">Terület</th><th scope="col">Windows x64</th><th scope="col">Android ARM64</th></tr></thead><tbody>
+        <tr><th scope="row" data-i18n="tableLocal">Helyi audio</th><td>MP3 · FLAC · WAV · OGG Vorbis</td><td>MP3 · FLAC · WAV · OGG Vorbis</td></tr>
+        <tr><th scope="row" data-i18n="tableRemote">Távoli audio</th><td data-i18n="tableRemoteWindows">Minősített HTTP/HTTPS, ICY és HLS utak</td><td><span class="table-caution" data-i18n="unsupported">Nem támogatott</span></td></tr>
+        <tr><th scope="row" data-i18n="tableSkin">Klasszikus skinek</th><td data-i18n="tableSkinWindows">.wsz · ellenőrzött minták; külön ablakok</td><td data-i18n="tableSkinAndroid">.wsz · szűk ellenőrzött részhalmaz</td></tr>
+        <tr><th scope="row" data-i18n="tablePreset">Vizualizációk</th><td data-i18n="tablePresetWindows">.milk + textúrák · presetenként eltérhet</td><td data-i18n="tablePresetAndroid">OpenGL ES 3 · eszközönként és presetenként eltérhet</td></tr>
+        <tr><th scope="row" data-i18n="tableEvidence">Fizikai tesztkör</th><td data-i18n="tableEvidenceWindows">Windowsos tesztkör; általános hardvergarancia nélkül</td><td data-i18n="tableEvidenceAndroid">rc.2 próba: moto g72 / Android 13 (API 33)</td></tr>
+        <tr><th scope="row" data-i18n="tableModernSkins">Modern .wal skinek</th><td data-i18n="unsupported">Nem támogatott</td><td data-i18n="unsupported">Nem támogatott</td></tr>
+      </tbody></table></div>
+      <p class="section-footnote" data-i18n="otherPlatforms">Linux, iOS és macOS egyelőre jövőbeli irányok, letöltési fájl és minősített támogatás nélkül. Nem állítunk általános skin-, preset- vagy eszközkompatibilitást.</p>
+    </section>
+    <section class="import-section section-wrap" id="make-it-yours" aria-labelledby="import-title">
+      <div class="section-heading"><p class="eyebrow" data-i18n="importEyebrow">Tedd személyessé</p><h2 id="import-title" data-i18n="importTitle">Hozd a saját világodat.</h2></div>
+      <div class="import-grid">
+        <article><span class="outline-number">01</span><h3 data-i18n="importSkinTitle">Skinek</h3><p data-i18n="importSkinCopy">Válassz klasszikus .wsz fájlt, és importáld a lejátszóban. Őrizd meg az eredeti archívumot. A .wal formátum nem használható.</p><ul class="source-list"><li><a href="https://skins.webamp.org/" target="_blank" rel="noopener noreferrer">Webamp Skin Museum <span aria-hidden="true">↗</span></a></li><li><a href="https://docs.webamp.org/docs/features/skins" target="_blank" rel="noopener noreferrer" data-i18n="skinDocs">Webamp skin dokumentáció ↗</a></li></ul></article>
+        <article><span class="outline-number">02</span><h3 data-i18n="importPresetTitle">Presetek és textúrák</h3><p data-i18n="importPresetCopy">Importálj .milk fájlokat, vagy válaszd a mappaimportot. A szükséges PNG/JPEG textúrákat tedd a presetmappába, például a textures almappába, majd együtt importáld a mappát. Androidon a .milk fájlválasztó nem másolja melléjük a textúrákat. Őrizd meg az eredeti fájlokat és licenceket.</p><ul class="source-list"><li><a href="https://github.com/projectM-visualizer/projectm#presets" target="_blank" rel="noopener noreferrer">projectM presets <span aria-hidden="true">↗</span></a></li><li><a href="https://github.com/projectM-visualizer/presets-milkdrop-original" target="_blank" rel="noopener noreferrer">MilkDrop original <span aria-hidden="true">↗</span></a></li><li><a href="https://github.com/projectM-visualizer/presets-cream-of-the-crop" target="_blank" rel="noopener noreferrer">Cream of the Crop <span aria-hidden="true">↗</span></a></li><li><a href="https://github.com/projectM-visualizer/presets-milkdrop-texture-pack" target="_blank" rel="noopener noreferrer">MilkDrop texture pack <span aria-hidden="true">↗</span></a></li></ul></article>
+      </div>
+      <div class="notice"><span aria-hidden="true">↗</span><p data-i18n="communityNotice">Ezek külső, közösségi források. A hivatkozás nem licencengedély és nem kompatibilitási garancia. Ez az oldal nem tükrözi és nem csomagolja újra ezeket a gyűjteményeket.</p></div>
+    </section>
+    <section class="help-section section-wrap" id="help" aria-labelledby="help-title">
+      <div class="section-heading"><p class="eyebrow" data-i18n="helpEyebrow">Indulás előtt</p><h2 id="help-title" data-i18n="helpTitle">Néhány jó tudnivaló.</h2></div>
+      <div class="faq-list">
+        <details><summary data-i18n="faqWindowsQuestion">Hogyan indítom Windows alatt?</summary><p data-i18n="faqWindowsAnswer">A telepítő a saját Windows-fiókodba telepít, Start menü bejegyzéssel. A portable ZIP teljes tartalmát bontsd ki, és onnan indítsd a cross_amp.exe fájlt. Mindkettőhöz szükségesek a mellékelt DLL-ek és adatfájlok. A portable változat is ment beállításokat a gépre.</p></details>
+        <details><summary data-i18n="faqAndroidQuestion">Hogyan telepítem Androidra?</summary><p data-i18n="faqAndroidAnswer">Ellenőrizd az ARM64, Android 10+ és OpenGL ES 3 feltételeket. A közvetlen APK-telepítést a rendszer külön engedélyhez kötheti. A béta a Play Áruházon kívül érhető el; több készülék ellenőrzése még hátravan.</p></details>
+        <details><summary data-i18n="faqIssuesQuestion">Melyek az ismert korlátok?</summary><p data-i18n="faqIssuesAnswer">Androidon a távoli audio nem támogatott. Az ellenőrzött skinek és vizualizációk köre véges; hiányzó textúra, grafikus korlát vagy eltérő eszköz hibás megjelenést okozhat. .wal skinek és fiókos streamingszolgáltatások nem támogatottak. A kiadás teljes minősítése még folyamatban van.</p></details>
+        <details><summary data-i18n="faqChecksumQuestion">Mire jó az SHA-256?</summary><p data-i18n="faqChecksumAnswer">Az ellenőrzőösszeggel összehasonlíthatod a letöltött fájlt a kiadási jegyzékkel. Windows PowerShellben: Get-FileHash -Algorithm SHA256 -LiteralPath 'CrossAmp-fájl.zip'. Az egyezés a fájl azonosságát ellenőrzi, nem a kiadó hitelességét vagy a teljes tesztminősítést.</p></details>
+        <details><summary data-i18n="faqSupportQuestion">Hol kérhetek segítséget?</summary><p data-i18n="faqSupportAnswer">Nyilvános támogatási űrlap még nincs. Ha valaki megkért a CrossAmp kipróbálására, neki küldhetsz visszajelzést a verzióval, rendszerrel, készülékkel, lépésekkel és a tapasztalt hibával. Megosztás előtt nézd át a képeket és naplókat; magánfájlokat, URL-eket és jelszavakat ne küldj.</p></details>
+      </div>
+    </section>
+    <section class="release-notes-section section-wrap" id="release-notes" aria-labelledby="release-notes-title">
+      <div class="section-heading"><p class="eyebrow" data-i18n="changesEyebrow">Változáslista · 0.1.0-rc.2</p><h2 id="release-notes-title" data-i18n="changesTitle">Az első nyilvános bétában.</h2></div>
+      <div class="release-notes-copy"><ul>
+        <li data-i18n="changesIdentity">Signal gate arculat: közös jel a weboldalon, a Windows- és Android-ikonokon, valamint az Android indítóképernyőjén.</li>
+        <li data-i18n="changesOffline">Az app névjegye, adatvédelmi tájékoztatója és a csomagolt licencszövegek offline is elérhetők.</li>
+        <li data-i18n="changesAndroid">Az Android 4-es build készülékes frissítési és megjelenítési próbája sikeres. A korábbi kinézet, lejátszási lista és hangszínbeállítások megmaradtak.</li>
+      </ul><p data-i18n="changesLimits">Első nyilvános béta, hozzá tartozó forrásokkal és licencekkel. Az Android hang-, megjelenítési és adatmegőrző frissítési próbája sikeres a vizsgált telefonon. A tiszta Windows-gépes próba és a tényleges 16 KiB-os Android-környezet ellenőrzése még hátravan.</p><a class="text-link" href="#help" data-i18n="changesHelp">Ismert korlátok és segítség ↑</a></div>
+    </section>
+    <section class="closing-section section-wrap"><p class="eyebrow" data-i18n="closingEyebrow">Független hobbi projekt</p><h2 data-i18n="closingTitle">Zene. Karakter. Saját tér.</h2><p data-i18n="closingCopy">A CrossAmp független hobbi projekt. Az első nyilvános béta ingyenesen letölthető; a saját készülékeden szerzett tapasztalataid segítenek a következő frissítésben.</p><a class="text-link" href="brand.html" data-preserve-language data-i18n="brandLink">A CrossAmp arculata ↗</a></section>
+  </main>
+  <footer class="site-footer section-wrap"><a class="wordmark" href="index.html" data-preserve-language><img class="identity-mark" src="brand/crossamp-mark.svg" width="32" height="32" alt="" aria-hidden="true"><span class="wordmark-name">Cross<span>Amp</span><span class="wordmark-period">.</span></span></a><div class="footer-links"><a href="privacy.html" data-preserve-language data-i18n="privacyLink">Adatkezelés</a><a href="legal.html" data-preserve-language data-i18n="legalLink">Licencek és jogi tudnivalók</a><a href="brand.html" data-preserve-language data-i18n="brandPageLink">Arculat</a></div><p data-i18n="footerNote">MIT · VargaJoe · Független a Winamp, MilkDrop és projectM projektektől.</p></footer>
+</body>
+</html>

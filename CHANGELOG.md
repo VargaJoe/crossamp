@@ -1,0 +1,33 @@
+# Changelog
+
+## 0.1.0-rc.2+4 — first public beta
+
+- Live HU/EN site at [crossamp.netlify.app](https://crossamp.netlify.app/), with
+  five MEGA package links and SHA-256 checksums: Windows x64 installer/portable,
+  Android ARM64 APK, matching source companion and third-party notices.
+- Clean no-PVR projectM source, exact patches and source-built FFmpeg materials;
+  extracted-source rebuild/replacement and ordinary app playback/rendering passed
+  on Windows and Android within the recorded local scope.
+- Final normal Motorola API33/4KiB playback/listening and same-key code2→4 update
+  accepted; skin, queue, EQ, volume, balance and repeat retained. Windows local
+  install/reinstall/uninstall retained-data checks passed.
+- Repository stays private. Actual 16KiB-device runtime, clean Windows machine,
+  cross-version installer update and broader reliability remain unrun. Android
+  remote playback is unavailable. The chosen `.eu` primary / `.hu` redirect
+  awaits DNS verification; the live URL remains the Netlify hostname.
+
+## 0.1.0-rc.1 — partial local preparation
+
+- Approved CrossAmp Signal gate identity, platform icons/splash and HU/EN site.
+- Dedicated offline About/privacy/component-licence views; native/Rust SPDX and
+  copied notices, checksum-verified MPL source archives and partial source companion.
+- Build 3: Android About/legal pages use system Back without an app arrow;
+  full offline Flutter/package licence text stays accessible. Desktop navigation
+  retains its Back controls. Builds 1/2 keep their separately recorded phone proof.
+- Production Android `app.crossamp.player` signing without debug fallback;
+  Windows metadata, retained legacy support root, complete per-user packages.
+- Android unavailable remote-source feedback, preserved mixed playlists and
+  playable-local traversal. Original imported skin/preset/texture bytes retained.
+- Frozen build receipts, SHA256 manifests, signature/ZIP/ELF checks and local
+  verified downloads. Public publication, final phone acceptance, complete
+  FFmpeg source and remaining modified-library runtime acceptance remain blocked.

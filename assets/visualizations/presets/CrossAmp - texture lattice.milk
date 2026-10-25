@@ -1,0 +1,11 @@
+MILKDROP_PRESET_VERSION=201
+PSVERSION_WARP=0
+PSVERSION_COMP=2
+[preset00]
+fDecay=0
+fWaveAlpha=0
+warp=0
+comp_1=`shader_body
+comp_2=`{
+comp_3=`ret = tex2D(sampler_fw_crossamp_grid, uv*4).xyz * (0.2+saturate(bass/4));
+comp_4=`}

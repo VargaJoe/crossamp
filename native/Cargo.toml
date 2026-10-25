@@ -1,0 +1,13 @@
+[workspace]
+resolver = "2"
+members = [
+    "audio_engine",
+    "skin_engine",
+    "ai_engine",
+]
+
+[workspace.package]
+version = "0.1.0"
+edition = "2021"
+authors = ["VargaJoe"]
+license = "MIT"

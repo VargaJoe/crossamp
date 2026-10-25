@@ -1,146 +1,103 @@
 # CrossAmp
 
-**A modern, cross-platform music player with retro Winamp skin support, AI voice control, and unified local/streaming library.**
+A Flutter + Rust music player rebuilding the classic Winamp 2.x desktop experience.
 
-> Windows · Linux · Android · Flutter + Rust · ONNX AI
+**CrossAmp — Classic player feel, new platforms.**
 
----
+The first public beta, **0.1.0-rc.2+4**, is available for Windows x64 and Android ARM64 at the [HU/EN download site](https://crossamp.netlify.app/). It links to five MEGA packages: Windows installer, portable ZIP, Android APK, matching source companion and third-party notices, plus SHA-256 checksums. [Release scope](docs/release-readiness.md) · [Exact artifacts and validation](docs/release-validation.md) · [Licences](docs/release-licenses.md) · [Privacy](docs/privacy.md) · [Five-minute beta check](docs/beta-testing.md).
 
-## What is CrossAmp?
+Start with the [documentation index](docs/README.md) for the code map, build/test
+guides, current support and historical proof. Current feature status and open
+acceptance work: [Implementation roadmap](docs/implementation-tasks.md).
 
-CrossAmp brings back the iconic Winamp 2.x experience with a 2026-era tech stack. Load any classic `.wsz` skin and get pixel-perfect rendering — then go further with gapless playback, a 10-band equalizer, real-time spectrum analyzer, Spotify/YouTube Music integration, and fully offline AI voice commands.
+The repository remains **private**. Public distribution uses the selected binaries
+and matching source/notices on MEGA. The [redacted cleanup report](docs/repository-cleanup.md)
+retains the documentation, sensitive-content/history and GitHub audit; repository
+visibility and historical cleanup are separate from the public beta downloads.
 
----
+## Current desktop milestone
 
-## Features
+- Classic `.wsz` skins on separate main, equalizer and playlist windows.
+- Skin bitmap controls, `numbers.bmp` / `nums_ex.bmp`, playlist colors and safe fallbacks for missing optional sprites.
+- Toggle and move auxiliary windows, edge snapping, attached group movement, windowshade, 1x / 2x scale.
+- Local MP3, FLAC, WAV and OGG Vorbis playback through rodio, with pause, seek, stop, volume and a real 10-band equalizer.
+- Typed mixed local/HTTP media/live queues, a separate Add stream dialog, and actual HTTP/HTTPS, ICY and HLS audio playback. See the [qualified support matrix and setup](docs/remote-media-sources.md).
+- Real PCM spectrum: 20 bars with peak hold, skin `viscolor.txt` colors, click to toggle, clearing on pause/stop.
+- Windows MilkDrop through projectM 4.1.8 in a skinned, resizable panel: licensed starter presets, bounded `.milk`/folder and texture import, fullscreen, favorites, lock and timed random switching. Separate skinned preset settings and System Logs join EQ/playlist in snapping and Attach. See [architecture, compatibility and validation](docs/community-visualizations.md).
+- File/folder import, queue reorder/remove, shuffle/repeat and saved queue/preferences. Startup never autoplays.
+- Choose replacement and play, append and play, or append while keeping playback for files, folders and streams; see [source addition modes](docs/source-addition-modes.md).
+- Keyboard/range/multiple playlist selection and batch deletion; resize from the bottom-right grip with nearby panel-size and edge snapping. Visible visualizations keep animating with zero audio input on Pause/Stop; hidden or minimized panels stop rendering. The player menu groups all five windows as checked open/close toggles.
+- Winamp M3U/M3U8/PLS import/export preserving repeated entries, real stereo balance and input bitrate/sample-rate/channel indicators. See [classic workflow](docs/classic-workflow.md) and [playlist format rules](docs/playlist-formats.md).
+- Pre-load title, artist, album and duration extraction with filename fallback.
+- Named EQ presets through the EQ window's **PRESETS** menu, including built-in Flat plus save, replace and delete.
+- Original, Crossfade and Beat-synced crossfade modes in **Player menu → Transition between tracks**. Crossfade at 5 seconds is the default; Auto (sustained quiet ending) and manual 1/2/3/5/8/10-second settings persist, and the track-title tooltip explains uncertain-beat fallback.
 
-| Feature | Status |
-|---|---|
-| `.wsz` Winamp skin rendering | 🔲 Planned |
-| Local MP3/FLAC playback | 🔲 Planned |
-| Gapless playback + 10-band EQ | 🔲 Planned |
-| Real-time spectrum analyzer | 🔲 Planned |
-| Spotify & YouTube Music streaming | 🔲 Planned |
-| Offline AI voice commands (Whisper) | 🔲 Planned |
-| AI Smart Shuffle (local LLM) | 🔲 Planned |
-| Android touch-optimized skin | 🔲 Planned |
+Windows x64 and Android ARM64 have accepted, bounded local beta checks. Android's final no-PVR APK was heard and its same-key update retained preferences on the Motorola API33/4KiB phone. Windows install/reinstall/uninstall retained data in the local trial. Clean Windows machines, actual 16KiB Android devices and broader reliability remain untested. Linux runner support is implemented but unvalidated; macOS is unvalidated.
 
----
+Technical gapless playback and radio-style transitions are implemented; [gapless evidence and codec limits](docs/gapless-playback.md) distinguish inserted silence from source padding. See the [playback transitions handoff](docs/playback-transitions.md) for silence removal, overlap, beat synchronization and current validation evidence. Broader transition listening and performance qualification remain pending. Modern Winamp skins (`.wal`), account-based streaming services and AI features remain future work. Compatibility is checked against six local classic skins; arbitrary skin compatibility is not guaranteed.
 
-## Tech Stack
+## Build
 
-- **UI:** Flutter ≥ 3.22 (Dart 3.4)
-- **Audio Engine:** Rust 2021 (`rodio`, `symphonia`)
-- **Flutter ↔ Rust Bridge:** `flutter_rust_bridge` v2
-- **AI Inference:** ONNX Runtime (`ort` crate) — Whisper + sentence transformers
-- **Streaming:** Spotify Web API, YouTube Data API v3
+Run the build and validation commands in this documentation from the CrossAmp
+workspace root. Keep command-line tools on PATH; the community smoke runner also
+accepts explicit executable paths through `-Flutter`, `-Python` and `-OpenSsl`.
 
----
+Validated toolchain: Flutter 3.32.1 / Dart 3.8.1, Rust 1.96.0, Visual Studio C++ desktop tools. Generated Flutter Rust Bridge bindings are included (version 2.12.0).
 
-## Project Structure
-
-```
-crossamp/
-├── lib/                    # Flutter/Dart application
-│   ├── ui/                 # Skin widgets, player UI
-│   ├── services/           # Library, streaming, AI services
-│   └── bridge/             # flutter_rust_bridge generated code
-├── native/                 # Rust workspace
-│   ├── audio_engine/       # Playback, decoding, EQ, FFT
-│   ├── skin_engine/        # .wsz parser, bitmap extraction
-│   └── ai_engine/          # ONNX Whisper + LLM inference
-└── docs/                   # Architecture docs + user stories
-    ├── architecture.md
-    ├── implementation-tasks.md
-    └── stories/
-```
-
----
-
-## Getting Started
-
-### Prerequisites
-- Flutter SDK ≥ 3.22 ([install](https://docs.flutter.dev/get-started/install))
-- Rust toolchain ≥ 1.78 ([install](https://rustup.rs))
-- `flutter_rust_bridge_codegen` CLI
-
-```bash
-cargo install flutter_rust_bridge_codegen
-```
-
-### Build (Desktop)
-
-```bash
-# Clone
-git clone https://github.com/VargaJoe/crossamp.git
-cd crossamp
-
-# Install Flutter deps
+```powershell
 flutter pub get
-
-# Generate Rust bridge bindings
-flutter_rust_bridge_codegen generate
-
-# Run on Windows
+# Docker Linux containers + Python 3.12+; exact toolchain/setup: docs/ffmpeg-source-build.md
+python tools/build_ffmpeg_source.py --output build/ffmpeg-source --build --package
+powershell -File tests/setup-remote-backend.ps1
+powershell -File tests/setup-visualization-backend.ps1
 flutter run -d windows
-
-# Run on Linux
-flutter run -d linux
+# Local build output includes the entire Release tree, not just the EXE:
+flutter build windows --release
 ```
 
-### Build (Android)
+For distribution, use the [release packaging process](docs/release-readiness.md)
+to stage the pinned runtime, notices and source materials. A raw build directory
+is not a qualified release package.
 
-```bash
-# Install cargo-ndk
-cargo install cargo-ndk
-rustup target add aarch64-linux-android armv7-linux-androideabi
+After changing bridge API signatures:
 
-# Build APK
-flutter build apk --release
+```powershell
+cargo install flutter_rust_bridge_codegen --version 2.12.0 --locked
+flutter_rust_bridge_codegen generate
 ```
 
-### Tests
+## Validate
 
-```bash
-flutter test          # Dart unit tests
-cargo test            # Rust unit tests (from native/ directory)
+```powershell
+.\tests\run-tests.ps1
+.\tests\run-gapless-smoke.ps1
+.\tests\run-radio-mix-smoke.ps1
+.\tests\run-community-visualization-smoke.ps1 -FixtureEncoder C:/path/to/full/ffmpeg.exe
 ```
 
----
+This checks analysis, Flutter unit/widget tests and Rust workspace tests, stopping on errors. A working audio output device is needed for the optional native device test and desktop integration test. See [the recovery handoff](docs/classic-player-recovery.md) for exact commands, implementation boundaries and manual checks. See [spectrum implementation and validation](docs/spectrum-analyzer.md) for Release performance checks and the merge checklist. [The original audit](docs/validation-2026-09-14-hu.md) describes the pre-recovery state.
 
-## Branch Strategy
+## Code map
 
-| Branch | Purpose |
-|---|---|
-| `main` | Stable releases — merged manually by maintainer |
-| `develop` | Integration branch — every commit = one completed feature |
-| `feature/*` | Individual feature development |
+- `lib/services/player_controller.dart`: queue, commands, persistence, native backend.
+- `lib/services/player_session.dart`: native windows, state synchronization and skin selection.
+- `lib/ui/skin/skin_panels.dart`: classic main / EQ / playlist controls.
+- `lib/ui/skin/spectrum_analyzer.dart`: spectrum painting and polling.
+- `native/audio_engine/src/visualizer.rs`: bounded PCM capture and FFT.
+- `native/audio_engine/src/player.rs`: streaming playback and equalizer.
+- `native/skin_engine/src/parser.rs`: bounded WSZ archive decoding.
 
-**Workflow:**
-1. Branch off `develop`: `git checkout -b feature/my-feature develop`
-2. Develop and commit freely on the feature branch
-3. Open a PR from `feature/*` → `develop`
-4. PR is merged via **squash merge** (one clean commit per feature)
-5. `main` receives periodic merges from `develop` at stable milestones
+The roadmap and each story distinguish implemented behavior from remaining acceptance work; recovery and spectrum handoffs hold validation evidence. `main` is the release branch; `develop` holds ongoing work. Promotion and tagging remain explicit maintainer actions.
 
----
+## Android status
 
-## Roadmap
-
-See [docs/implementation-tasks.md](docs/implementation-tasks.md) for the detailed task tracker.
-
-- **Phase 1 (MVP):** Skin rendering, local playback, playlist
-- **Phase 2:** Gapless EQ, spectrum analyzer, streaming services
-- **Phase 3:** Offline AI voice commands, Smart Shuffle, Android port
-
----
-
-## License
-
-MIT License — see [LICENSE](LICENSE) for details.
-
----
-
-## Contributing
-
-Contributions welcome! Please read the branch strategy above and open a PR against `develop`.
+Android has a mobile layout, classic skin panels and visualization navigation.
+The public beta uses `app.crossamp.player` and the production signing key. Its
+final no-PVR APK passed local playback, visualization/fullscreen/system Back and
+same-key versionCode2→4 upgrade checks on the Motorola API33/4KiB phone; skin,
+queue, EQ, volume, balance and repeat were retained, and the owner confirmed
+hearing the normal candidate. The [release validation ledger](docs/release-validation.md)
+records these checks separately from earlier APKs in the [phone proof](docs/android-phone-proof.md).
+Android remote audio is unsupported. Other phones, real 16 KiB devices, broader
+lifecycle/interruptions and arbitrary skin/preset compatibility remain
+unqualified; successful build/signature/alignment checks do not establish them.
