@@ -196,7 +196,6 @@ class _NativeNoticesPage extends StatelessWidget {
     ('SOIL2 & stb notices', 'SOIL2-NOTICE.txt'),
     ('SOIL2 image helper · MIT', 'SOIL2-image-helper-MIT.txt'),
     ('Apache License 2.0', 'Apache-2.0.txt'),
-    ('PowerVR · MIT', 'PowerVR-MIT.txt'),
   ];
 
   @override

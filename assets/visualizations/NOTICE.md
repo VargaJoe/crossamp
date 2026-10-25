@@ -34,12 +34,13 @@ own derived test input without rewriting this original asset.
 Crossamp applies the strict shader error patch documented in
 [the strict shader patch](../../tests/patches/README.md) to a separate derived projectM source tree. It turns four silent composite/warp
 shader fallbacks into stage-specific exceptions handled by the existing preset
-failure callback. The original archive, C API version and preset assets remain
-unchanged. The extended patch retains the first HLSL parser cause and transpiled
+failure callback. The C API version and preset assets remain unchanged. Unused PVR support is
+excluded in a separate deterministic source derivation; the distributed source
+archive contains that cleaned source rather than the original PVR code. The extended patch retains the first HLSL parser cause and transpiled
 source line before the full shader source. It also keeps random-image choices
 shared across shader stages while resolving each sampler alias and texture prefix
 with its own wrap/filter settings. The runtime VCS identifier carries
-`+crossamp-strict-shaders-v4`. The generator remaps HLSL user identifiers
+`+crossamp-strict-shaders-v4-no-pvr-v1`. The generator remaps HLSL user identifiers
 `noise1` through `noise4` to avoid GLSL built-in collisions, and explicitly
 converts Boolean `saturate` inputs to the selected float overload, preserving
 both comparison expressions and explicit Boolean casts.
@@ -69,13 +70,12 @@ both comparison expressions and explicit Boolean casts.
   Preserve [the exact vendored notices](licenses/SOIL2-NOTICE.txt),
   [image-helper MIT terms](licenses/SOIL2-image-helper-MIT.txt), and
   [the complete Apache 2.0 text](licenses/Apache-2.0.txt).
-- The SOIL2 PVRTC decompressor retains its Imagination Technologies Limited
-  copyright notice. The reviewed [PowerVR SDK](https://github.com/powervr-graphics/Native_SDK)
-  releases carry MIT terms; [modern](licenses/PowerVR-MIT.txt) and
-  [historical](licenses/PowerVR-SDK-R14.2-MIT.txt) full texts are included,
-  together with the original attribution in `SOIL2-NOTICE.txt`. The exact older
-  copied decoder's permission chain remains unresolved; see the
-  [version-bound provenance review](../../docs/projectm-vendored-sources.md).
+- CrossAmp excludes the unused PVR/PVRTC image decoder, PVR format probes and
+  direct-upload support from SOIL2. PNG/JPEG, the embedded TGA images and the
+  retained non-PVR loaders stay available. The exact cleaned source and its
+  reproducible derivation are recorded in the
+  [vendored provenance](licenses/PROJECTM_VENDORED_PROVENANCE.json) and
+  [removal manifest](../../tests/patches/projectm-4.1.8-no-pvr.json).
 
 `licenses/SOURCE_MANIFEST.json` records source URLs and SHA-256 hashes for the
 copied notices and presets. No license for a curated community pack is inferred
@@ -87,8 +87,8 @@ Keep `projectM-4.dll` and `glew32.dll` replaceable, provide prominent library an
 license notices, and permit modification and reverse engineering for debugging
 those modifications. Supply the complete corresponding library source and build
 materials, including modifications, through the same distribution location as
-the DLLs. The checksum-verified `libprojectM-4.1.8.tar.gz`, `glew-2.2.0.tgz`, and
-the repository's `tests/setup_visualization_backend.py`, and the exact
+the DLLs. The checksum-verified `libprojectM-4.1.8-crossamp-no-pvr-v1.tar.gz`, `glew-2.2.0.tgz`, and
+the repository's `tests/setup_visualization_backend.py`, `tests/projectm_no_pvr.py`, its pinned manifest, and the exact
 `tests/patches/projectm-4.1.8-strict-shader-errors.patch` provide the dependency
 sources, Crossamp modification and build recipe. The setup installs a complete
 rebuildable bundle in `install/share/source/projectM/`; include it and all

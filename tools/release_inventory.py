@@ -11,6 +11,7 @@ import argparse
 import ast
 import gzip
 import hashlib
+import importlib.util
 import json
 import os
 from pathlib import Path
@@ -24,6 +25,7 @@ from urllib.parse import quote, unquote, urljoin, urlsplit
 import uuid
 import zipfile
 import setup_ffmpeg_backend
+import windows_crt
 from datetime import datetime, timezone
 
 TARGETS = {"windows": "x86_64-pc-windows-msvc", "android": "aarch64-linux-android"}
@@ -134,6 +136,13 @@ def source_constants(path: Path) -> dict:
                 except (ValueError, TypeError, KeyError):
                     pass
     return result
+
+
+def clean_projectm_files(root: Path, archive: Path) -> dict[str, bytes]:
+    spec = importlib.util.spec_from_file_location("projectm_no_pvr", root / "tests/projectm_no_pvr.py")
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module.verify_clean_archive(archive)
 
 
 def pub_lock(path: Path) -> dict:
@@ -528,6 +537,12 @@ class Inventory:
                     provenance = json_file(provenance_path)
                     if provenance["projectmCommit"] != revision:
                         raise RuntimeError("Vendored provenance belongs to another projectM revision")
+                    actual = {"vendor/" + name: digest(data) for name, data in contents.items()}
+                    if actual != provenance["files"] or digest(archive.read_bytes()) != provenance["archive"]["sha256"]:
+                        raise RuntimeError("Clean SOIL2 archive/file set differs from vendored provenance")
+                    clean_projectm_files(self.root, archive)
+                    item["derived_source_tree_sha256"] = item.pop("upstream_source_tree_sha256")
+                    item["source_derivation"] = "tests/patches/projectm-4.1.8-no-pvr.json"
                     for filename, expected in provenance["preservedNotices"].items():
                         path = provenance_path.parent / filename
                         if digest(path.read_bytes()) != expected:
@@ -536,9 +551,14 @@ class Inventory:
                         if record not in item["notices"]:
                             item["notices"].append(record)
                     item["provenance"] = self.copy(provenance_path, f"notices/{ident}/PROJECTM_VENDORED_PROVENANCE.json")
-                    item["declared_license"] = "NOASSERTION"
-                    self.block("soil2-provenance-review", ident,
-                        provenance["releaseBlocker"])
+                    if provenance["releaseBlocker"]:
+                        item["declared_license"] = "NOASSERTION"
+                        self.block("soil2-provenance-review", ident, provenance["releaseBlocker"])
+                    else:
+                        item["declared_license"] = "LicenseRef-projectM-SOIL2-no-PVR"
+                        self.aggregate_license(item, item["declared_license"],
+                            "Exact no-PVR SOIL2 source and preserved public-domain, MIT and Apache-2.0 notices; sanitizer and full archive hash verified")
+                        item["pvr_exclusion_verified"] = True
                 self.components["projectm"]["dependencies"].append(ident)
                 notice_text = (self.root / "assets/visualizations/NOTICE.md").read_text()
                 if vendor == "projectm-eval" and f"projectm-eval {version}" not in notice_text:
@@ -559,11 +579,16 @@ class Inventory:
             item["selected_license_version"] = "LGPL-3.0" if name == "projectm" else None
             archive = self.root / "build/projectm-4.1.8" / filename
             if archive.is_file() and digest(archive.read_bytes()) == expected:
+                if name == "projectm":
+                    clean_projectm_files(self.root, archive)
                 item["source_material"] = self.copy(archive, f"source/materials/native/{filename}")
             else:
                 self.block("missing-native-source-archive", name, "Pinned source archive missing or hash mismatch")
             item["source_archive_sha256"] = expected
             if name == "projectm":
+                item["upstream_source_url"] = url
+                item["source_url"] = "NOASSERTION"
+                item["source_download_note"] = "The upstream URL is origin metadata; use the bundled checksum-verified clean no-PVR archive, not the original release archive"
                 item["upstream_revision"] = pin["COMMIT"]
                 item["derived_revision"] = pin["REVISION"]
                 item["patch"] = self.copy(self.root / "tests/patches/projectm-4.1.8-strict-shader-errors.patch",
@@ -574,7 +599,11 @@ class Inventory:
                     "source/materials/native/projectm-4.1.8-strict-shader-errors.json")
                 item["recipes"] = [self.copy(self.root / recipe, "source/materials/recipes/" + Path(recipe).name)
                     for recipe in ["tests/setup_visualization_backend.py", "tests/setup-visualization-backend.ps1",
-                                   "tests/setup_android_visualization_backend.py", "tests/setup-android-visualization-backend.ps1"]]
+                                   "tests/setup_android_visualization_backend.py", "tests/setup-android-visualization-backend.ps1",
+                                   "tests/projectm_no_pvr.py"]]
+                item["source_sanitizer_provenance"] = self.copy(
+                    self.root / "tests/patches/projectm-4.1.8-no-pvr.json",
+                    "source/materials/native/projectm-4.1.8-no-pvr.json")
                 item["source_bundle_status"] = "materials collected; standalone rebuild/relink not certified"
                 if item.get("source_material"):
                     self.projectm_vendors(archive, pin["COMMIT"])
@@ -582,11 +611,30 @@ class Inventory:
                 proof = json_file(proof_path)
                 if proof["projectm_commit"] != pin["COMMIT"] or proof["strict_patch_sha256"] != patch["patch_sha256"]:
                     raise RuntimeError("Curated replacement evidence belongs to different projectM sources")
+                current = proof.get("current_source")
+                current = current if isinstance(current, dict) else {}
+                sanitizer = json_file(self.root / "tests/patches/projectm-4.1.8-no-pvr.json")
+                source_pins = {"projectm_revision": pin["REVISION"], "source_archive_sha256": expected,
+                    "strict_patch_sha256": patch["patch_sha256"], "strict_source_sha256": sanitizer["strict_tree_sha256"],
+                    "sanitizer_manifest_sha256": item["source_sanitizer_provenance"]["sha256"]}
+                source_pins_match = (proof.get("schema_version") == 2 and bool(item.get("source_material")) and
+                    item["patch"]["sha256"] == patch["patch_sha256"] and
+                    all(current.get(key) == value for key, value in source_pins.items()))
                 item["bounded_replacement_evidence"] = self.copy(proof_path,
                     "source/materials/native/projectm-replacement-qualification.json")
                 for platform in platforms:
-                    self.block("projectm-replacement-unverified", name,
-                        proof[platform]["remaining"] + "; bounded verified slices are recorded separately", platform)
+                    evidence = current.get(platform)
+                    evidence = evidence if isinstance(evidence, dict) else {}
+                    verified = source_pins_match and evidence.get("rebuild_replacement_verified") is True
+                    item.setdefault("replacement_verification", {})[platform] = {
+                        "verified": verified, "source_pins_match": source_pins_match,
+                        "scope": evidence.get("scope", "No current bounded replacement proof is recorded")}
+                    if not verified:
+                        reason = evidence.get("remaining", "Current source rebuild and application library replacement are not verified")
+                        if not source_pins_match:
+                            reason = "Current curated evidence schema/source pins do not match the selected source; " + reason
+                        self.block("projectm-replacement-unverified", name,
+                            reason + "; older proof applies only to historical strict-v4 artifacts", platform)
         notice_root = self.root / "assets/visualizations/licenses"
         for name in ["projectm", "glew"]:
             if name in self.components:
@@ -595,6 +643,16 @@ class Inventory:
                 self.components[name]["notices"] = [self.copy(path, f"notices/{name}/{path.name}")
                     for path in sorted(notice_root.glob("*.txt"))]
         if "windows" in self.platforms:
+            provenance, text = windows_crt.terms(self.root)
+            crt = self.component('microsoft-vc143-crt', 'Microsoft Visual C++ runtime', '2015-2022',
+                platforms=['windows'], scopes=['runtime'], linkage='shared',
+                declared_license='LicenseRef-Microsoft-Visual-Cpp-Runtime',
+                source_url=provenance['runtime_terms_url'], notices=[
+                    self.copy(text, 'notices/microsoft-vc143-crt/' + text.name)])
+            crt['redistribution_evidence'] = self.copy(self.root / 'licenses/windows-crt-provenance.json',
+                'notices/microsoft-vc143-crt/windows-crt-provenance.json')
+            self.aggregate_license(crt, 'LicenseRef-Microsoft-Visual-Cpp-Runtime',
+                'Complete Microsoft runtime terms; developer redistribution authority documented separately')
             folder = self.root / "vendor/ffmpeg"
             binary = folder / "ffmpeg.exe"
             pin = json_file(self.root / "tools/ffmpeg/qualified-build.json")
@@ -919,7 +977,7 @@ def main():
         inventory.resolve_shared_license_evidence()
         inventory.native()
         inventory.components["crossamp"]["dependencies"] = sorted(c["id"] for c in inventory.components.values()
-            if c["id"] in {"pub-cross_amp", "projectm", "glew", "ffmpeg", "flutter-engine", "android-libcxx"}
+            if c["id"] in {"pub-cross_amp", "projectm", "glew", "ffmpeg", "flutter-engine", "android-libcxx", "microsoft-vc143-crt"}
             or c.get("ecosystem") == "cargo" and c["name"] == "rust_lib_cross_amp")
         inventory.packaged_artifacts()
         inventory.bundled_assets()

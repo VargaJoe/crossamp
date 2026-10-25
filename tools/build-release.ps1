@@ -1,4 +1,4 @@
-param([ValidateRange(1, 2100000000)][int]$BuildNumber = 3)
+param([ValidateRange(1, 2100000000)][int]$BuildNumber = 4)
 $ErrorActionPreference = 'Stop'
 Set-StrictMode -Version Latest
 $repo = Split-Path -Parent $PSScriptRoot

@@ -30,11 +30,6 @@
     "sha256": "e3a994d82e644b03a792a930f574002658412f62407f5fee083f2555c5f23118"
   },
   {
-    "file": "licenses/PowerVR-MIT.txt",
-    "source": "https://raw.githubusercontent.com/powervr-graphics/Native_SDK/63f0098acdc11ec9a072c30000d2fa670a955bee/LICENSE.md",
-    "sha256": "b1aea79afab593649ede742eccbb7feb74d216d52d120b99c4d349133871ba9f"
-  },
-  {
     "file": "licenses/projectM-COPYING.txt",
     "source": "https://github.com/projectM-visualizer/projectm/blob/e0b0a967f0ffd7d332106c366668ed271718472b/COPYING",
     "sha256": "ffc0dee05d3fd4ecd0defe7fc6684c5d5d64f2125c7329208706128997bbbcf9"
@@ -57,7 +52,8 @@
   {
     "file": "licenses/SOIL2-NOTICE.txt",
     "source": "https://github.com/projectM-visualizer/projectm/blob/e0b0a967f0ffd7d332106c366668ed271718472b/vendor/SOIL2",
-    "sha256": "b97fc3e9336d5182ea589eeff1d1fd98f5d00d7e255ceceb649c4a4ce369ae2f"
+    "sha256": "b8a1d598e23c0d55fcf6973b077b13f9e0617263af2d03cd778fbc9ffcf6d8c1",
+    "qualification": "Notices for retained PVR-free source; original non-PVR declarations preserved"
   },
   {
     "file": "presets/101-per_frame.milk",
@@ -135,15 +131,9 @@
     "sha256": "d5b48a9750025656a1c69e934a173cf1adf159ec5582503f574378c5810ea0f3"
   },
   {
-    "file": "licenses/PowerVR-SDK-R14.2-MIT.txt",
-    "source": "https://raw.githubusercontent.com/powervr-graphics/Native_SDK/8350f668a443f88c22107c4b81d79675e3d6b536/LICENSE_POWERVR_SDK.txt",
-    "sha256": "d13ca884079437bd4ff3ad76d454e913a501304e11de8ee0d5dc1d010be3dd76",
-    "formatting": "Complete original historical SDK licence; LF line endings"
-  },
-  {
     "file": "licenses/PROJECTM_VENDORED_PROVENANCE.json",
     "source": "CrossAmp provenance record for pinned projectM 4.1.8 release archive and linked primary upstream files",
-    "sha256": "03b3341073792e2ecd0f1c2a1a64e6e6a7a34eb8d305d45ca14e7a6f53a19e03",
-    "qualification": "Historical PowerVR decoder permission remains unresolved"
+    "sha256": "daf815fdf0d1d818c720af30ff16e65328b68cda49abbea31a07ab81478fd3bd",
+    "qualification": "Verified clean archive with unused PVR code excluded; original archive not distributed"
   }
 ]

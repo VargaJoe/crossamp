@@ -9,9 +9,15 @@ publication is a separate maintainer decision.
 
 The library is projectM 4.1.8, upstream commit
 `4967dc003e5206d7df3ff447287f7609c47d2343`, with the versioned CrossAmp strict shader
-patch. `tests/setup_visualization_backend.py` pins source archives and verifies the
-original/derived file hashes before building. The patch and provenance JSON live
-under `tests/patches/`.
+patch after the owner-approved PVR removal. The current revision ends in
+`+crossamp-strict-shaders-v4-no-pvr-v1`. `tests/setup_visualization_backend.py`
+pins the deterministic clean archive and verifies source/derived file hashes.
+The archive `libprojectM-4.1.8-crossamp-no-pvr-v1.tar.gz` has SHA-256
+`1d58c6891f60e7e8d62b0c589feddefbf24775d59b6a832257ea0896aafd74fc`.
+`tests/projectm_no_pvr.py` and `tests/patches/projectm-4.1.8-no-pvr.json` retain the
+sanitizer and origin hashes. The original PVR-containing archive and deletion
+patches containing its removed implementation are excluded from distribution.
+The strict patch and provenance JSON remain separate under `tests/patches/`.
 
 The Windows recipe installs a source bundle under
 `build/projectm-4.1.8/install/share/source/projectM/`, preserving its required layout,
@@ -154,9 +160,14 @@ was not queried at runtime. Evidence: `build/pm4/proof-summary.json` and
 `independent-verification.json`. No phone was attached; install/render/PCM remain
 unrun. A fresh extracted companion also prepared all 669 source files successfully.
 
-Installer replacement, physical acoustic acceptance, Android install/rendering,
-the exact older PowerVR permission chain and public-release qualification remain
-open. See the
+The receipts in this section are historical strict-v4 evidence. The current
+no-PVR revision has its own verified Windows and Android extracted-source rebuild,
+modified-library replacement and ordinary app PCM/render results under schema2
+`current_source` in `tests/user-projectm-replacement/qualification.json`.
+The final phone trial restored the production APK after the modified-library test.
+Physical acoustic acceptance and broader environment/reliability checks remain
+open. The old PowerVR implementation is
+excluded by a verified clean archive rather than covered by a newly inferred grant. See the
 [validation ledger](release-validation.md) for the exact artifacts and boundaries.
 
 LGPL3 section 4 permits either a suitable shared-library mechanism or provision of

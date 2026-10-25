@@ -94,10 +94,13 @@ for separately obtained community presets, textures or Winamp skins. User import
 are not a release asset pack.
 
 The exact SOIL2/image-helper/ETC1 source and notices are now verified together in
-the [vendored-source record](projectm-vendored-sources.md). The older copied PowerVR
-decoder's permission chain remains unresolved. The staged Windows package includes the
-Microsoft Visual C++ x64 release CRT; its redistribution terms and the
-distributor's entitlement remain a separate [review gate](windows-crt-redistribution.md). See the exact staged
+the [vendored-source record](projectm-vendored-sources.md). The owner-approved
+no-PVR source derivation excludes the older decoder, helper and native PVR paths;
+only the verified clean archive and its sanitizer/origin hashes are distributed.
+Fresh library/runtime qualification remains separate. The staged Windows package includes the
+Microsoft Visual C++ x64 release CRT. The owner's individual-project eligibility
+is confirmed; new staging binds unmodified files to the compiler installation and
+includes complete [runtime terms](windows-crt-redistribution.md). See the exact staged
 evidence and open boundaries in the [validation ledger](release-validation.md).
 
 Original branding and approved website artwork have separate provenance records

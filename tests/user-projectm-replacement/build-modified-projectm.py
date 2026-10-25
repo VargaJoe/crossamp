@@ -10,7 +10,6 @@ from pathlib import Path
 import shutil
 import subprocess
 import sys
-import tarfile
 
 sys.dont_write_bytecode = True
 RECIPE = Path(__file__).resolve().parent
@@ -35,6 +34,7 @@ def configure_locations(repository, output=None):
     if not ROOT.is_relative_to(REPO / "build"):
         raise RuntimeError("Proof output must stay under the selected repository's build directory")
     spec = importlib.util.spec_from_file_location("pinned_projectm_setup", REPO / "tests/setup_visualization_backend.py")
+    sys.path.insert(0, str(REPO / "tests"))
     pin = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(pin)
     if ROOT.is_relative_to(pin.ROOT) or pin.ROOT.is_relative_to(ROOT):
@@ -76,6 +76,8 @@ def canonical_receipt():
         "source": tree_receipt(pin.DERIVED_SOURCE),
         "archives": {item[0]: file_sha(pin.ROOT / item[0]) for item in pin.SOURCES},
         "patchSha256": file_sha(pin.PATCH),
+        "sanitizerSha256": file_sha(REPO / "tests/projectm_no_pvr.py"),
+        "sanitizerManifestSha256": file_sha(REPO / "tests/patches/projectm-4.1.8-no-pvr.json"),
         "dllSha256": file_sha(pin.ROOT / "install/bin/projectM-4.dll"),
         "glewDllSha256": file_sha(pin.ROOT / "install/bin/glew32.dll"),
     }
@@ -88,23 +90,20 @@ def main():
     if args.repo is None:
         raise RuntimeError("Place recipes inside the checkout/extracted source companion, or use --repo")
     configure_locations(args.repo, args.output)
+    previous = ROOT / "build-proof.json"
+    if previous.is_file() and json.loads(previous.read_text(encoding="utf-8")).get("baseRevision") != pin.REVISION:
+        raise RuntimeError("Existing proof belongs to a historical revision; choose a fresh --output directory")
     baseline = canonical_receipt()
     (ROOT / "canonical-before.json").write_text(json.dumps(baseline, indent=2), encoding="utf-8")
     for filename, _, _, expected in pin.SOURCES:
         if file_sha(pin.ROOT / filename) != expected:
             raise RuntimeError(f"Pinned archive mismatch: {filename}")
-    files = {}
-    with tarfile.open(pin.ROOT / pin.SOURCES[0][0]) as package:
-        for member in package.getmembers():
-            if member.isfile():
-                with package.extractfile(member) as entry:
-                    files[member.name.split("/", 1)[1]] = entry.read()
-            elif not member.isdir():
-                raise RuntimeError(f"Unexpected archive entry: {member.name}")
+    import projectm_no_pvr
+    files = projectm_no_pvr.verify_clean_archive(pin.ROOT / pin.SOURCES[0][0])
     pin.apply_strict_patch(files)
     expected = {name: sha(data) for name, data in files.items()}
     if expected != baseline["source"]["files"]:
-        raise RuntimeError("Canonical strict-v4 source does not match archive plus verified patch")
+        raise RuntimeError("Canonical no-PVR source does not match clean archive plus verified strict patch")
     original = files[CHANGED]
     old = b"double m_presetDuration{30.0};"
     new = b"double m_presetDuration{37.0};"
@@ -163,6 +162,8 @@ def main():
     report = {
         "qualification": "isolated modified Windows DLL built; rendering proof pending",
         "upstreamCommit": pin.COMMIT, "baseRevision": pin.REVISION, "actualRevision": actual_revision,
+        "cleanArchiveSha256": pin.SOURCES[0][3],
+        "sanitizerManifestSha256": file_sha(REPO / "tests/patches/projectm-4.1.8-no-pvr.json"),
         "change": {"path": CHANGED, "oldDefaultSeconds": 30, "newDefaultSeconds": 37,
                    "beforeSha256": sha(original), "afterSha256": sha(files[CHANGED])},
         "canonicalSourceManifestSha256": baseline["source"]["manifestSha256"],

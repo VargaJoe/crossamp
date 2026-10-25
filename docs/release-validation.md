@@ -1,6 +1,7 @@
 # Release preparation validation ledger
 
-This ledger records the bounded local release preparation for 0.1.0-rc.1+3. Exact
+This ledger retains historical rc.1 evidence and the current **0.1.0-rc.2+4**
+[final no-PVR candidate](#final-no-pvr-candidate-and-phone-trials--2026-10-25). Exact
 artifacts, sizes, SHA256 and production certificate are generated in
 `build/release-readiness/release-manifest.json` and `verification.json`. It is
 not a public-release approval. See [all open gates](release-readiness.md).
@@ -266,3 +267,121 @@ then perform a same-key higher-versionCode upgrade without clearing data.
 Check saved state, imported media and SAF access, background/foreground,
 notification controls, interruptions and output routes. These manual results
 must be recorded separately from signature/alignment checks.
+
+## CRT origin and runtime terms — 2026-10-25
+
+The owner confirmed individual hobby-project use, which is permitted by the
+Community licence. The actual Windows CMake cache identifies Community2022.
+All ten current release REDIST DLLs carry valid Microsoft signatures. New staging
+selects the numeric release REDIST version from this exact compiler installation,
+checks the ten-file x64 PE set, copies it unchanged and binds full runtime terms
+in VC_RUNTIME.json. The installer presents these component-scoped terms; the
+portable ZIP includes the same full text. Four guards reject wrong architecture,
+extra debug DLLs, modified DLLs and changed/omitted terms. Fresh offline inventory
+passes with313components and the complete Microsoft runtime text. This updates
+the previously open owner-use/CRT notice slice for future staging; it does not
+change frozenRC files or qualify clean-machine installation.
+
+A separate actual-file roundtrip copied all ten selected DLLs plus complete
+terms into an isolated diagnostic staging folder, verified every receipt hash
+and exercised staged SPDX generation with no duplicate CRT package. The NSIS
+script was compiled with both licence pages in a clearly labelled compiler
+fixture; that fixture is not an application package and was not installed.
+
+## Authorized PVR-free candidate — 2026-10-25
+
+The owner explicitly authorized removing unused PVR support after no PVR image
+was found in tracked/bundled/scoped imported images. Current builds remove only
+PVR decoding/probing/direct upload and its private helper declarations. The
+clean archive has666files, SHA256
+`1d58c6891f60e7e8d62b0c589feddefbf24775d59b6a832257ea0896aafd74fc`;
+strict/no-PVR source identity is
+`bcf7d643a760b24bd47245cb6e282d88ae88873e2213e7793206fe2a230f3c28`.
+The original archive and old PVR deletion bodies are excluded from new source
+distributions. The unchanged strict shader patch still applies separately.
+
+Thirteen source/archive guards and16distribution/APK-receipt guards passed.
+Isolated old/new MSVC decoding/detection exercised28fixtures: nine non-PVR
+fixtures (PNG/JPEG/TGA/BMP/DDS/PKM, including all three embedded TGA arrays)
+are pixel/dimension/channel/format identical; nineteen raw/PVRTC PVR fixtures
+now reject as unknown. This covers840load and840detection calls across both
+binaries, file/memory/callback routes and requested channels0–4.
+
+Fresh Windows and Android native libraries built from the new source. Windows
+API/version/GLEW checks passed; its library SHA256 is
+`688c347ec3271492027ced12488c4483e50d2a89691e0395c2ab6cd7c648f568`.
+Android library SHA256 is
+`0c211518c8455c777359e52bfe8f356fd093f932735b7849f9db122accd2d67c`;
+ARM64/GLES/API29/NDK27 LOAD and RELRO16KiB checks passed. Windows native
+parser/WGL tests passed, including all nine named/random texture/shader output
+assertions. All437Flutter tests passed. Full ordinary rc.2 app/package and
+real-device acceptance remain the next gates; these source/native checks do
+not qualify the previous frozen rc.1 APK.
+
+The first multiprocess MSBuild run stalled in reusable child-node startup. Only
+its verified process tree was stopped; jobs1 with node reuse disabled built
+successfully. Windows source receipts now use the same canonical case-sensitive
+relative-path ordering as Android rather than WindowsPath ordering. A targeted
+integration review also found and closed stale-APK mixing: packaging derives the
+exact pinned NDK `--strip-unneeded` output and compares the APK library to it
+before recording a build receipt or staging a package.
+
+## Final no-PVR candidate and phone trials — 2026-10-25
+
+Ordinary `lib/main.dart` Windows x64 and Android ARM64 builds completed from
+`db460fb18810bf207561df219f43b527ef20cacd`, version `0.1.0-rc.2+4`.
+The normal APK SHA256 is
+`1b11ebe5666812cc9a016993f7e79775e591c45c1a7f28aa7549a6cbdf32c8ce`;
+its production certificate is
+`8d80ff079e83642d71b33ada935ac3c96893f05c139a89e9f3e726880e04e0d6`.
+Signature, ARM64 native dependencies and 16KiB ZIP/ELF alignment passed.
+Final generated artifact paths/hashes are in the release manifest; historical
+frozen rc.1 files were preserved unchanged. Sources contain the clean666-file
+projectM archive and exact strict patch, GLEW, complete qualified FFmpeg build
+material, Symphonia/MPL sources, bridge recipes and full component notices.
+
+| Actual check | Bounded result | Local evidence |
+|---|---|---|
+| Windows extracted-source build | Offline clean-source build; modified default37/setter42; real decoded PCM,186GPUframes/12changinghashes and two nonblack BMPs | `build/nw6/build/u/proof-summary.json`, `build/nw6/build/proof-evidence/independent-verification.json` |
+| Windows ordinary modified-DLL app | Only DLL replaced;719otherfiles unchanged; normal UI Play produced +101952PCM/+178renderframes/13hashes in6s. Pause/Stop:0PCM and static framebuffer | `build/wm6/status-playing.json`, `status-paused.json`, `status-stopped.json`, `preservation.json` |
+| Windows installer | Per-user actual install/reinstall/uninstall passed; queue/EQ/preferences/own WAV/unrelated sentinel preserved | `build/release-readiness/windows-install-test.json` |
+| Android extracted-source build/repack | Modified SO `105732016216d7a2202c2e1e7e6d1df0f6630d49806046c6efbc677b712ee527`; own disposable key signs valid APK;99otherpayloadentries unchanged;16KiB alignment passes | `build/na6/build/u/proof-summary.json` |
+| Android modified SO on device | Actual moto g72/API33/4KiB, Mali-G57MC2/GLES3.2: default37/setter42,180nonblackframes/49hashes from288000decodedPCMframes | `build/nh6/device-stdout.txt`, `device-receipt.json` |
+| Final production phone upgrade | Same-key code2→4 without uninstall/data clear; original skin/queue/EQ/volume/balance/repeat retained; actual48kHzstereo playback and PNG texture lattice; pause image static; fullscreen/systemBack pass | `build/np6/phone-upgrade-preservation.json`, `phone-pause-comparison.json`, `phone-about/`, `phone-native-notices.xml` |
+| Full modified APK on phone | Separate private same-owner-key QA APK `434d9df2…` installed/readback hash matched; ordinary UI playback/seek changed PNG output;1627600nonblackpixels in each captured ROI; no data clear | `build/np6/owner-trial-device.json` |
+| Normal candidate restored | Original production candidate APK `1b11ebe5…` reinstalled and installed APK readback hash matched; no trial library remains active | `build/np6/owner-trial-device.json`, `phone-final-normal/` |
+
+The disposable-key source recipe does not access the production key. The separate
+owner QA trial used the existing protected production key privately to preserve
+the installed app's data; that APK and all private signing material are excluded
+from downloads. Recipients sign their own modified APKs. Android signature rules
+do not allow their different key to update the owner's installed package in place.
+Five hash-verified files in the isolated UUID phone helper directory were removed
+after the trial; application data was untouched. Both ordinary Windows test
+processes closed cooperatively, with no owned child left running.
+
+Current qualification is recorded under schema2 `current_source` in
+`tests/user-projectm-replacement/qualification.json`. All five source pins and
+explicit per-platform verified flags must match before inventory closes each
+replacement gate. Five negative tests reject stale/missing/false qualification.
+The full offline dependency inventory has no remaining projectM/PVR source block.
+The437Flutter tests,13source/archive guards,24source/APK/assessment guards,7Android-proof
+safety guards,4CRT guards and native parser/WGL checks passed.
+
+The owner's delayed reply on2026-10-25 confirmed that the normal production APK's
+retained CrossAmp test tone was clearly audible, without reported distortion or
+dropouts. This closes the normal Android candidate listening check. It does not
+claim separate listening acceptance for the private modified APK, Windows output
+or a loopback capture. The APK remains `1b11ebe5…`; no rebuild was needed.
+Actual16KiB-device runtime, clean Windows machine, cross-version installer update,
+wider interruption/background/preset/skin regression, long stress and private-key
+recovery remain unrun. No merge, release upload, deployment, visibility or service
+change was made. Joe reviews/merges and separately authorizes publication.
+
+For a short manual smoke test on this branch, install the manifest-listed APK
+without uninstalling or clearing data; check queue/skin/EQ, Play/Pause/Stop/seek,
+listening quality, visualization/fullscreen/Back, and restart persistence. On
+Windows, extract the whole portable ZIP, close other CrossAmp instances and run
+`cross_amp.exe "--data-dir=C:\absolute\CrossAmp-rc2-test"`; use an owned local
+audio file and check the same controls and visualization. Compare SHA256 to the
+manifest before installation. Existing profiles are not disposable test folders.

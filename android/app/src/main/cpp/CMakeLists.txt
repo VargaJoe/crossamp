@@ -34,10 +34,10 @@ string(JSON page_size GET "${receipt}" page_size)
 string(JSON relro GET "${receipt}" relro_alignment_verified)
 string(JSON expected_hash GET "${receipt}" library_sha256)
 file(SHA256 "${PROJECTM_LIBRARY}" actual_hash)
-if(NOT revision STREQUAL "4967dc003e5206d7df3ff447287f7609c47d2343+crossamp-strict-shaders-v4"
+if(NOT revision STREQUAL "4967dc003e5206d7df3ff447287f7609c47d2343+crossamp-strict-shaders-v4-no-pvr-v1"
         OR NOT abi STREQUAL "arm64-v8a" OR NOT gles OR NOT actual_hash STREQUAL expected_hash
         OR NOT ndk STREQUAL "27.0.12077973" OR NOT api EQUAL 29
-        OR NOT source_hash STREQUAL "77ded6b6d9a7fdb8169193c6204409583640782160ec81e48e0c8d445b6edb8d"
+        OR NOT source_hash STREQUAL "bcf7d643a760b24bd47245cb6e282d88ae88873e2213e7793206fe2a230f3c28"
         OR NOT page_size EQUAL 16384 OR NOT relro)
     message(FATAL_ERROR "Android projectM build receipt differs from the qualified strict GLES backend.")
 endif()
