@@ -1,15 +1,20 @@
 # CrossAmp — Implementation Roadmap
 
-## Current qualification — 2026-10-13
+## Current qualification — 2026-10-25
 
-The local production candidate is 0.1.0-rc.1+3, `app.crossamp.player`.
-[Release validation](release-validation.md) records exact frozen artifacts and
-the bounded production v1/v2 phone trial; **v3 device acceptance is unrun**.
-The [release gates](release-readiness.md) remain partial and publication is
-blocked. The [Android handoff](android-phone-proof.md) preserves earlier
-development evidence separately. Android remote playback is unavailable.
-Longer playback stabilization remains deferred until Joe accepts the bounded
-Windows–Motorola compatibility result.
+The first public beta is **0.1.0-rc.2+4**, Android identity `app.crossamp.player`,
+available at [crossamp.netlify.app](https://crossamp.netlify.app/). Five MEGA
+packages and SHA-256 checksums cover the Windows installer/portable app, Android
+APK and matching source/notices; the repository stays private. `main` is the
+release branch; `develop` holds ongoing work.
+[Release validation](release-validation.md) records accepted bounded Windows
+package checks and final no-PVR Motorola API33/4KiB playback/listening, visualizer
+and same-key code2→4 retained-preference upgrade. The [Android handoff](android-phone-proof.md)
+preserves earlier development evidence separately. Android remote playback is
+unavailable. Actual 16KiB devices, clean Windows machines and broader reliability
+remain untested; the next stabilization scope still needs measured acceptance
+criteria. See [release scope](release-readiness.md) and the optional
+[five-minute beta check](beta-testing.md).
 
 This is the status inventory; acceptance targets and dated evidence remain in
 each story. See [gapless evidence](gapless-playback.md) for the technical baseline
@@ -35,20 +40,20 @@ broader acceptance targets.
 | [Story 08 – Streaming Service Integration](stories/story08-streaming-integration.md) | Not started | Provider feasibility, OAuth and playback integration |
 | [Story 09 – Offline Voice Commands](stories/story09-offline-voice-commands.md) | Not started | Voice recognition and controls |
 | [Story 10 – AI Smart Shuffle](stories/story10-ai-smart-shuffle.md) | Not started | AI selection and evaluation |
-| [Story 11 – Android original skin and MilkDrop proof](stories/story11-android-mobile-port.md) | Partial — bounded older moto g72 proof; v3 acceptance unrun | Final paired pointer/visual/preset/PCM comparison, small title/focus comfort and broader lifecycle checks |
+| [Story 11 – Android original skin and MilkDrop proof](stories/story11-android-mobile-port.md) | Partial — final rc.2+4 accepted on moto g72/API33/4KiB within the beta scope | Wider skin/preset comparison, small title/focus comfort, broader lifecycle and actual 16KiB-device checks |
 
 ## Platform validation
 
 | Platform | Evidence / status |
 |---|---|
-| Windows | Recovery playback/window integration, Story07 spectrum and Story06 native gapless Release checks. See handoffs. |
+| Windows | Recovery playback/window integration, Story07 spectrum and Story06 native gapless Release checks; final rc.2 portable playback/renderer and local per-user install/reinstall/uninstall retained-data checks passed. Clean machine and cross-version installer update remain unrun. See [release validation](release-validation.md). |
 | Linux | Runner source exists; current runtime/audio validation pending. |
 | macOS | No validated current build/runtime. |
-| Android | ARM64 APKs installed on moto g72 / Android 13 / API 33 / Mali-G57 MC2 GLES 3.2. Audible original-skin playback, unchanged SAF copies, four PCM-fed GLES presets, short background/lock controls and fullscreen/Back evidenced at the named earlier stages. Whole-player fullscreen and original EQ/playlist touch plus headphone route-loss pause accepted. Landscape main/preset separation, three view cycles, rotation and Home/reopen evidenced; landscape views accepted. Latest app-arrow cleanup upgraded and exercised; main fullscreen/system Back accepted. Small title/focus comfort, broader lifecycle, 16 KiB devices and other phones remain pending; see the [handoff](android-phone-proof.md). |
+| Android | Final rc.2+4 no-PVR APK accepted on moto g72 / Android 13 / API33 / 4KiB / Mali-G57 MC2 GLES3.2: audible local playback, texture rendering, pause/fullscreen/system Back and same-key code2→4 retained skin/queue/EQ/volume/balance/repeat. Earlier original-skin, SAF, notification/focus and landscape checks keep their dated scope in the [handoff](android-phone-proof.md). Small title/focus comfort, broader lifecycle, actual 16KiB devices and other phones remain pending. |
 
 ## Planning order
 
-The immediate gate is unchanged original Windows skins and MilkDrop presets on Android. Bounded Motorola proof is recorded; both original skins have Windows main/EQ/playlist renders, but full pointer/visual comparison and remaining phone acceptance checks are still open. Longer playback/transition stabilization is deferred until that comparison passes and Joe accepts its bounded result. Partial Android proof does not authorize switching milestones. Typed mixed local/HTTP/live playback and actual remote decoding are qualified separately on Windows; see [remote media sources and the support matrix](remote-media-sources.md). Streaming-provider integration remains future work.
+The bounded Windows–Motorola result is accepted for the public beta. Wider original-skin/preset comparison and lifecycle/device coverage remain open; longer playback/transition stabilization needs an agreed measured scope. Optional coworker testing can follow the live site without a tester-group prerequisite. Typed mixed local/HTTP/live playback and actual remote decoding are qualified separately on Windows; see [remote media sources and the support matrix](remote-media-sources.md). Streaming-provider integration remains future work.
 
 ## Detailed tasks
 
@@ -292,6 +297,13 @@ Ordinary random shuffle exists.
 
 **Status:** Partial — original-panel/audio/GLES implementation with bounded moto g72 device proof
 
+The public rc.2+4 no-PVR APK passed normal playback/listening, visualizer and
+fullscreen/system Back checks on the Motorola API33/4KiB device. The same-key
+code2→4 update retained original skin, queue, EQ, volume, balance and repeat.
+See the [final release trial](release-validation.md#final-no-pvr-candidate-and-phone-trials--2026-10-25).
+Broader device/lifecycle/skin/preset coverage remains open. The following
+paragraphs preserve the earlier implementation checkpoints.
+
 See [Android proof handoff](android-phone-proof.md) and the
 [current qualification](stories/story11-android-mobile-port.md#current-qualification)
 for the installed APK, same-file samples, native PCM/GLES evidence and limits.
@@ -343,7 +355,7 @@ Final whole-PR review fixes at `6c6d585` add real-snapshot focus cleanup,
 pending-start invalidation and one navigation guard for original skin routes.
 Fresh analysis, 422 Flutter tests, six Android JUnit tests, ARM64 APK and one
 Windows foundation smoke passed; normal Release was rebuilt, started and closed
-cooperatively. Independent fix review has no open P1/P2. The current APK is
+cooperatively. Independent fix review has no open P1/P2. That review's APK was
 26,702,036 bytes (`4c80a4b…2a9ee`), locally built only because no phone was connected.
 Earlier installed APK/device evidence and the remaining gates are preserved in
 the [final review handoff](android-phone-proof.md#final-pr-review-follow-up--2026-10-11).
@@ -357,7 +369,7 @@ the [final review handoff](android-phone-proof.md#final-pr-review-follow-up--202
 | 11.5 | Actual notification transport/seek, competing media-focus pause and human headphone route-loss pause evidenced; broader interruptions unqualified | 🔄 |
 | 11.6 | SAF audio import (three files), unchanged skin/preset/texture copies with SHA-256 receipts; foreground service | ✅ |
 | 11.7 | moto g72 Android 13/API 33 ARM64/GLES 3.2 on 4,096-byte pages; 16 KiB and other phones pending | 🔄 |
-| 11.8 | Navigation APK 26,636,500 bytes device-tested; final-review APK 26,702,036 bytes locally built, phone retest pending | 🔄 |
+| 11.8 | Current production rc.2+4 APK device-tested; normal listening and same-key code2→4 retained-data update accepted. Older navigation/review APK receipts remain historical | ✅ |
 | 11.9 | Two original skins and four PCM-fed GLES presets plus paired Windows panel renders evidenced; full manual pointer/visual comparison pending | 🔄 |
 
 ## Verification sources

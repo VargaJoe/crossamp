@@ -1,4 +1,4 @@
-# CrossAmp bilingual download site — local preparation
+# CrossAmp bilingual beta download site
 
 Buildless HTML/CSS/ES modules, no dependency install or external fonts. HU is the
 default; `?lang=en` opens EN. Language changes do not use cookies or storage.
@@ -6,13 +6,39 @@ The owner approved CrossAmp + Signal gate on 2026-10-11, with the nostalgic
 cross-platform tagline.
 Header/favicon/social/app/native assets derive from the same geometry master.
 Known name collisions remain documented; the approval is not trademark clearance.
-The website builds into ordinary static files. The local release site keeps
-its same-origin download routes; app publication requires separate qualification.
+The website builds into ordinary static files. The public beta uses external download pages; local bundled builds also support
+same-origin download routes.
 The first release is free. `brand.html` presents only the CrossAmp name and final
 Signal gate identity, with usable logo downloads. Earlier concepts, unselected
 names and internal brand records remain in `assets/branding/`; they are excluded
 from both website build modes and from the website archive. See
 `assets/branding/brand-guide.md` for accepted colors, provenance and export recipes.
+
+## Published beta and hosting
+
+The first public beta is **0.1.0-rc.2+4**, available at
+https://crossamp.netlify.app/. Netlify hosts the static website; the six MEGA
+links cover five versioned packages and their checksum file. Local original
+file hashes are verified; anonymous downloads from MEGA still need byte/hash
+confirmation. The repository remains private.
+
+`main` is the publication branch; `develop` holds continuing development. Hosting
+configuration is kept in the provider, with build command
+`node website/build.mjs --external-downloads --manifest website/releases/0.1.0-rc.2.json`
+and publish directory `website/dist-external`. Builds are normally stopped and
+publishing locked; perform only a deliberate build/deploy for an approved update.
+Do not enable continuous builds or change the free plan as part of a link update.
+
+The chosen own address is `crossamp.vargajoe.eu`, with `crossamp.vargajoe.hu`
+redirecting to it. It is **not active yet**. At the last DNS check, `.eu` used
+GoDaddy nameservers and `.hu` Cloudflare. Keep the existing apex records and
+nameservers; add only the required subdomain/ownership records, assign the
+verified hostname to Netlify, and check its automatic HTTPS certificate. The
+redirect must preserve path and query. No manual certificate purchase is needed.
+
+Optional peer feedback can start after the own address works; see the
+[five-minute beta guide](../docs/beta-testing.md). No recruited test group is
+required to download the beta.
 
 ## Presentation build
 
@@ -143,11 +169,11 @@ separate loopback preview process is always stopped; it is not browser visual QA
 
 The home page includes a direct Windows-installer shortcut, separate installer
 and portable guidance, Android file-picker/local-copy behavior, data-preserving
-update instructions and a bilingual candidate changelog. The guide distinguishes
-the historical Android build 1→2 device test from the unrun build 3 phone test.
+update instructions and a bilingual candidate changelog. The guide records the successful same-key Android build 2→4 retained-data trial
+on the tested moto g72, without claiming broader device coverage.
 Preset-folder import includes PNG/JPEG textures; Android's `.milk` file picker
-does not collect accompanying textures. Full application source publication is
-not implied by the partial source companion download.
+does not collect accompanying textures. The source companion covers the bundled native components and replacement
+materials; the application repository remains private.
 
 ## Release manifest contract
 
@@ -211,8 +237,8 @@ file. Supported unique kinds and suffixes:
 | `corresponding-source` | `.zip` / `.tar.gz` | Source and rebuild/relinking companion |
 | `third-party-notices` | `.txt` / `.md` / `.json` / `.zip` | Licenses and attribution notices |
 
-These stay separate from the two primary platform rows. Their UI evidence always
-identifies local candidate preparation and incomplete public-release qualification.
+These stay separate from the two primary platform rows. Their UI evidence identifies the tested scope for each file and the remaining
+compatibility limits.
 A hash proves file identity, not license compliance or complete corresponding
 source. Supplement contents need their own audit before `artifactVerified: true`.
 
@@ -221,8 +247,8 @@ platforms/kinds, case-insensitive filename collisions and unverified metadata ar
 rejected. Both timestamps must be ISO date-times. Public evidence is bounded to
 1200 characters per language and rejects obvious absolute-private-path or
 credential markers; it still requires human review for sensitive content.
-Unknown input fields are stripped from the served manifest, whose `publication`
-is always `local-only`. Sample manifests, staging receipts and unlisted staging
+Unknown input fields are stripped from the served manifest, whose build-provenance `publication`
+is always `local-only`; that field records local generation, not live hosting status. Sample manifests, staging receipts and unlisted staging
 files are not included. Source/output/brand symlinks and output junctions are
 rejected before recursive output replacement.
 The browser additionally requires an HTTP HEAD response with matching
@@ -239,13 +265,13 @@ complete release qualification. No-JavaScript rendering keeps downloads disabled
 - Missing/invalid manifest and missing artifact visibly disable affected downloads.
 - Generated candidate files show correct filename, size, hash and bounded evidence.
 - Installer/source/notices supplements stay separate, show their own checksums,
-  and never imply public release or complete source/license qualification.
+  and show the matching source/notices independently of device compatibility.
 - No universal device/skin/preset claims; Android remote audio is unsupported.
 - `.wsz` and `.milk`/textures stay original; `.wal` is unsupported. Community links
   are external sources, not a redistribution license; packs are not mirrored.
 - Legal/privacy pages, original MIT attribution, publisher/contact gaps and no
   accounts, cookies, analytics, payments, donations or remote font requests.
 
-Remaining gates: final rights/name checks, release
-qualification and public publisher/support/hosting details. Browser QA belongs
+Remaining work: wider device/clean-machine acceptance, an eventual public
+support channel and the chosen custom-domain setup. Browser QA belongs
 to the integration handoff; a successful static build alone is not visual QA.

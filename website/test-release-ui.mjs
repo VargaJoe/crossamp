@@ -22,7 +22,7 @@ const fixtureIdentities = [{platform:'windows-x64'}, {platform:'android-arm64'},
 const extensions = ['zip','apk','exe','zip','zip','txt'];
 const fixtureEntries = fixtureIdentities.map((identity, n) => ({...identity,status:'available',artifactVerified:true,
   qualification:'qualified',file:`downloads/test-${n}.${extensions[n]}`,filename:`test-${n}.${extensions[n]}`,
-  bytes:100,sha256:String(n + 1).repeat(64),downloadPage:`https://example.org/release/${n}#public-file-key`,
+  bytes:[100,2048,1048576,56171030,500,545][n],sha256:String(n + 1).repeat(64),downloadPage:`https://example.org/release/${n}#public-file-key`,
   evidence:{testedAt:'2026-10-25T12:00:00Z',summary:{hu:'Helyi teszt',en:'Local test'}}}));
 const manifest = args.length ? JSON.parse(await fs.readFile(args[1],'utf8')) :
   {schemaVersion:1,version:'0.1.0-rc.2',channel:'release-candidate',qualification:'qualified',
@@ -58,7 +58,13 @@ for (const [n,card] of cards.entries()) {
   assert.match(card.children['[data-download-label]'].textContent,/Letöltési oldal/);
   assert.equal(card.children['[data-artifact-hash]'].textContent,entries[n].sha256);
 }
+if (!args.length) {
+  assert.match(cards[1].children['[data-artifact-meta]'].textContent, /2 KiB/);
+  assert.match(cards[2].children['[data-artifact-meta]'].textContent, /1 MiB/);
+  assert.match(cards[5].children['[data-artifact-meta]'].textContent, /545 B/);
+}
 vm.runInContext("setLanguage('en',false)",context);
+if (!args.length) assert.match(cards[3].children['[data-artifact-meta]'].textContent, /53.6 MiB/);
 assert.ok(cards.every(card=>card.children['[data-download-label]'].textContent.startsWith('Download page')));
 // A broken local file disables that button while external pages remain usable.
 delete entries[0].downloadPage;

@@ -7,6 +7,19 @@ account service or a hosted music library. Its playback and projectM visualizati
 run locally. No telemetry or analytics service
 is configured in the current application code.
 
+## Website and download hosting
+
+The public beta website is served by Netlify at https://crossamp.netlify.app/.
+The static site adds no analytics, advertising, accounts, contact forms or
+tracking cookies. Netlify may process network/request data for delivery and
+security under its [privacy policy](https://www.netlify.com/privacy/).
+The six download links open MEGA only when selected; the website does not fetch
+those pages in the background. MEGA applies its own
+[privacy policy](https://mega.io/privacy) and transfer limits. No fixed provider
+log-retention period is asserted here. The site collects no diagnostic reports.
+Optional feedback is sent directly to the person who invited the tester; review
+logs/screenshots before sharing them. See [the beta guide](beta-testing.md).
+
 ## Data kept on the device
 
 Saved state includes the queue, selected source references, player preferences,

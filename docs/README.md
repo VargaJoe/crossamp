@@ -5,22 +5,26 @@ This index separates feature behavior, dated proof, future story targets and
 release qualification so a historical test result is not read as current
 package acceptance.
 
-As of 2026-10-13, 0.1.0-rc.1+3 is a local candidate with partial qualification;
-publication remains blocked. Frozen native packages use source `43076a9`;
-the website follow-up is `2e60066`. Documentation cleanup does not rebuild or
-requalify those artifacts. Windows has the documented baseline. Android has
-bounded earlier Motorola development and production v1/v2 proof; **v3 device
-acceptance is unrun**. Other platform scaffolds do not establish support.
+As of 2026-10-25, the first public beta **0.1.0-rc.2+4** is available at
+[crossamp.netlify.app](https://crossamp.netlify.app/), with five MEGA package links
+and SHA-256 checksums. The repository stays private; matching source and notices
+are distributed alongside the binaries. Windows x64 and Android ARM64 have
+accepted bounded local checks, including Windows retained-data installation and
+the final no-PVR Motorola API33/4KiB playback/listening and same-key code2→4
+update. Actual 16KiB devices, clean Windows machines and broader reliability
+remain untested. The release ledger preserves older rc.1 receipts separately.
+`main` is the release branch; `develop` holds ongoing work.
 
 ## Current state and release preparation
 
 | Document | Use it for |
 |---|---|
 | [Architecture](architecture.md) | Actual modules, ownership and platform adapters |
-| [Implementation roadmap](implementation-tasks.md) | Story status, remaining gates and accepted order; long playback remains deferred |
-| [Release readiness](release-readiness.md) | Candidate scope, signing/build/package instructions and publication blockers |
+| [Implementation roadmap](implementation-tasks.md) | Story status, bounded beta acceptance and remaining work |
+| [Release readiness](release-readiness.md) | Public beta scope, signing/build/package instructions and remaining validation |
+| [Five-minute beta check](beta-testing.md) | Optional peer smoke test and useful bug-report fields |
 | [Release validation](release-validation.md) | Exact frozen artifact receipts and evidence boundaries |
-| [Release licences](release-licenses.md) | Dependency/source obligations and unresolved distribution gates |
+| [Release licences](release-licenses.md) | Dependency/source inventory and distribution obligations |
 | [Source relinking](release-source-relinking.md) | Replaceable library recipes, proof and limits |
 | [Privacy](privacy.md) | Local storage, imports and network behavior |
 | [Repository cleanup report](repository-cleanup.md) | Current tracked-file/history audit, cleanup and remaining publication limits |

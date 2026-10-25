@@ -1,11 +1,11 @@
 import { validateManifest } from './release-contract.mjs';
 
 const english = {
-  skip:'Skip to content', preparation:'Local preparation · Release qualification in progress · Not published',
+  skip:'Skip to content', preparation:"First public beta · 0.1.0-rc.2 · Free download",
   menu:'Menu', navigation:'Main navigation', language:'Language', homeLink:'CrossAmp home', navDownloads:'Downloads', navCompatibility:'Compatibility', navImport:'Import', navInstall:'Install',
   heroEyebrow:'Classic player feel, new platforms.', heroLine1:'Classic.', heroLine2:'Back.', heroLine3:'With you.',
   heroIntro:'The old Winamp feel on today’s devices. Your own music, original .wsz skins and .milk visualizations — an independent hobby project for Windows and Android.',
-  heroAction:'Release & downloads', heroSecondary:'What to expect', heroNote:'The first release will be free · Currently a local release candidate.',
+  heroAction:'Release & downloads', heroSecondary:'What to expect', heroNote:"Free public beta · Windows x64 and Android ARM64.",
   artLocal:'YOUR MUSIC', artSkins:'CLASSIC SKINS', artVisuals:'VISUALIZATIONS', introDivider:'Start with what you already love.',
   featuresEyebrow:'The player', featuresTitle:'Familiar roots. Room to explore.',
   featureLocalTitle:'Your own music library', featureLocalCopy:'MP3, FLAC, WAV and OGG Vorbis. A playlist, ten-band EQ and selectable transitions between tracks.', featureLocalTag:'LOCAL FILES',
@@ -14,16 +14,16 @@ const english = {
   runtimeEyebrow:'From the player', runtimeTitle:'Music visualizations, rendered for real.', runtimeIntro:'An original CrossAmp MIT-licensed preset and texture, rendered on Windows. The image is shown without alteration.',
   runtimeImageAlt:'Purple and green lattice from the original CrossAmp texture lattice preset rendered on Windows. Open full-size image.',
   runtimeCaption:'Fresh Windows native integration capture during playback of normally decoded audio. Original CrossAmp preset and crossamp_grid.png texture. One frame; no compatibility guarantee for every preset or device.', runtimeRights:'Image source & MIT license ↗',
-  downloadsEyebrow:'Release preparation', downloadsTitle:'Choose your platform.',
-  downloadsIntro:'Candidate files become downloadable only with a verified package, size and SHA-256 checksum. An available file does not imply universal device compatibility.',
+  downloadsEyebrow:"First public beta", downloadsTitle:'Choose your platform.',
+  downloadsIntro:"Download the package for your device from the external file page. Check the filename and SHA-256 checksum shown here. Compatibility is limited to the tested environments.",
   manifestLoading:'Checking the release manifest…', artifactPending:'Awaiting verification', downloadUnavailable:'Download not available yet',
   windowsDetail:'64-bit Windows · ZIP package', windowsCopy:'Classic windowed interface and qualified remote audio paths. Extract the complete package; the EXE alone is not sufficient.',
   androidDetail:'ARM64 · Android 10+ / API 29 · APK', androidCopy:'OpenGL ES 3 required. Limited physical test scope: moto g72, Android 13 / API 33. Remote audio sources are unsupported on this platform.',
-  checksum:'SHA-256 checksum', releaseFootnote:'Version 0.1.0-rc.2 is a release candidate. The first release will be free. Final qualification, name-rights checks for CrossAmp and a support contact remain open.',
-  supplementsTitle:'Additional release files', supplementsIntro:'Separately verified files for the local candidate. Availability does not mean complete release qualification of the installer, corresponding source or license compliance.',
+  checksum:'SHA-256 checksum', releaseFootnote:"0.1.0-rc.2 is the first free public beta. Clean-machine Windows testing and broader Android device coverage remain open.",
+  supplementsTitle:'Additional release files', supplementsIntro:"Matching source, rebuild materials, license notices and checksums for this beta. Keep these files with the binaries.",
   installerTitle:'Windows installer', installerCopy:'Installs for your Windows user account, with a Start menu entry. The current package is unsigned; clean-machine and operating-system warning checks remain open.',
   installerAlternative:'Looking for setup? Windows installer ↓',
-  sourceTitle:'Corresponding source', sourceCopy:'Source and rebuild materials prepared for bundled components. Completeness and relinking checks are separate release gates.',
+  sourceTitle:'Corresponding source', sourceCopy:"Matching source and rebuild/relinking materials for the bundled native components, including the no-PVR projectM build.",
   noticesTitle:'Third-party notices', noticesCopy:'License texts and attribution notices for the package. This file does not replace the required source or rebuild materials.',
   checksumsTitle:'SHA-256 checksums', checksumsCopy:'Expected checksums for all five release files. Compare them with your downloads.',
   compatibilityEyebrow:'Know what to expect', compatibilityTitle:'Verified boundaries.',
@@ -38,7 +38,7 @@ const english = {
   importPresetTitle:'Presets & textures', importPresetCopy:'Import .milk files, or choose folder import. Put the required PNG/JPEG textures in the preset folder, for example in its textures subfolder, then import that folder together. On Android, the .milk file picker does not copy accompanying textures. Keep the original files and licenses.',
   communityNotice:'These are external community sources. A link is neither a license grant nor a compatibility guarantee. This site does not mirror or repackage these collections.',
   installEyebrow:'From download to your first track', installTitle:'Start here.',
-  installIntro:'Choose the package that fits your device and compare its checksum. These steps apply to the current, partly qualified release candidate.',
+  installIntro:"Choose the package that fits your device and compare its checksum. These steps apply to the current public beta.",
   installWindowsLabel:'Windows x64', installWindowsTitle:'Installer or portable?',
   installSetupName:'Installer · .exe', installSetupCopy:'Installs for your own Windows user account and adds a Start menu entry. Choose this for a regular installation.',
   installPortableName:'Portable · .zip', installPortableCopy:'Extract the entire folder, then run cross_amp.exe. Keep the DLLs and data folder beside it. The portable package also saves local settings.',
@@ -54,35 +54,35 @@ const english = {
   installAndroidNote:'This uses direct APK installation. The earlier development test app is separate: its queue and file permissions do not migrate automatically.',
   updateEyebrow:'Already listening?', updateTitle:'Keep your data when updating.',
   updateWindows:'Windows: close the player. Use the installer for the same user account. For portable, extract the new package into a new folder and keep your settings folder. Cross-version updates are not yet fully verified.',
-  updateAndroid:'Android: install an APK with the same application ID and signing key, and a higher version code over the existing app. Keep the app installed and preserve its data. The earlier v1→v2 trial retained the queue and checked settings; acceptance of the current APK is a separate, open trial.',
+  updateAndroid:"Android: install an APK with the same application ID and signing key, and a higher version code over the existing app. Keep the app installed and preserve its data. The build 2→4 trial retained the skin, queue, EQ, volume, balance and repeat settings on the tested phone.",
   installHelp:'Questions and known limitations ↓',
   helpEyebrow:'Before you start', helpTitle:'A few useful details.', faqWindowsQuestion:'How do I start on Windows?',
   faqWindowsAnswer:'The installer installs for your Windows user account with a Start menu entry. Extract the entire portable ZIP and run cross_amp.exe from that folder. Both need the supplied DLLs and data files. The portable version also saves settings on your computer.',
-  faqAndroidQuestion:'How do I install on Android?', faqAndroidAnswer:'When a verified APK is available, check the ARM64, Android 10+ and OpenGL ES 3 requirements. Your system may require permission for manual APK installation. This preparation is not a Play Store release; broad device testing remains incomplete.',
+  faqAndroidQuestion:'How do I install on Android?', faqAndroidAnswer:"Check the ARM64, Android 10+ and OpenGL ES 3 requirements. Your system may require permission for direct APK installation. This beta is distributed outside the Play Store; broader device testing remains open.",
   faqIssuesQuestion:'What are the known limitations?', faqIssuesAnswer:'Remote audio is unsupported on Android. Verified skins and visualizations cover a finite set; missing textures, graphics limits or another device can cause rendering problems. .wal skins and account-based streaming services are unsupported. Full release qualification is still in progress.',
   faqChecksumQuestion:'What does SHA-256 tell me?', faqChecksumAnswer:"Compare the downloaded file with the release manifest checksum. In Windows PowerShell: Get-FileHash -Algorithm SHA256 -LiteralPath 'CrossAmp-file.zip'. A match verifies file identity, not publisher authenticity or complete release qualification.",
-  faqSupportQuestion:'Where can I get help?', faqSupportAnswer:'A public support channel has not been chosen. CrossAmp is the approved product and publisher brand; name-rights checks remain open. This local site does not accept bug reports or collect contact details. Useful information for a future report: version, system, device, steps and time of failure. Do not share private files or passwords.',
-  changesEyebrow:'Changelog · 0.1.0-rc.2', changesTitle:'In the current candidate.',
+  faqSupportQuestion:'Where can I get help?', faqSupportAnswer:"There is no public support form yet. If someone invited you to try CrossAmp, send feedback to them with the version, system, device, steps and what happened. Review screenshots or logs before sharing; leave out private files, URLs and passwords.",
+  changesEyebrow:'Changelog · 0.1.0-rc.2', changesTitle:"In the first public beta.",
   changesIdentity:'Signal gate identity: one mark across the website, Windows and Android icons, and the Android startup screen.',
   changesOffline:'The app’s About page, privacy information and bundled license texts are available offline.',
   changesAndroid:'Android build 4 passed device update and rendering trials. The existing skin, queue and equalizer settings were retained.',
-  changesLimits:'Verified local release candidate with matching sources and licenses. The Android listening check passed. Clean-machine Windows testing and actual 16 KiB Android runtime checks remain open. There is no published release yet.',
+  changesLimits:"First public beta with matching sources and licenses. Android listening, rendering and retained-data update checks passed on the tested phone. Clean-machine Windows testing and actual 16 KiB Android runtime checks remain open.",
   changesHelp:'Known limits and help ↑',
-  closingEyebrow:'Independent hobby project', closingTitle:'Music. Character. Your own space.', closingCopy:'CrossAmp is an independent hobby project with a free first release and an approved identity. Publication, the support model and final rights checks remain in preparation.',
+  closingEyebrow:'Independent hobby project', closingTitle:'Music. Character. Your own space.', closingCopy:"CrossAmp is an independent hobby project. The first public beta is free to download; feedback from trying it on your own device will help guide the next update.",
   brandLink:'The CrossAmp identity ↗', privacyLink:'Privacy', legalLink:'Licenses & legal information', brandPageLink:'Brand', footerNote:'MIT · VargaJoe · Independent of the Winamp, MilkDrop and projectM projects.', backHome:'Back to the player ↗',
   privacyEyebrow:'Clear boundaries', privacyTitle:'Privacy, without the small print.',
-  privacyLead:'This is a local, static website preparation. Hosting and public support are not configured. The statements below describe this website and the relevant music-player data flows separately.',
+  privacyLead:"This public static website is hosted on Netlify. Release download links open MEGA pages. The website and music-player data flows are described separately below.",
   privacySiteTitle:'This website', privacySiteCopy:'This source contains no cookies, analytics, advertising, accounts, payment systems, donations, contact forms, external fonts or embedded third-party media. Language selection lives in the current page URL and memory, without browser storage.',
   privacyRequestsTitle:'Requests and external links', privacyRequestsCopy:'Opening the site requests its HTML, styles, scripts, local SVGs and release manifest. Local download checks request file headers from the same origin. External download pages open only when you choose their link; those providers have their own privacy rules. The site does not contact them in the background.',
-  privacyHostingTitle:'Before public hosting', privacyHostingCopy:'A hosting provider may process connection data such as IP addresses and access logs. No provider or retention policy has been selected. A final publisher notice and the actual hosting data flow must be reviewed before publication.',
+  privacyHostingTitle:"Hosting and downloads", privacyHostingCopy:"Netlify delivers the website over HTTPS and may process connection data such as IP addresses and request information to operate and secure the service. Downloading a release opens MEGA, whose privacy policy and transfer limits apply. CrossAmp adds no analytics or tracking scripts; provider processing follows their policies.",
   privacyAppTitle:'The music player', privacyAppCopy:'The player reads files you choose and stores local playback preferences and queue state. Remote audio on Windows connects to the address you supply and can contact the provider, including addresses in a playlist. File import, system permissions and platform behavior should be checked for the selected release. This site does not upload your library.',
-  privacySupportTitle:'Support and diagnostics', privacySupportCopy:'No public support contact has been chosen, and this site collects no diagnostics. Before sharing a future report or log, review it for local paths, private URLs, credentials and personal information. A complete publisher privacy notice remains a publication prerequisite.',
-  legalEyebrow:'Attribution & independence', legalTitle:'Licenses and legal information.', legalLead:'CrossAmp is the approved product and publisher brand for a personal hobby project, with the Signal gate mark. The first release will be free. The name and mark have not passed final rights review.',
+  privacySupportTitle:'Support and diagnostics', privacySupportCopy:"This website has no contact form and collects no diagnostics. If you send feedback directly to the person who invited you, review screenshots and logs for local paths, private URLs, credentials and personal information first.",
+  legalEyebrow:'Attribution & independence', legalTitle:'Licenses and legal information.', legalLead:"CrossAmp is the product and publisher brand of an independent hobby project, using the Signal gate mark. The first public beta is free. The name and mark have not passed final rights review.",
   legalCodeTitle:'Project code', legalCodeCopy:'The root project license is MIT, attributed to VargaJoe. The attribution below follows the repository license; it has not been replaced with the working publisher brand. Third-party components retain their own licenses.',
   legalThirdTitle:'Third-party components and imported content', legalThirdCopy:'Flutter, Rust libraries, projectM and other bundled components retain their respective license terms and notices. The selected release package must include its applicable notices. Classic skins, presets and textures can have separate authors, terms and redistribution rules; a community link does not grant permission to distribute them.',
   legalIndependentTitle:'Independent project', legalIndependentCopy:'CrossAmp is independent of, and is not endorsed by, the Winamp, MilkDrop or projectM projects. Those names identify compatibility references or components. No third-party brand marks are used as the CrossAmp identity.',
   legalBrandTitle:'The CrossAmp identity', legalBrandCopy:'CrossAmp’s Signal gate mark is original vector artwork under the project’s MIT license. Web and native icons derive from the same master. No copied Winamp lightning mark or external font files are distributed. Original geometry and owner approval do not establish trademark clearance. CrossAmp has known existing uses; jurisdiction-specific trademark and domain checks remain open.',
-  legalPublisherTitle:'Publisher and support', legalPublisherCopy:'CrossAmp is the approved publisher brand, not a claim of incorporation or legal name clearance. Public contact details and the complete publisher notice remain pending. This local preparation has not been published and does not sell anything.',
+  legalPublisherTitle:'Publisher and support', legalPublisherCopy:"CrossAmp is published by VargaJoe as an independent hobby project. The beta is free; this website sells nothing and has no public support form. The brand name does not imply incorporation or legal name clearance.",
   brandEyebrow:'The CrossAmp identity', brandTitle:'Familiar feel. A mark of its own.', brandLead:'Classic player feel, new platforms. The CrossAmp name and mark carry this idea forward.',
   approvedTagline:'Classic player feel, new platforms.',
   brandNameTitle:'Why CrossAmp?', brandNameCopy:'“Cross” points to moving across platforms; “Amp” recalls the classic music-player era. Familiar controls, your own music and a personal look — on desktop and phone.',
@@ -106,12 +106,12 @@ const dynamic = {
   hu: { missing:'Részleges előkészítés: nincs elérhető kiadási jegyzék. A letöltések le vannak tiltva.', invalid:'Részleges előkészítés: a kiadási jegyzék vagy a fájl ellenőrzése sikertelen. Az érintett letöltések le vannak tiltva.',
     pending:'Minősítésre vár', partial:'Részben minősített', qualified:'Minősített tesztkör', available:'Ellenőrzött fájl', unavailable:'Letöltés még nem elérhető', download:'Letöltés',
     external:'Külső letöltési oldal', externalDownload:'Letöltési oldal', externalInfo:'A külső oldalon indítható a letöltés. Ellenőrizd a fájl nevét és az SHA-256 összeget.',
-    release:(version, qualification, count) => `${version} · ${qualification} · ${count} letöltési lehetőség. Kiadásjelölt; helyi előkészítés.`,
+    release:(version, qualification, count) => `${version} · ${qualification} · ${count} letöltési lehetőség. Nyilvános béta.`,
     evidence:(qualification, text) => `${qualification}: ${text}`, localSupplement:'Kiegészítő fájl a kiadásjelölthöz.' },
   en: { missing:'Partial preparation: no release manifest is available. Downloads are disabled.', invalid:'Partial preparation: release-manifest or file verification failed. Affected downloads are disabled.',
     pending:'Qualification pending', partial:'Partly qualified', qualified:'Qualified test scope', available:'Verified file', unavailable:'Download not available yet', download:'Download',
     external:'External download page', externalDownload:'Download page', externalInfo:'Start the download on the external page. Check the filename and SHA-256 checksum.',
-    release:(version, qualification, count) => `${version} · ${qualification} · ${count} download option(s). Release candidate; local preparation.`,
+    release:(version, qualification, count) => `${version} · ${qualification} · ${count} download option(s). Public beta.`,
     evidence:(qualification, text) => `${qualification}: ${text}`, localSupplement:'Supplementary release-candidate file.' }
 };
 
@@ -143,8 +143,10 @@ function renderRelease() {
       link.download = artifact.filename; link.removeAttribute('target'); link.removeAttribute('rel');
     }
     link.removeAttribute('aria-disabled'); link.removeAttribute('tabindex');
-    const size = new Intl.NumberFormat(language === 'hu' ? 'hu-HU' : 'en-GB', {maximumFractionDigits:1}).format(artifact.bytes / 1024 / 1024);
-    card.querySelector('[data-artifact-meta]').textContent = `${releaseState.manifest.version} · ${size} MiB · ${artifact.filename}`;
+    const unit = artifact.bytes < 1024 ? 'B' : artifact.bytes < 1024 * 1024 ? 'KiB' : 'MiB';
+    const divisor = unit === 'B' ? 1 : unit === 'KiB' ? 1024 : 1024 * 1024;
+    const size = new Intl.NumberFormat(language === 'hu' ? 'hu-HU' : 'en-GB', {maximumFractionDigits:1}).format(artifact.bytes / divisor);
+    card.querySelector('[data-artifact-meta]').textContent = `${releaseState.manifest.version} · ${size} ${unit} · ${artifact.filename}`;
     card.querySelector('[data-artifact-hash]').textContent = artifact.sha256;
     card.querySelector('[data-artifact-evidence]').textContent = (artifact.downloadPage ? `${copy.externalInfo} ` : '') + (card.dataset.supplement ? `${copy.localSupplement} ` : '') + copy.evidence(copy[artifact.qualification], artifact.evidence.summary[language]);
   }

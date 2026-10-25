@@ -4,17 +4,16 @@ A Flutter + Rust music player rebuilding the classic Winamp 2.x desktop experien
 
 **CrossAmp — Classic player feel, new platforms.**
 
-The first Windows x64 / Android ARM64 distribution is under [partial local release preparation](docs/release-readiness.md), version 0.1.0-rc.1. The original Signal gate brand is approved; public publication remains blocked by explicit device/legal/hosting gates. [Exact local artifacts and validation](docs/release-validation.md) · [Licences](docs/release-licenses.md) · [Privacy](docs/privacy.md) · [HU/EN download site](website/README.md).
+The first public beta, **0.1.0-rc.2+4**, is available for Windows x64 and Android ARM64 at the [HU/EN download site](https://crossamp.netlify.app/). It links to five MEGA packages: Windows installer, portable ZIP, Android APK, matching source companion and third-party notices, plus SHA-256 checksums. [Release scope](docs/release-readiness.md) · [Exact artifacts and validation](docs/release-validation.md) · [Licences](docs/release-licenses.md) · [Privacy](docs/privacy.md) · [Five-minute beta check](docs/beta-testing.md).
 
 Start with the [documentation index](docs/README.md) for the code map, build/test
 guides, current support and historical proof. Current feature status and open
 acceptance work: [Implementation roadmap](docs/implementation-tasks.md).
 
-The repository cleanup continues on release-readiness PR #13. Its
-[redacted audit and action list](docs/repository-cleanup.md) covers documentation,
-sensitive content/history, GitHub surfaces and repository organization. Historical
-machine-path references and the public source route still need a publication
-decision; repository visibility remains private.
+The repository remains **private**. Public distribution uses the selected binaries
+and matching source/notices on MEGA. The [redacted cleanup report](docs/repository-cleanup.md)
+retains the documentation, sensitive-content/history and GitHub audit; repository
+visibility and historical cleanup are separate from the public beta downloads.
 
 ## Current desktop milestone
 
@@ -33,7 +32,9 @@ decision; repository visibility remains private.
 - Named EQ presets through the EQ window's **PRESETS** menu, including built-in Flat plus save, replace and delete.
 - Original, Crossfade and Beat-synced crossfade modes in **Player menu → Transition between tracks**. Crossfade at 5 seconds is the default; Auto (sustained quiet ending) and manual 1/2/3/5/8/10-second settings persist, and the track-title tooltip explains uncertain-beat fallback.
 
-Windows is the validation target for this milestone. Linux runner support is implemented but not validated on Linux. Android has bounded, historical API33 original-skin/native-PCM proof; final release/device acceptance remains partial. macOS is not validated. Technical gapless playback and radio-style transitions are implemented; [gapless evidence and codec limits](docs/gapless-playback.md) distinguish inserted silence from source padding. See the [playback transitions handoff](docs/playback-transitions.md) for silence removal, overlap, beat synchronization and current validation evidence. Physical music listening and broader performance qualification remain pending. Modern Winamp skins (`.wal`), account-based streaming services and AI features remain future work. Compatibility is checked against six local classic skins; arbitrary skin compatibility is not guaranteed.
+Windows x64 and Android ARM64 have accepted, bounded local beta checks. Android's final no-PVR APK was heard and its same-key update retained preferences on the Motorola API33/4KiB phone. Windows install/reinstall/uninstall retained data in the local trial. Clean Windows machines, actual 16KiB Android devices and broader reliability remain untested. Linux runner support is implemented but unvalidated; macOS is unvalidated.
+
+Technical gapless playback and radio-style transitions are implemented; [gapless evidence and codec limits](docs/gapless-playback.md) distinguish inserted silence from source padding. See the [playback transitions handoff](docs/playback-transitions.md) for silence removal, overlap, beat synchronization and current validation evidence. Broader transition listening and performance qualification remain pending. Modern Winamp skins (`.wal`), account-based streaming services and AI features remain future work. Compatibility is checked against six local classic skins; arbitrary skin compatibility is not guaranteed.
 
 ## Build
 
@@ -86,16 +87,17 @@ This checks analysis, Flutter unit/widget tests and Rust workspace tests, stoppi
 - `native/audio_engine/src/player.rs`: streaming playback and equalizer.
 - `native/skin_engine/src/parser.rs`: bounded WSZ archive decoding.
 
-The roadmap and each story distinguish implemented behavior from remaining acceptance work; recovery and spectrum handoffs hold validation evidence. PRs target `develop`; the maintainer promotes `main` manually after validation.
+The roadmap and each story distinguish implemented behavior from remaining acceptance work; recovery and spectrum handoffs hold validation evidence. `main` is the release branch; `develop` holds ongoing work. Promotion and tagging remain explicit maintainer actions.
 
 ## Android status
 
-Android has a mobile layout, classic skin panels, visualization navigation and
-bounded physical API 33 evidence, recorded against specific earlier
-APKs in the [phone proof](docs/android-phone-proof.md). This local release
-candidate uses the approved `app.crossamp.player` identity and a production key.
-Its final playback, state-preserving upgrade and device acceptance are recorded
-separately in the [release validation ledger](docs/release-validation.md).
+Android has a mobile layout, classic skin panels and visualization navigation.
+The public beta uses `app.crossamp.player` and the production signing key. Its
+final no-PVR APK passed local playback, visualization/fullscreen/system Back and
+same-key versionCode2→4 upgrade checks on the Motorola API33/4KiB phone; skin,
+queue, EQ, volume, balance and repeat were retained, and the owner confirmed
+hearing the normal candidate. The [release validation ledger](docs/release-validation.md)
+records these checks separately from earlier APKs in the [phone proof](docs/android-phone-proof.md).
 Android remote audio is unsupported. Other phones, real 16 KiB devices, broader
 lifecycle/interruptions and arbitrary skin/preset compatibility remain
 unqualified; successful build/signature/alignment checks do not establish them.

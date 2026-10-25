@@ -1,5 +1,21 @@
 # Changelog
 
+## 0.1.0-rc.2+4 — first public beta
+
+- Live HU/EN site at [crossamp.netlify.app](https://crossamp.netlify.app/), with
+  five MEGA package links and SHA-256 checksums: Windows x64 installer/portable,
+  Android ARM64 APK, matching source companion and third-party notices.
+- Clean no-PVR projectM source, exact patches and source-built FFmpeg materials;
+  extracted-source rebuild/replacement and ordinary app playback/rendering passed
+  on Windows and Android within the recorded local scope.
+- Final normal Motorola API33/4KiB playback/listening and same-key code2→4 update
+  accepted; skin, queue, EQ, volume, balance and repeat retained. Windows local
+  install/reinstall/uninstall retained-data checks passed.
+- Repository stays private. Actual 16KiB-device runtime, clean Windows machine,
+  cross-version installer update and broader reliability remain unrun. Android
+  remote playback is unavailable. The chosen `.eu` primary / `.hu` redirect
+  awaits DNS verification; the live URL remains the Netlify hostname.
+
 ## 0.1.0-rc.1 — partial local preparation
 
 - Approved CrossAmp Signal gate identity, platform icons/splash and HU/EN site.
