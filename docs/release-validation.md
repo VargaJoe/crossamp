@@ -286,3 +286,41 @@ terms into an isolated diagnostic staging folder, verified every receipt hash
 and exercised staged SPDX generation with no duplicate CRT package. The NSIS
 script was compiled with both licence pages in a clearly labelled compiler
 fixture; that fixture is not an application package and was not installed.
+
+## Authorized PVR-free candidate — 2026-10-25
+
+The owner explicitly authorized removing unused PVR support after no PVR image
+was found in tracked/bundled/scoped imported images. Current builds remove only
+PVR decoding/probing/direct upload and its private helper declarations. The
+clean archive has666files, SHA256
+`1d58c6891f60e7e8d62b0c589feddefbf24775d59b6a832257ea0896aafd74fc`;
+strict/no-PVR source identity is
+`bcf7d643a760b24bd47245cb6e282d88ae88873e2213e7793206fe2a230f3c28`.
+The original archive and old PVR deletion bodies are excluded from new source
+distributions. The unchanged strict shader patch still applies separately.
+
+Thirteen source/archive guards and16distribution/APK-receipt guards passed.
+Isolated old/new MSVC decoding/detection exercised28fixtures: nine non-PVR
+fixtures (PNG/JPEG/TGA/BMP/DDS/PKM, including all three embedded TGA arrays)
+are pixel/dimension/channel/format identical; nineteen raw/PVRTC PVR fixtures
+now reject as unknown. This covers840load and840detection calls across both
+binaries, file/memory/callback routes and requested channels0–4.
+
+Fresh Windows and Android native libraries built from the new source. Windows
+API/version/GLEW checks passed; its library SHA256 is
+`688c347ec3271492027ced12488c4483e50d2a89691e0395c2ab6cd7c648f568`.
+Android library SHA256 is
+`0c211518c8455c777359e52bfe8f356fd093f932735b7849f9db122accd2d67c`;
+ARM64/GLES/API29/NDK27 LOAD and RELRO16KiB checks passed. Windows native
+parser/WGL tests passed, including all nine named/random texture/shader output
+assertions. All437Flutter tests passed. Full ordinary rc.2 app/package and
+real-device acceptance remain the next gates; these source/native checks do
+not qualify the previous frozen rc.1 APK.
+
+The first multiprocess MSBuild run stalled in reusable child-node startup. Only
+its verified process tree was stopped; jobs1 with node reuse disabled built
+successfully. Windows source receipts now use the same canonical case-sensitive
+relative-path ordering as Android rather than WindowsPath ordering. A targeted
+integration review also found and closed stale-APK mixing: packaging derives the
+exact pinned NDK `--strip-unneeded` output and compares the APK library to it
+before recording a build receipt or staging a package.

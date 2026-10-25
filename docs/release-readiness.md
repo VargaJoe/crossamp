@@ -1,6 +1,6 @@
 # CrossAmp first release preparation
 
-**Qualification: partial local preparation, version 0.1.0-rc.1+3. Publication blocked.**
+**Qualification: partial local preparation, candidate version 0.1.0-rc.2+4. Publication blocked.**
 The Windows x64 / Android ARM64 artifacts are release candidates for testing;
 their existence, signatures and checksums do not complete device or licence gates.
 CrossAmp is an independent hobby project, with the original MIT licence. The
@@ -17,12 +17,12 @@ See [brand guide](../assets/branding/brand-guide.md) and
 | Gate | Current qualification | Required next proof |
 |---|---|---|
 | Foundation | PR12 merged into develop at `375beebc01058831cc6d06916cdbcfcc1cd66a5d` | No automatic main promotion |
-| Android identity | `app.crossamp.player`, min API29, ARM64/GLES3; bounded same-key v1→v2 phone upgrade retained queue/EQ/repeat/preset | VersionCode3 corrects legal-route system Back; final v3 device trial pending while phone is disconnected |
+| Android identity | `app.crossamp.player`, min API29, ARM64/GLES3; bounded same-key v1→v2 phone upgrade retained queue/EQ/repeat/preset | New rc.2/versionCode4 keeps the same identity/key; final device upgrade trial pending |
 | Original skins/presets | Historical tested Android/API33/4KiB pair/preset proof; production v2 base controls/fullscreen are separately bounded | Final artifact, paired base/Bento controls and ordinary/warp/composite/texture rendering with fresh PCM |
 | Android remote sources | Unavailable; rows preserved, local traversal supported | Separate scoped Android remote implementation if later desired |
 | Android alignment | Native build/ZIP/ELF checks are independent gates | Real 16KiB runtime still required |
 | Windows package | Per-user installer and complete portable ZIP | Clean machine/user, real controls, cross-version update and observed unsigned warnings |
-| projectM LGPL | Fresh Windows source rebuild; ordinary modified DLL receives PCM and changing GPU frames; independent Android modified SO/APK signing and alignment pass | Android user-modified library install/render, visual panel capture/acoustic acceptance and precise PowerVR permission chain |
+| projectM LGPL | Fresh Windows source rebuild; ordinary modified DLL receives PCM and changing GPU frames; independent Android modified SO/APK signing and alignment pass | New no-PVR source/libraries built; final staged app, replacement and device/runtime acceptance pending |
 | FFmpeg | New source-built LGPL audio CLI, full source/runtime/build ZIP, identical fresh extracted rebuild and 24 real HTTP/HTTPS/ICY/HLS PCM tests | Rebuild/restage future app packages with this binary; historical Gyan RCs retain their own source blocker |
 | Other dependencies | SPDX, copied full texts, MPL source archives; individual Community use confirmed and CRT origin/terms bound in new staging | Resolve remaining runtime legal blockers and verify new staged files |
 | Branding | Signal gate/CrossAmp approved | Name/logo legal clearance before publication; search is not clearance |
@@ -41,7 +41,7 @@ directory and excludes stale projectM material before adding the pinned bundle.
 
 Pinned local toolchain: Flutter3.32.1 / Dart3.8.1, Rust1.96.0, FRB2.12.0,
 Android NDK27.0.12077973, CMake3.22.1, AGP8.7.3, Gradle8.12, API29 minimum,
-projectM4.1.8 `4967dc003e5206d7df3ff447287f7609c47d2343` with strict-shaders-v4,
+projectM4.1.8 `4967dc003e5206d7df3ff447287f7609c47d2343` with strict-shaders-v4-no-pvr-v1,
 FFmpeg7.1.1 CrossAmp audio source build, NSIS3.13. NSIS's official archive hash is
 verified by [setup-release-tools](../tools/setup-release-tools.ps1). No dependency
 upgrade was needed. Windows requires the installed VS2022 release REDIST files;

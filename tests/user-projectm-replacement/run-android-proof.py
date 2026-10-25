@@ -1,6 +1,6 @@
 """Fresh Android projectM modification/build/repack/sign proof; never installs.
 
-Reads the pinned release archive and strict patch, rather than copying a prepared
+Reads the pinned clean no-PVR archive and strict patch, rather than copying a prepared
 source tree. Writes only a new proof directory under the selected root's build/.
 The generated key is a disposable local test key, never a release signing key.
 """
@@ -10,12 +10,11 @@ import hashlib
 import importlib.util
 import json
 import os
-from pathlib import Path, PurePosixPath
+from pathlib import Path
 import secrets
 import shutil
 import subprocess
 import sys
-import tarfile
 import time
 import zipfile
 
@@ -116,6 +115,7 @@ def main():
     if apk.is_relative_to(output):
         raise RuntimeError("Input APK must be outside the proof output")
     sys.path.insert(0, str(repo / "tests"))
+    import projectm_no_pvr
     pin = load_module("setup_visualization_backend", repo / "tests/setup_visualization_backend.py")
     sys.modules["setup_visualization_backend"] = pin
     android = load_module("android_projectm_setup", repo / "tests/setup_android_visualization_backend.py")
@@ -132,6 +132,7 @@ def main():
         raise RuntimeError("Pinned archive or strict patch hash mismatch")
     payload_before = apk_payload(apk)
     input_paths = [archive, pin.PATCH, pin.PATCH.with_suffix(".json"),
+                   repo / "tests/projectm_no_pvr.py", repo / "tests/patches/projectm-4.1.8-no-pvr.json",
                    repo / "tests/setup_visualization_backend.py",
                    repo / "tests/setup_android_visualization_backend.py",
                    repo / "tools/replace_android_projectm.py", apk]
@@ -145,20 +146,7 @@ def main():
     output.mkdir(parents=True)
     write_json(output / "inputs-before.json", {"files": input_hashes, "canonicalSource": canonical_before,
                                                "apkPayload": payload_before})
-    files = {}
-    with tarfile.open(archive) as package:
-        for member in package.getmembers():
-            if not member.isfile():
-                if not member.isdir():
-                    raise RuntimeError("Unexpected non-file source archive entry")
-                continue
-            path = PurePosixPath(member.name)
-            if path.is_absolute() or ".." in path.parts or len(path.parts) < 2:
-                raise RuntimeError("Unsafe source archive member")
-            name = PurePosixPath(*path.parts[1:]).as_posix()
-            if name in files:
-                raise RuntimeError("Duplicate source archive member")
-            files[name] = package.extractfile(member).read()
+    files = projectm_no_pvr.verify_clean_archive(archive)
     pin.apply_strict_patch(files)
     base_hashes = {name: sha(data) for name, data in files.items()}
     original = files[CHANGED]
@@ -196,6 +184,7 @@ def main():
         "sourceFiles": len(files), "baseSourceFilesSha256": base_hashes,
         "modifiedSourceFilesSha256": modified_hashes, "revisionRequested": revision,
         "sourceArchiveSha256": file_sha(archive), "strictPatchSha256": file_sha(pin.PATCH),
+        "sanitizerManifestSha256": file_sha(repo / "tests/patches/projectm-4.1.8-no-pvr.json"),
         "change": {"path": CHANGED, "oldDefaultSeconds": 30, "newDefaultSeconds": 37,
                    "beforeSha256": sha(original), "afterSha256": sha(files[CHANGED])},
         "ndk": android.NDK_VERSION, "abi": android.ABI, "api": android.API,

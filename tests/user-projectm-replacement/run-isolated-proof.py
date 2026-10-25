@@ -92,6 +92,12 @@ def main():
         if result.returncode:
             raise RuntimeError("Modified library build failed")
     build = json.loads((ROOT / "build-proof.json").read_text(encoding="utf-8"))
+    sys.path.insert(0, str(REPO / "tests"))
+    spec = importlib.util.spec_from_file_location("current_projectm_pin", REPO / "tests/setup_visualization_backend.py")
+    pin = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(pin)
+    if build['baseRevision'] != pin.REVISION or build.get('cleanArchiveSha256') != pin.SOURCES[0][3]:
+        raise RuntimeError('Historical library proof cannot qualify the current no-PVR source; use a fresh proof output')
     if digest(INSTALL / "bin/projectM-4.dll") != build["dll"]["sha256"]:
         raise RuntimeError("Modified DLL changed since build proof")
     copies = []

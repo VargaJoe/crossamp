@@ -21,7 +21,7 @@ ABI = "arm64-v8a"
 API = 29
 PAGE_SIZE = 16384
 INSTALL = ROOT / ABI / "install"
-REVISION = "4967dc003e5206d7df3ff447287f7609c47d2343+crossamp-strict-shaders-v4"
+REVISION = pin.REVISION
 
 
 def sha(path):
@@ -32,15 +32,7 @@ def verify_source():
     archive = pin.ROOT / pin.SOURCES[0][0]
     if not archive.is_file() or sha(archive) != pin.SOURCES[0][3]:
         raise RuntimeError("The pinned local projectM release archive is missing or changed")
-    files = {}
-    with tarfile.open(archive) as package:
-        for member in package.getmembers():
-            if member.isfile():
-                name = member.name.split("/", 1)[1]
-                if not (pin.DERIVED_SOURCE / name).resolve().is_relative_to(pin.DERIVED_SOURCE.resolve()):
-                    raise RuntimeError("Unsafe source archive member")
-                files[name] = package.extractfile(member).read()
-    pin.apply_strict_patch(files)
+    files = pin.qualified_files()
     actual = {path.relative_to(pin.DERIVED_SOURCE).as_posix()
               for path in pin.DERIVED_SOURCE.rglob("*") if path.is_file()}
     if actual != set(files):
@@ -50,7 +42,7 @@ def verify_source():
         if (pin.DERIVED_SOURCE / name).read_bytes() != expected:
             raise RuntimeError(f"Modified strict derived source: {name}; source cache preserved")
         digest.update(name.encode() + b"\0" + hashlib.sha256(expected).digest())
-    print(f"Verified all {len(files)} pinned strict-shaders-v4 source files")
+    print(f"Verified all {len(files)} pinned strict-shaders-v4/no-PVR source files")
     return digest.hexdigest()
 
 
@@ -123,8 +115,8 @@ def verify_elf(library, readelf):
 
 
 def build(args, source_hash, ndk, cmake, ninja, readelf):
-    projectm_build = ROOT / ABI / "projectm-build"
-    renderer_build = ROOT / ABI / "renderer-build"
+    projectm_build = ROOT / ABI / "np6-build"
+    renderer_build = ROOT / ABI / "np6-renderer-build"
     common = ["-G", "Ninja", f"-DCMAKE_MAKE_PROGRAM={ninja}",
               f"-DCMAKE_TOOLCHAIN_FILE={ndk / 'build/cmake/android.toolchain.cmake'}",
               f"-DANDROID_ABI={ABI}", f"-DANDROID_PLATFORM=android-{API}",

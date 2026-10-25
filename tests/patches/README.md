@@ -78,3 +78,13 @@ provenance JSON, and all dependency notices. From that bundle's root, running
 `tests/setup-visualization-backend.ps1` rebuilds the dependency without needing
 the full Crossamp repository. Keep the sibling `share/licenses/projectM/`
 notices with the binaries as well.
+
+## Approved PVR-free source derivation
+
+Before applying this unchanged strict-shader patch, current builds use the
+deterministic clean no-PVR source archive described by
+`projectm-4.1.8-no-pvr.json` and `../projectm_no_pvr.py`. The original archive
+is a private derivation input; new distributions include only the cleaned source
+archive. The current VCS suffix is `+crossamp-strict-shaders-v4-no-pvr-v1`.
+All retained formats, embedded TGA images and random/named sampler behavior
+are independently checked; PVR decoding/probing/direct uploads are removed.

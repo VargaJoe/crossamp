@@ -11,17 +11,19 @@ import subprocess
 import sys
 import tarfile
 import urllib.request
+import json
+import projectm_no_pvr
 
 
 REPO = Path(__file__).resolve().parent.parent
 ROOT = REPO / "build" / "projectm-4.1.8"
 VERSION = (4, 1, 8)
 COMMIT = "4967dc003e5206d7df3ff447287f7609c47d2343"
-REVISION = COMMIT + "+crossamp-strict-shaders-v4"
+REVISION = COMMIT + "+crossamp-strict-shaders-v4-no-pvr-v1"
 PATCH = REPO / "tests/patches/projectm-4.1.8-strict-shader-errors.patch"
 PATCH_SHA256 = "81547abd073f59bffe276a9aea7708c0dab9a023f48ba5c931b3098f6ed3b540"
-DERIVED_SOURCE = ROOT / "libprojectM-4.1.8-crossamp-strict-shaders-v4-final"
-PROJECTM_BUILD = ROOT / "projectm-strict-shaders-v4-final-build"
+DERIVED_SOURCE = ROOT / "no-pvr-v1"
+PROJECTM_BUILD = ROOT / "np6-build"
 PATCHED_FILES = {
     "src/libprojectM/MilkdropPreset/FinalComposite.cpp": (
         "a01e1f60a8a8ba94bc9cd763b99e7cd6340821dba22bc4d1148c45d6a314c8ce",
@@ -58,10 +60,10 @@ PATCHED_FILES = {
 }
 SOURCES = (
     (
-        "libprojectM-4.1.8.tar.gz",
-        "libprojectM-4.1.8",
+        "libprojectM-4.1.8-crossamp-no-pvr-v1.tar.gz",
+        "libprojectM-4.1.8-crossamp-no-pvr-v1",
         "https://github.com/projectM-visualizer/projectm/releases/download/v4.1.8/libprojectM-4.1.8.tar.gz",
-        "f72135e8b8e5fd807f908537255b41ac7ba4830309265e830cb756535487239e",
+        "1d58c6891f60e7e8d62b0c589feddefbf24775d59b6a832257ea0896aafd74fc",
     ),
     (
         "glew-2.2.0.tgz",
@@ -75,6 +77,19 @@ SOURCES = (
 def source_archive(filename, directory, url, expected):
     """Verify both the downloaded archive and existing immutable source cache."""
     archive = ROOT / filename
+    if filename == SOURCES[0][0]:
+        if not archive.exists():
+            original = ROOT / projectm_no_pvr.ORIGINAL_ARCHIVE
+            if not original.is_file():
+                request = urllib.request.Request(projectm_no_pvr.ORIGINAL_URL,
+                                                 headers={"User-Agent": "crossamp-projectm-build"})
+                with urllib.request.urlopen(request, timeout=60) as response:
+                    original_data = response.read()
+                if hashlib.sha256(original_data).hexdigest() != projectm_no_pvr.ORIGINAL_SHA256:
+                    raise RuntimeError("Original projectM download hash differs")
+                original.write_bytes(original_data)
+            projectm_no_pvr.clean_archive(original, archive)
+        projectm_no_pvr.verify_clean_archive(archive)
     if archive.exists():
         data = archive.read_bytes()
     else:
@@ -168,8 +183,9 @@ def apply_strict_patch(files):
         raise RuntimeError("Strict-shader patch file set is incomplete")
 
 
-def strict_source():
-    # Derive from the verified release archive. Original source cache is immutable.
+def qualified_files():
+    # Corresponding source is the clean archive; original PVR code stays private.
+    projectm_no_pvr.verify_clean_archive(ROOT / SOURCES[0][0])
     files = {}
     with tarfile.open(ROOT / SOURCES[0][0]) as package:
         for member in package.getmembers():
@@ -178,6 +194,21 @@ def strict_source():
                 with package.extractfile(member) as source:
                     files[name] = source.read()
     apply_strict_patch(files)
+    return files
+
+
+def expected_source_hash():
+    digest = hashlib.sha256()
+    for name, data in sorted(qualified_files().items()):
+        digest.update(name.encode() + b"\0" + hashlib.sha256(data).digest())
+    actual = digest.hexdigest()
+    if actual != projectm_no_pvr.manifest()["strict_tree_sha256"]:
+        raise RuntimeError("Strict/no-PVR source tree differs from its reviewed manifest")
+    return actual
+
+
+def strict_source():
+    files = qualified_files()
     # Verify the whole derived cache before writing anything. Unexpected local
     # changes and extra files fail, preserving them for user inspection.
     if DERIVED_SOURCE.exists():
@@ -195,7 +226,7 @@ def strict_source():
         if not path.exists():
             path.parent.mkdir(parents=True, exist_ok=True)
             path.write_bytes(expected)
-    print("Verified separate strict-shader derived source")
+    print("Verified separate strict-shader/no-PVR derived source")
 
 
 def build(jobs):
@@ -204,18 +235,19 @@ def build(jobs):
     # Some Windows sandbox environments contain both PATH and Path. MSBuild's
     # case-insensitive environment dictionary rejects the duplicate names.
     environment = {key.upper(): value for key, value in os.environ.items()}
+    environment["MSBUILDDISABLENODEREUSE"] = "1"
     common = ["-G", "Visual Studio 17 2022", "-A", "x64", "-DCMAKE_POLICY_VERSION_MINIMUM=3.5"]
     commands = [
         ["cmake", "-S", str(ROOT / "glew-2.2.0/build/cmake"), "-B", str(ROOT / "glew-build"), *common,
          "-DCMAKE_INSTALL_PREFIX=" + str(ROOT / "glew-install"), "-DBUILD_SHARED_LIBS=ON", "-DBUILD_UTILS=OFF"],
-        ["cmake", "--build", str(ROOT / "glew-build"), "--config", "Release", "--target", "install", "--parallel", str(jobs)],
+        ["cmake", "--build", str(ROOT / "glew-build"), "--config", "Release", "--target", "install", "--parallel", str(jobs), "--", "/nodeReuse:false"],
         ["cmake", "-S", str(DERIVED_SOURCE), "-B", str(PROJECTM_BUILD), *common,
          "-DCMAKE_INSTALL_PREFIX=" + str(ROOT / "install"), "-DCMAKE_PREFIX_PATH=" + str(ROOT / "glew-install"),
          "-DBUILD_SHARED_LIBS=ON", "-DENABLE_PLAYLIST=OFF", "-DENABLE_SDL_UI=OFF", "-DENABLE_CXX_INTERFACE=OFF",
          "-DENABLE_SYSTEM_GLM=OFF", "-DENABLE_SYSTEM_PROJECTM_EVAL=OFF", "-DENABLE_BOOST_FILESYSTEM=OFF",
          "-DENABLE_GLES=OFF", "-DBUILD_TESTING=OFF", "-DBUILD_DOCS=OFF", "-DGLEW_USE_STATIC_LIBS=OFF",
          "-DCMAKE_DISABLE_FIND_PACKAGE_Git=ON", "-DPROJECTM_VCS_VERSION=" + REVISION],
-        ["cmake", "--build", str(PROJECTM_BUILD), "--config", "Release", "--target", "install", "--parallel", str(jobs)],
+        ["cmake", "--build", str(PROJECTM_BUILD), "--config", "Release", "--target", "install", "--parallel", str(jobs), "--", "/nodeReuse:false"],
     ]
     with (ROOT / "setup.log").open("w", encoding="utf-8") as log:
         for command in commands:
@@ -245,10 +277,19 @@ def build(jobs):
     shutil.copyfile(REPO / "tests/patches/README.md", source_patches / "README.md")
     shutil.copyfile(Path(__file__), source_tests / Path(__file__).name)
     shutil.copyfile(REPO / "tests/setup-visualization-backend.ps1", source_tests / "setup-visualization-backend.ps1")
+    shutil.copyfile(REPO / "tests/projectm_no_pvr.py", source_tests / "projectm_no_pvr.py")
+    shutil.copyfile(REPO / "tests/patches/projectm-4.1.8-no-pvr.json", source_patches / "projectm-4.1.8-no-pvr.json")
     shutil.copyfile(REPO / "tests/run-visualization-parser-tests.ps1", source_tests / "run-visualization-parser-tests.ps1")
     shutil.copytree(REPO / "tests/native/visualization-parser", source_tests / "native/visualization-parser", dirs_exist_ok=True)
     shutil.copytree(REPO / "assets/visualizations/licenses", source_assets / "licenses", dirs_exist_ok=True)
     shutil.copyfile(REPO / "assets/visualizations/NOTICE.md", source_assets / "NOTICE.md")
+    strict_source()  # Build must not have changed the qualified source tree.
+    receipt = {"revision": REVISION, "source_sha256": expected_source_hash(),
+               "clean_archive_sha256": SOURCES[0][3], "strict_patch_sha256": PATCH_SHA256,
+               "library_sha256": hashlib.sha256((ROOT / "install/bin/projectM-4.dll").read_bytes()).hexdigest(),
+               "headers_sha256": {path.relative_to(ROOT / "install/include").as_posix(): hashlib.sha256(path.read_bytes()).hexdigest()
+                   for path in sorted((ROOT / "install/include").rglob("*.h"))}}
+    (ROOT / "install/build-receipt.json").write_text(json.dumps(receipt, indent=2) + "\n", encoding="utf8")
 
 
 def check_library():

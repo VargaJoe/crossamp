@@ -6,12 +6,16 @@ blocked in the generated manifest, and --publishable refuses partial packages.
 """
 import argparse
 import hashlib
+import importlib.util
 import json
 import os
 from pathlib import Path
 import re
 import shutil
+import struct
 import subprocess
+import sys
+import tempfile
 import zipfile
 from datetime import datetime, timezone
 import windows_crt
@@ -88,12 +92,153 @@ def copy_tree(source, destination):
             copy_file(path, destination / path.relative_to(source))
 
 
+def projectm_inputs():
+    sys.path.insert(0, str(ROOT / 'tests'))
+    import projectm_no_pvr
+    spec = importlib.util.spec_from_file_location('package_projectm_pin', ROOT / 'tests/setup_visualization_backend.py')
+    pin = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(pin)
+    manifest = json.loads((ROOT / 'tests/patches/projectm-4.1.8-no-pvr.json').read_text(encoding='utf8'))
+    return pin, projectm_no_pvr, manifest
+
+
+def verify_projectm_materials(directory):
+    _, sanitizer, manifest = projectm_inputs()
+    original = manifest['source_archive']['filename']
+    clean = manifest['cleaned_archive']['filename']
+    deleted = {Path(row['file']).name for row in manifest['files'] if row['action'] == 'delete'}
+    found = False
+    for path in directory.rglob('*'):
+        if not path.is_file():
+            continue
+        if path.name == original or path.name in deleted:
+            raise RuntimeError('Historical PVR source must not enter new distribution: ' + path.name)
+        if path.name.startswith('libprojectM-') and path.name.endswith('.tar.gz'):
+            if path.name != clean:
+                raise RuntimeError('Unexpected projectM source archive in distribution: ' + path.name)
+            sanitizer.verify_clean_archive(path)
+            found = True
+    if not found:
+        raise RuntimeError('Verified clean projectM source archive is missing from distribution')
+
+
+def verify_windows_projectm(release):
+    pin, sanitizer, _ = projectm_inputs()
+    sanitizer.verify_clean_archive(pin.ROOT / pin.SOURCES[0][0])
+    install = pin.ROOT / 'install'
+    receipt = json.loads((install / 'build-receipt.json').read_text(encoding='utf8'))
+    expected = {'revision': pin.REVISION, 'clean_archive_sha256': pin.SOURCES[0][3],
+                'strict_patch_sha256': pin.PATCH_SHA256, 'source_sha256': pin.expected_source_hash(),
+                'library_sha256': sha(install / 'bin/projectM-4.dll')}
+    if any(receipt.get(key) != value for key, value in expected.items()):
+        raise RuntimeError('Windows projectM receipt differs from the verified no-PVR source/library')
+    if sha(release / 'projectM-4.dll') != receipt['library_sha256']:
+        raise RuntimeError('Windows Release contains a stale projectM library; rebuild before packaging')
+    return expected
+
+
+def android_projectm_inputs():
+    pin, _, _ = projectm_inputs()
+    spec = importlib.util.spec_from_file_location('package_android_projectm_pin', ROOT / 'tests/setup_android_visualization_backend.py')
+    android = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(android)
+    sdk = Path(os.environ.get('ANDROID_SDK_ROOT') or os.environ.get('ANDROID_HOME') or
+               str(Path(os.environ.get('LOCALAPPDATA', '')) / 'Android/Sdk'))
+    ndk = sdk / 'ndk' / android.NDK_VERSION
+    properties = ndk / 'source.properties'
+    if not properties.is_file() or not re.search(
+            r'^Pkg.Revision\s*=\s*' + re.escape(android.NDK_VERSION) + r'\s*$',
+            properties.read_text(encoding='utf8'), re.M):
+        raise RuntimeError('Pinned Android NDK is required to verify Gradle stripping')
+    strip = ndk / 'toolchains/llvm/prebuilt/windows-x86_64/bin/llvm-strip.exe'
+    if not strip.is_file():
+        raise RuntimeError('Pinned Android NDK llvm-strip is missing')
+    return pin, android, strip
+
+
+def stripped_android_sha256(library, strip):
+    # AGP 8.7.3 StripDebugSymbolsTask uses these exact arguments. Work only on
+    # a disposable output; the canonical unstripped build remains untouched.
+    with tempfile.TemporaryDirectory(prefix='crossamp-projectm-strip-', dir=ROOT / 'build') as temporary:
+        output = Path(temporary) / library.name
+        result = subprocess.run([str(strip), '--strip-unneeded', '-o', str(output), str(library)],
+                                capture_output=True, text=True, timeout=60)
+        if result.returncode or not output.is_file():
+            raise RuntimeError('Pinned NDK could not reproduce Gradle projectM stripping')
+        return sha(output)
+
+
+def verify_arm64_elf(data, name, page_size=None):
+    if (len(data) < 64 or data[:7] != b'\x7fELF\x02\x01\x01' or
+            struct.unpack_from('<HH', data, 16) != (3, 183)):
+        raise RuntimeError('APK native library is not an ARM64 ELF shared object: ' + name)
+    if page_size is None:
+        return
+    offset = struct.unpack_from('<Q', data, 32)[0]
+    size, count = struct.unpack_from('<HH', data, 54)
+    if not count or size < 56 or offset + size * count > len(data):
+        raise RuntimeError('APK projectM ELF program headers are invalid')
+    loads, relro = 0, 0
+    for number in range(count):
+        kind, _, file_offset, address, _, file_size, memory_size, alignment = struct.unpack_from(
+            '<IIQQQQQQ', data, offset + number * size)
+        if file_offset + file_size > len(data):
+            raise RuntimeError('APK projectM ELF segment exceeds the library')
+        if kind == 1:
+            loads += 1
+            if alignment < page_size or (address - file_offset) % alignment:
+                raise RuntimeError('APK projectM ELF LOAD segment is not 16 KiB aligned')
+        elif kind == 0x6474e552:
+            relro += 1
+            if (address + memory_size) % page_size:
+                raise RuntimeError('APK projectM ELF RELRO end is not 16 KiB aligned')
+    if not loads or not relro:
+        raise RuntimeError('APK projectM ELF lacks LOAD/RELRO alignment evidence')
+
+
+def verify_android_projectm(apk):
+    pin, android, strip = android_projectm_inputs()
+    library = android.INSTALL / 'lib/libprojectM-4.so'
+    receipt = json.loads((android.INSTALL / 'build-receipt.json').read_text(encoding='utf8'))
+    expected = {'revision': pin.REVISION, 'source_sha256': pin.expected_source_hash(),
+                'abi': android.ABI, 'api': android.API, 'gles': True, 'ndk': android.NDK_VERSION,
+                'page_size': android.PAGE_SIZE, 'relro_alignment_verified': True, 'library_sha256': sha(library)}
+    if any(receipt.get(key) != value for key, value in expected.items()):
+        raise RuntimeError('Android projectM receipt differs from the verified no-PVR source/library')
+    required = {'libapp.so', 'libflutter.so', 'librust_lib_cross_amp.so', 'libc++_shared.so',
+                'libcrossamp_visualization.so', 'libprojectM-4.so'}
+    target = 'lib/' + android.ABI + '/libprojectM-4.so'
+    with zipfile.ZipFile(apk) as package:
+        names = package.namelist()
+        if len(names) != len(set(names)):
+            raise RuntimeError('APK contains duplicate entry names')
+        native = [name for name in names if name.startswith('lib/') and name.endswith('.so')]
+        if any(len(name.split('/')) != 3 or name.split('/')[1] != android.ABI for name in native):
+            raise RuntimeError('APK contains an unsupported native ABI; only arm64-v8a is qualified')
+        if not {'lib/' + android.ABI + '/' + name for name in required}.issubset(native):
+            raise RuntimeError('APK lacks a required ARM64 JNI, application or runtime library')
+        for name in native:
+            verify_arm64_elf(package.read(name), name, android.PAGE_SIZE if name == target else None)
+        embedded_hash = hashlib.sha256(package.read(target)).hexdigest()
+    normalized_hash = stripped_android_sha256(library, strip)
+    if sha(library) != expected['library_sha256']:
+        raise RuntimeError('Canonical Android projectM changed during APK verification')
+    if embedded_hash != normalized_hash:
+        raise RuntimeError('APK contains a stale or modified projectM library; rebuild before recording/packaging')
+    return {**expected, 'apk_library_sha256': embedded_hash,
+            'normalization': 'Pinned NDK llvm-strip --strip-unneeded -o OUTPUT INPUT'}
+
+
 def source_companion(artifacts, audit, ver, staged_sbom_path=None):
     companion = artifacts / 'source-companion'
     projectm = ROOT / 'build/projectm-4.1.8/install/share/source/projectM'
     copy_tree(projectm, companion)
     # Fresh, explicitly selected material; never package the private repository.
-    selected = ['tests/setup_android_visualization_backend.py', 'tests/setup-android-visualization-backend.ps1',
+    selected = ['tests/setup_visualization_backend.py', 'tests/setup-visualization-backend.ps1',
+                'tests/setup_android_visualization_backend.py', 'tests/setup-android-visualization-backend.ps1',
+                'tests/projectm_no_pvr.py', 'tests/patches/projectm-4.1.8-no-pvr.json',
+                'tests/patches/README.md', 'tests/patches/projectm-4.1.8-strict-shader-errors.patch',
+                'tests/patches/projectm-4.1.8-strict-shader-errors.json',
                 'tools/replace_android_projectm.py', 'docs/release-source-relinking.md', 'docs/release-licenses.md',
                 'docs/projectm-vendored-sources.md', 'docs/ffmpeg-source-build.md',
                 'docs/windows-crt-redistribution.md', 'docs/release-validation.md', 'docs/privacy.md', 'licenses/README.md',
@@ -119,16 +264,18 @@ def source_companion(artifacts, audit, ver, staged_sbom_path=None):
                         if ffmpeg_complete else 'Exact FFmpeg corresponding source remains incomplete.\n')
     (companion / 'README.txt').write_text(
         'CrossAmp ' + ver + ' source companion — PARTIAL, local preparation only.\n'
-        'Contains pinned projectM/GLEW source archives, strict patch, Windows/Android recipes,\n'
+        'Contains the verified clean no-PVR projectM archive, GLEW archive, strict patch,\n'
+        'sanitizer/origin-hash provenance, Windows/Android recipes,\n'
         'bridge source, copied notices and checksum-verified Symphonia/MPL .crate archives.\n'
         'Run the projectM scripts from this extracted directory. See docs/release-source-relinking.md.\n'
         'For FFmpeg, extract source/materials/ffmpeg/ffmpeg-source.zip into a separate folder\n'
         'and follow its own README.txt and tools/build_ffmpeg_source.py entrypoint there.\n'
         + ffmpeg_statement +
         'This is not a complete licence-compliance certificate. Historical Gyan binaries\n'
-        'are not covered by the separately source-built candidate. PowerVR provenance,\n'
-        'remaining modified-library runtime acceptance remain separate. CRT origin/terms\n'
+        'are not covered by the separately source-built candidate. The old PVR code/archive\n'
+        'is excluded. New no-PVR library runtime/replacement acceptance remains separate. CRT origin/terms\n'
         'for new staging are documented in docs/windows-crt-redistribution.md.\n', encoding='utf8')
+    verify_projectm_materials(companion)
     write_json(companion / 'SOURCE_HASHES.json', {p.relative_to(companion).as_posix(): sha(p)
                for p in sorted(companion.rglob('*')) if p.is_file()})
     output = artifacts / f'CrossAmp-{ver}-source-companion-partial.zip'
@@ -144,6 +291,7 @@ def nsis_quote(value):
 
 def stage_windows(staging, audit):
     release = ROOT / 'build/windows/x64/runner/Release'
+    verify_windows_projectm(release)
     pin = json.loads((ROOT / 'tools/ffmpeg/qualified-build.json').read_text())
     if sha(release / 'ffmpeg.exe') != pin['binary_sha256']:
         raise RuntimeError('Windows Release still contains a historical FFmpeg; rebuild before packaging the new source-built dependency')
@@ -174,6 +322,7 @@ def stage_windows(staging, audit):
     copy_tree(ROOT / 'build/projectm-4.1.8/install/share/source/projectM', staging / 'data/projectM-source')
     copy_tree(ROOT / 'assets/visualizations/licenses', staging / 'data/projectM-source/assets/visualizations/licenses')
     copy_file(ROOT / 'assets/visualizations/NOTICE.md', staging / 'data/projectM-source/assets/visualizations/NOTICE.md')
+    verify_projectm_materials(staging / 'data/projectM-source')
     for name in ['privacy.md', 'release-licenses.md', 'release-source-relinking.md']:
         copy_file(ROOT / 'docs' / name, staging / 'legal' / name)
     # Use the compiler's own release REDIST, never debug/System32 DLLs.
@@ -288,17 +437,23 @@ def main():
     receipt_file = OUT / 'build-receipt.json'
     artifact_inputs = [ROOT / 'build/windows/x64/runner/Release/data/app.so',
                        ROOT / 'build/app/outputs/flutter-apk/app-release.apk']
+    projectm_dependencies = {
+        'windows': verify_windows_projectm(ROOT / 'build/windows/x64/runner/Release'),
+        'android': verify_android_projectm(artifact_inputs[1])}
     if args.record_build:
         if run(['git', 'status', '--porcelain', '--', 'lib', 'native', 'android', 'windows', 'assets', 'pubspec.yaml', 'pubspec.lock']):
             raise RuntimeError('Commit reviewed application inputs before a frozen build receipt')
         write_json(receipt_file, {'version': ver, 'sourceCommit': run(['git', 'rev-parse', 'HEAD']),
                    'sourceDigest': source_digest(), 'entrypoint': 'lib/main.dart',
+                   'projectmDependencies': projectm_dependencies,
                    'files': {p.relative_to(ROOT).as_posix(): sha(p) for p in
                        [*sorted((ROOT / 'build/windows/x64/runner/Release').rglob('*')), artifact_inputs[1]]
                        if p.is_file() and 'projectM-source' not in p.parts}})
         print('Ordinary build receipt recorded; functional acceptance remains separate.')
         return
     receipt = json.loads(receipt_file.read_text())
+    if receipt.get('projectmDependencies') != projectm_dependencies:
+        raise RuntimeError('projectM dependency bindings changed since the frozen build receipt')
     if receipt['version'] != ver or receipt['sourceDigest'] != source_digest():
         raise RuntimeError('Application inputs changed since the frozen ordinary build')
     current_files = {p.relative_to(ROOT).as_posix() for p in
@@ -343,7 +498,7 @@ def main():
                 'packagingCommit': run(['git', 'rev-parse', 'HEAD']),
                 'sourceDigest': receipt['sourceDigest'], 'windowsRuntimeHashes': hashes,
                 'stagingPath': staging.relative_to(ROOT).as_posix(),
-                'artifacts': entries, 'blockers': ['final-device-acceptance', 'projectm-vendored-permission',
+                'artifacts': entries, 'blockers': ['final-device-acceptance',
                 'modified-library-runtime-proof', 'name-rights', 'support-hosting', 'private-key-backup',
                 'clean-machine-install', 'Windows-signing-reputation', 'long-reliability-gate'],
                 'windowsCrtRedistribution': 'Unmodified compiler REDIST files and complete runtime terms verified in VC_RUNTIME.json'}

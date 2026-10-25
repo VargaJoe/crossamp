@@ -1,6 +1,6 @@
 {
-  "schema_version": 1,
-  "scope": "Curated bounded proof for these exact historical test artifacts; not automatic acceptance of a future staged app",
+  "schema_version": 2,
+  "scope": "Historical strict-v4 proof is retained below; it does not qualify the new no-PVR source or staged applications.",
   "projectm_commit": "4967dc003e5206d7df3ff447287f7609c47d2343",
   "strict_patch_sha256": "81547abd073f59bffe276a9aea7708c0dab9a023f48ba5c931b3098f6ed3b540",
   "source_archive_sha256": "f72135e8b8e5fd807f908537255b41ac7ba4830309265e830cb756535487239e",
@@ -15,7 +15,10 @@
     "preamp_requested_db": -12,
     "preamp_measured_db": -11.996046184949147,
     "ipc_commands_or_pcm_injection": false,
-    "receipts": ["build/pv4/preservation.json", "build/pv4/comparison.json"],
+    "receipts": [
+      "build/pv4/preservation.json",
+      "build/pv4/comparison.json"
+    ],
     "remaining": "Final staged installation/replacement acceptance, visual panel capture and physical acoustic acceptance"
   },
   "android": {
@@ -25,7 +28,24 @@
     "other_payload_entries_unchanged": 99,
     "elf_zip_16kib_and_signature_verified": true,
     "installed_or_runtime_queried": false,
-    "receipts": ["build/pm4/proof-summary.json", "build/pm4/independent-verification.json"],
+    "receipts": [
+      "build/pm4/proof-summary.json",
+      "build/pm4/independent-verification.json"
+    ],
     "remaining": "Isolated-device install and actual modified-library GPU/PCM/runtime acceptance"
+  },
+  "historical_projectm_revision": "4967dc003e5206d7df3ff447287f7609c47d2343+crossamp-strict-shaders-v4",
+  "current_source": {
+    "projectm_revision": "4967dc003e5206d7df3ff447287f7609c47d2343+crossamp-strict-shaders-v4-no-pvr-v1",
+    "source_archive_sha256": "1d58c6891f60e7e8d62b0c589feddefbf24775d59b6a832257ea0896aafd74fc",
+    "strict_patch_sha256": "81547abd073f59bffe276a9aea7708c0dab9a023f48ba5c931b3098f6ed3b540",
+    "sanitizer_manifest": "tests/patches/projectm-4.1.8-no-pvr.json",
+    "runtime_status": "pending",
+    "windows": {
+      "remaining": "Fresh no-PVR Windows modified-library build, actual app PCM/render/replacement and final staged install acceptance"
+    },
+    "android": {
+      "remaining": "Fresh no-PVR Android modified-library build/repack/sign, isolated-device install and actual GPU/PCM/runtime acceptance"
+    }
   }
 }

@@ -7,11 +7,13 @@ Windows baseline has been prepared. The Android recipe below derives its own
 source directly from the pinned archive.
 
 The test derives a separate source tree from the checksum-verified projectM
-4.1.8 archive plus the current CrossAmp strict-shaders-v4 patch. The only code
+4.1.8 clean no-PVR archive plus the independent CrossAmp strict-shaders-v4 patch.
+The sanitizer checks the complete clean archive and provenance before modification;
+the resulting base revision ends in `+crossamp-strict-shaders-v4-no-pvr-v1`. The only code
 change is `src/libprojectM/ProjectM.hpp`: the default preset duration is 37 seconds
 instead of 30. A separate CMake build/install prefix produces an interface-
 compatible `projectM-4.dll` with a distinct `+user-default-duration-37-v1` revision.
-The original source, archives, patch, projectM/GLEW DLLs and normal Windows build
+The canonical clean source, supplied archives, patch, projectM/GLEW DLLs and normal Windows build
 are read-only inputs. Full source/hash manifests before and after the proof check
 their preservation.
 
@@ -103,10 +105,13 @@ compatibility, complete corresponding source or public-release qualification.
 ## Android fresh-source build and signed replacement
 
 `run-android-proof.py` is a separate Android route. It reads and hash-checks the
-supplied projectM release archive and strict patch, derives all sources into a
+supplied clean no-PVR projectM archive and strict patch, derives all sources into a
 new directory, and applies a marked 30-to-37-second default-duration change. It
 does not need the Windows baseline DLL, a prepared source tree or an Android
-build cache. The pinned archives must be at the supplied
+build cache. The clean archive is `libprojectM-4.1.8-crossamp-no-pvr-v1.tar.gz`; the original
+archive and removed PVR implementation are not distributed. The supplied sanitizer
+and origin-hash manifest verify the complete 666-file input without needing the
+original archive. The pinned archives must be at the supplied
 `build/projectm-4.1.8/` paths; missing inputs are an error, never a download.
 
 Install the Android SDK, NDK `27.0.12077973`, CMake `3.22.1`, build-tools `35.0.1`
@@ -151,7 +156,7 @@ signature cannot update an existing differently signed installation. Removing
 that installation can erase app-private saved state; make any export/backup and
 removal decision yourself. No removal command is part of this proof.
 
-The 2026-10-24 isolated trial rebuilt all 669 source inputs with NDK 27/API 29.
+The historical 2026-10-24 strict-v4 trial rebuilt all 669 original-source inputs with NDK 27/API 29.
 Its modified SO SHA-256 is
 `be264470b6262078a7a60ba33bb9601029d1dd821e1aec7d16165d6c410f7172`;
 the test-signed APK is
@@ -167,8 +172,11 @@ Run the offline source/notice provenance check and device-free safety guards:
 ```powershell
 python -B tests/user-projectm-replacement/verify-vendored-provenance.py
 python -B tests/user-projectm-replacement/test_android_proof.py
+python -B tests/user-projectm-replacement/test_source_distribution.py
 ```
 
-The provenance check verifies hashes and inherited notices while preserving the
-specific historical PowerVR permission blocker. See
+The provenance check verifies the full clean archive, exact remaining SOIL2 file
+set and inherited notices. The old PowerVR implementation is excluded from new
+distributions. `qualification.json` retains historical strict-v4 receipts and
+explicitly marks new no-PVR runtime/replacement qualification pending. See
 [the provenance record](../../docs/projectm-vendored-sources.md).
