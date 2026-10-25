@@ -33,6 +33,42 @@ is ignored. Stop the owned preview with Ctrl+C.
 
 ## Local release build
 
+### External download pages
+
+An available manifest entry may add `downloadPage`, an explicit public HTTPS
+page URL, while retaining its exact filename, byte count, SHA256 and qualification
+evidence. The download button opens that page in a separate tab and shows the
+expected filename/checksum. The page is not fetched in the background and is
+not treated as a directly downloadable binary. Public file-link fragments are
+preserved; account credentials, local/IP targets and non-HTTPS URLs are rejected.
+
+For a small website build with externally hosted packages:
+
+```powershell
+node website/build.mjs --external-downloads --manifest build/release-readiness/public-release-links.json
+node website/preview.mjs 4175 --external-downloads
+```
+
+Run `node website/test-release-ui.mjs` for the shipped script's bounded VM logic
+check: external links cause no background provider request, HU/EN labels and
+checksums remain visible, and missing manifests clear old links. This is separate
+from a real browser and remote download acceptance test.
+
+The manifest path is relative to the repository root or absolute. This mode
+writes `website/dist-external/` with the normalized manifest and website assets;
+it includes no `downloads/` directory and does not require local native binaries.
+Every available entry must have a valid external page before output is changed.
+Existing `dist/` and `dist-site/` outputs are preserved. The default manifest path,
+when `--manifest` is omitted, is `website/public/release-manifest.json`.
+
+This build validates metadata and URL safety; it does not certify that the remote
+page serves the expected bytes. Before publication, test each public link without
+an owner login and compare the downloaded files to the manifest SHA256. Publish
+the source and notice links alongside the native packages. A page's transfer
+limits, availability and privacy behavior belong to that external provider.
+
+### Packages served by the website
+
 To include verified packages from local release staging:
 
 ```powershell

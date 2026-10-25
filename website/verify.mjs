@@ -91,12 +91,22 @@ assert.doesNotMatch(galleryHtml, /media\/(?:tone|external|imported)[^"\s]*/);
 const base = {schemaVersion:1, version:'0.1.0-rc.1', channel:'release-candidate', qualification:'partial', generatedAt:'2026-10-11T00:00:00Z', artifacts:[]};
 const good = {platform:'windows-x64', status:'available', file:'downloads/CrossAmp-0.1.0-rc.1-windows-x64.zip', filename:'CrossAmp-0.1.0-rc.1-windows-x64.zip', bytes:100, sha256:'a'.repeat(64), artifactVerified:true, qualification:'partial', evidence:{testedAt:'2026-10-11T00:00:00Z', summary:{hu:'Tesztkör', en:'Test scope'}}};
 assert.equal(validateManifest({...base, artifacts:[good]}).artifacts.length, 1);
+const externalPage = 'https://example.org/file/public-release#public-file-key';
+assert.equal(validateManifest({...base, artifacts:[{...good,downloadPage:externalPage}]}).artifacts[0].downloadPage, externalPage);
 const invalid = [
   {...good, file:'downloads/../private.zip'}, {...good, file:'https://example.org/fake.zip'},
   {...good, artifactVerified:false}, {...good, bytes:0}, {...good, sha256:'missing'},
   {...good, qualification:'pending'}, {...good, evidence:{testedAt:'2026-10-11', summary:{hu:'',en:'Only English'}}},
   {...good, filename:'wrong.zip'}, {...good, filename:'fake.apk',file:'downloads/fake.apk'}
 ];
+for (const downloadPage of ['', null, 'http://example.org/release', 'javascript:alert(1)',
+    '//example.org/release', 'https://user:password@example.org/release',
+    'https://localhost/release', 'https://127.0.0.1/release', 'https://[::1]/release',
+    'https://192.168.1.4/release', 'https://example.local/release',
+    'https://example.org/release?access_token=secret', 'https://example.org/release#access_token=secret',
+    'https://example.org/release?%61ccess_token=secret', 'https://example.org:8443/release']) {
+  invalid.push({...good,downloadPage});
+}
 for (const item of invalid) assert.throws(() => validateManifest({...base, artifacts:[item]}));
 assert.throws(() => validateManifest({...base, artifacts:[good,good]}));
 assert.throws(() => validateManifest({...base, version:'release-ready'}));
@@ -226,6 +236,39 @@ try {
   await assert.rejects(fs.access(path.join(siteOutput,'downloads')),{code:'ENOENT'});
   await assert.rejects(fs.access(path.join(siteOutput,'release-manifest.json')),{code:'ENOENT'});
   assert.equal(await fs.readFile(path.join(replica,'dist','release-manifest.json'),'utf8'),originalServedManifest);
+  // External-page output has no native downloads and works without local staged binaries.
+  // Keep the test-only URLs in this disposable replica, never in real release staging.
+  const linkedFixture = structuredClone(fixture);
+  for (const [number, entry] of [...linkedFixture.artifacts, ...linkedFixture.supplements].entries()) {
+    entry.downloadPage = `https://example.org/file/release-${number}#public-file-key`;
+  }
+  const linkedManifest = path.join(temporary, 'linked-fixture.json');
+  await fs.writeFile(linkedManifest, JSON.stringify(linkedFixture));
+  const heldStaging = path.join(replica,'held-download-fixtures');
+  assert.ok(staging.startsWith(temporary + path.sep) && heldStaging.startsWith(temporary + path.sep));
+  await fs.rename(staging,heldStaging);
+  let external;
+  try { external = await runBuild(['--external-downloads','--manifest',linkedManifest]); }
+  finally { await fs.rename(heldStaging,staging); }
+  assert.equal(external.code,0,external.errors);
+  assert.equal(JSON.parse(external.stdout).verifiedDownloadFiles,0);
+  assert.equal(JSON.parse(external.stdout).linkedDownloadPages,4);
+  const externalOutput = path.join(replica,'dist-external');
+  await assert.rejects(fs.access(path.join(externalOutput,'downloads')),{code:'ENOENT'});
+  await verifyPublicBrand(externalOutput);
+  const externalServed = await fs.readFile(path.join(externalOutput,'release-manifest.json'),'utf8');
+  assert.equal(JSON.parse(externalServed).artifacts[0].downloadPage,linkedFixture.artifacts[0].downloadPage);
+  assert.equal(externalServed.includes('privatePath'),false);
+  assert.equal(await fs.readFile(path.join(replica,'dist','release-manifest.json'),'utf8'),originalServedManifest);
+  delete linkedFixture.supplements[0].downloadPage;
+  await fs.writeFile(linkedManifest,JSON.stringify(linkedFixture));
+  const incompleteExternal = await runBuild(['--external-downloads','--manifest',linkedManifest]);
+  assert.notEqual(incompleteExternal.code,0);
+  assert.match(incompleteExternal.errors,/downloadPage/);
+  assert.equal(await fs.readFile(path.join(externalOutput,'release-manifest.json'),'utf8'),externalServed);
+  console.log(JSON.stringify({externalDownloadBuild:'passed',localBinariesNotRequired:true,
+    binaryDownloadsExcluded:true,publicUrlFragmentsPreserved:true,privateReceiptFieldsStripped:true,
+    incompleteExternalManifestRejectedBeforeOutputChange:true},null,2));
   // Presentation builds must not even parse the private local release staging.
   await fs.writeFile(manifestFile,'Deliberately invalid private staging fixture');
   const siteWithoutManifest = await runBuild(['--site-only']);
