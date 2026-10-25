@@ -47,14 +47,40 @@ For a small website build with externally hosted packages:
 ```powershell
 node website/build.mjs --external-downloads --manifest website/releases/0.1.0-rc.2.json
 node website/verify.mjs --external-downloads
-node website/test-release-ui.mjs --manifest website/releases/0.1.0-rc.2.json
+node website/test-release-ui.mjs --manifest website/dist-external/release-manifest.json
 node website/preview.mjs 4175 --external-downloads
 ```
 
-The reviewed `website/releases/0.1.0-rc.2.json` contains the owner's six public
-download-page links and the expected local file hashes, including SHA256SUMS.txt.
-These are intentionally public file links. No account credentials are included.
-Remote bytes have not been verified by the metadata build.
+The reviewed `website/releases/0.1.0-rc.2.json` contains filenames, sizes and
+expected local file hashes, including SHA256SUMS.txt. Its current release URLs
+come from these build environment variables:
+
+| Release file | Environment variable |
+|---|---|
+| Windows portable ZIP | `CROSSAMP_DOWNLOAD_WINDOWS_PORTABLE_URL` |
+| Windows installer | `CROSSAMP_DOWNLOAD_WINDOWS_SETUP_URL` |
+| Android APK | `CROSSAMP_DOWNLOAD_ANDROID_APK_URL` |
+| Corresponding source ZIP | `CROSSAMP_DOWNLOAD_SOURCE_URL` |
+| Third-party notices ZIP | `CROSSAMP_DOWNLOAD_NOTICES_URL` |
+| SHA256SUMS.txt | `CROSSAMP_DOWNLOAD_CHECKSUMS_URL` |
+
+Set the complete public page URLs, including file-key fragments, in the build
+environment. These values become public links in the generated manifest; account
+credentials do not belong here. If importing dotenv text, quote URLs containing
+`#` so the fragment is retained. The builder reads process environment variables;
+it does not load dotenv files automatically.
+
+Environment values override an explicit manifest `downloadPage`. The checked-in
+rc.2 manifest has no URLs, so all six variables are required. Blank, malformed or
+unknown `CROSSAMP_DOWNLOAD_*` settings fail before replacing existing output;
+errors name the setting without printing its value. Other environment values
+are not included in the public output. Local bundled and presentation-only
+builds ignore download-link environment settings.
+
+Changing a URL and rebuilding updates the link without a repository edit. If
+the file bytes, filename or version change, update and verify the release
+metadata too; a new link does not establish a new file's integrity. Remote bytes
+have not been verified by this metadata build.
 
 Run `node website/test-release-ui.mjs` for the shipped script's bounded VM logic
 check: external links cause no background provider request, HU/EN labels and

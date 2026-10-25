@@ -4,6 +4,7 @@ import { fileURLToPath } from 'node:url';
 import { createHash } from 'node:crypto';
 import { createReadStream } from 'node:fs';
 import { validateManifest } from './release-contract.mjs';
+import { applyDownloadPageEnvironment, DOWNLOAD_PAGE_ENV } from './release-config.mjs';
 
 const root = path.dirname(fileURLToPath(import.meta.url));
 const args = process.argv.slice(2);
@@ -42,12 +43,15 @@ let manifest = null;
 if (!siteOnly) try {
   if (!externalDownloads || !args[2]) await regularDirectory(publicRoot);
   await regularFile(manifestPath);
-  manifest = validateManifest(JSON.parse(await fs.readFile(manifestPath, 'utf8')));
+  const input = JSON.parse(await fs.readFile(manifestPath, 'utf8'));
+  manifest = externalDownloads ? applyDownloadPageEnvironment(input, process.env) : validateManifest(input);
 }
 catch (error) { if (error.code !== 'ENOENT' || externalDownloads) throw error; }
 const availableFiles = [...(manifest?.artifacts ?? []), ...(manifest?.supplements ?? [])].filter(item => item.status === 'available');
-if (externalDownloads && (!availableFiles.length || availableFiles.some(item => !item.downloadPage))) {
-  throw new Error('External-download build requires a public downloadPage for every available file');
+const missingPages = availableFiles.filter(item => !item.downloadPage);
+if (externalDownloads && (!availableFiles.length || missingPages.length)) {
+  const missing = missingPages.map(item => DOWNLOAD_PAGE_ENV[item.platform ?? item.kind]).join(', ');
+  throw new Error('External-download build requires a public downloadPage for every available file; configure ' + missing);
 }
 
 // Fail before writing output if an advertised package is missing or changed.
