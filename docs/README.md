@@ -6,7 +6,7 @@ release qualification so a historical test result is not read as current
 package acceptance.
 
 As of 2026-10-25, the first public beta **0.1.0-rc.2+4** is available at
-[crossamp.netlify.app](https://crossamp.netlify.app/), with five MEGA package links
+[crossamp.vargajoe.eu](https://crossamp.vargajoe.eu/), with five MEGA package links
 and SHA-256 checksums. The repository stays private; matching source and notices
 are distributed alongside the binaries. Windows x64 and Android ARM64 have
 accepted bounded local checks, including Windows retained-data installation and

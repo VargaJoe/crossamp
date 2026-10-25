@@ -3,7 +3,7 @@
 ## Current qualification — 2026-10-25
 
 The first public beta is **0.1.0-rc.2+4**, Android identity `app.crossamp.player`,
-available at [crossamp.netlify.app](https://crossamp.netlify.app/). Five MEGA
+available at [crossamp.vargajoe.eu](https://crossamp.vargajoe.eu/). Five MEGA
 packages and SHA-256 checksums cover the Windows installer/portable app, Android
 APK and matching source/notices; the repository stays private. `main` is the
 release branch; `develop` holds ongoing work.

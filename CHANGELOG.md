@@ -13,8 +13,9 @@
   install/reinstall/uninstall retained-data checks passed.
 - Repository stays private. Actual 16KiB-device runtime, clean Windows machine,
   cross-version installer update and broader reliability remain unrun. Android
-  remote playback is unavailable. The chosen `.eu` primary / `.hu` redirect
-  awaits DNS verification; the live URL remains the Netlify hostname.
+  remote playback is unavailable. Own-domain hosting uses `crossamp.vargajoe.eu` as primary and `.hu` as a
+  redirect, retaining path/query. Routing is configured through public build
+  environment variables; Netlify manages HTTPS. DNS propagation can take time.
 
 ## 0.1.0-rc.1 — partial local preparation
 

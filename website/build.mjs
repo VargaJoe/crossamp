@@ -5,6 +5,7 @@ import { createHash } from 'node:crypto';
 import { createReadStream } from 'node:fs';
 import { validateManifest } from './release-contract.mjs';
 import { applyDownloadPageEnvironment, DOWNLOAD_PAGE_ENV } from './release-config.mjs';
+import { siteRedirects } from './site-routing.mjs';
 
 const root = path.dirname(fileURLToPath(import.meta.url));
 const args = process.argv.slice(2);
@@ -14,6 +15,9 @@ if (!(args.length === 0 || (args.length === 1 && ['--site-only','--external-down
   throw new Error('Usage: node website/build.mjs [--site-only | --external-downloads [--manifest PATH]]');
 }
 const siteOnly = args[0] === '--site-only';
+// Validate public routing settings before reading inputs or replacing old output.
+// Presentation previews intentionally ignore all release/hosting environment.
+const redirectRules = siteOnly ? '' : siteRedirects(process.env);
 const outputName = siteOnly ? 'dist-site' : externalDownloads ? 'dist-external' : 'dist';
 const dist = path.join(root, outputName);
 const publicRoot = path.join(root, 'public');
@@ -111,10 +115,12 @@ const escape = value => value.replaceAll('&', '&amp;').replaceAll('<', '&lt;').r
 const legalPath = path.join(dist, 'legal.html');
 await fs.writeFile(legalPath, (await fs.readFile(legalPath, 'utf8')).replace(/(<pre class="license-text" id="project-license">)[\s\S]*?(<\/pre>)/, `$1${escape(license)}$2`));
 await fs.writeFile(path.join(dist, 'LICENSE.txt'), license);
+if (redirectRules) await fs.writeFile(path.join(dist, '_redirects'), redirectRules);
 // Write the sanitized allowlist of fields only after all copied files verify.
 if (manifest) await fs.writeFile(path.join(dist, 'release-manifest.json'), JSON.stringify(manifest, null, 2) + '\n');
 console.log(JSON.stringify({output:`website/${outputName}`, pages:4, verifiedDownloadFiles:externalDownloads ? 0 : availableFiles.length,
   linkedDownloadPages:externalDownloads ? availableFiles.length : 0,
+  hostRedirectRules:redirectRules ? redirectRules.trim().split('\n').length : 0,
   verifiedPrimaryFiles:externalDownloads ? 0 : manifest?.artifacts.filter(item => item.status === 'available').length ?? 0,
   verifiedSupplementFiles:externalDownloads ? 0 : manifest?.supplements.filter(item => item.status === 'available').length ?? 0,
   qualification:manifest?.qualification ?? 'pending', manifest:manifest ? 'validated' : 'absent; downloads disabled',

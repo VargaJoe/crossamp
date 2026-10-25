@@ -27,6 +27,15 @@ expected.update('brand/' + name for name in (
     'crossamp-app-icon.svg', 'crossamp-app-icon.png', 'favicon.ico',
     'apple-touch-icon.png', 'crossamp-social.svg', 'crossamp-social.png'))
 expected.update(('media/texture.png', 'media/rights.json'))
+# Admit only the exact routing file derived from validated build configuration.
+# Capture these public values; do not print environment contents to the console.
+redirects = subprocess.run(['node', '--input-type=module', '--eval',
+    "import {siteRedirects} from './website/site-routing.mjs'; process.stdout.write(siteRedirects(process.env));"],
+    cwd=ROOT, check=True, stdout=subprocess.PIPE).stdout
+if redirects:
+    if (dist / '_redirects').read_bytes() != redirects:
+        raise RuntimeError('Website host redirects changed before archival')
+    expected.add('_redirects')
 for entry in manifest['artifacts'] + manifest.get('supplements', []):
     if entry['status'] != 'available':
         continue

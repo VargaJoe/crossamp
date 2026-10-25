@@ -9,7 +9,7 @@ is configured in the current application code.
 
 ## Website and download hosting
 
-The public beta website is served by Netlify at https://crossamp.netlify.app/.
+The public beta website is served by Netlify at https://crossamp.vargajoe.eu/.
 The static site adds no analytics, advertising, accounts, contact forms or
 tracking cookies. Netlify may process network/request data for delivery and
 security under its [privacy policy](https://www.netlify.com/privacy/).

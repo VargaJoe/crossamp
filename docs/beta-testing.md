@@ -1,8 +1,10 @@
 # Five-minute beta check
 
 The first public beta is **0.1.0-rc.2+4**, available at
-[crossamp.netlify.app](https://crossamp.netlify.app/). Peer testing is optional;
-there is no existing tester group or recruitment prerequisite. The owner can
+[crossamp.vargajoe.eu](https://crossamp.vargajoe.eu/). Peer testing is optional;
+The `.hu` address redirects to this primary site. New DNS records may take time
+to reach every resolver; https://crossamp.netlify.app/ remains an alternative.
+There is no existing tester group or recruitment prerequisite. The owner can
 share the live site with coworkers and collect feedback directly.
 
 Use a local audio file you own. Choose Windows x64 installer/portable ZIP or the
