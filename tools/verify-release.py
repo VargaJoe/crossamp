@@ -7,6 +7,7 @@ import re
 import struct
 import subprocess
 import zipfile
+import windows_crt
 
 ROOT = Path(__file__).resolve().parent.parent
 OUT = ROOT / 'build/release-readiness'
@@ -63,6 +64,7 @@ def check_archive(path):
 
 
 manifest = json.loads((OUT / 'release-manifest.json').read_text(encoding='utf8'))
+crt = windows_crt.verify_staged(ROOT / manifest['stagingPath'])
 for entry in manifest['artifacts']:
     artifact = ROOT / entry['path']
     if artifact.stat().st_size != entry['bytes'] or sha(artifact) != entry['sha256']:

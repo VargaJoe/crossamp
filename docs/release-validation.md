@@ -266,3 +266,23 @@ then perform a same-key higher-versionCode upgrade without clearing data.
 Check saved state, imported media and SAF access, background/foreground,
 notification controls, interruptions and output routes. These manual results
 must be recorded separately from signature/alignment checks.
+
+## CRT origin and runtime terms — 2026-10-25
+
+The owner confirmed individual hobby-project use, which is permitted by the
+Community licence. The actual Windows CMake cache identifies Community2022.
+All ten current release REDIST DLLs carry valid Microsoft signatures. New staging
+selects the numeric release REDIST version from this exact compiler installation,
+checks the ten-file x64 PE set, copies it unchanged and binds full runtime terms
+in VC_RUNTIME.json. The installer presents these component-scoped terms; the
+portable ZIP includes the same full text. Four guards reject wrong architecture,
+extra debug DLLs, modified DLLs and changed/omitted terms. Fresh offline inventory
+passes with313components and the complete Microsoft runtime text. This updates
+the previously open owner-use/CRT notice slice for future staging; it does not
+change frozenRC files or qualify clean-machine installation.
+
+A separate actual-file roundtrip copied all ten selected DLLs plus complete
+terms into an isolated diagnostic staging folder, verified every receipt hash
+and exercised staged SPDX generation with no duplicate CRT package. The NSIS
+script was compiled with both licence pages in a clearly labelled compiler
+fixture; that fixture is not an application package and was not installed.

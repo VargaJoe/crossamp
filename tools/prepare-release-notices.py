@@ -18,8 +18,8 @@ index = ['CrossAmp runtime dependency notices', '',
          'Exact library source/patch/build materials accompany the release separately.',
          'Symphonia/MPL source is supplied as checksum-verified .crate archives in',
          'source/materials/cargo/ in the companion. projectM source/recipes are included.',
-         'The source companion remains PARTIAL: complete FFmpeg corresponding source',
-         'and modified-library runtime acceptance are unresolved. Do not publish yet.', '']
+         'The source companion and final artifact qualification are recorded separately.',
+         'See the matching release inventory for unresolved distribution obligations.', '']
 notice_paths = set()
 for item in components:
     index += [item['name'] + ' ' + item['version'],

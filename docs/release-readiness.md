@@ -24,7 +24,7 @@ See [brand guide](../assets/branding/brand-guide.md) and
 | Windows package | Per-user installer and complete portable ZIP | Clean machine/user, real controls, cross-version update and observed unsigned warnings |
 | projectM LGPL | Fresh Windows source rebuild; ordinary modified DLL receives PCM and changing GPU frames; independent Android modified SO/APK signing and alignment pass | Android user-modified library install/render, visual panel capture/acoustic acceptance and precise PowerVR permission chain |
 | FFmpeg | New source-built LGPL audio CLI, full source/runtime/build ZIP, identical fresh extracted rebuild and 24 real HTTP/HTTPS/ICY/HLS PCM tests | Rebuild/restage future app packages with this binary; historical Gyan RCs retain their own source blocker |
-| Other dependencies | SPDX, copied full texts, MPL source archives and staged CRT hashes | Resolve runtime legal blockers and confirm VS CRT redistribution entitlement/terms |
+| Other dependencies | SPDX, copied full texts, MPL source archives; individual Community use confirmed and CRT origin/terms bound in new staging | Resolve remaining runtime legal blockers and verify new staged files |
 | Branding | Signal gate/CrossAmp approved | Name/logo legal clearance before publication; search is not clearance |
 | Web | Local HU/EN build with verified downloads | Joe chooses hosting/domain/support; anonymous HTTPS production download |
 | Repository publication | Documentation/hygiene cleanup and reachable-history/GitHub audit on existing PR13 | Review the redacted findings and residual historical paths; choose the public-source route and separately authorize publication |
@@ -45,8 +45,9 @@ projectM4.1.8 `4967dc003e5206d7df3ff447287f7609c47d2343` with strict-shaders-v4,
 FFmpeg7.1.1 CrossAmp audio source build, NSIS3.13. NSIS's official archive hash is
 verified by [setup-release-tools](../tools/setup-release-tools.ps1). No dependency
 upgrade was needed. Windows requires the installed VS2022 release REDIST files;
-only app-local release CRT DLLs are copied, subject to confirmation of applicable
-Visual Studio entitlement and the
+only unmodified app-local release CRT DLLs from the build compiler installation
+are copied. Individual-project eligibility is confirmed; see the
+[CRT evidence](windows-crt-redistribution.md) and
 [Microsoft redistribution terms](https://learn.microsoft.com/en-us/cpp/windows/redistributing-visual-cpp-files).
 
 ```powershell

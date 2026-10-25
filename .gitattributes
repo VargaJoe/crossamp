@@ -2,4 +2,5 @@
 licenses/evidence/** whitespace=-blank-at-eof
 assets/visualizations/licenses/PROJECTM_VENDORED_PROVENANCE.json -text
 assets/visualizations/licenses/PowerVR-SDK-R14.2-MIT.txt -text
+licenses/Microsoft-Visual-Cpp-Runtime-2015-2022.txt -text whitespace=-blank-at-eol
 tools/ffmpeg/build-source.sh text eol=lf

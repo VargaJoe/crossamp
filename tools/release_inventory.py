@@ -24,6 +24,7 @@ from urllib.parse import quote, unquote, urljoin, urlsplit
 import uuid
 import zipfile
 import setup_ffmpeg_backend
+import windows_crt
 from datetime import datetime, timezone
 
 TARGETS = {"windows": "x86_64-pc-windows-msvc", "android": "aarch64-linux-android"}
@@ -595,6 +596,16 @@ class Inventory:
                 self.components[name]["notices"] = [self.copy(path, f"notices/{name}/{path.name}")
                     for path in sorted(notice_root.glob("*.txt"))]
         if "windows" in self.platforms:
+            provenance, text = windows_crt.terms(self.root)
+            crt = self.component('microsoft-vc143-crt', 'Microsoft Visual C++ runtime', '2015-2022',
+                platforms=['windows'], scopes=['runtime'], linkage='shared',
+                declared_license='LicenseRef-Microsoft-Visual-Cpp-Runtime',
+                source_url=provenance['runtime_terms_url'], notices=[
+                    self.copy(text, 'notices/microsoft-vc143-crt/' + text.name)])
+            crt['redistribution_evidence'] = self.copy(self.root / 'licenses/windows-crt-provenance.json',
+                'notices/microsoft-vc143-crt/windows-crt-provenance.json')
+            self.aggregate_license(crt, 'LicenseRef-Microsoft-Visual-Cpp-Runtime',
+                'Complete Microsoft runtime terms; developer redistribution authority documented separately')
             folder = self.root / "vendor/ffmpeg"
             binary = folder / "ffmpeg.exe"
             pin = json_file(self.root / "tools/ffmpeg/qualified-build.json")
@@ -919,7 +930,7 @@ def main():
         inventory.resolve_shared_license_evidence()
         inventory.native()
         inventory.components["crossamp"]["dependencies"] = sorted(c["id"] for c in inventory.components.values()
-            if c["id"] in {"pub-cross_amp", "projectm", "glew", "ffmpeg", "flutter-engine", "android-libcxx"}
+            if c["id"] in {"pub-cross_amp", "projectm", "glew", "ffmpeg", "flutter-engine", "android-libcxx", "microsoft-vc143-crt"}
             or c.get("ecosystem") == "cargo" and c["name"] == "rust_lib_cross_amp")
         inventory.packaged_artifacts()
         inventory.bundled_assets()

@@ -63,18 +63,40 @@ or complete permission provenance is made. This remains an explicit release
 blocker until the originating terms are established or the code is replaced
 or excluded and the new library/package is qualified.
 
-## Bounded remediation candidate
+## Preservation requirement and new provenance evidence
 
-The existing `STBI_NO_PVR` macro gates the copied decoder include in
-`stb_image.h` and its stb detection/load paths, including the extension probe.
-Adding that compile definition privately to the SOIL2 target can omit the old
-software decoder. It does **not** remove every PowerVR-derived declaration:
-`SOIL2.c` still includes `pvr_helper.h` and compiles direct PVR upload functions.
-There is no corresponding complete SOIL2 CMake option in this pinned tree.
+The owner requires all current functions to remain available and prior consultation
+before a feature-affecting change. No PVR decoder, helper, format probe or direct
+upload API has been removed or disabled. A historical exclusion proposal is not
+approved. SOIL2 remains in use for PNG/JPEG textures and the built-in RLE TGA
+images; a PVR header probe is reachable before TGA fallback. The normal CrossAmp
+import validates PNG/JPEG, but that does not prove every native PVR path unused.
 
-A complete exclusion would also guard or remove that header, related constants,
-direct upload functions and callers, while keeping a clear unsupported-format
-result. That changes the qualified library/source patch and requires a new
-source identity, hashes, Windows regression/replacement tests and Android build
-and device tests. No such change is included in the strict-shaders-v4 baseline
-or the current user-modified-library proof.
+On 2026-10-25, the complete credited decoder core was compared with SOIL2's
+[2013 introduction commit](https://github.com/SpartanJ/SOIL2/commit/5788f9418f82e091e12b32c18170b11e33607b2c).
+All16,793bytes are identical (SHA-256
+`69d6904ecddfb593d0fc69c60968162f5d550f025cd8389dae2a3d6ef64d5e61`).
+The helper differs only in removal of its struct tag. The
+[original importer recalls an MIT SDK](https://github.com/projectM-visualizer/projectm/issues/1046#issuecomment-6179609519),
+but cannot identify its version or original notice. This is useful provenance
+information, rather than a new grant from Imagination.
+
+A complete [pre-import official SDK EULA capture](https://web.archive.org/web/20121214191407id_/http://www.imgtec.com/powervr/insider/sdkdownloads/sdk_licence_agreement.asp)
+allows component redistribution with conditions, including an explicit
+restriction on combinations that impose open-source obligations on SDK code.
+That document cannot simply be labelled MIT or treated as proven permission for
+the LGPL projectM combination. Official later forum statements allow source
+[translation/derivatives](https://forums.imgtec.com/t/sdk-licensing-question-about-code-translation/2317/2)
+and [binary redistribution](https://forums.imgtec.com/t/sdk-license-questions/2299/7),
+but do not independently establish an unrestricted grant for this exact old core.
+The precise older-code permission remains unresolved.
+
+An isolated experiment with the official R14.2 MIT decoder exercised24,576
+synthetic2bpp/4bpp inputs across power-of-two dimensions.24,394decoded images
+differed from the old algorithm (including differences as large as160in one
+8-bit channel). Random compressed blocks are a diagnostic comparison, not a
+measure of visible differences in the owner's actual images. This rules out
+claiming a pixel-identical decoder swap. No replacement is integrated; any
+proposal must retain raw PVR/PVRTC2/PVRTC4 loading, all other image formats,
+probing and direct-upload APIs, and must explain this output change before
+consulting the owner. Existing qualified library/source identities remain unchanged.

@@ -14,6 +14,7 @@ import shutil
 import subprocess
 import zipfile
 from datetime import datetime, timezone
+import windows_crt
 
 ROOT = Path(__file__).resolve().parent.parent
 OUT = ROOT / 'build/release-readiness'
@@ -96,6 +97,7 @@ def source_companion(artifacts, audit, ver, staged_sbom_path=None):
                 'tools/replace_android_projectm.py', 'docs/release-source-relinking.md', 'docs/release-licenses.md',
                 'docs/projectm-vendored-sources.md', 'docs/ffmpeg-source-build.md',
                 'docs/windows-crt-redistribution.md', 'docs/release-validation.md', 'docs/privacy.md', 'licenses/README.md',
+                'licenses/Microsoft-Visual-Cpp-Runtime-2015-2022.txt', 'licenses/windows-crt-provenance.json',
                 'android/app/src/main/cpp/android_visualization.cpp', 'android/app/src/main/cpp/CMakeLists.txt',
                 'android/app/src/main/cpp/community_pcm.h',
                 'windows/runner/visualization_renderer.cpp', 'windows/runner/visualization_ipc.h',
@@ -125,7 +127,8 @@ def source_companion(artifacts, audit, ver, staged_sbom_path=None):
         + ffmpeg_statement +
         'This is not a complete licence-compliance certificate. Historical Gyan binaries\n'
         'are not covered by the separately source-built candidate. PowerVR provenance,\n'
-        'remaining modified-library runtime acceptance and CRT entitlement remain separate.\n', encoding='utf8')
+        'remaining modified-library runtime acceptance remain separate. CRT origin/terms\n'
+        'for new staging are documented in docs/windows-crt-redistribution.md.\n', encoding='utf8')
     write_json(companion / 'SOURCE_HASHES.json', {p.relative_to(companion).as_posix(): sha(p)
                for p in sorted(companion.rglob('*')) if p.is_file()})
     output = artifacts / f'CrossAmp-{ver}-source-companion-partial.zip'
@@ -173,20 +176,28 @@ def stage_windows(staging, audit):
     copy_file(ROOT / 'assets/visualizations/NOTICE.md', staging / 'data/projectM-source/assets/visualizations/NOTICE.md')
     for name in ['privacy.md', 'release-licenses.md', 'release-source-relinking.md']:
         copy_file(ROOT / 'docs' / name, staging / 'legal' / name)
-    # App-local REDIST origin is recorded; entitlement/terms need separate review.
-    # Never copy developer debug DLLs or arbitrary DLLs from System32.
-    redists = list(Path(os.environ.get('ProgramFiles', 'C:/Program Files')).glob(
-        'Microsoft Visual Studio/2022/*/VC/Redist/MSVC/*/x64/Microsoft.VC143.CRT'))
-    if not redists:
-        raise RuntimeError('Licensed VS x64 release CRT redistributable directory unavailable')
-    crt = sorted(redists)[-1]
-    crt_hashes = {}
-    for path in crt.glob('*.dll'):
-        copy_file(path, staging / path.name)
-        crt_hashes[path.name] = sha(path)
+    # Use the compiler's own release REDIST, never debug/System32 DLLs.
+    crt, crt_hashes = windows_crt.discover(ROOT)
+    provenance, runtime_terms = windows_crt.terms(ROOT)
+    for name in crt_hashes:
+        copy_file(crt / name, staging / name)
+    terms_name = 'licenses/' + runtime_terms.name
+    copy_file(runtime_terms, staging / terms_name)
+    copy_file(ROOT / 'licenses/windows-crt-provenance.json', staging / 'legal/windows-crt-provenance.json')
+    agreement = ('CrossAmp application code: MIT (LICENSE.txt).\n'
+                 'Third-party libraries retain their own licences and replacement rights.\n\n'
+                 'The following Microsoft terms apply only to the VC runtime DLLs\n'
+                 'listed in VC_RUNTIME.json. By installing or using those DLLs,\n'
+                 'you agree to these terms. They do not restrict modification or\n'
+                 'reverse engineering of CrossAmp or its LGPL libraries.\n\n' + runtime_terms.read_text(encoding='utf8'))
+    (staging / 'RUNTIME_USE_TERMS.txt').write_text(agreement, encoding='utf8')
     write_json(staging / 'VC_RUNTIME.json', {'source': 'Visual Studio 2022 REDIST x64',
                'version': crt.parent.parent.name, 'sha256': crt_hashes,
-               'terms': 'https://learn.microsoft.com/en-us/cpp/windows/redistributing-visual-cpp-files'})
+               'terms': provenance['runtime_terms_url'], 'redist_list': provenance['redist_list_url'],
+               'owner_use': provenance['owner_use'], 'notice_sha256': {
+                   name: sha(staging / name) for name in [terms_name,
+                       'legal/windows-crt-provenance.json', 'RUNTIME_USE_TERMS.txt']}})
+    windows_crt.verify_staged(staging)
     return {name: sha(staging / name) for name in required}
 
 
@@ -198,14 +209,10 @@ def staged_sbom(staging, audit, ver):
     sbom['documentNamespace'] = 'https://github.com/VargaJoe/crossamp/spdx/staging/' + __import__('uuid').uuid4().hex
     sbom['creationInfo']['comment'] = 'Original build artifact inventory plus explicitly named final Windows staging files; source/relinking qualification remains partial.'
     crt = json.loads((staging / 'VC_RUNTIME.json').read_text())
-    crt_id = 'SPDXRef-Microsoft-VC143-CRT'
-    sbom['packages'].append({'SPDXID': crt_id, 'name': 'Microsoft Visual C++ x64 release CRT',
-        'versionInfo': crt['version'], 'supplier': 'Organization: Microsoft Corporation',
-        'downloadLocation': 'https://learn.microsoft.com/en-us/cpp/windows/redistributing-visual-cpp-files',
-        'filesAnalyzed': False, 'licenseDeclared': 'NOASSERTION', 'licenseConcluded': 'NOASSERTION',
-        'copyrightText': 'NOASSERTION', 'comment': 'App-local files from installed VS2022 REDIST; entitlement/terms review pending. Exact file hashes in VC_RUNTIME.json.'})
-    sbom['relationships'].append({'spdxElementId': 'SPDXRef-crossamp',
-        'relationshipType': 'DEPENDS_ON', 'relatedSpdxElement': crt_id})
+    crt_id = 'SPDXRef-microsoft-vc143-crt'
+    crt_package = next(p for p in sbom['packages'] if p['SPDXID'] == crt_id)
+    crt_package.update({'versionInfo': crt['version'], 'supplier': 'Organization: Microsoft Corporation',
+        'copyrightText': 'Microsoft Corporation', 'comment': 'Unmodified release files from the build compiler installation; owner individual-use context and complete runtime terms recorded in VC_RUNTIME.json.'})
     for i, path in enumerate(sorted(staging.rglob('*'))):
         if not path.is_file():
             continue
@@ -338,8 +345,8 @@ def main():
                 'stagingPath': staging.relative_to(ROOT).as_posix(),
                 'artifacts': entries, 'blockers': ['final-device-acceptance', 'projectm-vendored-permission',
                 'modified-library-runtime-proof', 'name-rights', 'support-hosting', 'private-key-backup',
-                'clean-machine-install', 'Windows-signing-reputation', 'long-reliability-gate',
-                'Microsoft-CRT-redistribution-review']}
+                'clean-machine-install', 'Windows-signing-reputation', 'long-reliability-gate'],
+                'windowsCrtRedistribution': 'Unmodified compiler REDIST files and complete runtime terms verified in VC_RUNTIME.json'}
     if not (audit / 'source/materials/ffmpeg/QUALIFIED.json').is_file():
         manifest['blockers'].append('FFmpeg-corresponding-source')
     write_json(OUT / 'release-manifest.json', manifest)
