@@ -3,6 +3,8 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs/promises';
 import vm from 'node:vm';
 
+const args = process.argv.slice(2);
+if (args.length && (args.length !== 2 || args[0] !== '--manifest')) throw new Error('Usage: node website/test-release-ui.mjs [--manifest PATH]');
 const script = await fs.readFile(new URL('./site.js', import.meta.url), 'utf8');
 class Element {
   constructor() {
@@ -15,15 +17,18 @@ class Element {
   removeAttribute(name) { this.attributes.delete(name); }
 }
 const parts = ['download','artifact-state','download-label','artifact-info','artifact-meta','artifact-hash','artifact-evidence'];
-const identities = [{platform:'windows-x64'}, {platform:'android-arm64'},
-  {kind:'windows-installer'}, {kind:'corresponding-source'}, {kind:'third-party-notices'}];
-const extensions = ['zip','apk','exe','zip','zip'];
-const entries = identities.map((identity, n) => ({...identity,status:'available',artifactVerified:true,
+const fixtureIdentities = [{platform:'windows-x64'}, {platform:'android-arm64'},
+  {kind:'windows-installer'}, {kind:'corresponding-source'}, {kind:'third-party-notices'}, {kind:'checksums'}];
+const extensions = ['zip','apk','exe','zip','zip','txt'];
+const fixtureEntries = fixtureIdentities.map((identity, n) => ({...identity,status:'available',artifactVerified:true,
   qualification:'qualified',file:`downloads/test-${n}.${extensions[n]}`,filename:`test-${n}.${extensions[n]}`,
   bytes:100,sha256:String(n + 1).repeat(64),downloadPage:`https://example.org/release/${n}#public-file-key`,
   evidence:{testedAt:'2026-10-25T12:00:00Z',summary:{hu:'Helyi teszt',en:'Local test'}}}));
-const manifest = {schemaVersion:1,version:'0.1.0-rc.2',channel:'release-candidate',qualification:'qualified',
-  generatedAt:'2026-10-25T12:00:00Z',artifacts:entries.slice(0,2),supplements:entries.slice(2)};
+const manifest = args.length ? JSON.parse(await fs.readFile(args[1],'utf8')) :
+  {schemaVersion:1,version:'0.1.0-rc.2',channel:'release-candidate',qualification:'qualified',
+  generatedAt:'2026-10-25T12:00:00Z',artifacts:fixtureEntries.slice(0,2),supplements:fixtureEntries.slice(2)};
+const entries = [...manifest.artifacts,...manifest.supplements];
+const identities = entries.map(entry=>entry.platform ? {platform:entry.platform} : {kind:entry.kind});
 const cards = identities.map(identity => {
   const children = Object.fromEntries(parts.map(name => [`[data-${name}]`,new Element()]));
   return {dataset:identity.platform ? {platform:identity.platform} : {supplement:identity.kind},
@@ -69,6 +74,6 @@ for (const card of cards) {
   for (const name of ['href','download','target','rel']) assert.equal(link.attributes.has(name),false);
   assert.equal(link.attributes.get('aria-disabled'),'true');
 }
-console.log(JSON.stringify({uiLogicVm:'passed',externalButtons:5,externalBackgroundRequests:0,
+console.log(JSON.stringify({uiLogicVm:'passed',externalButtons:cards.length,externalBackgroundRequests:0,
   filenamesAndHashesRetained:true,huEnLabels:true,brokenLocalFileDisabled:true,staleLinksCleared:true,
   actualBrowserQa:'not performed by this VM test'}));

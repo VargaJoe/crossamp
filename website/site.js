@@ -25,12 +25,13 @@ const english = {
   installerAlternative:'Looking for setup? Windows installer ↓',
   sourceTitle:'Corresponding source', sourceCopy:'Source and rebuild materials prepared for bundled components. Completeness and relinking checks are separate release gates.',
   noticesTitle:'Third-party notices', noticesCopy:'License texts and attribution notices for the package. This file does not replace the required source or rebuild materials.',
+  checksumsTitle:'SHA-256 checksums', checksumsCopy:'Expected checksums for all five release files. Compare them with your downloads.',
   compatibilityEyebrow:'Know what to expect', compatibilityTitle:'Verified boundaries.',
   compatibilityIntro:'These are support boundaries. Release qualification is a separate process; this table does not replace test evidence for a particular file.', compatibilityCaption:'Platforms and support boundaries',
   tableFeature:'Area', tableLocal:'Local audio', tableRemote:'Remote audio', tableRemoteWindows:'Qualified HTTP/HTTPS, ICY and HLS paths', unsupported:'Unsupported',
   tableSkin:'Classic skins', tableSkinWindows:'.wsz · verified samples; separate windows', tableSkinAndroid:'.wsz · limited verified subset', tablePreset:'Visualizations',
   tablePresetWindows:'.milk + textures · varies by preset', tablePresetAndroid:'OpenGL ES 3 · varies by device and preset', tableEvidence:'Physical test scope',
-  tableEvidenceWindows:'Windows test environment; no universal hardware guarantee', tableEvidenceAndroid:'Historical subset: moto g72 / Android 13 (API 33)', tableModernSkins:'Modern .wal skins',
+  tableEvidenceWindows:'Windows test environment; no universal hardware guarantee', tableEvidenceAndroid:'rc.2 trial: moto g72 / Android 13 (API 33)', tableModernSkins:'Modern .wal skins',
   otherPlatforms:'Linux, iOS and macOS are future-only directions, without download files or qualified support here. No universal skin, preset or device compatibility is claimed.',
   importEyebrow:'Make it personal', importTitle:'Bring your own world.', importSkinTitle:'Skins',
   importSkinCopy:'Choose a classic .wsz file and import it in the player. Preserve the original archive. The .wal format cannot be used.', skinDocs:'Webamp skin documentation ↗',
@@ -46,7 +47,7 @@ const english = {
   installWindowsStep3:'Choose your own music from Open audio files. Your chosen add mode determines whether the queue is preserved and whether playback starts.',
   installWindowsNote:'The Windows package is currently unsigned. Clean-machine validation remains open; pay attention to operating-system warnings.',
   installAndroidLabel:'Android ARM64', installAndroidTitle:'An APK. Then your music.',
-  installAndroidStep1:'Check Android 10 or newer, ARM64 and OpenGL ES 3. Device acceptance of the final candidate remains open.',
+  installAndroidStep1:'Check Android 10 or newer, ARM64 and OpenGL ES 3. rc.2 was tested on a moto g72 running Android 13.',
   installAndroidStep2:'Download the APK and compare its SHA-256 checksum. Open the file; your system may request permission for the installation source you use.',
   installAndroidStep3:'Use CrossAmp’s Open audio files menu and select your own music in the system file picker. The app makes local copies of the selected files.',
   installAndroidStep4:'You choose the add mode. Preserve-mode import does not start playback automatically; use Play to start the music.',
@@ -106,12 +107,12 @@ const dynamic = {
     pending:'Minősítésre vár', partial:'Részben minősített', qualified:'Minősített tesztkör', available:'Ellenőrzött fájl', unavailable:'Letöltés még nem elérhető', download:'Letöltés',
     external:'Külső letöltési oldal', externalDownload:'Letöltési oldal', externalInfo:'A külső oldalon indítható a letöltés. Ellenőrizd a fájl nevét és az SHA-256 összeget.',
     release:(version, qualification, count) => `${version} · ${qualification} · ${count} letöltési lehetőség. Kiadásjelölt; helyi előkészítés.`,
-    evidence:(qualification, text) => `${qualification}: ${text}`, localSupplement:'Helyi kiadásjelölt; a nyilvános kiadás minősítése még hiányos.' },
+    evidence:(qualification, text) => `${qualification}: ${text}`, localSupplement:'Kiegészítő fájl a kiadásjelölthöz.' },
   en: { missing:'Partial preparation: no release manifest is available. Downloads are disabled.', invalid:'Partial preparation: release-manifest or file verification failed. Affected downloads are disabled.',
     pending:'Qualification pending', partial:'Partly qualified', qualified:'Qualified test scope', available:'Verified file', unavailable:'Download not available yet', download:'Download',
     external:'External download page', externalDownload:'Download page', externalInfo:'Start the download on the external page. Check the filename and SHA-256 checksum.',
     release:(version, qualification, count) => `${version} · ${qualification} · ${count} download option(s). Release candidate; local preparation.`,
-    evidence:(qualification, text) => `${qualification}: ${text}`, localSupplement:'Local candidate preparation; public-release qualification remains incomplete.' }
+    evidence:(qualification, text) => `${qualification}: ${text}`, localSupplement:'Supplementary release-candidate file.' }
 };
 
 function renderRelease() {

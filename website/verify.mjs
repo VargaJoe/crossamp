@@ -6,13 +6,20 @@ import { spawn } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { once } from 'node:events';
 import { createHash } from 'node:crypto';
-import { validateManifest } from './release-contract.mjs';
+import { validateManifest, SUPPLEMENT_KINDS } from './release-contract.mjs';
 
 const root = path.dirname(fileURLToPath(import.meta.url));
 const args = process.argv.slice(2);
-if (args.length > 1 || (args.length === 1 && args[0] !== '--site-only')) throw new Error('Usage: node website/verify.mjs [--site-only]');
+if (args.length > 1 || (args.length === 1 && !['--site-only','--external-downloads'].includes(args[0]))) throw new Error('Usage: node website/verify.mjs [--site-only | --external-downloads]');
 const siteOnly = args[0] === '--site-only';
-const dist = path.join(root, siteOnly ? 'dist-site' : 'dist');
+const externalDownloads = args[0] === '--external-downloads';
+const dist = path.join(root, siteOnly ? 'dist-site' : externalDownloads ? 'dist-external' : 'dist');
+if (externalDownloads) {
+  await assert.rejects(fs.access(path.join(dist,'downloads')),{code:'ENOENT'});
+  const externalManifest = validateManifest(JSON.parse(await fs.readFile(path.join(dist,'release-manifest.json'),'utf8')));
+  const entries = [...externalManifest.artifacts,...externalManifest.supplements].filter(item=>item.status === 'available');
+  assert.ok(entries.length && entries.every(item=>item.downloadPage));
+}
 if (siteOnly) {
   await assert.rejects(fs.access(path.join(dist,'downloads')),{code:'ENOENT'});
   await assert.rejects(fs.access(path.join(dist,'release-manifest.json')),{code:'ENOENT'});
@@ -86,6 +93,7 @@ const galleryHtml = await fs.readFile(path.join(dist, 'index.html'), 'utf8');
 assert.match(galleryHtml, /aria-labelledby="runtime-title"/);
 assert.match(galleryHtml, /src="media\/texture.png"[^>]*width="768"[^>]*height="542"[^>]*data-i18n-alt="runtimeImageAlt"/);
 assert.doesNotMatch(galleryHtml, /media\/(?:tone|external|imported)[^"\s]*/);
+assert.deepEqual([...galleryHtml.matchAll(/data-supplement="([^"]+)"/g)].map(match=>match[1]).sort(), [...SUPPLEMENT_KINDS].sort());
 
 // In-memory examples test the boundary contract; no sample download is created.
 const base = {schemaVersion:1, version:'0.1.0-rc.1', channel:'release-candidate', qualification:'partial', generatedAt:'2026-10-11T00:00:00Z', artifacts:[]};
@@ -113,6 +121,9 @@ assert.throws(() => validateManifest({...base, version:'release-ready'}));
 const supplement = { ...good, kind:'windows-installer', file:'downloads/fixture-installer.exe', filename:'fixture-installer.exe' };
 delete supplement.platform;
 assert.equal(validateManifest({...base, artifacts:[good], supplements:[supplement]}).supplements.length, 1);
+const checksums = {...supplement,kind:'checksums',filename:'SHA256SUMS.txt',file:'downloads/SHA256SUMS.txt'};
+assert.equal(validateManifest({...base,artifacts:[],supplements:[checksums]}).supplements[0].kind,'checksums');
+assert.throws(()=>validateManifest({...base,artifacts:[],supplements:[{...checksums,filename:'wrong.apk',file:'downloads/wrong.apk'}]}));
 const invalidSupplements = [
   {...supplement, kind:'unknown'}, {...supplement, filename:'bad.zip',file:'downloads/bad.zip'},
   {...supplement, artifactVerified:false}, {...supplement, file:'downloads/../escape.exe'},
@@ -128,7 +139,7 @@ assert.equal('receiptToken' in sanitized.artifacts[0], false);
 
 // Use a separate owned loopback preview process and always tear it down.
 const port = 44173;
-const child = spawn(process.execPath, [path.join(root, 'preview.mjs'), String(port), ...(siteOnly ? ['--site-only'] : [])], {stdio:['ignore','pipe','pipe'], windowsHide:true});
+const child = spawn(process.execPath, [path.join(root, 'preview.mjs'), String(port), ...(siteOnly ? ['--site-only'] : externalDownloads ? ['--external-downloads'] : [])], {stdio:['ignore','pipe','pipe'], windowsHide:true});
 let startup = '';
 child.stdout.on('data', chunk => { startup += chunk; });
 let stderr = '';
@@ -159,6 +170,11 @@ try {
   }
   if (siteOnly) {
     assert.equal((await fetch(`${origin}/release-manifest.json`)).status,404);
+    assert.equal((await fetch(`${origin}/downloads/`)).status,404);
+  }
+  if (externalDownloads) {
+    const served = validateManifest(await (await fetch(`${origin}/release-manifest.json`)).json());
+    assert.ok([...served.artifacts,...served.supplements].filter(item=>item.status === 'available').every(item=>item.downloadPage));
     assert.equal((await fetch(`${origin}/downloads/`)).status,404);
   }
   console.log(JSON.stringify({output:path.basename(dist), pages:pages.length, translatedElements:translationCount, unsafeManifestCasesRejected:invalid.length + invalidSupplements.length + 4, localLinkAndLicenseChecks:'passed', previewHttpChecks:'passed', browserVisualQA:'not performed by this check'}, null, 2));

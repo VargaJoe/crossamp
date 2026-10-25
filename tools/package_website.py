@@ -1,13 +1,23 @@
-"""Build/check and archive the local bilingual site with verified partial downloads."""
+"""Build/check and archive the local bilingual website; never deploy it."""
+import argparse
 import json
 import subprocess
+import uuid
 
 from package_release import OUT, ROOT, sha, version, write_json, zip_tree
 
-for script in ('website/build.mjs', 'website/verify.mjs'):
-    subprocess.run(['node', script], cwd=ROOT, check=True)
+parser = argparse.ArgumentParser(description=__doc__)
+parser.add_argument('--external-downloads', action='store_true')
+parser.add_argument('--manifest', help='Reviewed external-link manifest, relative to the repository root or absolute')
+args = parser.parse_args()
+if args.manifest and not args.external_downloads:
+    parser.error('--manifest requires --external-downloads')
+mode = ['--external-downloads'] if args.external_downloads else []
+subprocess.run(['node', 'website/build.mjs', *mode,
+                *(['--manifest', args.manifest] if args.manifest else [])], cwd=ROOT, check=True)
+subprocess.run(['node', 'website/verify.mjs', *mode], cwd=ROOT, check=True)
 
-dist = ROOT / 'website/dist'
+dist = ROOT / 'website' / ('dist-external' if args.external_downloads else 'dist')
 manifest = json.loads((dist / 'release-manifest.json').read_text(encoding='utf8'))
 expected = set(('index.html', 'privacy.html', 'legal.html', 'brand.html',
                 'styles.css', 'site.js', 'release-contract.mjs', 'LICENSE.txt',
@@ -19,6 +29,10 @@ expected.update('brand/' + name for name in (
 expected.update(('media/texture.png', 'media/rights.json'))
 for entry in manifest['artifacts'] + manifest.get('supplements', []):
     if entry['status'] != 'available':
+        continue
+    if args.external_downloads:
+        if not entry.get('downloadPage'):
+            raise RuntimeError('External website contains a file without a public download page')
         continue
     expected.add(entry['file'])
     artifact = dist / entry['file']
@@ -33,11 +47,17 @@ for path in dist.rglob('*'):
 if actual != expected:
     raise RuntimeError('Website output differs from the explicit archive allowlist')
 
-archive = OUT / ('CrossAmp-' + version() + '-website-local.zip')
+archive_dir = OUT / 'website-packages' / uuid.uuid4().hex
+archive_dir.mkdir(parents=True)
+archive = archive_dir / ('CrossAmp-' + version() + ('-website-external.zip' if args.external_downloads else '-website-local.zip'))
 zip_tree(dist, archive)
 receipt = {'qualification': 'partial', 'publication': 'local-only',
+           'mode': 'external-download-pages' if args.external_downloads else 'bundled-downloads',
+           'remotePayloadVerification': 'not-performed-by-website-packager',
+           'externalDownloadPages': sum(e['status'] == 'available' for e in manifest['artifacts'] + manifest.get('supplements', [])) if args.external_downloads else 0,
            'path': archive.relative_to(ROOT).as_posix(),
            'bytes': archive.stat().st_size, 'sha256': sha(archive),
            'files': sorted(actual)}
-write_json(OUT / 'website-package.json', receipt)
+write_json(archive_dir / 'website-package.json', receipt)
+write_json(OUT / ('website-external-package.json' if args.external_downloads else 'website-package.json'), receipt)
 print(json.dumps({key: value for key, value in receipt.items() if key != 'files'}))

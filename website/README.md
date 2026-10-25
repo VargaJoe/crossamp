@@ -45,9 +45,16 @@ preserved; account credentials, local/IP targets and non-HTTPS URLs are rejected
 For a small website build with externally hosted packages:
 
 ```powershell
-node website/build.mjs --external-downloads --manifest build/release-readiness/public-release-links.json
+node website/build.mjs --external-downloads --manifest website/releases/0.1.0-rc.2.json
+node website/verify.mjs --external-downloads
+node website/test-release-ui.mjs --manifest website/releases/0.1.0-rc.2.json
 node website/preview.mjs 4175 --external-downloads
 ```
+
+The reviewed `website/releases/0.1.0-rc.2.json` contains the owner's six public
+download-page links and the expected local file hashes, including SHA256SUMS.txt.
+These are intentionally public file links. No account credentials are included.
+Remote bytes have not been verified by the metadata build.
 
 Run `node website/test-release-ui.mjs` for the shipped script's bounded VM logic
 check: external links cause no background provider request, HU/EN labels and
@@ -66,6 +73,17 @@ page serves the expected bytes. Before publication, test each public link withou
 an owner login and compare the downloaded files to the manifest SHA256. Publish
 the source and notice links alongside the native packages. A page's transfer
 limits, availability and privacy behavior belong to that external provider.
+
+To create a small local handoff ZIP, with no native payloads:
+
+```powershell
+python -B tools/package_website.py --external-downloads --manifest website/releases/0.1.0-rc.2.json
+```
+
+Each website archive and its receipt go into a fresh
+`build/release-readiness/website-packages/<run>/` directory. Existing archives
+are retained. The latest external-only receipt is `website-external-package.json`
+under `build/release-readiness/`. Packaging does not upload or publish the site.
 
 ### Packages served by the website
 

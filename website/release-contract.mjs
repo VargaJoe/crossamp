@@ -1,5 +1,5 @@
 export const PLATFORMS = Object.freeze(['windows-x64', 'android-arm64']);
-export const SUPPLEMENT_KINDS = Object.freeze(['windows-installer', 'corresponding-source', 'third-party-notices']);
+export const SUPPLEMENT_KINDS = Object.freeze(['windows-installer', 'corresponding-source', 'third-party-notices', 'checksums']);
 const qualifications = new Set(['pending', 'partial', 'qualified']);
 const safeFile = /^downloads\/[A-Za-z0-9][A-Za-z0-9._-]{0,179}$/;
 const isoTime = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d+)?(?:Z|[+-]\d{2}:\d{2})$/;
@@ -65,7 +65,7 @@ export function validateManifest(input) {
     return normalizeEntry(item, {platform:item.platform}, item.platform === 'windows-x64' ? ['.zip'] : ['.apk'], usedFiles);
   });
   const seenKinds = new Set();
-  const extensions = {'windows-installer':['.exe'], 'corresponding-source':['.zip','.tar.gz'], 'third-party-notices':['.txt','.md','.json','.zip']};
+  const extensions = {'windows-installer':['.exe'], 'corresponding-source':['.zip','.tar.gz'], 'third-party-notices':['.txt','.md','.json','.zip'], 'checksums':['.txt']};
   const supplements = (input.supplements ?? []).map(item => {
     if (!item || typeof item !== 'object' || !SUPPLEMENT_KINDS.includes(item.kind) || seenKinds.has(item.kind)) {
       throw new Error('Invalid or duplicate supplement kind');

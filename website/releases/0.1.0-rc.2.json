@@ -1,0 +1,119 @@
+{
+  "schemaVersion": 1,
+  "version": "0.1.0-rc.2",
+  "channel": "release-candidate",
+  "qualification": "qualified",
+  "generatedAt": "2026-10-25T16:03:41.374Z",
+  "artifacts": [
+    {
+      "platform": "windows-x64",
+      "status": "available",
+      "artifactVerified": true,
+      "qualification": "qualified",
+      "file": "downloads/CrossAmp-0.1.0-rc.2-windows-x64-portable.zip",
+      "filename": "CrossAmp-0.1.0-rc.2-windows-x64-portable.zip",
+      "bytes": 56171030,
+      "sha256": "a650215823070c547c0a197cd7e0a6045e4af1a7767060173f37ccff94a86949",
+      "downloadPage": "https://mega.nz/file/zQ0mmKCI#iCiqIii9gxaz6E3-x1wqJyg6Zgq9U5mULCyMaOq3myo",
+      "evidence": {
+        "testedAt": "2026-10-25T16:03:41.374Z",
+        "summary": {
+          "hu": "A helyi kiadási fájl ellenőrzött. A tulajdonos által megadott külső hivatkozásról letöltött példányt az SHA-256 alapján ellenőrizheted.",
+          "en": "The local release file is verified. Check the downloaded copy from the owner-provided external link against this SHA-256."
+        }
+      }
+    },
+    {
+      "platform": "android-arm64",
+      "status": "available",
+      "artifactVerified": true,
+      "qualification": "qualified",
+      "file": "downloads/CrossAmp-0.1.0-rc.2-android-arm64.apk",
+      "filename": "CrossAmp-0.1.0-rc.2-android-arm64.apk",
+      "bytes": 27385833,
+      "sha256": "1b11ebe5666812cc9a016993f7e79775e591c45c1a7f28aa7549a6cbdf32c8ce",
+      "downloadPage": "https://mega.nz/file/KNsiVLCT#q8M8r6j4oSZPxr_CXStuAkB96HN4UJSfaeYrvg2iwqY",
+      "evidence": {
+        "testedAt": "2026-10-25T16:03:41.374Z",
+        "summary": {
+          "hu": "A helyi kiadási fájl ellenőrzött. A tulajdonos által megadott külső hivatkozásról letöltött példányt az SHA-256 alapján ellenőrizheted.",
+          "en": "The local release file is verified. Check the downloaded copy from the owner-provided external link against this SHA-256."
+        }
+      }
+    }
+  ],
+  "supplements": [
+    {
+      "kind": "windows-installer",
+      "status": "available",
+      "artifactVerified": true,
+      "qualification": "qualified",
+      "file": "downloads/CrossAmp-0.1.0-rc.2-windows-x64-setup.exe",
+      "filename": "CrossAmp-0.1.0-rc.2-windows-x64-setup.exe",
+      "bytes": 50206034,
+      "sha256": "7fca84f65380234e9eb432be9333cc25e72e9b18dccb914dff359ed6da9ff615",
+      "downloadPage": "https://mega.nz/file/PZkmxLgb#4DSFrrAxqvgClSquLZVr5mO9pIu_XezEAXXNKTd8YO8",
+      "evidence": {
+        "testedAt": "2026-10-25T16:03:41.374Z",
+        "summary": {
+          "hu": "A helyi kiadási fájl ellenőrzött. A tulajdonos által megadott külső hivatkozásról letöltött példányt az SHA-256 alapján ellenőrizheted.",
+          "en": "The local release file is verified. Check the downloaded copy from the owner-provided external link against this SHA-256."
+        }
+      }
+    },
+    {
+      "kind": "corresponding-source",
+      "status": "available",
+      "artifactVerified": true,
+      "qualification": "qualified",
+      "file": "downloads/CrossAmp-0.1.0-rc.2-source-companion.zip",
+      "filename": "CrossAmp-0.1.0-rc.2-source-companion.zip",
+      "bytes": 40493923,
+      "sha256": "e8d4eede3e32cf4ba78d45b7b033bb1d1235f13c2ee56578a5d254da10ef92e7",
+      "downloadPage": "https://mega.nz/file/LNsGxJoQ#-eZyQnZoWcQRppa39T0tc3ddKpXZ70NY5tPs7cd4JxM",
+      "evidence": {
+        "testedAt": "2026-10-25T16:03:41.374Z",
+        "summary": {
+          "hu": "A helyi kiadási fájl ellenőrzött. A tulajdonos által megadott külső hivatkozásról letöltött példányt az SHA-256 alapján ellenőrizheted.",
+          "en": "The local release file is verified. Check the downloaded copy from the owner-provided external link against this SHA-256."
+        }
+      }
+    },
+    {
+      "kind": "third-party-notices",
+      "status": "available",
+      "artifactVerified": true,
+      "qualification": "qualified",
+      "file": "downloads/CrossAmp-0.1.0-rc.2-third-party-notices.zip",
+      "filename": "CrossAmp-0.1.0-rc.2-third-party-notices.zip",
+      "bytes": 2081578,
+      "sha256": "11e18c136dbbcd30b02855518c6ab98f20f8d5cc845b4eead709e363b4562172",
+      "downloadPage": "https://mega.nz/file/aN0XECDa#HXGlI11L4uSxybHboYWeC5qpbDrU8NHZ8EJLUia2URU",
+      "evidence": {
+        "testedAt": "2026-10-25T16:03:41.374Z",
+        "summary": {
+          "hu": "A helyi kiadási fájl ellenőrzött. A tulajdonos által megadott külső hivatkozásról letöltött példányt az SHA-256 alapján ellenőrizheted.",
+          "en": "The local release file is verified. Check the downloaded copy from the owner-provided external link against this SHA-256."
+        }
+      }
+    },
+    {
+      "kind": "checksums",
+      "status": "available",
+      "artifactVerified": true,
+      "qualification": "qualified",
+      "file": "downloads/SHA256SUMS.txt",
+      "filename": "SHA256SUMS.txt",
+      "bytes": 545,
+      "sha256": "6bdcbe35a8e269255609389375017d161a0864d949deca0ebbb1d7ffc173a493",
+      "downloadPage": "https://mega.nz/file/edNGxB4L#w2_DZDpiVtxiNHng5QZhWgoQG752BN8fqEL7jq_47WM",
+      "evidence": {
+        "testedAt": "2026-10-25T16:03:41.374Z",
+        "summary": {
+          "hu": "A helyi ellenőrzőösszeg-fájl mind az öt kiadási csomag nevével és SHA-256 értékével egyezik.",
+          "en": "The local checksum file matches the names and SHA-256 values of all five release packages."
+        }
+      }
+    }
+  ]
+}
