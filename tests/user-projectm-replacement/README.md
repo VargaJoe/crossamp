@@ -178,5 +178,7 @@ python -B tests/user-projectm-replacement/test_source_distribution.py
 The provenance check verifies the full clean archive, exact remaining SOIL2 file
 set and inherited notices. The old PowerVR implementation is excluded from new
 distributions. `qualification.json` retains historical strict-v4 receipts and
-explicitly marks new no-PVR runtime/replacement qualification pending. See
+records verified current no-PVR rebuild/replacement and ordinary Windows/Android
+application PCM/render trials under schema2 `current_source`. Human acoustic
+acceptance and unrun environment/reliability checks remain separate. See
 [the provenance record](../../docs/projectm-vendored-sources.md).

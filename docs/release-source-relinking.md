@@ -160,11 +160,13 @@ was not queried at runtime. Evidence: `build/pm4/proof-summary.json` and
 `independent-verification.json`. No phone was attached; install/render/PCM remain
 unrun. A fresh extracted companion also prepared all 669 source files successfully.
 
-The receipts in this section are historical strict-v4 evidence. They do not
-qualify the current no-PVR revision, whose modified-library build/replacement and
-runtime acceptance are pending in `tests/user-projectm-replacement/qualification.json`.
-Installer replacement, physical acoustic acceptance, Android install/rendering and
-public-release qualification remain open. The old PowerVR implementation is
+The receipts in this section are historical strict-v4 evidence. The current
+no-PVR revision has its own verified Windows and Android extracted-source rebuild,
+modified-library replacement and ordinary app PCM/render results under schema2
+`current_source` in `tests/user-projectm-replacement/qualification.json`.
+The final phone trial restored the production APK after the modified-library test.
+Physical acoustic acceptance and broader environment/reliability checks remain
+open. The old PowerVR implementation is
 excluded by a verified clean archive rather than covered by a newly inferred grant. See the
 [validation ledger](release-validation.md) for the exact artifacts and boundaries.
 

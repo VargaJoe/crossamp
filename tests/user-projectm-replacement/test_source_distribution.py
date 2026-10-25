@@ -231,5 +231,96 @@ class AndroidSourceBindingTests(unittest.TestCase):
                 write.assert_not_called()
 
 
+class ReleaseAssessmentTests(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        import release_inventory
+        cls.temp = tempfile.TemporaryDirectory(prefix='release-assessment-', dir=REPO / 'build/np6')
+        cls.audit = Path(cls.temp.name) / 'audit'
+        inventory = release_inventory.Inventory(REPO, cls.audit, ['windows', 'android'])
+        inventory.native()
+        cls.baseline = {'schema_version': 1, 'platforms': ['windows', 'android'],
+                        'components': list(inventory.components.values()), 'blockers': inventory.blockers}
+
+    @classmethod
+    def tearDownClass(cls):
+        cls.temp.cleanup()
+
+    def setUp(self):
+        self.obligations = json.loads(json.dumps(self.baseline))
+        self.save()
+
+    def save(self):
+        package.write_json(self.audit / 'source-obligations.json', self.obligations)
+
+    def test_complete_source_is_qualified_but_unpublished_and_awaits_owner(self):
+        assessment = package.release_assessment(self.audit)
+        self.assertEqual(assessment['qualification'], 'qualified')
+        self.assertEqual(assessment['sourceCompleteness'], 'complete-audited-scope')
+        self.assertEqual(assessment['publication'], 'not-published')
+        self.assertEqual(assessment['acceptance'], 'awaiting-owner-acceptance')
+        self.assertEqual(assessment['blockers'], [])
+        self.assertEqual(len(assessment['unrunAcceptanceLimits']), 5)
+
+    def test_actual_audit_block_is_retained(self):
+        block = {'code': 'missing-specific-source', 'component': 'fixture', 'detail': 'Fixture source is absent'}
+        self.obligations['blockers'] = [block]
+        self.save()
+        assessment = package.release_assessment(self.audit)
+        self.assertEqual(assessment['qualification'], 'partial')
+        self.assertEqual(assessment['blockers'], [block])
+
+    def test_subset_audit_cannot_claim_complete_two_platform_source(self):
+        self.obligations['platforms'] = ['windows']
+        self.save()
+        self.assertEqual(package.release_assessment(self.audit)['sourceCompleteness'], 'incomplete')
+
+    def test_stale_replacement_evidence_requires_fresh_audit(self):
+        projectm = next(item for item in self.obligations['components'] if item['id'] == 'projectm')
+        projectm['bounded_replacement_evidence']['sha256'] = '0' * 64
+        self.save()
+        with self.assertRaisesRegex(RuntimeError, 'evidence is stale'):
+            package.release_assessment(self.audit)
+
+    def test_stale_source_revision_requires_fresh_audit(self):
+        projectm = next(item for item in self.obligations['components'] if item['id'] == 'projectm')
+        projectm['derived_revision'] = 'old revision'
+        self.save()
+        with self.assertRaisesRegex(RuntimeError, 'pins are stale'):
+            package.release_assessment(self.audit)
+
+    def test_missing_qualified_ffmpeg_evidence_cannot_claim_complete_source(self):
+        ffmpeg = next(item for item in self.obligations['components'] if item['id'] == 'ffmpeg')
+        del ffmpeg['qualification']
+        self.save()
+        assessment = package.release_assessment(self.audit)
+        self.assertEqual(assessment['sourceCompleteness'], 'incomplete')
+        self.assertIn('source-evidence-incomplete', [item['code'] for item in assessment['blockers']])
+
+    def test_publishable_refuses_before_any_build_or_artifact_write(self):
+        with patch.object(sys, 'argv', ['package_release.py', '--publishable']), \
+                patch.object(package, 'verify_windows_projectm') as windows, patch.object(package, 'write_json') as write:
+            with self.assertRaisesRegex(RuntimeError, 'Explicit final owner acceptance'):
+                package.main()
+            windows.assert_not_called()
+            write.assert_not_called()
+
+    def test_source_only_preserves_standalone_semantics(self):
+        output = Path(self.temp.name) / 'source-only'
+        def source(artifacts, audit, version):
+            path = artifacts / f'CrossAmp-{version}-source-companion.zip'
+            path.write_bytes(b'fixture zip')
+            return path
+        with patch.object(sys, 'argv', ['package_release.py', '--source-only', '--audit', str(self.audit), '--source-output', str(output)]), \
+                patch.object(package, 'source_companion', side_effect=source), patch.object(package, 'version', return_value='0.1.0-rc.2'), \
+                patch.object(package, 'run', return_value='fixture'), patch.object(package, 'verify_windows_projectm') as windows:
+            package.main()
+            windows.assert_not_called()
+        metadata = json.loads((output / 'source-package.json').read_text(encoding='utf8'))
+        self.assertEqual(metadata['file'], 'CrossAmp-0.1.0-rc.2-source-companion.zip')
+        self.assertEqual(metadata['qualification'], 'qualified')
+        self.assertEqual(metadata['publication'], 'not-published')
+
+
 if __name__ == '__main__':
     unittest.main()

@@ -611,17 +611,30 @@ class Inventory:
                 proof = json_file(proof_path)
                 if proof["projectm_commit"] != pin["COMMIT"] or proof["strict_patch_sha256"] != patch["patch_sha256"]:
                     raise RuntimeError("Curated replacement evidence belongs to different projectM sources")
-                current = proof["current_source"]
-                if (current["projectm_revision"] != pin["REVISION"] or
-                        current["source_archive_sha256"] != expected or
-                        current["strict_patch_sha256"] != patch["patch_sha256"] or
-                        current["runtime_status"] != "pending"):
-                    raise RuntimeError("Current no-PVR replacement status is not bound to the selected source")
+                current = proof.get("current_source")
+                current = current if isinstance(current, dict) else {}
+                sanitizer = json_file(self.root / "tests/patches/projectm-4.1.8-no-pvr.json")
+                source_pins = {"projectm_revision": pin["REVISION"], "source_archive_sha256": expected,
+                    "strict_patch_sha256": patch["patch_sha256"], "strict_source_sha256": sanitizer["strict_tree_sha256"],
+                    "sanitizer_manifest_sha256": item["source_sanitizer_provenance"]["sha256"]}
+                source_pins_match = (proof.get("schema_version") == 2 and bool(item.get("source_material")) and
+                    item["patch"]["sha256"] == patch["patch_sha256"] and
+                    all(current.get(key) == value for key, value in source_pins.items()))
                 item["bounded_replacement_evidence"] = self.copy(proof_path,
                     "source/materials/native/projectm-replacement-qualification.json")
                 for platform in platforms:
-                    self.block("projectm-replacement-unverified", name,
-                        current[platform]["remaining"] + "; older proof applies only to historical strict-v4 artifacts", platform)
+                    evidence = current.get(platform)
+                    evidence = evidence if isinstance(evidence, dict) else {}
+                    verified = source_pins_match and evidence.get("rebuild_replacement_verified") is True
+                    item.setdefault("replacement_verification", {})[platform] = {
+                        "verified": verified, "source_pins_match": source_pins_match,
+                        "scope": evidence.get("scope", "No current bounded replacement proof is recorded")}
+                    if not verified:
+                        reason = evidence.get("remaining", "Current source rebuild and application library replacement are not verified")
+                        if not source_pins_match:
+                            reason = "Current curated evidence schema/source pins do not match the selected source; " + reason
+                        self.block("projectm-replacement-unverified", name,
+                            reason + "; older proof applies only to historical strict-v4 artifacts", platform)
         notice_root = self.root / "assets/visualizations/licenses"
         for name in ["projectm", "glew"]:
             if name in self.components:

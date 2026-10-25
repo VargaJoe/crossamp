@@ -1,6 +1,6 @@
 {
   "schema_version": 2,
-  "scope": "Historical strict-v4 proof is retained below; it does not qualify the new no-PVR source or staged applications.",
+  "scope": "Historical strict-v4 evidence is retained; current_source records bounded no-PVR source/replacement results without publication certification.",
   "projectm_commit": "4967dc003e5206d7df3ff447287f7609c47d2343",
   "strict_patch_sha256": "81547abd073f59bffe276a9aea7708c0dab9a023f48ba5c931b3098f6ed3b540",
   "source_archive_sha256": "f72135e8b8e5fd807f908537255b41ac7ba4830309265e830cb756535487239e",
@@ -40,12 +40,155 @@
     "source_archive_sha256": "1d58c6891f60e7e8d62b0c589feddefbf24775d59b6a832257ea0896aafd74fc",
     "strict_patch_sha256": "81547abd073f59bffe276a9aea7708c0dab9a023f48ba5c931b3098f6ed3b540",
     "sanitizer_manifest": "tests/patches/projectm-4.1.8-no-pvr.json",
-    "runtime_status": "pending",
+    "runtime_status": "bounded-current-evidence",
     "windows": {
-      "remaining": "Fresh no-PVR Windows modified-library build, actual app PCM/render/replacement and final staged install acceptance"
+      "rebuild_replacement_verified": true,
+      "scope": "Exact current no-PVR standalone source rebuild, C API behavior change and ordinary portable DLL replacement; clean-machine installation and acoustic acceptance remain separate.",
+      "source_companion_sha256": "de8c6ba54217a43eb184f18546775e0fdd035b0ed97a40994f51bdf47c0ddd22",
+      "baseline_dll_sha256": "6ec2a1e6bc82a3a7cb08d41655f3b532e3f5c8a7254f6fe8e4b865fba63f6ad1",
+      "modified_dll_sha256": "bdb509468c5b42ac49a22f149c0ba76c682ed9bf9984c77ecdf19a1078bc4717",
+      "baseline_default_seconds": 30,
+      "modified_default_seconds": 37,
+      "setter_round_trip_seconds": 42,
+      "source_rebuild": {
+        "supplied_inputs_unchanged": 656,
+        "canonical_inputs_unchanged": 6,
+        "original_pvr_archive_present": false,
+        "python_network_retrieval_blocked": true
+      },
+      "isolated_helper": {
+        "pcm_frames": 106560,
+        "render_frames": 186,
+        "distinct_nonzero_framebuffer_hashes": 12,
+        "nonblack_capture_pixels": [
+          100224,
+          100224
+        ],
+        "gpu": "NVIDIA GeForce GTX 750 Ti/PCIe/SSE2 / OpenGL 3.3.0 NVIDIA 582.78"
+      },
+      "ordinary_portable": {
+        "app_sha256": "a9292c1d3ad60d6f2bec81559667817038e7006ad152fc946e74bf272887cce9",
+        "source_commit": "db460fb18810bf207561df219f43b527ef20cacd",
+        "changed_files": [
+          "projectM-4.dll"
+        ],
+        "unchanged_other_files": 719,
+        "ui_controls_exercised": [
+          "Play",
+          "Pause",
+          "Stop"
+        ],
+        "observer_access": "FILE_MAP_READ of owned app renderer status; no IPC writes or PCM injection",
+        "playing": {
+          "seconds": 6,
+          "render_frames_delta": 178,
+          "pcm_frames_delta": 101952,
+          "distinct_framebuffer_hashes": 13
+        },
+        "paused": {
+          "seconds": 3,
+          "pcm_frames_delta": 0,
+          "distinct_framebuffer_hashes": 1
+        },
+        "stopped": {
+          "seconds": 3,
+          "pcm_frames_delta": 0,
+          "distinct_framebuffer_hashes": 1
+        },
+        "ipc_commands_or_pcm_injection": false
+      },
+      "receipts": [
+        "build/nw6/build/u/proof-summary.json",
+        "build/nw6/build/proof-evidence/independent-verification.json",
+        "build/wm6/preservation.json",
+        "build/wm6/status-playing.json",
+        "build/wm6/status-paused.json",
+        "build/wm6/status-stopped.json"
+      ],
+      "remaining": "Clean-machine installer/upgrade acceptance, physical acoustic acceptance and broader reliability/preset qualification are separate release gates."
     },
     "android": {
-      "remaining": "Fresh no-PVR Android modified-library build/repack/sign, isolated-device install and actual GPU/PCM/runtime acceptance"
-    }
+      "rebuild_replacement_verified": true,
+      "scope": "Exact final-source-companion rebuild/repack/sign, standalone C API/GLES proof and actual-phone unmodified application with the user-modified library; the full-APK update trial used the private owner signing key.",
+      "source_companion_sha256": "a53cee6df576c1dea75db780f0fcf8dd90941dea0da427cb7304f01860ce24f4",
+      "original_apk_sha256": "1b11ebe5666812cc9a016993f7e79775e591c45c1a7f28aa7549a6cbdf32c8ce",
+      "modified_so_sha256": "105732016216d7a2202c2e1e7e6d1df0f6630d49806046c6efbc677b712ee527",
+      "disposable_key_test_apk_sha256": "ba4b7cf071184b611deaa3699e057bbd111ffd51946b7876a36d33ca2a971ecf",
+      "other_payload_entries_unchanged": 99,
+      "elf_zip_16kib_and_signature_verified": true,
+      "ndk": "27.0.12077973",
+      "abi": "arm64-v8a",
+      "api": 29,
+      "gles": true,
+      "page_size": 16384,
+      "standalone_device": {
+        "full_apk_installed": false,
+        "modified_so_sha256": "105732016216d7a2202c2e1e7e6d1df0f6630d49806046c6efbc677b712ee527",
+        "actual_revision": "4967dc003e5206d7df3ff447287f7609c47d2343+crossamp-strict-shaders-v4-no-pvr-v1+user-default-duration-37-v1",
+        "default_seconds": 37,
+        "setter_round_trip_seconds": 42,
+        "pcm_frames": 288000,
+        "render_frames": 180,
+        "nonblack_frames": 180,
+        "distinct_framebuffer_hashes": 49,
+        "gpu": "Mali-G57 MC2",
+        "normal_app_or_rust_pcm_path_proved": false,
+        "acoustic_acceptance": false
+      },
+      "production_baseline_phone": {
+        "apk_sha256": "1b11ebe5666812cc9a016993f7e79775e591c45c1a7f28aa7549a6cbdf32c8ce",
+        "upgrade_version_code_from": 2,
+        "upgrade_version_code_to": 4,
+        "same_signing_certificate_sha256_prefix": "8d80",
+        "queue_eq_volume_repeat_preserved": true,
+        "playback_sample_rate": 48000,
+        "png_texture_lattice_verified": true,
+        "pause_freeze_verified": true,
+        "fullscreen_system_back_verified": true,
+        "scope": "Production baseline APK only; does not qualify the modified full APK."
+      },
+      "modified_full_apk_trial": {
+        "status": "PASS bounded physical-device application replacement",
+        "trial_apk_sha256": "434d9df297b08a220dbb6eb503c01b1c20ce5231cce97874be502f6e84ac8388",
+        "installed_apk_readback_sha256": "434d9df297b08a220dbb6eb503c01b1c20ce5231cce97874be502f6e84ac8388",
+        "installed_embedded_so_sha256": "105732016216d7a2202c2e1e7e6d1df0f6630d49806046c6efbc677b712ee527",
+        "other_payload_entries_unchanged": 99,
+        "ordinary_flutter_rust_jni_payload_unchanged": true,
+        "same_owner_signing_key": true,
+        "same_signing_certificate_sha256_prefix": "8d80",
+        "install_route": "Update in place at version code 4 with the same owner certificate; no uninstall or application data clear",
+        "owned_wav_seconds": 90,
+        "playback_sample_rate": 48000,
+        "playback_channels": 2,
+        "png_texture_preset": "CrossAmp - texture lattice",
+        "nonblack_pixel_counts": [
+          1627600,
+          1627600
+        ],
+        "visual_roi_sha256_before_after_real_ui_seek": [
+          "240a0852e7b54e60e7d82aacfcd130a4a25c93c232ee430d608649b7517ca5ca",
+          "2d67de02fbb1eb209910e5f905eb20cb10cd7c9754cf18af34b0cdf9b633781d"
+        ],
+        "visuals_changed_after_real_ui_seek": true,
+        "queue_eq_volume_repeat_preserved": true,
+        "human_acoustic_acceptance": "pending",
+        "physical_device_page_size": 4096,
+        "actual_16kib_runtime_tested": false,
+        "normal_production_apk_restored": true,
+        "final_installed_apk_sha256": "1b11ebe5666812cc9a016993f7e79775e591c45c1a7f28aa7549a6cbdf32c8ce",
+        "private_owner_key_published_or_packaged": false
+      },
+      "receipts": [
+        "build/na6/build/u/proof-summary.json",
+        "build/nh6/device-receipt.json",
+        "build/nh6/device-stdout.txt",
+        "build/np6/owner-trial-device.json"
+      ],
+      "remaining": "Human acoustic acceptance is pending. The physical device uses 4 KiB pages; actual 16 KiB Android runtime, clean-machine installation and broader reliability/preset acceptance remain separate release gates. Recipient-owned signatures require an installation route compatible with Android signature rules.",
+      "recipient_signing_limit": "The supplied recipe still creates a recipient-owned disposable test key. Android cannot update an installed app signed by another key. Use a separate test device/profile or another explicitly authorized installation route; the private owner-key trial does not give recipients the production key."
+    },
+    "strict_source_sha256": "bcf7d643a760b24bd47245cb6e282d88ae88873e2213e7793206fe2a230f3c28",
+    "sanitizer_manifest_sha256": "741293510377378258e8eb96ca09762eebdd8be6836b7e796e3684006dc373c3",
+    "publication_ready": false
   }
 }

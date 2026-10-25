@@ -1,8 +1,11 @@
 # CrossAmp first release preparation
 
-**Qualification: partial local preparation, candidate version 0.1.0-rc.2+4. Publication blocked.**
-The Windows x64 / Android ARM64 artifacts are release candidates for testing;
-their existence, signatures and checksums do not complete device or licence gates.
+**Qualification: verified local release candidate, version 0.1.0-rc.2+4; not published.**
+Windows x64 and Android ARM64 packages include matching library sources and
+notices. The current no-PVR source/replacement routes passed on both platforms,
+including ordinary application playback/rendering. Joe's final acceptance and
+the publication/hosting decision remain separate. Unrun environments are listed
+below; this candidate is not a claim of universal device compatibility.
 CrossAmp is an independent hobby project, with the original MIT licence. The
 first release will be free. Later payment/support models require a new decision.
 
@@ -17,14 +20,14 @@ See [brand guide](../assets/branding/brand-guide.md) and
 | Gate | Current qualification | Required next proof |
 |---|---|---|
 | Foundation | PR12 merged into develop at `375beebc01058831cc6d06916cdbcfcc1cd66a5d` | No automatic main promotion |
-| Android identity | `app.crossamp.player`, min API29, ARM64/GLES3; bounded same-key v1→v2 phone upgrade retained queue/EQ/repeat/preset | New rc.2/versionCode4 keeps the same identity/key; final device upgrade trial pending |
-| Original skins/presets | Historical tested Android/API33/4KiB pair/preset proof; production v2 base controls/fullscreen are separately bounded | Final artifact, paired base/Bento controls and ordinary/warp/composite/texture rendering with fresh PCM |
+| Android identity | `app.crossamp.player`, min API29, ARM64/GLES3; actual same-key rc.1/code2→rc.2/code4 phone update retained original skin/queue/EQ/volume/balance/repeat | Human listening acceptance; broader background/interruption/output-route regression |
+| Original skins/presets | Final phone candidate plays local 48kHz stereo and renders PNG texture lattice; pause freezes the image; fullscreen/system Back pass | Final paired base/Bento and wider preset regression remain separately bounded |
 | Android remote sources | Unavailable; rows preserved, local traversal supported | Separate scoped Android remote implementation if later desired |
-| Android alignment | Native build/ZIP/ELF checks are independent gates | Real 16KiB runtime still required |
-| Windows package | Per-user installer and complete portable ZIP | Clean machine/user, real controls, cross-version update and observed unsigned warnings |
-| projectM LGPL | Fresh Windows source rebuild; ordinary modified DLL receives PCM and changing GPU frames; independent Android modified SO/APK signing and alignment pass | New no-PVR source/libraries built; final staged app, replacement and device/runtime acceptance pending |
-| FFmpeg | New source-built LGPL audio CLI, full source/runtime/build ZIP, identical fresh extracted rebuild and 24 real HTTP/HTTPS/ICY/HLS PCM tests | Rebuild/restage future app packages with this binary; historical Gyan RCs retain their own source blocker |
-| Other dependencies | SPDX, copied full texts, MPL source archives; individual Community use confirmed and CRT origin/terms bound in new staging | Resolve remaining runtime legal blockers and verify new staged files |
+| Android alignment | Final APK signature and 16KiB ZIP/ELF checks pass; real phone runtime passed on API33/4KiB | Actual 16KiB-device runtime remains unrun |
+| Windows package | Actual per-user install/reinstall/uninstall and preserved data/import/sentinel pass; ordinary portable Play/Pause/Stop and renderer PCM pass | Clean machine and cross-version upgrade remain unrun |
+| projectM source/replacement | Exact clean archive and strict patch included; extracted-source rebuilds and modified libraries run through ordinary Windows and Android apps | Closed for this candidate; future source/library changes require fresh matching proof |
+| FFmpeg | Final Windows package contains qualified source-built LGPL audio CLI and full source/runtime/build ZIP; identical fresh extracted rebuild and 24 real HTTP/HTTPS/ICY/HLS PCM tests passed | Historical Gyan RCs retain their separate source blocker |
+| Other dependencies | SPDX, full texts, MPL source archives and exact staged CRT terms/hashes verified; individual Community use confirmed | Closed engineering inventory for selected candidate; no general legal certification |
 | Branding | Signal gate/CrossAmp approved | Name/logo legal clearance before publication; search is not clearance |
 | Web | Local HU/EN build with verified downloads | Joe chooses hosting/domain/support; anonymous HTTPS production download |
 | Repository publication | Documentation/hygiene cleanup and reachable-history/GitHub audit on existing PR13 | Review the redacted findings and residual historical paths; choose the public-source route and separately authorize publication |
@@ -73,7 +76,8 @@ node website/preview.mjs 4173
 The preview binds only `127.0.0.1`. Open `http://127.0.0.1:4173/` on the same
 Windows host. Stop it with Ctrl+C after use. Generated artifacts, audit data,
 notice snapshots, website downloads and private samples remain ignored by Git.
-`--publishable` deliberately refuses the present partial state.
+`--publishable` remains a refusal until final owner acceptance and publication
+decisions are recorded; normal packaging produces the verified local candidate.
 
 ## Android key, coexistence and updates
 
@@ -105,13 +109,14 @@ adb devices -l
 # Install new identity alongside development app, without clearing data:
 adb install -r <verified-production-apk>
 # Later upgrade uses the SAME key/applicationId and a higher versionCode:
-.\tools\build-android-release.ps1 -BuildNumber 3
+.\tools\build-android-release.ps1 -BuildNumber 5
 adb install -r build/app/outputs/flutter-apk/app-release.apk
 ```
 
 The second command produces a new test artifact; verify and record its hash and
-signature separately. These commands are instructions, not completed phone
-evidence. For rollback, Android normally rejects a lower versionCode. Prefer a
+signature separately. The completed code2→code4 phone trial is documented in
+[release validation](release-validation.md#final-no-pvr-candidate-and-phone-trials--2026-10-25).
+For rollback, Android normally rejects a lower versionCode. Prefer a
 fix built with a higher versionCode and the same key; no automatic uninstall or
 data-clearing rollback is provided. [Android signing](https://developer.android.com/studio/publish/app-signing).
 

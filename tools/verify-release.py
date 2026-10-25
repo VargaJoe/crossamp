@@ -93,10 +93,15 @@ with zipfile.ZipFile(apk) as archive:
             libraries[name] = elf_alignment(archive.read(name))
 if 'lib/arm64-v8a/libprojectM-4.so' not in libraries:
     raise RuntimeError('projectM library missing')
-result = {'qualification': 'partial', 'android': {'applicationId': identity[1],
+result = {'qualification': manifest['qualification'],
+          'publication': manifest.get('publication', 'not-published'),
+          'acceptance': manifest.get('acceptance', 'awaiting-owner-acceptance'),
+          'verificationScope': 'package integrity, production signature/identity, ABI/alignment and archive hygiene',
+          'android': {'applicationId': identity[1],
           'versionCode': int(identity[2]), 'versionName': identity[3], 'certificateSha256': certificate[1],
           'signatureVerified': True, 'zip16KiBAligned': True, 'elfLoadAlignments': libraries,
-          'real16KiBRuntime': 'unrun', 'finalPhoneAcceptance': 'unrun'},
+          'real16KiBRuntime': 'unrun', 'finalPhoneAcceptance': 'not-inferred-by-package-verifier',
+          'runtimeEvidence': 'tests/user-projectm-replacement/qualification.json current_source.android'},
           'windows': {'authenticode': 'unsigned', 'cleanMachine': 'unrun'},
           'packageHygiene': 'archive names, explicit private text patterns and secret file names checked; not a binary secrecy certification'}
 (OUT / 'verification.json').write_text(json.dumps(result, indent=2) + '\n', encoding='utf8')

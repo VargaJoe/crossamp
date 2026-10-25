@@ -2,7 +2,7 @@
 
 Run from the workspace root after tools/build-release.ps1. Public readiness is
 deliberately distinct from package integrity. Unknown licence/device gates stay
-blocked in the generated manifest, and --publishable refuses partial packages.
+recorded separately, and --publishable requires a future explicit owner decision.
 """
 import argparse
 import hashlib
@@ -23,6 +23,9 @@ import windows_crt
 ROOT = Path(__file__).resolve().parent.parent
 OUT = ROOT / 'build/release-readiness'
 NSIS_SHA = 'ba63dffc4410ee89193e1cb5a41989991bd77c61068da17e3156d136b7b0b3d8'
+ACCEPTANCE_LIMITS = ['human-acoustic-acceptance', 'actual-16kib-android-runtime',
+                     'clean-machine-and-cross-version-install', 'extended-stress-reliability',
+                     'private-signing-key-recovery-drill']
 
 
 def sha(path):
@@ -229,7 +232,61 @@ def verify_android_projectm(apk):
             'normalization': 'Pinned NDK llvm-strip --strip-unneeded -o OUTPUT INPUT'}
 
 
+def release_assessment(audit):
+    obligations = json.loads((audit / 'source-obligations.json').read_text(encoding='utf8'))
+    if obligations.get('schema_version') != 1 or not isinstance(obligations.get('blockers'), list):
+        raise RuntimeError('Unsupported source audit; refresh tools/release_inventory.py output')
+    components = {item['id']: item for item in obligations['components']}
+    projectm, ffmpeg = components.get('projectm', {}), components.get('ffmpeg', {})
+    pin, _, sanitizer = projectm_inputs()
+    qualification_path = ROOT / 'tests/user-projectm-replacement/qualification.json'
+    qualification = json.loads(qualification_path.read_text(encoding='utf8'))
+    recorded = projectm.get('bounded_replacement_evidence', {})
+    if recorded.get('sha256') != sha(qualification_path):
+        raise RuntimeError('Source audit replacement evidence is stale; rerun tools/release_inventory.py')
+    if projectm.get('derived_revision') != pin.REVISION or projectm.get('source_archive_sha256') != pin.SOURCES[0][3]:
+        raise RuntimeError('Source audit projectM pins are stale; rerun tools/release_inventory.py')
+    def material(record, expected=None):
+        if not isinstance(record, dict) or not record.get('path'):
+            return False
+        path = (audit / record['path']).resolve()
+        if not path.is_relative_to(audit.resolve()) or path.is_symlink():
+            raise RuntimeError('Unsafe source audit material path')
+        return path.is_file() and sha(path) == record.get('sha256') and (expected is None or record['sha256'] == expected)
+    current = qualification.get('current_source', {})
+    pins = {'projectm_revision': pin.REVISION, 'source_archive_sha256': pin.SOURCES[0][3],
+            'strict_patch_sha256': pin.PATCH_SHA256, 'strict_source_sha256': sanitizer['strict_tree_sha256'],
+            'sanitizer_manifest_sha256': sha(ROOT / 'tests/patches/projectm-4.1.8-no-pvr.json')}
+    platforms = obligations.get('platforms', [])
+    replacement = projectm.get('replacement_verification', {})
+    source_verified = (qualification.get('schema_version') == 2 and isinstance(current, dict) and
+        set(platforms) == {'windows', 'android'} and all(current.get(key) == value for key, value in pins.items()) and
+        all(isinstance(current.get(platform), dict) and isinstance(replacement.get(platform), dict) and
+            current[platform].get('rebuild_replacement_verified') is True and
+            replacement[platform].get('verified') is True and
+            replacement[platform].get('source_pins_match') is True for platform in platforms) and
+        material(recorded, sha(qualification_path)) and material(projectm.get('source_material'), pin.SOURCES[0][3]) and
+        material(projectm.get('patch'), pin.PATCH_SHA256) and
+        material(projectm.get('source_sanitizer_provenance'), pins['sanitizer_manifest_sha256']))
+    ffmpeg_path = audit / 'source/materials/ffmpeg/QUALIFIED.json'
+    ffmpeg_verified = ffmpeg_path.is_file() and material(ffmpeg.get('qualification'), sha(ROOT / 'vendor/ffmpeg/QUALIFIED.json'))
+    if ffmpeg_verified:
+        ffmpeg_record = json.loads(ffmpeg_path.read_text(encoding='utf8'))
+        ffmpeg_verified = material(ffmpeg.get('source_material'), ffmpeg_record.get('selected_source_package_sha256'))
+    blocks = list(obligations['blockers'])
+    if not source_verified or not ffmpeg_verified:
+        blocks.append({'code': 'source-evidence-incomplete', 'component': 'source-companion',
+                       'detail': 'Audited source materials or current replacement evidence are incomplete or changed'})
+    complete = not blocks
+    return {'qualification': 'qualified' if complete else 'partial',
+            'sourceCompleteness': 'complete-audited-scope' if complete else 'incomplete',
+            'qualificationScope': 'Audited corresponding dependency sources, notices, artifact integrity and bounded library replacement',
+            'publication': 'not-published', 'acceptance': 'awaiting-owner-acceptance',
+            'blockers': blocks, 'unrunAcceptanceLimits': ACCEPTANCE_LIMITS[:]}
+
+
 def source_companion(artifacts, audit, ver, staged_sbom_path=None):
+    assessment = release_assessment(audit)
     companion = artifacts / 'source-companion'
     projectm = ROOT / 'build/projectm-4.1.8/install/share/source/projectM'
     copy_tree(projectm, companion)
@@ -263,7 +320,8 @@ def source_companion(artifacts, audit, ver, staged_sbom_path=None):
     ffmpeg_statement = ('The selected CrossAmp FFmpeg source/runtime/build ZIP is included under source/materials/ffmpeg/.\n'
                         if ffmpeg_complete else 'Exact FFmpeg corresponding source remains incomplete.\n')
     (companion / 'README.txt').write_text(
-        'CrossAmp ' + ver + ' source companion — PARTIAL, local preparation only.\n'
+        'CrossAmp ' + ver + ' source companion — ' + assessment['sourceCompleteness'] + '.\n'
+        'Unpublished release candidate; final owner acceptance/publication is separate.\n'
         'Contains the verified clean no-PVR projectM archive, GLEW archive, strict patch,\n'
         'sanitizer/origin-hash provenance, Windows/Android recipes,\n'
         'bridge source, copied notices and checksum-verified Symphonia/MPL .crate archives.\n'
@@ -273,12 +331,14 @@ def source_companion(artifacts, audit, ver, staged_sbom_path=None):
         + ffmpeg_statement +
         'This is not a complete licence-compliance certificate. Historical Gyan binaries\n'
         'are not covered by the separately source-built candidate. The old PVR code/archive\n'
-        'is excluded. New no-PVR library runtime/replacement acceptance remains separate. CRT origin/terms\n'
+        'is excluded. Current Windows and Android source/replacement evidence is recorded\n'
+        'in tests/user-projectm-replacement/qualification.json. CRT origin/terms\n'
         'for new staging are documented in docs/windows-crt-redistribution.md.\n', encoding='utf8')
     verify_projectm_materials(companion)
+    write_json(companion / 'SOURCE_ASSESSMENT.json', assessment)
     write_json(companion / 'SOURCE_HASHES.json', {p.relative_to(companion).as_posix(): sha(p)
                for p in sorted(companion.rglob('*')) if p.is_file()})
-    output = artifacts / f'CrossAmp-{ver}-source-companion-partial.zip'
+    output = artifacts / f'CrossAmp-{ver}-source-companion.zip'
     zip_tree(companion, output)
     return output
 
@@ -356,7 +416,7 @@ def staged_sbom(staging, audit, ver):
     sbom = json.loads((audit / 'sbom.spdx.json').read_text(encoding='utf8'))
     sbom['name'] = 'CrossAmp ' + ver + ' dependency metadata and final Windows staging'
     sbom['documentNamespace'] = 'https://github.com/VargaJoe/crossamp/spdx/staging/' + __import__('uuid').uuid4().hex
-    sbom['creationInfo']['comment'] = 'Original build artifact inventory plus explicitly named final Windows staging files; source/relinking qualification remains partial.'
+    sbom['creationInfo']['comment'] = 'Original build artifact inventory plus explicitly named final Windows staging files; source assessment and owner acceptance are recorded separately.'
     crt = json.loads((staging / 'VC_RUNTIME.json').read_text())
     crt_id = 'SPDXRef-microsoft-vc143-crt'
     crt_package = next(p for p in sbom['packages'] if p['SPDXID'] == crt_id)
@@ -424,14 +484,16 @@ def main():
             raise RuntimeError('Source output may not traverse links/junctions')
         output.mkdir(parents=True, exist_ok=False)
         source = source_companion(output, args.audit, version())
-        write_json(output / 'source-package.json', {'qualification': 'partial-source-companion',
-                   'publication': 'blocked', 'sourceCommit': run(['git', 'rev-parse', 'HEAD']),
+        write_json(output / 'source-package.json', {**release_assessment(args.audit),
+                   'sourceCommit': run(['git', 'rev-parse', 'HEAD']),
                    'workingTreeDirty': bool(run(['git', 'status', '--porcelain'])),
                    'file': source.name, 'bytes': source.stat().st_size, 'sha256': sha(source)})
         print('Source companion assembled; no application build, frozen artifact or website output changed.')
         return
     if args.audit or args.source_output:
         parser.error('--audit and --source-output are for --source-only')
+    if args.publishable:
+        raise RuntimeError('Explicit final owner acceptance and publication decision are required; this tool prepares unpublished candidates only')
     OUT.mkdir(parents=True, exist_ok=True)
     ver = version()
     receipt_file = OUT / 'build-receipt.json'
@@ -467,8 +529,7 @@ def main():
     audit = OUT / 'audit'
     if not (audit / 'THIRD_PARTY_NOTICES.txt').is_file():
         raise RuntimeError('Run tools/release_inventory.py before packaging')
-    if args.publishable:
-        raise RuntimeError('Public release gate is not closed; final device, licence, naming/support/hosting qualification is required')
+    assessment = release_assessment(audit)
     run_id = __import__('uuid').uuid4().hex
     staging = OUT / 'staging' / run_id / 'CrossAmp'
     artifacts = OUT / 'artifacts' / run_id
@@ -493,27 +554,23 @@ def main():
                for kind, platform, p in [('portable', 'windows-x64', windows),
                                         ('installer', 'windows-x64', installer), ('apk', 'android-arm64', apk),
                                         ('source-companion', 'all', source), ('notices', 'all', notices)]]
-    manifest = {'schemaVersion': 1, 'version': ver, 'qualification': 'partial',
-                'publication': 'blocked', 'sourceCommit': receipt['sourceCommit'],
+    manifest = {'schemaVersion': 1, 'version': ver, **assessment,
+                'sourceCommit': receipt['sourceCommit'],
                 'packagingCommit': run(['git', 'rev-parse', 'HEAD']),
                 'sourceDigest': receipt['sourceDigest'], 'windowsRuntimeHashes': hashes,
                 'stagingPath': staging.relative_to(ROOT).as_posix(),
-                'artifacts': entries, 'blockers': ['final-device-acceptance',
-                'modified-library-runtime-proof', 'name-rights', 'support-hosting', 'private-key-backup',
-                'clean-machine-install', 'Windows-signing-reputation', 'long-reliability-gate'],
+                'artifacts': entries,
                 'windowsCrtRedistribution': 'Unmodified compiler REDIST files and complete runtime terms verified in VC_RUNTIME.json'}
-    if not (audit / 'source/materials/ffmpeg/QUALIFIED.json').is_file():
-        manifest['blockers'].append('FFmpeg-corresponding-source')
     write_json(OUT / 'release-manifest.json', manifest)
     website_entries, supplements = [], []
     for entry in entries:
         copy_file(ROOT / entry['path'], ROOT / 'website/public/downloads' / entry['filename'])
-        web_entry = {'status': 'available', 'artifactVerified': True, 'qualification': 'partial',
+        web_entry = {'status': 'available', 'artifactVerified': True, 'qualification': assessment['qualification'],
                      'file': 'downloads/' + entry['filename'], 'filename': entry['filename'],
                      'bytes': entry['bytes'], 'sha256': entry['sha256'],
                      'evidence': {'testedAt': datetime.now(timezone.utc).isoformat(),
-                         'summary': {'hu': 'Helyi csomag, ellenőrzött integritással; kiadási kapuk nyitva.',
-                                     'en': 'Local package with verified integrity; release gates remain open.'}}}
+                         'summary': {'hu': 'Ellenőrzött kiadásjelölt; nincs publikálva. Végső tulajdonosi elfogadásra vár.',
+                                     'en': 'Verified release candidate; not published. Awaiting final owner acceptance.'}}}
         if entry['kind'] in ('portable', 'apk'):
             web_entry['platform'] = entry['platform']
             website_entries.append(web_entry)
@@ -522,7 +579,7 @@ def main():
                                  'notices': 'third-party-notices'}[entry['kind']]
             supplements.append(web_entry)
     write_json(ROOT / 'website/public/release-manifest.json', {'schemaVersion': 1, 'version': ver,
-               'channel': 'release-candidate', 'qualification': 'partial',
+               'channel': 'release-candidate', **assessment,
                'generatedAt': datetime.now(timezone.utc).isoformat(),
                'artifacts': website_entries, 'supplements': supplements})
     print(json.dumps(manifest, indent=2))
