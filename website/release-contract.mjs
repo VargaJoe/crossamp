@@ -1,11 +1,25 @@
 export const PLATFORMS = Object.freeze(['windows-x64', 'android-arm64']);
-export const SUPPLEMENT_KINDS = Object.freeze(['windows-installer', 'corresponding-source', 'third-party-notices']);
+export const SUPPLEMENT_KINDS = Object.freeze(['windows-installer', 'corresponding-source', 'third-party-notices', 'checksums']);
 const qualifications = new Set(['pending', 'partial', 'qualified']);
 const safeFile = /^downloads\/[A-Za-z0-9][A-Za-z0-9._-]{0,179}$/;
 const isoTime = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d+)?(?:Z|[+-]\d{2}:\d{2})$/;
 const privateMarkers = /(?:[A-Za-z]:[\\/]|\\\\[^\\\s]+\\|\/(?:Users|home|mnt|private|tmp)\/|Authorization\s*:|Bearer\s+[A-Za-z0-9._-]+|[?&](?:api[_-]?key|access[_-]?token|password)=)/i;
 const validTime = value => typeof value === 'string' && isoTime.test(value) && Number.isFinite(Date.parse(value));
 const publicSummary = value => typeof value === 'string' && value.trim().length > 0 && value.length <= 1200 && !privateMarkers.test(value);
+
+function publicDownloadPage(value) {
+  if (typeof value !== 'string' || value.length > 2048) return false;
+  try {
+    const url = new URL(value);
+    const host = url.hostname.toLowerCase();
+    return url.protocol === 'https:' && !url.username && !url.password && !url.port &&
+      !privateMarkers.test(decodeURIComponent(url.search + url.hash)) &&
+      !/[?#&](?:api[_-]?key|access[_-]?token|password)=/i.test(decodeURIComponent(url.search + url.hash)) &&
+      url.href === value && host.includes('.') && !host.endsWith('.local') && !host.endsWith('.localhost') &&
+      !host.endsWith('.internal') && !host.endsWith('.test') && !host.endsWith('.invalid') &&
+      !/^\d+(?:\.\d+){3}$/.test(host) && !host.includes(':');
+  } catch { return false; }
+}
 
 function normalizeEntry(item, identity, extensions, usedFiles) {
   if (!['available', 'pending'].includes(item.status)) throw new Error('Invalid file status');
@@ -17,7 +31,8 @@ function normalizeEntry(item, identity, extensions, usedFiles) {
       !Number.isSafeInteger(item.bytes) || item.bytes <= 0 ||
       typeof item.sha256 !== 'string' || !/^[a-f0-9]{64}$/i.test(item.sha256) ||
       !publicSummary(item.evidence?.summary?.hu) || !publicSummary(item.evidence?.summary?.en) ||
-      !validTime(item.evidence?.testedAt) || usedFiles.has(item.file.toLowerCase())) {
+      !validTime(item.evidence?.testedAt) || usedFiles.has(item.file.toLowerCase()) ||
+      (item.downloadPage !== undefined && !publicDownloadPage(item.downloadPage))) {
     throw new Error('Available file lacks safe verified metadata');
   }
   usedFiles.add(item.file.toLowerCase());
@@ -25,6 +40,7 @@ function normalizeEntry(item, identity, extensions, usedFiles) {
   return { ...identity, status: 'available', file: item.file, filename: item.filename,
     bytes: item.bytes, sha256: item.sha256.toLowerCase(), artifactVerified: true,
     qualification: item.qualification,
+    ...(item.downloadPage === undefined ? {} : {downloadPage:item.downloadPage}),
     evidence: { testedAt: item.evidence.testedAt,
       summary: { hu: item.evidence.summary.hu.trim(), en: item.evidence.summary.en.trim() } } };
 }
@@ -49,7 +65,7 @@ export function validateManifest(input) {
     return normalizeEntry(item, {platform:item.platform}, item.platform === 'windows-x64' ? ['.zip'] : ['.apk'], usedFiles);
   });
   const seenKinds = new Set();
-  const extensions = {'windows-installer':['.exe'], 'corresponding-source':['.zip','.tar.gz'], 'third-party-notices':['.txt','.md','.json','.zip']};
+  const extensions = {'windows-installer':['.exe'], 'corresponding-source':['.zip','.tar.gz'], 'third-party-notices':['.txt','.md','.json','.zip'], 'checksums':['.txt']};
   const supplements = (input.supplements ?? []).map(item => {
     if (!item || typeof item !== 'object' || !SUPPLEMENT_KINDS.includes(item.kind) || seenKinds.has(item.kind)) {
       throw new Error('Invalid or duplicate supplement kind');

@@ -63,3 +63,4 @@
 @media(max-width:760px){.brand-main{padding-block:50px 60px}.brand-signature{align-items:flex-start;gap:24px;padding:26px}.brand-signature img{width:80px;height:80px}.brand-signature h2{font-size:32px}.brand-tagline{font-size:15px}.brand-story,.brand-asset-grid{grid-template-columns:1fr;gap:30px}.brand-story{margin-bottom:40px}.brand-assets{padding-top:40px}.brand-asset-card{display:grid;grid-template-columns:140px minmax(0,1fr)}.brand-asset-preview{min-height:180px}.brand-asset-preview img{width:88px;height:88px}.brand-asset-copy p{min-height:unset}.brand-asset-links{gap:12px 18px}}
 @media(max-width:420px){.brand-signature{flex-direction:column}.brand-asset-card{grid-template-columns:1fr}.brand-asset-preview{min-height:164px}.brand-asset-copy{padding:24px}}
 @media(max-width:760px){.release-notes-section{grid-template-columns:1fr;gap:12px;padding-block:55px}}
+@media(min-width:1001px){.supplement-grid{grid-template-columns:repeat(2,minmax(0,1fr))}}

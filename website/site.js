@@ -25,12 +25,13 @@ const english = {
   installerAlternative:'Looking for setup? Windows installer ↓',
   sourceTitle:'Corresponding source', sourceCopy:'Source and rebuild materials prepared for bundled components. Completeness and relinking checks are separate release gates.',
   noticesTitle:'Third-party notices', noticesCopy:'License texts and attribution notices for the package. This file does not replace the required source or rebuild materials.',
+  checksumsTitle:'SHA-256 checksums', checksumsCopy:'Expected checksums for all five release files. Compare them with your downloads.',
   compatibilityEyebrow:'Know what to expect', compatibilityTitle:'Verified boundaries.',
   compatibilityIntro:'These are support boundaries. Release qualification is a separate process; this table does not replace test evidence for a particular file.', compatibilityCaption:'Platforms and support boundaries',
   tableFeature:'Area', tableLocal:'Local audio', tableRemote:'Remote audio', tableRemoteWindows:'Qualified HTTP/HTTPS, ICY and HLS paths', unsupported:'Unsupported',
   tableSkin:'Classic skins', tableSkinWindows:'.wsz · verified samples; separate windows', tableSkinAndroid:'.wsz · limited verified subset', tablePreset:'Visualizations',
   tablePresetWindows:'.milk + textures · varies by preset', tablePresetAndroid:'OpenGL ES 3 · varies by device and preset', tableEvidence:'Physical test scope',
-  tableEvidenceWindows:'Windows test environment; no universal hardware guarantee', tableEvidenceAndroid:'Historical subset: moto g72 / Android 13 (API 33)', tableModernSkins:'Modern .wal skins',
+  tableEvidenceWindows:'Windows test environment; no universal hardware guarantee', tableEvidenceAndroid:'rc.2 trial: moto g72 / Android 13 (API 33)', tableModernSkins:'Modern .wal skins',
   otherPlatforms:'Linux, iOS and macOS are future-only directions, without download files or qualified support here. No universal skin, preset or device compatibility is claimed.',
   importEyebrow:'Make it personal', importTitle:'Bring your own world.', importSkinTitle:'Skins',
   importSkinCopy:'Choose a classic .wsz file and import it in the player. Preserve the original archive. The .wal format cannot be used.', skinDocs:'Webamp skin documentation ↗',
@@ -46,7 +47,7 @@ const english = {
   installWindowsStep3:'Choose your own music from Open audio files. Your chosen add mode determines whether the queue is preserved and whether playback starts.',
   installWindowsNote:'The Windows package is currently unsigned. Clean-machine validation remains open; pay attention to operating-system warnings.',
   installAndroidLabel:'Android ARM64', installAndroidTitle:'An APK. Then your music.',
-  installAndroidStep1:'Check Android 10 or newer, ARM64 and OpenGL ES 3. Device acceptance of the final candidate remains open.',
+  installAndroidStep1:'Check Android 10 or newer, ARM64 and OpenGL ES 3. rc.2 was tested on a moto g72 running Android 13.',
   installAndroidStep2:'Download the APK and compare its SHA-256 checksum. Open the file; your system may request permission for the installation source you use.',
   installAndroidStep3:'Use CrossAmp’s Open audio files menu and select your own music in the system file picker. The app makes local copies of the selected files.',
   installAndroidStep4:'You choose the add mode. Preserve-mode import does not start playback automatically; use Play to start the music.',
@@ -72,7 +73,7 @@ const english = {
   privacyEyebrow:'Clear boundaries', privacyTitle:'Privacy, without the small print.',
   privacyLead:'This is a local, static website preparation. Hosting and public support are not configured. The statements below describe this website and the relevant music-player data flows separately.',
   privacySiteTitle:'This website', privacySiteCopy:'This source contains no cookies, analytics, advertising, accounts, payment systems, donations, contact forms, external fonts or embedded third-party media. Language selection lives in the current page URL and memory, without browser storage.',
-  privacyRequestsTitle:'Requests and external links', privacyRequestsCopy:'Opening the site requests its HTML, styles, scripts, local SVGs and release manifest. Download checks request file headers from the same origin; choosing a download requests that package. External community links open only when you select them. Those providers have their own privacy rules.',
+  privacyRequestsTitle:'Requests and external links', privacyRequestsCopy:'Opening the site requests its HTML, styles, scripts, local SVGs and release manifest. Local download checks request file headers from the same origin. External download pages open only when you choose their link; those providers have their own privacy rules. The site does not contact them in the background.',
   privacyHostingTitle:'Before public hosting', privacyHostingCopy:'A hosting provider may process connection data such as IP addresses and access logs. No provider or retention policy has been selected. A final publisher notice and the actual hosting data flow must be reviewed before publication.',
   privacyAppTitle:'The music player', privacyAppCopy:'The player reads files you choose and stores local playback preferences and queue state. Remote audio on Windows connects to the address you supply and can contact the provider, including addresses in a playlist. File import, system permissions and platform behavior should be checked for the selected release. This site does not upload your library.',
   privacySupportTitle:'Support and diagnostics', privacySupportCopy:'No public support contact has been chosen, and this site collects no diagnostics. Before sharing a future report or log, review it for local paths, private URLs, credentials and personal information. A complete publisher privacy notice remains a publication prerequisite.',
@@ -104,12 +105,14 @@ let releaseState = { state: 'loading', manifest: null, artifacts: new Map(), sup
 const dynamic = {
   hu: { missing:'Részleges előkészítés: nincs elérhető kiadási jegyzék. A letöltések le vannak tiltva.', invalid:'Részleges előkészítés: a kiadási jegyzék vagy a fájl ellenőrzése sikertelen. Az érintett letöltések le vannak tiltva.',
     pending:'Minősítésre vár', partial:'Részben minősített', qualified:'Minősített tesztkör', available:'Ellenőrzött fájl', unavailable:'Letöltés még nem elérhető', download:'Letöltés',
-    release:(version, qualification, count) => `${version} · ${qualification} · ${count} ellenőrzött letöltési fájl. Kiadásjelölt; helyi előkészítés.`,
-    evidence:(qualification, text) => `${qualification}: ${text}`, localSupplement:'Helyi kiadásjelölt; a nyilvános kiadás minősítése még hiányos.' },
+    external:'Külső letöltési oldal', externalDownload:'Letöltési oldal', externalInfo:'A külső oldalon indítható a letöltés. Ellenőrizd a fájl nevét és az SHA-256 összeget.',
+    release:(version, qualification, count) => `${version} · ${qualification} · ${count} letöltési lehetőség. Kiadásjelölt; helyi előkészítés.`,
+    evidence:(qualification, text) => `${qualification}: ${text}`, localSupplement:'Kiegészítő fájl a kiadásjelölthöz.' },
   en: { missing:'Partial preparation: no release manifest is available. Downloads are disabled.', invalid:'Partial preparation: release-manifest or file verification failed. Affected downloads are disabled.',
     pending:'Qualification pending', partial:'Partly qualified', qualified:'Qualified test scope', available:'Verified file', unavailable:'Download not available yet', download:'Download',
-    release:(version, qualification, count) => `${version} · ${qualification} · ${count} verified download file(s). Release candidate; local preparation.`,
-    evidence:(qualification, text) => `${qualification}: ${text}`, localSupplement:'Local candidate preparation; public-release qualification remains incomplete.' }
+    external:'External download page', externalDownload:'Download page', externalInfo:'Start the download on the external page. Check the filename and SHA-256 checksum.',
+    release:(version, qualification, count) => `${version} · ${qualification} · ${count} download option(s). Release candidate; local preparation.`,
+    evidence:(qualification, text) => `${qualification}: ${text}`, localSupplement:'Supplementary release-candidate file.' }
 };
 
 function renderRelease() {
@@ -124,20 +127,26 @@ function renderRelease() {
     const artifact = card.dataset.platform ? releaseState.artifacts.get(card.dataset.platform) : releaseState.supplements.get(card.dataset.supplement);
     const link = card.querySelector('[data-download]');
     const state = card.querySelector('[data-artifact-state]');
-    state.textContent = artifact ? copy.available : copy.pending;
+    state.textContent = artifact ? (artifact.downloadPage ? copy.external : copy.available) : copy.pending;
     state.classList.toggle('available', Boolean(artifact));
     const extension = artifact?.filename.toLowerCase().endsWith('.tar.gz') ? 'TAR.GZ' : artifact?.filename.split('.').at(-1).toUpperCase();
-    card.querySelector('[data-download-label]').textContent = artifact ? `${copy.download} · ${extension}` : copy.unavailable;
+    card.querySelector('[data-download-label]').textContent = artifact ? `${artifact.downloadPage ? copy.externalDownload : copy.download} · ${extension}` : copy.unavailable;
     card.querySelector('[data-artifact-info]').hidden = !artifact;
     if (!artifact) {
-      link.removeAttribute('href'); link.removeAttribute('download'); link.setAttribute('aria-disabled', 'true'); link.setAttribute('tabindex', '-1');
+      link.removeAttribute('href'); link.removeAttribute('download'); link.removeAttribute('target'); link.removeAttribute('rel'); link.setAttribute('aria-disabled', 'true'); link.setAttribute('tabindex', '-1');
       continue;
     }
-    link.href = artifact.file; link.download = artifact.filename; link.removeAttribute('aria-disabled'); link.removeAttribute('tabindex');
+    link.href = artifact.downloadPage ?? artifact.file;
+    if (artifact.downloadPage) {
+      link.removeAttribute('download'); link.target = '_blank'; link.rel = 'noopener noreferrer';
+    } else {
+      link.download = artifact.filename; link.removeAttribute('target'); link.removeAttribute('rel');
+    }
+    link.removeAttribute('aria-disabled'); link.removeAttribute('tabindex');
     const size = new Intl.NumberFormat(language === 'hu' ? 'hu-HU' : 'en-GB', {maximumFractionDigits:1}).format(artifact.bytes / 1024 / 1024);
     card.querySelector('[data-artifact-meta]').textContent = `${releaseState.manifest.version} · ${size} MiB · ${artifact.filename}`;
     card.querySelector('[data-artifact-hash]').textContent = artifact.sha256;
-    card.querySelector('[data-artifact-evidence]').textContent = (card.dataset.supplement ? `${copy.localSupplement} ` : '') + copy.evidence(copy[artifact.qualification], artifact.evidence.summary[language]);
+    card.querySelector('[data-artifact-evidence]').textContent = (artifact.downloadPage ? `${copy.externalInfo} ` : '') + (card.dataset.supplement ? `${copy.localSupplement} ` : '') + copy.evidence(copy[artifact.qualification], artifact.evidence.summary[language]);
   }
 }
 
@@ -185,7 +194,10 @@ async function loadRelease() {
   if (!document.querySelector('#downloads')) return;
   try {
     const response = await fetch('release-manifest.json', {cache:'no-store', signal:AbortSignal.timeout(10000)});
-    if (response.status === 404) { releaseState.state = 'missing'; renderRelease(); return; }
+    if (response.status === 404) {
+      releaseState = {state:'missing',manifest:null,artifacts:new Map(),supplements:new Map()};
+      renderRelease(); return;
+    }
     if (!response.ok) throw new Error('Manifest request failed');
     const manifest = validateManifest(await response.json());
     const artifacts = new Map();
@@ -193,8 +205,10 @@ async function loadRelease() {
     let fileError = false;
     await Promise.all([...manifest.artifacts, ...manifest.supplements].filter(item => item.status === 'available').map(async artifact => {
       try {
-        const file = await fetch(artifact.file, {method:'HEAD', cache:'no-store', signal:AbortSignal.timeout(10000)});
-        if (!file.ok || Number(file.headers.get('Content-Length')) !== artifact.bytes || /text\/html/i.test(file.headers.get('Content-Type') ?? '')) throw new Error('Artifact header mismatch');
+        if (!artifact.downloadPage) {
+          const file = await fetch(artifact.file, {method:'HEAD', cache:'no-store', signal:AbortSignal.timeout(10000)});
+          if (!file.ok || Number(file.headers.get('Content-Length')) !== artifact.bytes || /text\/html/i.test(file.headers.get('Content-Type') ?? '')) throw new Error('Artifact header mismatch');
+        }
         if (artifact.platform) artifacts.set(artifact.platform, artifact); else supplements.set(artifact.kind, artifact);
       } catch { fileError = true; }
     }));

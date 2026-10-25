@@ -33,6 +33,86 @@ is ignored. Stop the owned preview with Ctrl+C.
 
 ## Local release build
 
+### External download pages
+
+An available manifest entry may add `downloadPage`, an explicit public HTTPS
+page URL, while retaining its exact filename, byte count, SHA256 and qualification
+evidence. The download button opens that page in a separate tab and shows the
+expected filename/checksum. The page is not fetched in the background and is
+not treated as a directly downloadable binary. Public file-link fragments are
+preserved; account credentials, local/IP targets and non-HTTPS URLs are rejected.
+
+For a small website build with externally hosted packages:
+
+```powershell
+node website/build.mjs --external-downloads --manifest website/releases/0.1.0-rc.2.json
+node website/verify.mjs --external-downloads
+node website/test-release-ui.mjs --manifest website/dist-external/release-manifest.json
+node website/preview.mjs 4175 --external-downloads
+```
+
+The reviewed `website/releases/0.1.0-rc.2.json` contains filenames, sizes and
+expected local file hashes, including SHA256SUMS.txt. Its current release URLs
+come from these build environment variables:
+
+| Release file | Environment variable |
+|---|---|
+| Windows portable ZIP | `CROSSAMP_DOWNLOAD_WINDOWS_PORTABLE_URL` |
+| Windows installer | `CROSSAMP_DOWNLOAD_WINDOWS_SETUP_URL` |
+| Android APK | `CROSSAMP_DOWNLOAD_ANDROID_APK_URL` |
+| Corresponding source ZIP | `CROSSAMP_DOWNLOAD_SOURCE_URL` |
+| Third-party notices ZIP | `CROSSAMP_DOWNLOAD_NOTICES_URL` |
+| SHA256SUMS.txt | `CROSSAMP_DOWNLOAD_CHECKSUMS_URL` |
+
+Set the complete public page URLs, including file-key fragments, in the build
+environment. These values become public links in the generated manifest; account
+credentials do not belong here. If importing dotenv text, quote URLs containing
+`#` so the fragment is retained. The builder reads process environment variables;
+it does not load dotenv files automatically.
+
+Environment values override an explicit manifest `downloadPage`. The checked-in
+rc.2 manifest has no URLs, so all six variables are required. Blank, malformed or
+unknown `CROSSAMP_DOWNLOAD_*` settings fail before replacing existing output;
+errors name the setting without printing its value. Other environment values
+are not included in the public output. Local bundled and presentation-only
+builds ignore download-link environment settings.
+
+Changing a URL and rebuilding updates the link without a repository edit. If
+the file bytes, filename or version change, update and verify the release
+metadata too; a new link does not establish a new file's integrity. Remote bytes
+have not been verified by this metadata build.
+
+Run `node website/test-release-ui.mjs` for the shipped script's bounded VM logic
+check: external links cause no background provider request, HU/EN labels and
+checksums remain visible, and missing manifests clear old links. This is separate
+from a real browser and remote download acceptance test.
+
+The manifest path is relative to the repository root or absolute. This mode
+writes `website/dist-external/` with the normalized manifest and website assets;
+it includes no `downloads/` directory and does not require local native binaries.
+Every available entry must have a valid external page before output is changed.
+Existing `dist/` and `dist-site/` outputs are preserved. The default manifest path,
+when `--manifest` is omitted, is `website/public/release-manifest.json`.
+
+This build validates metadata and URL safety; it does not certify that the remote
+page serves the expected bytes. Before publication, test each public link without
+an owner login and compare the downloaded files to the manifest SHA256. Publish
+the source and notice links alongside the native packages. A page's transfer
+limits, availability and privacy behavior belong to that external provider.
+
+To create a small local handoff ZIP, with no native payloads:
+
+```powershell
+python -B tools/package_website.py --external-downloads --manifest website/releases/0.1.0-rc.2.json
+```
+
+Each website archive and its receipt go into a fresh
+`build/release-readiness/website-packages/<run>/` directory. Existing archives
+are retained. The latest external-only receipt is `website-external-package.json`
+under `build/release-readiness/`. Packaging does not upload or publish the site.
+
+### Packages served by the website
+
 To include verified packages from local release staging:
 
 ```powershell

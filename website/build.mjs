@@ -4,16 +4,20 @@ import { fileURLToPath } from 'node:url';
 import { createHash } from 'node:crypto';
 import { createReadStream } from 'node:fs';
 import { validateManifest } from './release-contract.mjs';
+import { applyDownloadPageEnvironment, DOWNLOAD_PAGE_ENV } from './release-config.mjs';
 
 const root = path.dirname(fileURLToPath(import.meta.url));
 const args = process.argv.slice(2);
-if (args.length > 1 || (args.length === 1 && args[0] !== '--site-only')) {
-  throw new Error('Usage: node website/build.mjs [--site-only]');
+const externalDownloads = args[0] === '--external-downloads';
+if (!(args.length === 0 || (args.length === 1 && ['--site-only','--external-downloads'].includes(args[0])) ||
+      (externalDownloads && args.length === 3 && args[1] === '--manifest'))) {
+  throw new Error('Usage: node website/build.mjs [--site-only | --external-downloads [--manifest PATH]]');
 }
 const siteOnly = args[0] === '--site-only';
-const outputName = siteOnly ? 'dist-site' : 'dist';
+const outputName = siteOnly ? 'dist-site' : externalDownloads ? 'dist-external' : 'dist';
 const dist = path.join(root, outputName);
 const publicRoot = path.join(root, 'public');
+const manifestPath = externalDownloads && args[2] ? path.resolve(root, '..', args[2]) : path.join(publicRoot, 'release-manifest.json');
 const sourceFiles = ['index.html', 'privacy.html', 'legal.html', 'brand.html', 'styles.css', 'site.js', 'release-contract.mjs'];
 const brandRoot = path.join(root, '..', 'assets', 'branding');
 // Public identity assets only. Concept/name archives and internal brand records
@@ -37,15 +41,21 @@ async function digest(file) {
 }
 let manifest = null;
 if (!siteOnly) try {
-  await regularDirectory(publicRoot);
-  await regularFile(path.join(publicRoot, 'release-manifest.json'));
-  manifest = validateManifest(JSON.parse(await fs.readFile(path.join(publicRoot, 'release-manifest.json'), 'utf8')));
+  if (!externalDownloads || !args[2]) await regularDirectory(publicRoot);
+  await regularFile(manifestPath);
+  const input = JSON.parse(await fs.readFile(manifestPath, 'utf8'));
+  manifest = externalDownloads ? applyDownloadPageEnvironment(input, process.env) : validateManifest(input);
 }
-catch (error) { if (error.code !== 'ENOENT') throw error; }
+catch (error) { if (error.code !== 'ENOENT' || externalDownloads) throw error; }
 const availableFiles = [...(manifest?.artifacts ?? []), ...(manifest?.supplements ?? [])].filter(item => item.status === 'available');
+const missingPages = availableFiles.filter(item => !item.downloadPage);
+if (externalDownloads && (!availableFiles.length || missingPages.length)) {
+  const missing = missingPages.map(item => DOWNLOAD_PAGE_ENV[item.platform ?? item.kind]).join(', ');
+  throw new Error('External-download build requires a public downloadPage for every available file; configure ' + missing);
+}
 
 // Fail before writing output if an advertised package is missing or changed.
-for (const artifact of availableFiles) {
+for (const artifact of externalDownloads ? [] : availableFiles) {
   await regularDirectory(path.join(publicRoot, 'downloads'));
   const target = path.resolve(publicRoot, artifact.file);
   if (!target.startsWith(`${publicRoot}${path.sep}`)) throw new Error('Artifact path leaves public root');
@@ -85,7 +95,7 @@ await fs.mkdir(dist, {recursive:true});
 for (const file of sourceFiles) await fs.copyFile(path.join(root, file), path.join(dist, file));
 // Copy only manifest-listed verified artifacts, never unrelated ignored data or
 // stale/unqualified files that happen to be present in the staging directory.
-for (const artifact of availableFiles) {
+for (const artifact of externalDownloads ? [] : availableFiles) {
   await fs.mkdir(path.join(dist, 'downloads'), {recursive:true});
   await fs.copyFile(path.join(publicRoot, artifact.file), path.join(dist, artifact.file));
   if ((await fs.stat(path.join(dist, artifact.file))).size !== artifact.bytes || await digest(path.join(dist, artifact.file)) !== artifact.sha256) {
@@ -103,8 +113,9 @@ await fs.writeFile(legalPath, (await fs.readFile(legalPath, 'utf8')).replace(/(<
 await fs.writeFile(path.join(dist, 'LICENSE.txt'), license);
 // Write the sanitized allowlist of fields only after all copied files verify.
 if (manifest) await fs.writeFile(path.join(dist, 'release-manifest.json'), JSON.stringify(manifest, null, 2) + '\n');
-console.log(JSON.stringify({output:`website/${outputName}`, pages:4, verifiedDownloadFiles:availableFiles.length,
-  verifiedPrimaryFiles:manifest?.artifacts.filter(item => item.status === 'available').length ?? 0,
-  verifiedSupplementFiles:manifest?.supplements.filter(item => item.status === 'available').length ?? 0,
+console.log(JSON.stringify({output:`website/${outputName}`, pages:4, verifiedDownloadFiles:externalDownloads ? 0 : availableFiles.length,
+  linkedDownloadPages:externalDownloads ? availableFiles.length : 0,
+  verifiedPrimaryFiles:externalDownloads ? 0 : manifest?.artifacts.filter(item => item.status === 'available').length ?? 0,
+  verifiedSupplementFiles:externalDownloads ? 0 : manifest?.supplements.filter(item => item.status === 'available').length ?? 0,
   qualification:manifest?.qualification ?? 'pending', manifest:manifest ? 'validated' : 'absent; downloads disabled',
   publication:siteOnly ? 'presentation-preview; downloads disabled' : 'local-only'}, null, 2));
