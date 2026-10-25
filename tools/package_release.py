@@ -23,7 +23,7 @@ import windows_crt
 ROOT = Path(__file__).resolve().parent.parent
 OUT = ROOT / 'build/release-readiness'
 NSIS_SHA = 'ba63dffc4410ee89193e1cb5a41989991bd77c61068da17e3156d136b7b0b3d8'
-ACCEPTANCE_LIMITS = ['human-acoustic-acceptance', 'actual-16kib-android-runtime',
+ACCEPTANCE_LIMITS = ['windows-human-acoustic-acceptance', 'actual-16kib-android-runtime',
                      'clean-machine-and-cross-version-install', 'extended-stress-reliability',
                      'private-signing-key-recovery-drill']
 

@@ -20,7 +20,7 @@ See [brand guide](../assets/branding/brand-guide.md) and
 | Gate | Current qualification | Required next proof |
 |---|---|---|
 | Foundation | PR12 merged into develop at `375beebc01058831cc6d06916cdbcfcc1cd66a5d` | No automatic main promotion |
-| Android identity | `app.crossamp.player`, min API29, ARM64/GLES3; actual same-key rc.1/code2→rc.2/code4 phone update retained original skin/queue/EQ/volume/balance/repeat | Human listening acceptance; broader background/interruption/output-route regression |
+| Android identity | `app.crossamp.player`, min API29, ARM64/GLES3; actual same-key rc.1/code2→rc.2/code4 phone update retained original skin/queue/EQ/volume/balance/repeat; owner confirmed normal test-tone listening | Broader background/interruption/output-route regression |
 | Original skins/presets | Final phone candidate plays local 48kHz stereo and renders PNG texture lattice; pause freezes the image; fullscreen/system Back pass | Final paired base/Bento and wider preset regression remain separately bounded |
 | Android remote sources | Unavailable; rows preserved, local traversal supported | Separate scoped Android remote implementation if later desired |
 | Android alignment | Final APK signature and 16KiB ZIP/ELF checks pass; real phone runtime passed on API33/4KiB | Actual 16KiB-device runtime remains unrun |

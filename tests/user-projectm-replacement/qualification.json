@@ -145,6 +145,13 @@
         "png_texture_lattice_verified": true,
         "pause_freeze_verified": true,
         "fullscreen_system_back_verified": true,
+        "human_listening": {
+          "status": "passed",
+          "reported_on": "2026-10-25",
+          "evidence": "Owner answered the normal CrossAmp test-tone listening question: Igen, rendesen hallható",
+          "result": "Normal audibility without reported distortion or dropouts",
+          "scope": "Production baseline APK and retained CrossAmp test tone only; no separate Windows or private modified-APK listening claim"
+        },
         "scope": "Production baseline APK only; does not qualify the modified full APK."
       },
       "modified_full_apk_trial": {
@@ -171,7 +178,7 @@
         ],
         "visuals_changed_after_real_ui_seek": true,
         "queue_eq_volume_repeat_preserved": true,
-        "human_acoustic_acceptance": "pending",
+        "human_acoustic_acceptance": "not separately confirmed; owner listening acceptance covers the normal production APK",
         "physical_device_page_size": 4096,
         "actual_16kib_runtime_tested": false,
         "normal_production_apk_restored": true,
@@ -184,7 +191,7 @@
         "build/nh6/device-stdout.txt",
         "build/np6/owner-trial-device.json"
       ],
-      "remaining": "Human acoustic acceptance is pending. The physical device uses 4 KiB pages; actual 16 KiB Android runtime, clean-machine installation and broader reliability/preset acceptance remain separate release gates. Recipient-owned signatures require an installation route compatible with Android signature rules.",
+      "remaining": "Owner confirmed normal production APK listening. The physical device uses 4 KiB pages; actual 16 KiB Android runtime, clean-machine installation and broader reliability/preset acceptance remain separate release gates. Recipient-owned signatures require an installation route compatible with Android signature rules.",
       "recipient_signing_limit": "The supplied recipe still creates a recipient-owned disposable test key. Android cannot update an installed app signed by another key. Use a separate test device/profile or another explicitly authorized installation route; the private owner-key trial does not give recipients the production key."
     },
     "strict_source_sha256": "bcf7d643a760b24bd47245cb6e282d88ae88873e2213e7793206fe2a230f3c28",

@@ -368,7 +368,11 @@ The full offline dependency inventory has no remaining projectM/PVR source block
 The437Flutter tests,13source/archive guards,24source/APK/assessment guards,7Android-proof
 safety guards,4CRT guards and native parser/WGL checks passed.
 
-Human acoustic acceptance is pending; no listening/loopback pass is claimed.
+The owner's delayed reply on2026-10-25 confirmed that the normal production APK's
+retained CrossAmp test tone was clearly audible, without reported distortion or
+dropouts. This closes the normal Android candidate listening check. It does not
+claim separate listening acceptance for the private modified APK, Windows output
+or a loopback capture. The APK remains `1b11ebe5…`; no rebuild was needed.
 Actual16KiB-device runtime, clean Windows machine, cross-version installer update,
 wider interruption/background/preset/skin regression, long stress and private-key
 recovery remain unrun. No merge, release upload, deployment, visibility or service

@@ -65,7 +65,7 @@ const english = {
   changesIdentity:'Signal gate identity: one mark across the website, Windows and Android icons, and the Android startup screen.',
   changesOffline:'The app’s About page, privacy information and bundled license texts are available offline.',
   changesAndroid:'Android build 4 passed device update and rendering trials. The existing skin, queue and equalizer settings were retained.',
-  changesLimits:'Verified local release candidate with matching sources and licenses. Listening feedback, clean-machine Windows testing and actual 16 KiB Android runtime checks remain open. There is no published release yet.',
+  changesLimits:'Verified local release candidate with matching sources and licenses. The Android listening check passed. Clean-machine Windows testing and actual 16 KiB Android runtime checks remain open. There is no published release yet.',
   changesHelp:'Known limits and help ↑',
   closingEyebrow:'Independent hobby project', closingTitle:'Music. Character. Your own space.', closingCopy:'CrossAmp is an independent hobby project with a free first release and an approved identity. Publication, the support model and final rights checks remain in preparation.',
   brandLink:'The CrossAmp identity ↗', privacyLink:'Privacy', legalLink:'Licenses & legal information', brandPageLink:'Brand', footerNote:'MIT · VargaJoe · Independent of the Winamp, MilkDrop and projectM projects.', backHome:'Back to the player ↗',
