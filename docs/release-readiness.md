@@ -1,6 +1,6 @@
 # CrossAmp first public beta
 
-**First public beta: 0.1.0-rc.2+4, available at [crossamp.netlify.app](https://crossamp.netlify.app/).**
+**First public beta: 0.1.0-rc.2+4, available at [crossamp.vargajoe.eu](https://crossamp.vargajoe.eu/).**
 The HU/EN site links to five MEGA packages: Windows x64 installer and portable ZIP,
 Android ARM64 APK, matching source companion and third-party notices, plus SHA-256
 checksums. The repository remains private. The no-PVR source/replacement routes
@@ -31,7 +31,7 @@ See [brand guide](../assets/branding/brand-guide.md) and
 | FFmpeg | Final Windows package contains qualified source-built LGPL audio CLI and full source/runtime/build ZIP; identical fresh extracted rebuild and 24 real HTTP/HTTPS/ICY/HLS PCM tests passed | Historical Gyan RCs retain their separate source blocker |
 | Other dependencies | SPDX, full texts, MPL source archives and exact staged CRT terms/hashes verified; individual Community use confirmed | Closed engineering inventory for selected candidate; no general legal certification |
 | Branding | Signal gate/CrossAmp approved | Independent name/logo legal clearance is not established by a search |
-| Web | Live HU/EN Netlify site; five MEGA package links and checksums enabled | Chosen `.eu` primary / `.hu` redirect awaits DNS login and verification; it is not active |
+| Web | Live HU/EN Netlify site; five MEGA package links and checksums enabled | `.eu` is primary; `.hu` redirects with path/query preserved. Netlify manages HTTPS; some DNS caches may need time to refresh |
 | Distribution source | Repository stays private; selected binaries and matching source/notices are public on MEGA | Retain required source/notices with their matching binaries; repository publication is a separate decision |
 | Reliability | Bounded Windows–Motorola beta checks accepted | Agree measured long-playback and broader reliability scope; clean Windows and wider devices remain unrun |
 
@@ -152,7 +152,7 @@ separate Joe decision; no certificate was bought.
 ## Public downloads and hosting
 
 The HU/EN presentation and download website is live on Netlify at
-[crossamp.netlify.app](https://crossamp.netlify.app/). Its five package links open
+[crossamp.vargajoe.eu](https://crossamp.vargajoe.eu/). Its five package links open
 MEGA; the checksum file is also enabled. The public set includes the Windows
 installer, portable ZIP, Android APK, matching source companion and notices.
 The release manifest records the verified local filenames, byte counts and
@@ -166,10 +166,12 @@ disables downloads. See [website operations](../website/README.md).
 A private GitHub release is not an anonymous public download route; no token is
 embedded in the client. [GitHub releases](https://docs.github.com/en/repositories/releasing-projects-on-github/about-releases).
 
-The `.eu` primary domain and `.hu` redirect have been chosen, but DNS login and
-verification are pending; neither route is advertised as active. Once DNS routes
-to Netlify and domain verification completes, Netlify provisions HTTPS
-automatically. Use the live Netlify hostname until the custom routes are verified.
+The primary address is `crossamp.vargajoe.eu`; `crossamp.vargajoe.hu` redirects
+to it while retaining path and query. Both names use Cloudflare CNAME records
+pointing to the existing Netlify site, with Netlify-managed HTTPS. The optional
+build-time routing settings generate the host rules; see [website operations](../website/README.md).
+Existing DNS caches can temporarily retain the former `.eu` nameservers; the
+original https://crossamp.netlify.app/ address remains available during propagation.
 
 Keep versioned artifact names immutable and source/notices accessible alongside
 the corresponding binary for the required availability period. New or changed

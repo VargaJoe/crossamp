@@ -7,6 +7,7 @@ import { fileURLToPath } from 'node:url';
 import { once } from 'node:events';
 import { createHash } from 'node:crypto';
 import { validateManifest, SUPPLEMENT_KINDS } from './release-contract.mjs';
+import { siteRedirects } from './site-routing.mjs';
 
 const root = path.dirname(fileURLToPath(import.meta.url));
 const args = process.argv.slice(2);
@@ -14,6 +15,11 @@ if (args.length > 1 || (args.length === 1 && !['--site-only','--external-downloa
 const siteOnly = args[0] === '--site-only';
 const externalDownloads = args[0] === '--external-downloads';
 const dist = path.join(root, siteOnly ? 'dist-site' : externalDownloads ? 'dist-external' : 'dist');
+async function verifyRedirects(directory, expected) {
+  if (expected) assert.equal(await fs.readFile(path.join(directory, '_redirects'), 'utf8'), expected);
+  else await assert.rejects(fs.access(path.join(directory, '_redirects')), {code:'ENOENT'});
+}
+await verifyRedirects(dist, siteOnly ? '' : siteRedirects(process.env));
 if (externalDownloads) {
   await assert.rejects(fs.access(path.join(dist,'downloads')),{code:'ENOENT'});
   const externalManifest = validateManifest(JSON.parse(await fs.readFile(path.join(dist,'release-manifest.json'),'utf8')));
@@ -186,9 +192,9 @@ try {
 // writing a sample manifest or fake download into the real website staging area.
 const temporary = await fs.mkdtemp(path.join(root, '.verify-'));
 const replica = path.join(temporary, 'website');
-const runBuild = (args = [], overrides = {}) => new Promise((resolve, reject) => {
-  const environment = {...process.env};
-  for (const key of Object.keys(environment)) if (key.startsWith('CROSSAMP_DOWNLOAD_')) delete environment[key];
+const runBuild = (args = [], overrides = {}, inherited = process.env) => new Promise((resolve, reject) => {
+  const environment = {...inherited};
+  for (const key of Object.keys(environment)) if (/^CROSSAMP_(?:DOWNLOAD|SITE)_/.test(key)) delete environment[key];
   const build = spawn(process.execPath, [path.join(replica, 'build.mjs'), ...args], {env:{...environment,...overrides},stdio:['ignore','pipe','pipe'], windowsHide:true});
   let stdout = '', errors = '';
   build.stdout.on('data', chunk => { stdout += chunk; });
@@ -198,7 +204,7 @@ const runBuild = (args = [], overrides = {}) => new Promise((resolve, reject) =>
 });
 try {
   await fs.mkdir(replica, {recursive:true});
-  for (const file of ['build.mjs','release-contract.mjs','release-config.mjs','index.html','privacy.html','legal.html','brand.html','styles.css','site.js']) {
+  for (const file of ['build.mjs','release-contract.mjs','release-config.mjs','site-routing.mjs','index.html','privacy.html','legal.html','brand.html','styles.css','site.js']) {
     await fs.copyFile(path.join(root,file), path.join(replica,file));
   }
   const replicaMedia = path.join(replica, 'media');
@@ -232,8 +238,12 @@ try {
   await fs.writeFile(manifestFile,JSON.stringify(fixture));
   await fs.writeFile(path.join(staging,'unlisted-sample.zip'),'Must not be copied');
   await fs.writeFile(path.join(replica,'public','sample-output.txt'),'Must not be copied');
-  const built = await runBuild();
+  // Replica fixtures must be independent of the caller's production routing.
+  const built = await runBuild([], {}, {...process.env,
+    CROSSAMP_SITE_CANONICAL_URL:'invalid-ambient-canonical',
+    CROSSAMP_SITE_UNRECOGNIZED:'do-not-publish-ambient-routing'});
   assert.equal(built.code,0,built.errors);
+  await verifyRedirects(path.join(replica, 'dist'), '');
   await verifyPublicBrand(path.join(replica, 'dist'));
   assert.deepEqual((await fs.readdir(path.join(replica, 'dist', 'media'))).sort(), mediaNames);
   const served = JSON.parse(await fs.readFile(path.join(replica,'dist','release-manifest.json'),'utf8'));
@@ -278,6 +288,77 @@ try {
   assert.equal(JSON.parse(externalServed).artifacts[0].downloadPage,linkedFixture.artifacts[0].downloadPage);
   assert.equal(externalServed.includes('privatePath'),false);
   assert.equal(await fs.readFile(path.join(replica,'dist','release-manifest.json'),'utf8'),originalServedManifest);
+  const routingEnvironment = {
+    CROSSAMP_SITE_CANONICAL_URL:'https://Example.org/',
+    CROSSAMP_SITE_REDIRECT_HOSTS:'EXAMPLE.net, www.example.net, example.NET',
+  };
+  const expectedRules = 'http://example.net/* https://example.org/:splat 301!\n' +
+    'https://example.net/* https://example.org/:splat 301!\n' +
+    'http://www.example.net/* https://example.org/:splat 301!\n' +
+    'https://www.example.net/* https://example.org/:splat 301!\n';
+  assert.equal(siteRedirects({}), '');
+  assert.equal(siteRedirects({CROSSAMP_SITE_CANONICAL_URL:'https://example.org'}), '');
+  assert.equal(siteRedirects(routingEnvironment), expectedRules);
+  for (const [mode, output] of [
+    [[],path.join(replica,'dist')],
+    [['--external-downloads','--manifest',linkedManifest],externalOutput],
+  ]) {
+    const routed = await runBuild(mode, routingEnvironment);
+    assert.equal(routed.code,0,routed.errors);
+    assert.equal(JSON.parse(routed.stdout).hostRedirectRules,4);
+    await verifyRedirects(output,expectedRules);
+  }
+  const invalidRouting = [
+    [{CROSSAMP_SITE_REDIRECT_HOSTS:'example.net'},'CROSSAMP_SITE_CANONICAL_URL'],
+    [{CROSSAMP_SITE_UNKNOWN:'do-not-print-this-setting-value'},'CROSSAMP_SITE_UNKNOWN'],
+    ...['', 'http://example.org', 'https://example.org/path', 'https://example.org?lang=en',
+      'https://example.org#fragment', 'https://user:password@example.org', 'https://example.org:8443',
+      'https://127.0.0.1', 'https://0x7f.0x0.0x0.0x1', 'https://[::1]', 'https://localhost',
+      'https://example.local', 'https://example.internal', 'https://example.test',
+      'https://example.org\nhttps://example.net', 'https://https://example.org',
+      'https://-bad.example.org', 'https://example..org', `https://${'a'.repeat(64)}.org`,
+    ].map(value => [{CROSSAMP_SITE_CANONICAL_URL:value},'CROSSAMP_SITE_CANONICAL_URL']),
+    ...['', ' ', 'example.net,', 'example.net,,www.example.net', 'https://example.net',
+      'user:password@example.net', 'example.net/path', 'example.net?lang=en',
+      'example.net#fragment', 'example.net:443', '*.example.net', '127.0.0.1', '[::1]',
+      'localhost', 'example.localhost', 'example.home.arpa', 'example.invalid',
+      'example.net\r\nhttps://example.com', 'example.net\t', 'EXAMPLE.ORG',
+    ].map(value => [{...routingEnvironment,CROSSAMP_SITE_REDIRECT_HOSTS:value},'CROSSAMP_SITE_REDIRECT_HOSTS']),
+  ];
+  const preservedPage = await fs.readFile(path.join(externalOutput,'index.html'),'utf8');
+  for (const [environment, key] of invalidRouting) {
+    assert.throws(() => siteRedirects(environment), {message:`Invalid site environment variable: ${key}`});
+    const rejectedRouting = await runBuild(['--external-downloads','--manifest',linkedManifest],environment);
+    assert.notEqual(rejectedRouting.code,0);
+    assert.match(rejectedRouting.errors,new RegExp(`Invalid site environment variable: ${key}`));
+    assert.equal(rejectedRouting.stdout,'');
+    assert.equal(await fs.readFile(path.join(externalOutput,'index.html'),'utf8'),preservedPage);
+    assert.equal(await fs.readFile(path.join(externalOutput,'release-manifest.json'),'utf8'),externalServed);
+    await verifyRedirects(externalOutput,expectedRules);
+  }
+  const rejectedBundledRouting = await runBuild([],{CROSSAMP_SITE_REDIRECT_HOSTS:'example.net'});
+  assert.notEqual(rejectedBundledRouting.code,0);
+  await verifyRedirects(path.join(replica,'dist'),expectedRules);
+  const presentationRouting = await runBuild(['--site-only'],{
+    CROSSAMP_SITE_CANONICAL_URL:'invalid-canonical',
+    CROSSAMP_SITE_REDIRECT_HOSTS:'invalid-alias',
+    CROSSAMP_SITE_UNKNOWN:'do-not-publish-presentation-routing',
+  });
+  assert.equal(presentationRouting.code,0,presentationRouting.errors);
+  await verifyRedirects(siteOutput,'');
+  for (const [mode, output] of [
+    [[],path.join(replica,'dist')],
+    [['--external-downloads','--manifest',linkedManifest],externalOutput],
+  ]) {
+    const unrouted = await runBuild(mode,{CROSSAMP_SITE_CANONICAL_URL:'https://example.org'});
+    assert.equal(unrouted.code,0,unrouted.errors);
+    await verifyRedirects(output,'');
+    assert.equal((await fs.readFile(path.join(output,'site.js'),'utf8')).includes('do-not-publish-ambient-routing'),false);
+  }
+  console.log(JSON.stringify({hostRedirectRules:'passed',exactForcedHttpAndHttpsRules:true,
+    normalizedAndDeduplicatedHosts:true,unsafeRoutingConfigurationsRejected:invalidRouting.length,
+    rejectedRoutingPreservesOutput:true,replicaIgnoresAmbientRouting:true,
+    presentationIgnoresAllRoutingEnvironment:true,unconfiguredRoutingFileAbsent:true},null,2));
   const envOverride = 'https://example.net/relocated-release#replacement-public-key';
   const envBuilt = await runBuild(['--external-downloads','--manifest',linkedManifest], {
     CROSSAMP_DOWNLOAD_WINDOWS_PORTABLE_URL:envOverride,

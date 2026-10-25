@@ -17,7 +17,7 @@ from both website build modes and from the website archive. See
 ## Published beta and hosting
 
 The first public beta is **0.1.0-rc.2+4**, available at
-https://crossamp.netlify.app/. Netlify hosts the static website; the six MEGA
+[crossamp.vargajoe.eu](https://crossamp.vargajoe.eu/). Netlify hosts the static website; the six MEGA
 links cover five versioned packages and their checksum file. Local original
 file hashes are verified; anonymous downloads from MEGA still need byte/hash
 confirmation. The repository remains private.
@@ -29,16 +29,50 @@ and publish directory `website/dist-external`. Builds are normally stopped and
 publishing locked; perform only a deliberate build/deploy for an approved update.
 Do not enable continuous builds or change the free plan as part of a link update.
 
-The chosen own address is `crossamp.vargajoe.eu`, with `crossamp.vargajoe.hu`
-redirecting to it. It is **not active yet**. At the last DNS check, `.eu` used
-GoDaddy nameservers and `.hu` Cloudflare. Keep the existing apex records and
-nameservers; add only the required subdomain/ownership records, assign the
-verified hostname to Netlify, and check its automatic HTTPS certificate. The
-redirect must preserve path and query. No manual certificate purchase is needed.
+`crossamp.vargajoe.eu` is the primary custom domain and `crossamp.vargajoe.hu`
+is its assigned alias. DNS CNAMEs are ready and Netlify's managed HTTPS
+certificate covers both hosts, with automatic renewal. The alias's forced 301
+redirect is generated from the optional routing settings below and runs on
+Netlify; no Cloudflare redirect rule or manual certificate is needed. Verify the
+deployed alias response preserves path/query after each routing change. The
+original [Netlify address](https://crossamp.netlify.app/) remains available.
 
 Optional peer feedback can start after the own address works; see the
 [five-minute beta guide](../docs/beta-testing.md). No recruited test group is
 required to download the beta.
+
+## Optional host redirects
+
+External-download and bundled builds accept two public build environment settings:
+
+| Setting | Value |
+|---|---|
+| `CROSSAMP_SITE_CANONICAL_URL` | HTTPS origin, for example `https://example.org` |
+| `CROSSAMP_SITE_REDIRECT_HOSTS` | Comma-separated alias DNS hostnames, for example `example.net,www.example.net` |
+
+The canonical origin accepts an optional root slash, with no path, query,
+fragment, credentials or explicit port. Aliases contain hostnames only; spaces
+around list items are accepted, case is normalized and duplicates are collapsed.
+IPs, local/single-label hosts, empty entries, control characters, a canonical
+hostname repeated as an alias and unknown `CROSSAMP_SITE_*` settings are rejected
+before replacing previous output. Diagnostics name the setting without its value.
+
+Without aliases no `_redirects` file is generated. Aliases require a canonical
+origin. With both configured, the build emits rules such as:
+
+```text
+http://example.net/* https://example.org/:splat 301!
+https://example.net/* https://example.org/:splat 301!
+```
+
+These are forced Netlify 301 rules, including requests for existing static files.
+`:splat` preserves the path; Netlify forwards the original query because the
+target adds no query. See [Netlify redirect options](https://docs.netlify.com/manage/routing/redirects/redirect-options/).
+The domains must be assigned to the same Netlify site and DNS/managed HTTPS must
+be ready. Local preview serves static files; it does not emulate Netlify routing.
+This configuration adds no client JavaScript navigation. `--site-only` ignores
+all routing environment settings and never emits `_redirects`. The website
+packager admits `_redirects` only when its bytes match the validated configuration.
 
 ## Presentation build
 

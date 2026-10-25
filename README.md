@@ -4,7 +4,7 @@ A Flutter + Rust music player rebuilding the classic Winamp 2.x desktop experien
 
 **CrossAmp — Classic player feel, new platforms.**
 
-The first public beta, **0.1.0-rc.2+4**, is available for Windows x64 and Android ARM64 at the [HU/EN download site](https://crossamp.netlify.app/). It links to five MEGA packages: Windows installer, portable ZIP, Android APK, matching source companion and third-party notices, plus SHA-256 checksums. [Release scope](docs/release-readiness.md) · [Exact artifacts and validation](docs/release-validation.md) · [Licences](docs/release-licenses.md) · [Privacy](docs/privacy.md) · [Five-minute beta check](docs/beta-testing.md).
+The first public beta, **0.1.0-rc.2+4**, is available for Windows x64 and Android ARM64 at the [HU/EN download site](https://crossamp.vargajoe.eu/). It links to five MEGA packages: Windows installer, portable ZIP, Android APK, matching source companion and third-party notices, plus SHA-256 checksums. [Release scope](docs/release-readiness.md) · [Exact artifacts and validation](docs/release-validation.md) · [Licences](docs/release-licenses.md) · [Privacy](docs/privacy.md) · [Five-minute beta check](docs/beta-testing.md).
 
 Start with the [documentation index](docs/README.md) for the code map, build/test
 guides, current support and historical proof. Current feature status and open
