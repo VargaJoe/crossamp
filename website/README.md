@@ -31,10 +31,13 @@ historical private inventory. They do not authorize publishing those supplements
 the application-only boundary above governs every website build.
 
 
-Buildless HTML/CSS/ES modules, no dependency install or external fonts. EN is the
-default; `?lang=hu` opens HU and `?lang=en` still opens EN. Language changes and
-internal links preserve an explicit HU choice without cookies or storage. The
-Hungarian HTML supplies the translation fallback before the script selects EN.
+Static HTML/CSS/ES modules, no dependency install or external fonts. The builder
+renders complete English pages at the root and under `/en/`, and Hungarian pages
+under `/hu/`. Text, metadata, accessibility labels and native language links work
+without JavaScript. The Hungarian source documents are build templates;
+`localization.mjs` supplies the English copy. `site.js` only enhances menus,
+language-link query/fragment retention and verified downloads. No cookie or
+browser storage is used for language selection.
 The owner approved CrossAmp + Signal gate on 2026-10-11, with the nostalgic
 cross-platform tagline.
 Header/favicon/social/app/native assets derive from the same geometry master.
@@ -62,13 +65,13 @@ and publish directory `website/dist-external`. Builds are normally stopped and
 publishing locked; perform only a deliberate build/deploy for an approved update.
 Do not enable continuous builds or change the free plan as part of a link update.
 
-`crossamp.vargajoe.eu` is the primary custom domain and `crossamp.vargajoe.hu`
-is its assigned alias. DNS CNAMEs are ready and Netlify's managed HTTPS
-certificate covers both hosts, with automatic renewal. The alias's forced 301
-redirect is generated from the optional routing settings below and runs on
-Netlify; no Cloudflare redirect rule or manual certificate is needed. Verify the
-deployed alias response preserves path/query after each routing change. The
-original [Netlify address](https://crossamp.netlify.app/) remains available.
+`crossamp.vargajoe.eu` opens English; unprefixed pages on
+`crossamp.vargajoe.hu` redirect to their Hungarian `/hu/` counterpart. Explicit
+`/en/` and `/hu/` links keep the selected language on either host. The generated
+Netlify rules implement the domain default before generic alias redirects; the
+old `.hu` → `.eu` blanket 301 is no longer emitted. DNS and the existing Netlify
+HTTPS certificate cover both hosts. The original
+[Netlify address](https://crossamp.netlify.app/) defaults to English.
 
 Optional peer feedback can start after the own address works; see the
 [five-minute beta guide](../docs/beta-testing.md). No recruited test group is
@@ -90,20 +93,27 @@ IPs, local/single-label hosts, empty entries, control characters, a canonical
 hostname repeated as an alias and unknown `CROSSAMP_SITE_*` settings are rejected
 before replacing previous output. Diagnostics name the setting without its value.
 
-Without aliases no `_redirects` file is generated. Aliases require a canonical
-origin. With both configured, the build emits rules such as:
+Normal builds always generate `_redirects` with language rules. Old unprefixed
+`?lang=en` / `?lang=hu` links redirect to the matching static language page before
+domain defaults. Native language links use paths, so no query matching or
+JavaScript is needed for new choices. Legacy query rules match a sole `lang`
+parameter; use `/en/` or `/hu/` when sharing language links with additional query
+parameters. All generic aliases still require a canonical origin. With both
+configured, the builder appends rules such as:
 
 ```text
 http://example.net/* https://example.org/:splat 301!
 https://example.net/* https://example.org/:splat 301!
 ```
 
-These are forced Netlify 301 rules, including requests for existing static files.
+These optional generic aliases use forced 301 rules, including existing files.
+The two production language hosts are excluded from this blanket alias behavior.
 `:splat` preserves the path; Netlify forwards the original query because the
 target adds no query. See [Netlify redirect options](https://docs.netlify.com/manage/routing/redirects/redirect-options/).
 The domains must be assigned to the same Netlify site and DNS/managed HTTPS must
 be ready. Local preview serves static files; it does not emulate Netlify routing.
-This configuration adds no client JavaScript navigation. `--site-only` ignores
+Domain and legacy-language redirects use HTTP 302 and require no JavaScript.
+`--site-only` ignores
 all routing environment settings and never emits `_redirects`. The website
 packager admits `_redirects` only when its bytes match the validated configuration.
 
@@ -118,7 +128,9 @@ node website/preview.mjs 4174 --site-only
 ```
 
 Open `http://127.0.0.1:4174/` and switch HU/EN. This mode creates
-`website/dist-site/` with four pages and the approved brand/media assets.
+`website/dist-site/` with twelve pages (four root EN, four `/en/`, four `/hu/`)
+and the approved brand/media assets. The preview serves language directories;
+it does not emulate Netlify's host or query redirect rules.
 It never reads the release manifest or staged downloads, so every download
 control stays disabled. `/release-manifest.json` and `/downloads/` return 404.
 It preserves `website/dist/` and local release staging. The generated directory
@@ -321,7 +333,14 @@ complete release qualification. No-JavaScript rendering keeps downloads disabled
 
 ## Review checks
 
-- Default EN and explicit HU/EN on home, privacy, legal and brand; HU query preserved between pages.
+For focused static-language/domain checks, run
+`node website/test-language-routing.mjs`. This reads rendered HTML without
+executing browser JavaScript and checks the generated route precedence. Run
+`node website/test-release-ui.mjs` for the separate download enhancement logic.
+The mobile header exposes its native navigation when JavaScript is unavailable.
+
+- Default static EN and explicit HU/EN on home, privacy, legal and brand, with JavaScript disabled.
+- `.eu` defaults to EN; `.hu` defaults to HU; explicit language paths stay selected on either domain.
 - Final identity files are downloadable; concept/name archives, internal brand
   records and the old `/brand-concepts.html` route are absent from output.
 - At narrow widths, menu, table scrolling, download cards and language controls.

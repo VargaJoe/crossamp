@@ -3,6 +3,22 @@ const aliasesKey = 'CROSSAMP_SITE_REDIRECT_HOSTS';
 const allowedKeys = new Set([canonicalKey, aliasesKey]);
 const controlCharacters = /[\u0000-\u001f\u007f-\u009f\u2028\u2029]/;
 
+const pageRoutes = [
+  ['/', ''], ['index.html', 'index.html'],
+  ...['privacy', 'legal', 'brand'].flatMap(page => [[page, `${page}.html`], [`${page}.html`, `${page}.html`]]),
+].map(([route, target]) => [route.startsWith('/') ? route : `/${route}`, target]);
+
+export function languageRedirects() {
+  // Explicit old language links take precedence over the domain default.
+  const explicit = pageRoutes.flatMap(([route, page]) => ['en', 'hu'].map(language =>
+    `${route} lang=${language} /${language}/${page} 302!\n`));
+  // Only unprefixed pages get a default. A deliberate /en/ or /hu/ selection
+  // stays selected on either domain and never enters a redirect loop.
+  const hungarian = pageRoutes.flatMap(([route, page]) => ['http', 'https'].map(scheme =>
+    `${scheme}://crossamp.vargajoe.hu${route} /hu/${page} 302!\n`));
+  return [...explicit, ...hungarian].join('');
+}
+
 function invalid(key) {
   // Configuration values must never appear in build diagnostics.
   throw new Error(`Invalid site environment variable: ${key.replace(/[^A-Z0-9_]/g, '?')}`);
@@ -28,19 +44,19 @@ export function siteRedirects(environment) {
   }
   const hasCanonical = Object.hasOwn(environment, canonicalKey);
   const hasAliases = Object.hasOwn(environment, aliasesKey);
-  if (!hasCanonical && !hasAliases) return '';
+  if (!hasCanonical && !hasAliases) return languageRedirects();
   if (!hasCanonical) invalid(canonicalKey);
   const canonical = environment[canonicalKey];
   if (typeof canonical !== 'string' || controlCharacters.test(canonical)) invalid(canonicalKey);
   const origin = /^https:\/\/([a-z0-9.-]+)\/?$/i.exec(canonical);
   if (!origin) invalid(canonicalKey);
   const host = publicHostname(origin[1], canonicalKey);
-  if (!hasAliases) return '';
+  if (!hasAliases) return languageRedirects();
   const value = environment[aliasesKey];
   if (typeof value !== 'string' || !value || controlCharacters.test(value)) invalid(aliasesKey);
   const aliases = new Set(value.split(',').map(alias => publicHostname(alias.trim(), aliasesKey)));
   if (aliases.has(host)) invalid(aliasesKey);
   // No query is added: Netlify forwards the request query to the destination.
-  return [...aliases].flatMap(alias => ['http', 'https'].map(scheme =>
+  return languageRedirects() + [...aliases].filter(alias => !['crossamp.vargajoe.hu', 'crossamp.vargajoe.eu'].includes(alias)).flatMap(alias => ['http', 'https'].map(scheme =>
     `${scheme}://${alias}/* https://${host}/:splat 301!\n`)).join('');
 }

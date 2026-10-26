@@ -1,13 +1,13 @@
 import fs from 'node:fs/promises';
 import path from 'node:path';
-import vm from 'node:vm';
 import assert from 'node:assert/strict';
 import { spawn } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { once } from 'node:events';
 import { createHash } from 'node:crypto';
 import { validateManifest, SUPPLEMENT_KINDS } from './release-contract.mjs';
-import { siteRedirects } from './site-routing.mjs';
+import { languageRedirects, siteRedirects } from './site-routing.mjs';
+import { english, pageNames } from './localization.mjs';
 
 const root = path.dirname(fileURLToPath(import.meta.url));
 const args = process.argv.slice(2);
@@ -30,7 +30,7 @@ if (siteOnly) {
   await assert.rejects(fs.access(path.join(dist,'downloads')),{code:'ENOENT'});
   await assert.rejects(fs.access(path.join(dist,'release-manifest.json')),{code:'ENOENT'});
 }
-const pages = ['index.html', 'privacy.html', 'legal.html', 'brand.html'];
+const pages = pageNames.flatMap(page => [page, `en/${page}`, `hu/${page}`]);
 const archivedBrandPaths = ['brand-concepts.html', 'brand/concepts', 'brand/brand-guide.md', 'brand/rights-registry.md'];
 async function verifyPublicBrand(directory) {
   for (const file of archivedBrandPaths) await assert.rejects(fs.access(path.join(directory, file)), {code:'ENOENT'});
@@ -45,16 +45,21 @@ async function verifyPublicBrand(directory) {
   }
 }
 await verifyPublicBrand(dist);
-const script = await fs.readFile(path.join(root, 'site.js'), 'utf8');
-const expression = script.slice(script.indexOf('const english =') + 'const english ='.length, script.indexOf('const defaultText')).trim().replace(/;$/, '');
-const english = vm.runInNewContext(`(${expression})`, Object.create(null), {timeout:1000});
 let translationCount = 0;
 for (const page of pages) {
   const html = await fs.readFile(path.join(dist, page), 'utf8');
-  assert.match(html, /<html lang="hu">/);
+  const language = page.startsWith('hu/') ? 'hu' : 'en';
+  assert.ok(html.includes(`<html lang="${language}">`), `Wrong static language in ${page}`);
+  if (!page.includes('/')) assert.equal(html, await fs.readFile(path.join(dist, 'en', page), 'utf8'), `Default English page differs from /en/: ${page}`);
   assert.match(html, /name="viewport"/);
-  assert.match(html, /data-language="hu"/);
-  assert.match(html, /data-language="en"/);
+  const languageLinks = [...html.matchAll(/<a\b([^>]*\bdata-language="(en|hu)"[^>]*)>/g)];
+  assert.equal(languageLinks.length, 2, `Native language links missing in ${page}`);
+  for (const [, attributes, targetLanguage] of languageLinks) {
+    const targetPage = path.basename(page) === 'index.html' ? '' : path.basename(page);
+    assert.ok(attributes.includes(`href="/${targetLanguage}/${targetPage}"`), `Wrong language destination in ${page}`);
+    assert.equal(attributes.includes('aria-current="page"'), targetLanguage === language, `Wrong active language in ${page}`);
+  }
+  assert.doesNotMatch(html, /<button\b[^>]*data-language=|\baria-pressed=/);
   const ids = [...html.matchAll(/\bid="([^"]+)"/g)].map(match => match[1]);
   assert.equal(new Set(ids).size, ids.length, `Duplicate IDs in ${page}`);
   for (const match of html.matchAll(/data-i18n(?:-aria|-alt)?="([^"]+)"/g)) {
@@ -68,10 +73,13 @@ for (const page of pages) {
       if (value.startsWith('#')) assert.ok(ids.includes(value.slice(1)), `Broken fragment in ${page}: ${value}`);
       continue;
     }
+    assert.ok(value.startsWith('/'), `Non-root resource/link in ${page}: ${value}`);
     const [pathname, fragment] = value.split('?')[0].split('#');
-    await fs.access(path.join(dist, pathname));
-    if (fragment && pathname.endsWith('.html')) {
-      const targetHtml = await fs.readFile(path.join(dist, pathname), 'utf8');
+    const targetPath = pathname.endsWith('/') ? `${pathname}index.html` : pathname;
+    const target = path.join(dist, targetPath.replace(/^\//, ''));
+    await fs.access(target);
+    if (fragment && targetPath.endsWith('.html')) {
+      const targetHtml = await fs.readFile(target, 'utf8');
       assert.ok(targetHtml.includes(`id="${fragment}"`), `Broken cross-page fragment: ${value}`);
     }
   }
@@ -98,7 +106,7 @@ assert.equal(await fs.readFile(path.join(dist, 'media', 'rights.json'), 'utf8'),
 assert.doesNotMatch(JSON.stringify(rights), /(?:[A-Za-z]:[\\/]|\\\\[^\\\s]+\\|\/(?:Users|home|private)\/|Authorization\s*:|Bearer\s+)/i);
 const galleryHtml = await fs.readFile(path.join(dist, 'index.html'), 'utf8');
 assert.match(galleryHtml, /aria-labelledby="runtime-title"/);
-assert.match(galleryHtml, /src="media\/texture.png"[^>]*width="768"[^>]*height="542"[^>]*data-i18n-alt="runtimeImageAlt"/);
+assert.match(galleryHtml, /src="\/media\/texture.png"[^>]*width="768"[^>]*height="542"[^>]*data-i18n-alt="runtimeImageAlt"/);
 assert.doesNotMatch(galleryHtml, /media\/(?:tone|external|imported)[^"\s]*/);
 assert.deepEqual([...galleryHtml.matchAll(/data-supplement="([^"]+)"/g)].map(match=>match[1]).sort(), ['windows-installer']);
 
@@ -169,7 +177,7 @@ try {
   assert.equal((await fetch(`${origin}/.git/config`)).status, 404);
   assert.equal((await fetch(`${origin}/%2e%2e%2fREADME.md`)).status, 404);
   assert.equal((await fetch(`${origin}/`, {method:'POST'})).status, 405);
-  for (const file of ['brand.html', 'brand/crossamp-mark.svg', 'brand/crossamp-mark.png', 'brand/crossamp-mark-mono.svg', 'brand/crossamp-app-icon.png']) {
+  for (const file of [...pages, 'en/', 'hu/', 'brand/crossamp-mark.svg', 'brand/crossamp-mark.png', 'brand/crossamp-mark-mono.svg', 'brand/crossamp-app-icon.png']) {
     assert.equal((await fetch(`${origin}/${file}`)).status, 200, file);
   }
   for (const file of [...archivedBrandPaths, 'brand/concepts/crossflow.svg', 'brand/concepts/dual-orbit.svg', 'brand/concepts/signal-gate.svg']) {
@@ -205,7 +213,7 @@ const runBuild = (args = [], overrides = {}, inherited = process.env) => new Pro
 });
 try {
   await fs.mkdir(replica, {recursive:true});
-  for (const file of ['build.mjs','release-contract.mjs','release-config.mjs','site-routing.mjs','index.html','privacy.html','legal.html','brand.html','styles.css','site.js']) {
+  for (const file of ['build.mjs','release-contract.mjs','release-config.mjs','site-routing.mjs','localization.mjs','index.html','privacy.html','legal.html','brand.html','styles.css','site.js']) {
     await fs.copyFile(path.join(root,file), path.join(replica,file));
   }
   const dependencyFixture = JSON.parse(await fs.readFile(path.join(root, 'dependency-materials.json'), 'utf8'));
@@ -246,7 +254,7 @@ try {
     CROSSAMP_SITE_CANONICAL_URL:'invalid-ambient-canonical',
     CROSSAMP_SITE_UNRECOGNIZED:'do-not-publish-ambient-routing'});
   assert.equal(built.code,0,built.errors);
-  await verifyRedirects(path.join(replica, 'dist'), '');
+  await verifyRedirects(path.join(replica, 'dist'), languageRedirects());
   await verifyPublicBrand(path.join(replica, 'dist'));
   assert.deepEqual((await fs.readdir(path.join(replica, 'dist', 'media'))).sort(), mediaNames);
   const served = JSON.parse(await fs.readFile(path.join(replica,'dist','release-manifest.json'),'utf8'));
@@ -299,12 +307,12 @@ try {
     CROSSAMP_SITE_CANONICAL_URL:'https://Example.org/',
     CROSSAMP_SITE_REDIRECT_HOSTS:'EXAMPLE.net, www.example.net, example.NET',
   };
-  const expectedRules = 'http://example.net/* https://example.org/:splat 301!\n' +
+  const expectedRules = languageRedirects() + 'http://example.net/* https://example.org/:splat 301!\n' +
     'https://example.net/* https://example.org/:splat 301!\n' +
     'http://www.example.net/* https://example.org/:splat 301!\n' +
     'https://www.example.net/* https://example.org/:splat 301!\n';
-  assert.equal(siteRedirects({}), '');
-  assert.equal(siteRedirects({CROSSAMP_SITE_CANONICAL_URL:'https://example.org'}), '');
+  assert.equal(siteRedirects({}), languageRedirects());
+  assert.equal(siteRedirects({CROSSAMP_SITE_CANONICAL_URL:'https://example.org'}), languageRedirects());
   assert.equal(siteRedirects(routingEnvironment), expectedRules);
   for (const [mode, output] of [
     [[],path.join(replica,'dist')],
@@ -312,7 +320,7 @@ try {
   ]) {
     const routed = await runBuild(mode, routingEnvironment);
     assert.equal(routed.code,0,routed.errors);
-    assert.equal(JSON.parse(routed.stdout).hostRedirectRules,4);
+    assert.equal(JSON.parse(routed.stdout).hostRedirectRules, expectedRules.trim().split('\n').length);
     await verifyRedirects(output,expectedRules);
   }
   const invalidRouting = [
@@ -359,13 +367,13 @@ try {
   ]) {
     const unrouted = await runBuild(mode,{CROSSAMP_SITE_CANONICAL_URL:'https://example.org'});
     assert.equal(unrouted.code,0,unrouted.errors);
-    await verifyRedirects(output,'');
+    await verifyRedirects(output,languageRedirects());
     assert.equal((await fs.readFile(path.join(output,'site.js'),'utf8')).includes('do-not-publish-ambient-routing'),false);
   }
   console.log(JSON.stringify({hostRedirectRules:'passed',exactForcedHttpAndHttpsRules:true,
     normalizedAndDeduplicatedHosts:true,unsafeRoutingConfigurationsRejected:invalidRouting.length,
     rejectedRoutingPreservesOutput:true,replicaIgnoresAmbientRouting:true,
-    presentationIgnoresAllRoutingEnvironment:true,unconfiguredRoutingFileAbsent:true},null,2));
+    presentationIgnoresAllRoutingEnvironment:true,unconfiguredRoutingHasLanguageDefaults:true},null,2));
   const envOverride = 'https://example.net/relocated-release#replacement-public-key';
   const envBuilt = await runBuild(['--external-downloads','--manifest',linkedManifest], {
     CROSSAMP_DOWNLOAD_WINDOWS_PORTABLE_URL:envOverride,
