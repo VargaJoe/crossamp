@@ -31,8 +31,10 @@ historical private inventory. They do not authorize publishing those supplements
 the application-only boundary above governs every website build.
 
 
-Buildless HTML/CSS/ES modules, no dependency install or external fonts. HU is the
-default; `?lang=en` opens EN. Language changes do not use cookies or storage.
+Buildless HTML/CSS/ES modules, no dependency install or external fonts. EN is the
+default; `?lang=hu` opens HU and `?lang=en` still opens EN. Language changes and
+internal links preserve an explicit HU choice without cookies or storage. The
+Hungarian HTML supplies the translation fallback before the script selects EN.
 The owner approved CrossAmp + Signal gate on 2026-10-11, with the nostalgic
 cross-platform tagline.
 Header/favicon/social/app/native assets derive from the same geometry master.
@@ -319,7 +321,7 @@ complete release qualification. No-JavaScript rendering keeps downloads disabled
 
 ## Review checks
 
-- HU/EN on home, privacy, legal and brand; EN query preserved between pages.
+- Default EN and explicit HU/EN on home, privacy, legal and brand; HU query preserved between pages.
 - Final identity files are downloadable; concept/name archives, internal brand
   records and the old `/brand-concepts.html` route are absent from output.
 - At narrow widths, menu, table scrolling, download cards and language controls.

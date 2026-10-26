@@ -55,13 +55,16 @@ for (const [n,card] of cards.entries()) {
   assert.equal(link.href,entries[n].downloadPage);
   assert.equal(link.download,undefined);
   assert.equal(link.target,'_blank'); assert.equal(link.rel,'noopener noreferrer');
-  assert.match(card.children['[data-download-label]'].textContent,/Letöltési oldal/);
+  assert.match(card.children['[data-download-label]'].textContent,/Download page/);
   assert.equal(card.children['[data-artifact-hash]'].textContent,entries[n].sha256);
 }
 if (!args.length) {
   assert.match(cards[1].children['[data-artifact-meta]'].textContent, /2 KiB/);
   assert.match(cards[2].children['[data-artifact-meta]'].textContent, /1 MiB/);
 }
+assert.equal(document.documentElement.lang,'en');
+vm.runInContext("setLanguage('hu',false)",context);
+assert.ok(cards.every(card=>card.children['[data-download-label]'].textContent.startsWith('Letöltési oldal')));
 vm.runInContext("setLanguage('en',false)",context);
 if (!args.length) assert.match(cards[2].children['[data-artifact-meta]'].textContent, /1 MiB/);
 assert.ok(cards.every(card=>card.children['[data-download-label]'].textContent.startsWith('Download page')));
