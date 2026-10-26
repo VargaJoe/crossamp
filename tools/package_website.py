@@ -20,8 +20,16 @@ subprocess.run(['node', 'website/verify.mjs', *mode], cwd=ROOT, check=True)
 dist = ROOT / 'website' / ('dist-external' if args.external_downloads else 'dist')
 manifest = json.loads((dist / 'release-manifest.json').read_text(encoding='utf8'))
 expected = set(('index.html', 'privacy.html', 'legal.html', 'brand.html',
-                'styles.css', 'site.js', 'release-contract.mjs', 'LICENSE.txt',
+                'styles.css', 'site.js', 'release-contract.mjs',
                 'release-manifest.json'))
+dependency = json.loads((ROOT / 'website/dependency-materials.json').read_text(encoding='utf8'))
+dependency_file = 'compliance/' + dependency['filename']
+if (dist / dependency_file).is_file():
+    if (dist / dependency_file).stat().st_size != dependency['bytes'] or sha(dist / dependency_file) != dependency['sha256']:
+        raise RuntimeError('Dependency materials changed before archival')
+    expected.add(dependency_file)
+if any(e.get('kind') != 'windows-installer' for e in manifest.get('supplements', [])):
+    raise RuntimeError('Public website manifest may contain only application downloads')
 expected.update('brand/' + name for name in (
     'crossamp-mark.svg', 'crossamp-mark.png', 'crossamp-mark-mono.svg',
     'crossamp-app-icon.svg', 'crossamp-app-icon.png', 'favicon.ico',

@@ -4,7 +4,7 @@ import { fileURLToPath } from 'node:url';
 import { createHash } from 'node:crypto';
 import { createReadStream } from 'node:fs';
 import { validateManifest } from './release-contract.mjs';
-import { applyDownloadPageEnvironment, DOWNLOAD_PAGE_ENV } from './release-config.mjs';
+import { applicationDownloads, applyDownloadPageEnvironment, DOWNLOAD_PAGE_ENV } from './release-config.mjs';
 import { siteRedirects } from './site-routing.mjs';
 
 const root = path.dirname(fileURLToPath(import.meta.url));
@@ -48,7 +48,7 @@ if (!siteOnly) try {
   if (!externalDownloads || !args[2]) await regularDirectory(publicRoot);
   await regularFile(manifestPath);
   const input = JSON.parse(await fs.readFile(manifestPath, 'utf8'));
-  manifest = externalDownloads ? applyDownloadPageEnvironment(input, process.env) : validateManifest(input);
+  manifest = externalDownloads ? applyDownloadPageEnvironment(input, process.env) : applicationDownloads(input);
 }
 catch (error) { if (error.code !== 'ENOENT' || externalDownloads) throw error; }
 const availableFiles = [...(manifest?.artifacts ?? []), ...(manifest?.supplements ?? [])].filter(item => item.status === 'available');
@@ -57,6 +57,41 @@ if (externalDownloads && (!availableFiles.length || missingPages.length)) {
   const missing = missingPages.map(item => DOWNLOAD_PAGE_ENV[item.platform ?? item.kind]).join(', ');
   throw new Error('External-download build requires a public downloadPage for every available file; configure ' + missing);
 }
+
+async function prepareDependencyMaterials() {
+  if (!availableFiles.length) return null;
+  // Dependency sources are a separate legal obligation, never an application
+  // source release. A future build must supply the reviewed archive or its new
+  // public URL; legacy CROSSAMP_DOWNLOAD_SOURCE_URL is deliberately ignored.
+  const metadata = JSON.parse(await fs.readFile(path.join(root, 'dependency-materials.json'), 'utf8'));
+  if (metadata.schemaVersion !== 1 || metadata.version !== manifest.version ||
+      !/^CrossAmp-[A-Za-z0-9.-]+-dependency-materials\.zip$/.test(metadata.filename) ||
+      !Number.isSafeInteger(metadata.bytes) || metadata.bytes <= 0 || !/^[a-f0-9]{64}$/.test(metadata.sha256)) {
+    throw new Error('Invalid reviewed dependency-materials metadata');
+  }
+  const external = process.env.CROSSAMP_DEPENDENCY_MATERIALS_URL;
+  let href;
+  let archive = null;
+  if (external !== undefined) {
+    // Reuse the public-link credential/host/URL checks in the release contract.
+    validateManifest({...manifest, artifacts:[], supplements:[{
+      kind:'corresponding-source', status:'available', artifactVerified:true, qualification:'qualified',
+      file:'downloads/' + metadata.filename, filename:metadata.filename, bytes:metadata.bytes,
+      sha256:metadata.sha256, downloadPage:external,
+      evidence:{testedAt:manifest.generatedAt, summary:{hu:'Külső könyvtárak anyagai',en:'Third-party library materials'}}
+    }]});
+    href = external;
+  } else {
+    archive = path.join(root, '..', 'build', 'release-readiness', 'private-source-audit', metadata.filename);
+    const stat = await regularFile(archive);
+    if (stat.size !== metadata.bytes || await digest(archive) !== metadata.sha256) {
+      throw new Error('Dependency-materials archive differs from its reviewed size/hash');
+    }
+    href = 'compliance/' + metadata.filename;
+  }
+  return {...metadata, href, archive};
+}
+const dependency = await prepareDependencyMaterials();
 
 // Fail before writing output if an advertised package is missing or changed.
 for (const artifact of externalDownloads ? [] : availableFiles) {
@@ -89,7 +124,6 @@ if (mediaRights.schemaVersion !== 1 || mediaRights.images?.length !== 1 ||
     await digest(path.join(mediaRoot, 'texture.png')) !== mediaRights.images[0].pngSha256) {
   throw new Error('Runtime image provenance/hash mismatch');
 }
-await regularFile(path.join(root, '..', 'LICENSE'));
 if (path.dirname(dist) !== root || path.basename(dist) !== outputName) throw new Error('Unsafe generated-output path');
 try {
   await rejectOutputSymlinks(dist);
@@ -110,11 +144,17 @@ await fs.mkdir(path.join(dist, 'brand'), {recursive:true});
 for (const file of brandFiles) await fs.copyFile(path.join(brandRoot, file), path.join(dist, 'brand', file));
 await fs.mkdir(path.join(dist, 'media'), {recursive:true});
 for (const file of mediaFiles) await fs.copyFile(path.join(mediaRoot, file), path.join(dist, 'media', file));
-const license = await fs.readFile(path.join(root, '..', 'LICENSE'), 'utf8');
 const escape = value => value.replaceAll('&', '&amp;').replaceAll('<', '&lt;').replaceAll('>', '&gt;');
 const legalPath = path.join(dist, 'legal.html');
-await fs.writeFile(legalPath, (await fs.readFile(legalPath, 'utf8')).replace(/(<pre class="license-text" id="project-license">)[\s\S]*?(<\/pre>)/, `$1${escape(license)}$2`));
-await fs.writeFile(path.join(dist, 'LICENSE.txt'), license);
+if (dependency) {
+  if (dependency.archive) {
+    await fs.mkdir(path.join(dist, 'compliance'), {recursive:true});
+    await fs.copyFile(dependency.archive, path.join(dist, dependency.href));
+    if (await digest(path.join(dist, dependency.href)) !== dependency.sha256) throw new Error('Copied dependency archive changed');
+  }
+  const link = `<a class="text-link" href="${escape(dependency.href).replaceAll('"', '&quot;')}" target="_blank" rel="noopener noreferrer" data-i18n="dependencyMaterialsLink">Külső könyvtárak kötelező forrásai és licencei ↗</a><p>${escape(dependency.filename)} · ${dependency.bytes} B</p><p>SHA-256: <code>${dependency.sha256}</code></p>`;
+  await fs.writeFile(legalPath, (await fs.readFile(legalPath, 'utf8')).replace('<!-- dependency-materials -->', link));
+}
 if (redirectRules) await fs.writeFile(path.join(dist, '_redirects'), redirectRules);
 // Write the sanitized allowlist of fields only after all copied files verify.
 if (manifest) await fs.writeFile(path.join(dist, 'release-manifest.json'), JSON.stringify(manifest, null, 2) + '\n');

@@ -18,7 +18,7 @@ class Element {
 }
 const parts = ['download','artifact-state','download-label','artifact-info','artifact-meta','artifact-hash','artifact-evidence'];
 const fixtureIdentities = [{platform:'windows-x64'}, {platform:'android-arm64'},
-  {kind:'windows-installer'}, {kind:'corresponding-source'}, {kind:'third-party-notices'}, {kind:'checksums'}];
+  {kind:'windows-installer'}];
 const extensions = ['zip','apk','exe','zip','zip','txt'];
 const fixtureEntries = fixtureIdentities.map((identity, n) => ({...identity,status:'available',artifactVerified:true,
   qualification:'qualified',file:`downloads/test-${n}.${extensions[n]}`,filename:`test-${n}.${extensions[n]}`,
@@ -61,10 +61,9 @@ for (const [n,card] of cards.entries()) {
 if (!args.length) {
   assert.match(cards[1].children['[data-artifact-meta]'].textContent, /2 KiB/);
   assert.match(cards[2].children['[data-artifact-meta]'].textContent, /1 MiB/);
-  assert.match(cards[5].children['[data-artifact-meta]'].textContent, /545 B/);
 }
 vm.runInContext("setLanguage('en',false)",context);
-if (!args.length) assert.match(cards[3].children['[data-artifact-meta]'].textContent, /53.6 MiB/);
+if (!args.length) assert.match(cards[2].children['[data-artifact-meta]'].textContent, /1 MiB/);
 assert.ok(cards.every(card=>card.children['[data-download-label]'].textContent.startsWith('Download page')));
 // A broken local file disables that button while external pages remain usable.
 delete entries[0].downloadPage;
