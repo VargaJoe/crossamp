@@ -13,10 +13,11 @@ The legal page links a **dependency-only** LGPL/MPL source/notice archive. This 
 not the CrossAmp source tree. Its reviewed filename, size and hash are pinned in
 `website/dependency-materials.json`; see [the dependency kit](../docs/dependency-materials.md).
 For the current manual deploy, the builder verifies/copies the frozen archive
-from `build/release-readiness/private-source-audit/` into `compliance/`. It checks
-all inputs before replacing output. A Git-hosted build instead requires
-`CROSSAMP_DEPENDENCY_MATERIALS_URL` pointing to the separately reviewed public
-archive (including a file-key fragment where required). It never reuses the old
+from the versioned `website/compliance/` source input into `compliance/`. It checks
+all inputs before replacing output. The normal Git-hosted Netlify build uses that same checked-in third-party source
+input, with no new environment variable. Optionally set
+`CROSSAMP_DEPENDENCY_MATERIALS_URL` to a separately reviewed public archive
+(including a file-key fragment where required). It never reuses the old
 `CROSSAMP_DOWNLOAD_SOURCE_URL`. Missing materials fail the build.
 
 The website no longer exports the repository's `LICENSE` as `LICENSE.txt` or

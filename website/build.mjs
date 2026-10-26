@@ -82,7 +82,7 @@ async function prepareDependencyMaterials() {
     }]});
     href = external;
   } else {
-    archive = path.join(root, '..', 'build', 'release-readiness', 'private-source-audit', metadata.filename);
+    archive = path.join(root, 'compliance', metadata.filename);
     const stat = await regularFile(archive);
     if (stat.size !== metadata.bytes || await digest(archive) !== metadata.sha256) {
       throw new Error('Dependency-materials archive differs from its reviewed size/hash');
