@@ -5,6 +5,7 @@ const english = {
   menu:'Menu', navigation:'Main navigation', language:'Language', homeLink:'CrossAmp home', navDownloads:'Downloads', navCompatibility:'Compatibility', navImport:'Import', navInstall:'Install',
   heroEyebrow:'Classic player feel, new platforms.', heroLine1:'Classic.', heroLine2:'Back.', heroLine3:'With you.',
   heroIntro:'The old Winamp feel on today’s devices. Your own music, original .wsz skins and .milk visualizations — an independent hobby project for Windows and Android.',
+  heroOrigin:'CrossAmp was written from scratch. No original Winamp source code was used.',
   heroAction:'Release & downloads', heroSecondary:'What to expect', heroNote:"Free public beta · Windows x64 and Android ARM64.",
   artLocal:'YOUR MUSIC', artSkins:'CLASSIC SKINS', artVisuals:'VISUALIZATIONS', introDivider:'Start with what you already love.',
   featuresEyebrow:'The player', featuresTitle:'Familiar roots. Room to explore.',
@@ -100,7 +101,7 @@ const english = {
 const defaultText = new Map([...document.querySelectorAll('[data-i18n]')].map(el => [el.dataset.i18n, el.textContent]));
 const defaultAria = new Map([...document.querySelectorAll('[data-i18n-aria]')].map(el => [el.dataset.i18nAria, el.getAttribute('aria-label')]));
 const defaultAlt = new Map([...document.querySelectorAll('[data-i18n-alt]')].map(el => [el.dataset.i18nAlt, el.getAttribute('alt')]));
-let language = new URLSearchParams(location.search).get('lang') === 'en' ? 'en' : 'hu';
+let language = new URLSearchParams(location.search).get('lang') === 'hu' ? 'hu' : 'en';
 let releaseState = { state: 'loading', manifest: null, artifacts: new Map(), supplements: new Map() };
 
 const dynamic = {
@@ -171,14 +172,14 @@ function setLanguage(next, updateUrl = true) {
   for (const button of document.querySelectorAll('[data-language]')) button.setAttribute('aria-pressed', String(button.dataset.language === next));
   for (const link of document.querySelectorAll('[data-preserve-language]')) {
     const url = new URL(link.getAttribute('href'), location.href);
-    if (next === 'en') url.searchParams.set('lang', 'en'); else url.searchParams.delete('lang');
+    if (next === 'hu') url.searchParams.set('lang', 'hu'); else url.searchParams.delete('lang');
     link.href = `${url.pathname}${url.search}${url.hash}`;
   }
   const titles = { home: ['CrossAmp — Klasszikus lejátszóélmény, új platformokon.', 'CrossAmp — Classic player feel, new platforms.'], privacy:['CrossAmp — Adatkezelés', 'CrossAmp — Privacy'], legal:['CrossAmp — Licencek és jogi tudnivalók', 'CrossAmp — Licenses & legal information'], brand:['CrossAmp — Arculat', 'CrossAmp — Brand'] };
   document.title = titles[document.body.dataset.page]?.[next === 'en' ? 1 : 0] ?? 'CrossAmp';
   if (updateUrl) {
     const url = new URL(location.href);
-    if (next === 'en') url.searchParams.set('lang', 'en'); else url.searchParams.delete('lang');
+    if (next === 'hu') url.searchParams.set('lang', 'hu'); else url.searchParams.delete('lang');
     history.replaceState(null, '', url);
   }
   renderRelease();
