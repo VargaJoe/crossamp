@@ -22,6 +22,8 @@ manifest = json.loads((dist / 'release-manifest.json').read_text(encoding='utf8'
 expected = set(('index.html', 'privacy.html', 'legal.html', 'brand.html',
                 'styles.css', 'site.js', 'release-contract.mjs',
                 'release-manifest.json'))
+expected.update(f'{language}/{page}' for language in ('en', 'hu')
+                for page in ('index.html', 'privacy.html', 'legal.html', 'brand.html'))
 dependency = json.loads((ROOT / 'website/dependency-materials.json').read_text(encoding='utf8'))
 dependency_file = 'compliance/' + dependency['filename']
 if (dist / dependency_file).is_file():

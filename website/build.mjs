@@ -6,6 +6,7 @@ import { createReadStream } from 'node:fs';
 import { validateManifest } from './release-contract.mjs';
 import { applicationDownloads, applyDownloadPageEnvironment, DOWNLOAD_PAGE_ENV } from './release-config.mjs';
 import { siteRedirects } from './site-routing.mjs';
+import { localizePage, pageNames } from './localization.mjs';
 
 const root = path.dirname(fileURLToPath(import.meta.url));
 const args = process.argv.slice(2);
@@ -22,7 +23,7 @@ const outputName = siteOnly ? 'dist-site' : externalDownloads ? 'dist-external' 
 const dist = path.join(root, outputName);
 const publicRoot = path.join(root, 'public');
 const manifestPath = externalDownloads && args[2] ? path.resolve(root, '..', args[2]) : path.join(publicRoot, 'release-manifest.json');
-const sourceFiles = ['index.html', 'privacy.html', 'legal.html', 'brand.html', 'styles.css', 'site.js', 'release-contract.mjs'];
+const sourceFiles = [...pageNames, 'styles.css', 'site.js', 'release-contract.mjs'];
 const brandRoot = path.join(root, '..', 'assets', 'branding');
 // Public identity assets only. Concept/name archives and internal brand records
 // remain in the repository and never enter either website output mode.
@@ -124,13 +125,26 @@ if (mediaRights.schemaVersion !== 1 || mediaRights.images?.length !== 1 ||
     await digest(path.join(mediaRoot, 'texture.png')) !== mediaRights.images[0].pngSha256) {
   throw new Error('Runtime image provenance/hash mismatch');
 }
+const escape = value => value.replaceAll('&', '&amp;').replaceAll('<', '&lt;').replaceAll('>', '&gt;');
+const renderedPages = [];
+for (const page of pageNames) {
+  let template = await fs.readFile(path.join(root, page), 'utf8');
+  if (page === 'legal.html' && dependency) {
+    const link = `<a class="text-link" href="${escape(dependency.href).replaceAll('"', '&quot;')}" target="_blank" rel="noopener noreferrer" data-i18n="dependencyMaterialsLink">Külső könyvtárak kötelező forrásai és licencei ↗</a><p>${escape(dependency.filename)} · ${dependency.bytes} B</p><p>SHA-256: <code>${dependency.sha256}</code></p>`;
+    template = template.replace('<!-- dependency-materials -->', link);
+  }
+  const english = localizePage(template, page, 'en');
+  renderedPages.push([page, english], [`en/${page}`, english], [`hu/${page}`, localizePage(template, page, 'hu')]);
+}
 if (path.dirname(dist) !== root || path.basename(dist) !== outputName) throw new Error('Unsafe generated-output path');
 try {
   await rejectOutputSymlinks(dist);
 } catch (error) { if (error.code !== 'ENOENT') throw error; }
 await fs.rm(dist, {recursive:true, force:true});
 await fs.mkdir(dist, {recursive:true});
-for (const file of sourceFiles) await fs.copyFile(path.join(root, file), path.join(dist, file));
+for (const language of ['en', 'hu']) await fs.mkdir(path.join(dist, language));
+for (const file of sourceFiles.filter(file => !pageNames.includes(file))) await fs.copyFile(path.join(root, file), path.join(dist, file));
+for (const [file, html] of renderedPages) await fs.writeFile(path.join(dist, file), html);
 // Copy only manifest-listed verified artifacts, never unrelated ignored data or
 // stale/unqualified files that happen to be present in the staging directory.
 for (const artifact of externalDownloads ? [] : availableFiles) {
@@ -144,21 +158,15 @@ await fs.mkdir(path.join(dist, 'brand'), {recursive:true});
 for (const file of brandFiles) await fs.copyFile(path.join(brandRoot, file), path.join(dist, 'brand', file));
 await fs.mkdir(path.join(dist, 'media'), {recursive:true});
 for (const file of mediaFiles) await fs.copyFile(path.join(mediaRoot, file), path.join(dist, 'media', file));
-const escape = value => value.replaceAll('&', '&amp;').replaceAll('<', '&lt;').replaceAll('>', '&gt;');
-const legalPath = path.join(dist, 'legal.html');
-if (dependency) {
-  if (dependency.archive) {
-    await fs.mkdir(path.join(dist, 'compliance'), {recursive:true});
-    await fs.copyFile(dependency.archive, path.join(dist, dependency.href));
-    if (await digest(path.join(dist, dependency.href)) !== dependency.sha256) throw new Error('Copied dependency archive changed');
-  }
-  const link = `<a class="text-link" href="${escape(dependency.href).replaceAll('"', '&quot;')}" target="_blank" rel="noopener noreferrer" data-i18n="dependencyMaterialsLink">Külső könyvtárak kötelező forrásai és licencei ↗</a><p>${escape(dependency.filename)} · ${dependency.bytes} B</p><p>SHA-256: <code>${dependency.sha256}</code></p>`;
-  await fs.writeFile(legalPath, (await fs.readFile(legalPath, 'utf8')).replace('<!-- dependency-materials -->', link));
+if (dependency?.archive) {
+  await fs.mkdir(path.join(dist, 'compliance'), {recursive:true});
+  await fs.copyFile(dependency.archive, path.join(dist, dependency.href));
+  if (await digest(path.join(dist, dependency.href)) !== dependency.sha256) throw new Error('Copied dependency archive changed');
 }
 if (redirectRules) await fs.writeFile(path.join(dist, '_redirects'), redirectRules);
 // Write the sanitized allowlist of fields only after all copied files verify.
 if (manifest) await fs.writeFile(path.join(dist, 'release-manifest.json'), JSON.stringify(manifest, null, 2) + '\n');
-console.log(JSON.stringify({output:`website/${outputName}`, pages:4, verifiedDownloadFiles:externalDownloads ? 0 : availableFiles.length,
+console.log(JSON.stringify({output:`website/${outputName}`, pages:renderedPages.length, verifiedDownloadFiles:externalDownloads ? 0 : availableFiles.length,
   linkedDownloadPages:externalDownloads ? availableFiles.length : 0,
   hostRedirectRules:redirectRules ? redirectRules.trim().split('\n').length : 0,
   verifiedPrimaryFiles:externalDownloads ? 0 : manifest?.artifacts.filter(item => item.status === 'available').length ?? 0,

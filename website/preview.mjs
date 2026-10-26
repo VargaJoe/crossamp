@@ -22,7 +22,7 @@ const server = http.createServer(async (request, response) => {
     const url = new URL(request.url, 'http://127.0.0.1');
     const decoded = decodeURIComponent(url.pathname);
     if (decoded.includes('\0') || decoded.includes('\\') || decoded.split('/').some(part => part.startsWith('.') && part !== '')) throw new Error('Invalid path');
-    const target = path.resolve(root, `.${decoded === '/' ? '/index.html' : decoded}`);
+    const target = path.resolve(root, `.${decoded.endsWith('/') ? decoded + 'index.html' : decoded}`);
     if (!target.startsWith(`${root}${path.sep}`)) throw new Error('Outside preview root');
     const stat = await fs.lstat(target);
     if (!stat.isFile() || stat.isSymbolicLink()) throw new Error('Not a regular file');
