@@ -1,5 +1,36 @@
 # CrossAmp bilingual beta download site
 
+## Publication boundary — owner correction 2026-10-26
+
+The public website distributes only three application choices: Windows portable,
+Windows installer and Android APK. CrossAmp application source remains private;
+future collaborative source publication requires a separate owner decision.
+`applicationDownloads()` removes all non-application supplements before applying
+environment URLs, copying files or generating the public release manifest. Old
+source/notices/checksum environment settings cannot put those links back.
+
+The legal page links a **dependency-only** LGPL/MPL source/notice archive. This is
+not the CrossAmp source tree. Its reviewed filename, size and hash are pinned in
+`website/dependency-materials.json`; see [the dependency kit](../docs/dependency-materials.md).
+For the current manual deploy, the builder verifies/copies the frozen archive
+from the versioned `website/compliance/` source input into `compliance/`. It checks
+all inputs before replacing output. The normal Git-hosted Netlify build uses that same checked-in third-party source
+input, with no new environment variable. Optionally set
+`CROSSAMP_DEPENDENCY_MATERIALS_URL` to a separately reviewed public archive
+(including a file-key fragment where required). It never reuses the old
+`CROSSAMP_DOWNLOAD_SOURCE_URL`. Missing materials fail the build.
+
+The website no longer exports the repository's `LICENSE` as `LICENSE.txt` or
+presents a general MIT grant for the application. This website change does not
+rewrite the private repository licence, existing downloaded beta licences, or
+third-party/artwork terms. Native binaries/hashes remain unchanged. Do not claim
+that changing a web page revokes rights already granted with earlier copies.
+
+The following older release-tooling/manifest-format descriptions describe the
+historical private inventory. They do not authorize publishing those supplements;
+the application-only boundary above governs every website build.
+
+
 Buildless HTML/CSS/ES modules, no dependency install or external fonts. HU is the
 default; `?lang=en` opens EN. Language changes do not use cookies or storage.
 The owner approved CrossAmp + Signal gate on 2026-10-11, with the nostalgic
@@ -18,7 +49,7 @@ from both website build modes and from the website archive. See
 
 The first public beta is **0.1.0-rc.2+4**, available at
 [crossamp.vargajoe.eu](https://crossamp.vargajoe.eu/). Netlify hosts the static website; the six MEGA
-links cover five versioned packages and their checksum file. Local original
+links cover only the Windows portable, installer and Android APK. Local original
 file hashes are verified; anonymous downloads from MEGA still need byte/hash
 confirmation. The repository remains private.
 
@@ -120,9 +151,6 @@ come from these build environment variables:
 | Windows portable ZIP | `CROSSAMP_DOWNLOAD_WINDOWS_PORTABLE_URL` |
 | Windows installer | `CROSSAMP_DOWNLOAD_WINDOWS_SETUP_URL` |
 | Android APK | `CROSSAMP_DOWNLOAD_ANDROID_APK_URL` |
-| Corresponding source ZIP | `CROSSAMP_DOWNLOAD_SOURCE_URL` |
-| Third-party notices ZIP | `CROSSAMP_DOWNLOAD_NOTICES_URL` |
-| SHA256SUMS.txt | `CROSSAMP_DOWNLOAD_CHECKSUMS_URL` |
 
 Set the complete public page URLs, including file-key fragments, in the build
 environment. These values become public links in the generated manifest; account
@@ -131,7 +159,7 @@ credentials do not belong here. If importing dotenv text, quote URLs containing
 it does not load dotenv files automatically.
 
 Environment values override an explicit manifest `downloadPage`. The checked-in
-rc.2 manifest has no URLs, so all six variables are required. Blank, malformed or
+rc.2 manifest has no URLs, so all three application variables are required. Blank, malformed or
 unknown `CROSSAMP_DOWNLOAD_*` settings fail before replacing existing output;
 errors name the setting without printing its value. Other environment values
 are not included in the public output. Local bundled and presentation-only
@@ -157,7 +185,7 @@ when `--manifest` is omitted, is `website/public/release-manifest.json`.
 This build validates metadata and URL safety; it does not certify that the remote
 page serves the expected bytes. Before publication, test each public link without
 an owner login and compare the downloaded files to the manifest SHA256. Publish
-the source and notice links alongside the native packages. A page's transfer
+only the application links in the download area; required dependency materials belong on the legal page. A page's transfer
 limits, availability and privacy behavior belong to that external provider.
 
 To create a small local handoff ZIP, with no native payloads:
@@ -298,8 +326,7 @@ complete release qualification. No-JavaScript rendering keeps downloads disabled
 - Keyboard skip link, menu Escape, focus visibility, FAQ and checksum disclosures.
 - Missing/invalid manifest and missing artifact visibly disable affected downloads.
 - Generated candidate files show correct filename, size, hash and bounded evidence.
-- Installer/source/notices supplements stay separate, show their own checksums,
-  and show the matching source/notices independently of device compatibility.
+- The installer keeps its own checksum; dependency-only legal materials are separate from the application download cards.
 - No universal device/skin/preset claims; Android remote audio is unsupported.
 - `.wsz` and `.milk`/textures stay original; `.wal` is unsupported. Community links
   are external sources, not a redistribution license; packs are not mirrored.

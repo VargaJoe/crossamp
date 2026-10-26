@@ -9,6 +9,14 @@ export const DOWNLOAD_PAGE_ENV = Object.freeze({
   'checksums': 'CROSSAMP_DOWNLOAD_CHECKSUMS_URL',
 });
 
+// Release tooling also records compliance archives. They are not application
+// downloads and must never publish their old links or payloads on this website.
+export function applicationDownloads(input) {
+  const manifest = validateManifest(input);
+  manifest.supplements = manifest.supplements.filter(entry => entry.kind === 'windows-installer');
+  return manifest;
+}
+
 // Only these public link values enter the generated manifest. Other environment
 // values are never copied into website output or printed in diagnostics.
 export function applyDownloadPageEnvironment(input, environment) {
@@ -18,7 +26,7 @@ export function applyDownloadPageEnvironment(input, environment) {
       throw new Error(`Unknown download environment variable: ${key}`);
     }
   }
-  const manifest = validateManifest(input);
+  const manifest = applicationDownloads(input);
   for (const entry of [...manifest.artifacts, ...manifest.supplements]) {
     if (entry.status !== 'available') continue;
     const key = DOWNLOAD_PAGE_ENV[entry.platform ?? entry.kind];
