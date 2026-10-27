@@ -9,6 +9,34 @@ skin zoom. Its SAF playlist handling and physical touch gates are documented in
 the [Android handoff](android-phone-proof.md); desktop evidence does not qualify
 phone behavior.
 
+## CrossAmp default appearance and EQ controls
+
+The default main, EQ and playlist panels use the website's graphite surfaces,
+signal green, rounded outlined controls and system typography. The main panel
+has a distinct green Play button, an apps menu icon and the approved Signal gate
+mark at the bottom right. Shared colors live in `lib/ui/crossamp_theme.dart`;
+the canonical palette and artwork remain in `assets/branding/brand-guide.md`.
+Imported WSZ artwork keeps its own palette and logos.
+
+EQ **ON** only enables/disables the equalizer. The right-hand **PRESETS** button
+opens named presets, Save/Delete and **Flat** (reset). The left-hand **AUTO**
+button is disabled with an explanatory tooltip. Automatic per-track preset
+assignment/loading is future work; it must not open the preset menu or imply
+automatic behavior that the player does not implement.
+
+Imported playlists align their shade/close targets with the expanded header's
+art at y=5, and the shaded header at y=3. PLEDIT embeds a second transport/time
+display in the footer bitmap; CrossAmp omits this nonfunctional strip by tiling
+the skin's own footer extension area. List Ops, track count and the resize
+corner remain. Original WSZ files are not modified.
+
+2026-10-27 local validation: 448 Flutter tests passed, including coordinate and
+sprite checks at 1x/2x and 275/425-pixel widths. Source analysis uses
+`flutter analyze lib test integration_test tool`; bare repository-wide analysis
+also traverses old ignored release-source snapshots under `build/` and reports
+their unresolved standalone dependencies. Rendered review evidence is local to
+`build/ui-review/`. These widget checks do not qualify a new Android device run.
+
 ## Playlist interaction
 
 Click focuses/selects a row; Up/Down, Home/End and Page Up/Down move the selection
