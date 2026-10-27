@@ -11,6 +11,8 @@ const _silver = CrossAmpTheme.muted;
 const _green = CrossAmpTheme.accent;
 const _panel = CrossAmpTheme.background;
 const _black = CrossAmpTheme.surfaceSoft;
+// Keep the existing display overlays when drawing an imported bitmap skin.
+const _skinDisplayBackground = Color(0xff080b08);
 const _small =
     TextStyle(fontSize: 8, height: 1, fontFamily: 'Segoe UI', color: _silver);
 Rect _r(double x, double y, double w, double h) => Rect.fromLTWH(x, y, w, h);
@@ -242,7 +244,7 @@ class ClassicMainPanel extends StatelessWidget {
               62,
               13,
               ColoredBox(
-                  color: _black,
+                  color: s == null ? _black : _skinDisplayBackground,
                   child: Center(
                       child: _TextPixels(image: s?.text, text: 'LIVE')))),
         _at(
@@ -441,7 +443,7 @@ class ClassicMainPanel extends StatelessWidget {
             label: label,
             value: description,
             child: ColoredBox(
-                color: _black,
+                color: skin == null ? _black : _skinDisplayBackground,
                 child: _TextPixels(image: skin?.text, text: display))));
   }
 
@@ -2045,7 +2047,14 @@ class _MarqueeState extends State<_Marquee>
   @override
   Widget build(BuildContext context) =>
       LayoutBuilder(builder: (context, constraints) {
-        final width = widget.text.length * 5.0;
+        final double width;
+        if (widget.image == null) {
+          final text = _labelPainter(widget.text, _green, 7);
+          width = text.width;
+          text.dispose();
+        } else {
+          width = widget.text.length * 5.0;
+        }
         if (width > constraints.maxWidth && !_animation.isAnimating) {
           _animation.repeat();
         } else if (width <= constraints.maxWidth && _animation.isAnimating) {
@@ -2086,12 +2095,17 @@ class _PixelTextPainter extends CustomPainter {
   void paint(Canvas canvas, Size size) {
     canvas.save();
     canvas.clipRect(Offset.zero & size);
-    final value = repeat ? '$text     $text' : text;
     if (image == null) {
-      _label(canvas, value, Offset(-offset, 0), color: _green, fontSize: 7);
+      final painter = _labelPainter(text, _green, 7);
+      painter.paint(canvas, Offset(-offset, 0));
+      if (repeat) {
+        painter.paint(canvas, Offset(painter.width + 25 - offset, 0));
+      }
+      painter.dispose();
       canvas.restore();
       return;
     }
+    final value = repeat ? '$text     $text' : text;
     final s = image!;
     // TEXT.BMP uses fixed 5x6 glyphs, 31 columns, never proportional text.
     const punctuation = '0123456789….:()-\'!_+\\/[]^&%,=\$#';
@@ -2132,14 +2146,20 @@ class _PixelTextPainter extends CustomPainter {
       old.repeat != repeat;
 }
 
+TextPainter _labelPainter(
+        String text, Color color, double fontSize) =>
+    TextPainter(
+        text: TextSpan(
+            text: text,
+            style: _small.copyWith(fontSize: fontSize, color: color)),
+        textDirection: TextDirection.ltr)
+      ..layout();
+
 void _label(Canvas canvas, String text, Offset offset,
     {Color color = _silver, double fontSize = 8}) {
-  final painter = TextPainter(
-      text: TextSpan(
-          text: text, style: _small.copyWith(fontSize: fontSize, color: color)),
-      textDirection: TextDirection.ltr)
-    ..layout();
+  final painter = _labelPainter(text, color, fontSize);
   painter.paint(canvas, offset);
+  painter.dispose();
 }
 
 void _frame(Canvas canvas, Rect rect) {

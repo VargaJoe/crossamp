@@ -17,6 +17,9 @@ has a distinct green Play button, an apps menu icon and the approved Signal gate
 mark at the bottom right. Shared colors live in `lib/ui/crossamp_theme.dart`;
 the canonical palette and artwork remain in `assets/branding/brand-guide.md`.
 Imported WSZ artwork keeps its own palette and logos.
+Default marquee overflow uses the rendered system-font width; imported TEXT.BMP
+titles retain their fixed five-pixel glyphs. Repeated titles keep a 25-pixel gap.
+Imported timer/source overlays retain their existing background color.
 
 EQ **ON** only enables/disables the equalizer. The right-hand **PRESETS** button
 opens named presets, Save/Delete and **Flat** (reset). The left-hand **AUTO**
@@ -30,8 +33,10 @@ display in the footer bitmap; CrossAmp omits this nonfunctional strip by tiling
 the skin's own footer extension area. List Ops, track count and the resize
 corner remain. Original WSZ files are not modified.
 
-2026-10-27 local validation: 448 Flutter tests passed, including coordinate and
-sprite checks at 1x/2x and 275/425-pixel widths. Source analysis uses
+2026-10-27 local validation: `flutter test --no-pub --concurrency=1` passed 452
+tests, including coordinate and sprite checks at 1x/2x and 275/425-pixel widths.
+A parallel run exposed the unchanged visualization service test's real-timer
+race during automatic shuffle; its isolated rerun passed. Source analysis uses
 `flutter analyze lib test integration_test tool`; bare repository-wide analysis
 also traverses old ignored release-source snapshots under `build/` and reports
 their unresolved standalone dependencies. Rendered review evidence is local to

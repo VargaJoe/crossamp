@@ -12,6 +12,7 @@ import 'package:flutter_test/flutter_test.dart';
 void noop() {}
 ClassicMainPanel mainPanel(
         {SkinImageCache? skin,
+        String title = 'Track',
         VoidCallback? play,
         ValueChanged<Duration>? seek,
         ValueChanged<double>? volume,
@@ -27,7 +28,7 @@ ClassicMainPanel mainPanel(
         bool shaded = false}) =>
     ClassicMainPanel(
       skin: skin,
-      title: 'Track',
+      title: title,
       transitionStatus: transitionStatus,
       position: const Duration(minutes: 12, seconds: 34),
       duration: duration,
@@ -287,6 +288,95 @@ void main() {
     expect(indicator.properties.button, isNull);
     expect(tester.takeException(), isNull);
   });
+  testWidgets('marquee follows rendered title width for default and skin fonts',
+      (tester) async {
+    final image = atlas(400, 450, const []);
+    for (final skin in [playlistSkin(image), null]) {
+      for (final input in [
+        ('Track', false),
+        (List.filled(30, 'W').join(), skin == null),
+        (List.filled(40, 'W').join(), true),
+        ('Track', false),
+      ]) {
+        await tester.pumpWidget(host(mainPanel(skin: skin, title: input.$1)));
+        await tester.pump(const Duration(milliseconds: 100));
+        expect(tester.hasRunningAnimations, input.$2,
+            reason:
+                '${skin == null ? 'Default' : 'TEXT.BMP'} title ${input.$1.length} characters');
+      }
+    }
+    await tester.pumpWidget(const SizedBox());
+    image.dispose();
+  });
+  testWidgets('default marquee repeats with a fixed 25 pixel gap',
+      (tester) async {
+    final boundary = GlobalKey();
+    // Ahem renders the test font's W as a solid block, so the visible blank run
+    // between copies measures the gap without reading marquee implementation.
+    await tester.pumpWidget(host(mainPanel(title: List.filled(30, 'W').join()),
+        boundary: boundary));
+    expect(tester.hasRunningAnimations, isTrue);
+    await tester.pump();
+    await tester.pump(const Duration(seconds: 6));
+    final render =
+        boundary.currentContext!.findRenderObject()! as RenderRepaintBoundary;
+    final image = render.toImageSync(pixelRatio: 1);
+    final bytes = (await tester
+        .runAsync(() => image.toByteData(format: ui.ImageByteFormat.rawRgba)))!;
+    final ink = [
+      for (var x = 111; x < 265; x++)
+        bytes.getUint8((30 * image.width + x) * 4) == 0xa7 &&
+            bytes.getUint8((30 * image.width + x) * 4 + 1) == 0xef &&
+            bytes.getUint8((30 * image.width + x) * 4 + 2) == 0x74
+    ];
+    image.dispose();
+    expect(ink.first, isTrue);
+    expect(ink.last, isTrue);
+    var gap = 0, longestGap = 0;
+    for (final painted in ink) {
+      gap = painted ? 0 : gap + 1;
+      if (gap > longestGap) longestGap = gap;
+    }
+    expect(longestGap, 25);
+    await tester.pumpWidget(const SizedBox());
+  });
+  for (final scale in [1, 2]) {
+    testWidgets(
+        'timer and source overlays preserve skin background at ${scale}x',
+        (tester) async {
+      final image = atlas(400, 450, [
+        (const Rect.fromLTWH(0, 0, 155, 18), Colors.orange),
+      ]);
+      final boundary = GlobalKey();
+      for (final skin in [playlistSkin(image), null]) {
+        await tester.pumpWidget(host(
+            FittedBox(
+                child: SizedBox(
+                    width: 275,
+                    height: 116,
+                    child: mainPanel(skin: skin, live: true))),
+            size: Size(275.0 * scale, 116.0 * scale),
+            boundary: boundary));
+        await tester.pump();
+        final expected = Color(skin == null ? 0xff151c22 : 0xff080b08);
+        for (final sample in [const Offset(39, 27), const Offset(125, 44)]) {
+          expect(
+              await pixel(tester, boundary, sample.dx.toInt() * scale,
+                  sample.dy.toInt() * scale),
+              expected,
+              reason:
+                  '${skin == null ? 'Default' : 'Skin'} overlay at $sample');
+        }
+        if (skin != null) {
+          expect(await pixel(tester, boundary, 112 * scale, 44 * scale),
+              const Color(0xffff9800),
+              reason: 'The synthetic TEXT.BMP glyph must remain visible.');
+        }
+      }
+      await tester.pumpWidget(const SizedBox());
+      image.dispose();
+    });
+  }
   testWidgets('source values preserve skin unit pixels at both classic scales',
       (tester) async {
     final base = atlas(400, 450, [
