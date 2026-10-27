@@ -4,14 +4,17 @@ import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import '../../services/skin_service.dart';
+import '../crossamp_theme.dart';
 import 'sprite_atlas.dart';
 
-const _silver = Color(0xffb5b5bc);
-const _green = Color(0xff00e600);
-const _panel = Color(0xff292938);
-const _black = Color(0xff080b08);
+const _silver = CrossAmpTheme.muted;
+const _green = CrossAmpTheme.accent;
+const _panel = CrossAmpTheme.background;
+const _black = CrossAmpTheme.surfaceSoft;
+// Keep the existing display overlays when drawing an imported bitmap skin.
+const _skinDisplayBackground = Color(0xff080b08);
 const _small =
-    TextStyle(fontSize: 8, height: 1, fontFamily: 'monospace', color: _silver);
+    TextStyle(fontSize: 8, height: 1, fontFamily: 'Segoe UI', color: _silver);
 Rect _r(double x, double y, double w, double h) => Rect.fromLTWH(x, y, w, h);
 Widget _at(double x, double y, double w, double h, Widget child) =>
     Positioned(left: x, top: y, width: w, height: h, child: child);
@@ -142,7 +145,7 @@ class ClassicMainPanel extends StatelessWidget {
               image: s?.titleBar,
               normal: _r(0, 0, 9, 9),
               pressed: _r(0, 9, 9, 9),
-              icon: Icons.menu,
+              icon: Icons.apps_rounded,
               onPressed: onOpenMenu)),
       _at(
           244,
@@ -241,7 +244,7 @@ class ClassicMainPanel extends StatelessWidget {
               62,
               13,
               ColoredBox(
-                  color: _black,
+                  color: s == null ? _black : _skinDisplayBackground,
                   child: Center(
                       child: _TextPixels(image: s?.text, text: 'LIVE')))),
         _at(
@@ -316,7 +319,7 @@ class ClassicMainPanel extends StatelessWidget {
                 selected: eqVisible,
                 onPressed: onToggleEq)),
         _at(
-            242,
+            s == null ? 243 : 242,
             58,
             23,
             12,
@@ -361,6 +364,7 @@ class ClassicMainPanel extends StatelessWidget {
                   normal: ClassicSprites.transport(i),
                   pressed: ClassicSprites.transport(i, pressed: true),
                   icon: icons[i],
+                  primary: i == 1,
                   onPressed: transports[i])),
         _at(
             136,
@@ -388,7 +392,7 @@ class ClassicMainPanel extends StatelessWidget {
                 selected: shuffle,
                 onPressed: onToggleShuffle)),
         _at(
-            210,
+            s == null ? 212 : 210,
             89,
             28,
             15,
@@ -400,6 +404,15 @@ class ClassicMainPanel extends StatelessWidget {
                 icon: Icons.repeat,
                 selected: repeat,
                 onPressed: onToggleRepeat)),
+        if (s == null)
+          _at(
+              246,
+              87,
+              20,
+              20,
+              Image.asset('assets/branding/crossamp-mark.png',
+                  semanticLabel: 'CrossAmp Signal gate',
+                  filterQuality: FilterQuality.medium)),
       ]);
     }
     return SizedBox(
@@ -430,7 +443,7 @@ class ClassicMainPanel extends StatelessWidget {
             label: label,
             value: description,
             child: ColoredBox(
-                color: _black,
+                color: skin == null ? _black : _skinDisplayBackground,
                 child: _TextPixels(image: skin?.text, text: display))));
   }
 
@@ -661,6 +674,8 @@ class ClassicEqualizerPanel extends StatelessWidget {
           await _savePreset(context);
         } else if (value == '_delete') {
           await _deletePreset(context);
+        } else if (value == 'Flat' && onApplyPreset == null) {
+          onReset();
         } else {
           await onApplyPreset?.call(value);
         }
@@ -680,12 +695,13 @@ class ClassicEqualizerPanel extends StatelessWidget {
                   child: Text('${activePreset == name ? '✓ ' : '  '}$name',
                       style: const TextStyle(fontSize: 10))),
             const PopupMenuDivider(height: 2),
-            const PopupMenuItem<String>(
-                value: '_save',
-                height: 22,
-                padding: EdgeInsets.symmetric(horizontal: 6),
-                child: Text('Save current…', style: TextStyle(fontSize: 10))),
-            if (presets.contains(activePreset))
+            if (onSavePreset != null)
+              const PopupMenuItem<String>(
+                  value: '_save',
+                  height: 22,
+                  padding: EdgeInsets.symmetric(horizontal: 6),
+                  child: Text('Save current…', style: TextStyle(fontSize: 10))),
+            if (onDeletePreset != null && presets.contains(activePreset))
               PopupMenuItem<String>(
                   value: '_delete',
                   height: 22,
@@ -693,11 +709,15 @@ class ClassicEqualizerPanel extends StatelessWidget {
                   child: Text('Delete $activePreset…',
                       style: const TextStyle(fontSize: 10))),
           ],
-      child: const SizedBox.expand(
-          child: Center(
-              child: Text('PRESETS',
-                  maxLines: 1,
-                  style: TextStyle(fontSize: 6, color: Color(0xffc8d7bd))))));
+      child: skin != null
+          ? SpriteImage(image: skin!.eqMain, source: _r(224, 164, 44, 12))
+          : CustomPaint(
+              painter: const _ButtonPainter(false, false),
+              child: const Center(
+                  child: Text('PRESETS',
+                      maxLines: 1,
+                      style:
+                          TextStyle(fontSize: 6, color: CrossAmpTheme.text)))));
 
   ButtonStyle _compactDialogButtonStyle() => TextButton.styleFrom(
       minimumSize: const Size(0, 24),
@@ -802,19 +822,17 @@ class ClassicEqualizerPanel extends StatelessWidget {
                     selected: enabled,
                     onPressed: () => onEnabledChanged(!enabled))),
             _at(
-                217,
+                40,
                 18,
-                44,
+                32,
                 12,
                 _SkinButton(
-                    label: 'Reset equalizer to flat',
+                    label:
+                        'Automatic per-track EQ presets are not available yet',
                     image: s?.eqMain,
-                    normal: _r(224, 164, 44, 12),
-                    pressed: _r(224, 176, 44, 12),
-                    text: 'RESET',
-                    onPressed: onReset)),
-            if (onApplyPreset != null && onSavePreset != null)
-              _at(40, 18, 44, 12, _presetMenu(context)),
+                    normal: _r(36, 119, 32, 12),
+                    text: 'AUTO')),
+            _at(217, 18, 44, 12, _presetMenu(context)),
             _at(21, 38, 14, 63, band('Preamp', preamp, onPreampChanged)),
             for (var i = 0; i < 10; i++)
               _at(
@@ -1313,7 +1331,7 @@ class _ClassicPlaylistPanelState extends State<ClassicPlaylistPanel> {
                       onDoubleTap: widget.onToggleShade)),
               _at(
                   w - 21,
-                  3,
+                  widget.shaded || s == null ? 3 : 5,
                   9,
                   9,
                   _SkinButton(
@@ -1328,7 +1346,7 @@ class _ClassicPlaylistPanelState extends State<ClassicPlaylistPanel> {
                       onPressed: widget.onToggleShade)),
               _at(
                   w - 11,
-                  3,
+                  widget.shaded || s == null ? 3 : 5,
                   9,
                   9,
                   _SkinButton(
@@ -1375,7 +1393,7 @@ class _ClassicPlaylistPanelState extends State<ClassicPlaylistPanel> {
                                       Material(
                                           color:
                                               s?.playlistSelectedBackground ??
-                                                  const Color(0xff000080),
+                                                  CrossAmpTheme.selected,
                                           child: child),
                                   itemBuilder: (context, index) {
                                     final entry = widget.entries[index];
@@ -1428,7 +1446,7 @@ class _ClassicPlaylistPanelState extends State<ClassicPlaylistPanel> {
                                               child: ColoredBox(
                                                 color: selected
                                                     ? (s?.playlistSelectedBackground ??
-                                                        const Color(0xff000080))
+                                                        CrossAmpTheme.selected)
                                                     : (s?.playlistBackground ??
                                                         _black),
                                                 child: DecoratedBox(
@@ -1660,6 +1678,11 @@ class _PlaylistPainter extends CustomPainter {
     tile(_r(179, 0, 25, 38), _r(125, h - 38, w - 275, 38));
     part(_r(0, 72, 125, 38), _r(0, h - 38, 125, 38));
     part(_r(126, 72, 150, 38), _r(w - 150, h - 38, 150, 38));
+    // PLEDIT embeds Winamp's duplicate transport/time display in its footer.
+    // Rebuild that unused strip with the skin's own extension tile, preserving
+    // List Ops, the track count above it and the resize corner. WSZ bytes stay
+    // untouched; there are no nonfunctional playback controls on this panel.
+    tile(_r(179, 20, 25, 18), _r(w - 150, h - 18, 106, 18));
   }
 
   @override
@@ -1689,6 +1712,7 @@ class _SkinButton extends StatefulWidget {
       this.pressed,
       this.text,
       this.icon,
+      this.primary = false,
       this.selected = false,
       this.transparent = false,
       this.onPressed});
@@ -1697,14 +1721,14 @@ class _SkinButton extends StatefulWidget {
   final Rect? normal, pressed;
   final String? text;
   final IconData? icon;
-  final bool selected, transparent;
+  final bool selected, transparent, primary;
   final VoidCallback? onPressed;
   @override
   State<_SkinButton> createState() => _SkinButtonState();
 }
 
 class _SkinButtonState extends State<_SkinButton> {
-  bool _down = false, _focus = false;
+  bool _down = false, _focus = false, _hover = false;
   @override
   Widget build(BuildContext context) {
     final source = _down ? (widget.pressed ?? widget.normal) : widget.normal;
@@ -1714,23 +1738,34 @@ class _SkinButtonState extends State<_SkinButton> {
         : widget.transparent
             ? const SizedBox.expand()
             : CustomPaint(
-                painter: _ButtonPainter(_down, widget.selected),
+                painter: _ButtonPainter(_down, widget.selected,
+                    primary: widget.primary,
+                    hover: _hover,
+                    enabled: widget.onPressed != null),
                 child: Center(
                     child: widget.icon != null
-                        ? Icon(widget.icon,
-                            size: widget.normal?.height != null
-                                ? math.min(widget.normal!.height, 14)
-                                : 12,
-                            color: widget.selected
-                                ? _green
-                                : const Color(0xff10101c))
+                        ? LayoutBuilder(
+                            builder: (context, constraints) => Icon(widget.icon,
+                                size: math.max(
+                                    1,
+                                    math.min(14,
+                                        constraints.biggest.shortestSide - 2)),
+                                color: widget.onPressed == null
+                                    ? CrossAmpTheme.line
+                                    : widget.primary
+                                        ? _panel
+                                        : widget.selected
+                                            ? _green
+                                            : CrossAmpTheme.text))
                         : Text(widget.text ?? '',
                             maxLines: 1,
                             style: _small.copyWith(
                                 fontSize: 7,
-                                color: widget.selected
-                                    ? _green
-                                    : const Color(0xff10101c)))));
+                                color: widget.onPressed == null
+                                    ? CrossAmpTheme.muted.withValues(alpha: .45)
+                                    : widget.selected
+                                        ? _green
+                                        : CrossAmpTheme.text))));
     if (_focus) {
       child = DecoratedBox(
           decoration: BoxDecoration(border: Border.all(color: Colors.white)),
@@ -1746,6 +1781,7 @@ class _SkinButtonState extends State<_SkinButton> {
             selected: widget.selected,
             child: FocusableActionDetector(
               enabled: widget.onPressed != null,
+              onShowHoverHighlight: (v) => setState(() => _hover = v),
               onShowFocusHighlight: (v) => setState(() => _focus = v),
               shortcuts: const {
                 SingleActivator(LogicalKeyboardKey.enter): ActivateIntent(),
@@ -1933,13 +1969,21 @@ class _SliderPainter extends CustomPainter {
     if (image != null && background != null) {
       paintSprite(canvas, image, background, Offset.zero & size);
     } else if (image == null) {
-      canvas.drawRect(Offset.zero & size, Paint()..color = _black);
-      if (slider.vertical) {
-        canvas.drawRect(_r(size.width / 2 - 1, 2, 2, size.height - 4),
-            Paint()..color = _silver);
-      } else {
-        canvas.drawRect(_r(1, size.height / 2 - 1, size.width - 2, 2),
-            Paint()..color = _green);
+      final start = slider.vertical
+          ? Offset(size.width / 2, slider.thumbSize.height / 2)
+          : Offset(slider.thumbSize.width / 2, size.height / 2);
+      final end = slider.vertical
+          ? Offset(size.width / 2, size.height - slider.thumbSize.height / 2)
+          : Offset(size.width - slider.thumbSize.width / 2, size.height / 2);
+      final track = Paint()
+        ..color = CrossAmpTheme.line
+        ..strokeWidth = 2
+        ..strokeCap = StrokeCap.round;
+      canvas.drawLine(start, end, track);
+      if (slider.enabled) {
+        track.color = _green;
+        canvas.drawLine(slider.vertical ? end : start,
+            Offset.lerp(start, end, value)!, track);
       }
     }
     final travel = slider.travel ??
@@ -1960,10 +2004,13 @@ class _SliderPainter extends CustomPainter {
     if (image != null && thumb != null) {
       paintSprite(canvas, image, thumb, target);
     } else {
-      canvas.save();
-      canvas.translate(target.left, target.top);
-      _ButtonPainter(pressed, false).paint(canvas, target.size);
-      canvas.restore();
+      final handle = Rect.fromCenter(
+          center: target.center,
+          width: slider.vertical ? 9 : 5,
+          height: slider.vertical ? 4 : 8);
+      canvas.drawRRect(
+          RRect.fromRectAndRadius(handle, const Radius.circular(2)),
+          Paint()..color = slider.enabled ? _green : CrossAmpTheme.muted);
     }
   }
 
@@ -2000,7 +2047,14 @@ class _MarqueeState extends State<_Marquee>
   @override
   Widget build(BuildContext context) =>
       LayoutBuilder(builder: (context, constraints) {
-        final width = widget.text.length * 5.0;
+        final double width;
+        if (widget.image == null) {
+          final text = _labelPainter(widget.text, _green, 7);
+          width = text.width;
+          text.dispose();
+        } else {
+          width = widget.text.length * 5.0;
+        }
         if (width > constraints.maxWidth && !_animation.isAnimating) {
           _animation.repeat();
         } else if (width <= constraints.maxWidth && _animation.isAnimating) {
@@ -2041,12 +2095,17 @@ class _PixelTextPainter extends CustomPainter {
   void paint(Canvas canvas, Size size) {
     canvas.save();
     canvas.clipRect(Offset.zero & size);
-    final value = repeat ? '$text     $text' : text;
     if (image == null) {
-      _label(canvas, value, Offset(-offset, 0), color: _green, fontSize: 7);
+      final painter = _labelPainter(text, _green, 7);
+      painter.paint(canvas, Offset(-offset, 0));
+      if (repeat) {
+        painter.paint(canvas, Offset(painter.width + 25 - offset, 0));
+      }
+      painter.dispose();
       canvas.restore();
       return;
     }
+    final value = repeat ? '$text     $text' : text;
     final s = image!;
     // TEXT.BMP uses fixed 5x6 glyphs, 31 columns, never proportional text.
     const punctuation = '0123456789….:()-\'!_+\\/[]^&%,=\$#';
@@ -2087,58 +2146,79 @@ class _PixelTextPainter extends CustomPainter {
       old.repeat != repeat;
 }
 
+TextPainter _labelPainter(
+        String text, Color color, double fontSize) =>
+    TextPainter(
+        text: TextSpan(
+            text: text,
+            style: _small.copyWith(fontSize: fontSize, color: color)),
+        textDirection: TextDirection.ltr)
+      ..layout();
+
 void _label(Canvas canvas, String text, Offset offset,
     {Color color = _silver, double fontSize = 8}) {
-  final painter = TextPainter(
-      text: TextSpan(
-          text: text, style: _small.copyWith(fontSize: fontSize, color: color)),
-      textDirection: TextDirection.ltr)
-    ..layout();
+  final painter = _labelPainter(text, color, fontSize);
   painter.paint(canvas, offset);
+  painter.dispose();
 }
 
 void _frame(Canvas canvas, Rect rect) {
   canvas.drawRect(rect, Paint()..color = _panel);
-  canvas.drawLine(rect.topLeft, rect.topRight, Paint()..color = _silver);
-  canvas.drawLine(rect.topLeft, rect.bottomLeft, Paint()..color = _silver);
-  canvas.drawLine(
-      rect.bottomLeft, rect.bottomRight, Paint()..color = Colors.black);
-  canvas.drawLine(
-      rect.topRight, rect.bottomRight, Paint()..color = Colors.black);
+  canvas.drawRect(
+      rect.deflate(.5),
+      Paint()
+        ..color = CrossAmpTheme.line
+        ..style = PaintingStyle.stroke);
 }
 
 void _fallbackTitle(Canvas canvas, double width, String title) {
   canvas.drawRect(
-      _r(3, 3, width - 6, 9), Paint()..color = const Color(0xff181829));
-  for (var y = 4.0; y < 12; y += 2) {
-    canvas.drawLine(Offset(18, y), Offset(width - 34, y),
-        Paint()..color = const Color(0xff757584));
-  }
-  final titleWidth = title.length * 4.8;
-  canvas.drawRect(_r((width - titleWidth) / 2 - 4, 3, titleWidth + 8, 9),
-      Paint()..color = _panel);
-  _label(canvas, title, Offset((width - titleWidth) / 2, 4), fontSize: 8);
+      _r(1, 1, width - 2, 13), Paint()..color = CrossAmpTheme.surface);
+  canvas.drawLine(const Offset(18, 13.5), Offset(width - 34, 13.5),
+      Paint()..color = CrossAmpTheme.line);
+  final caption = TextPainter(
+      text: TextSpan(
+          text: title,
+          style: _small.copyWith(
+              fontSize: 7,
+              fontWeight: FontWeight.w600,
+              letterSpacing: .6,
+              color: CrossAmpTheme.text)),
+      textDirection: TextDirection.ltr)
+    ..layout(maxWidth: width - 72);
+  caption.paint(canvas, Offset((width - caption.width) / 2, 3));
+  caption.dispose();
 }
 
 class _ButtonPainter extends CustomPainter {
-  const _ButtonPainter(this.pressed, this.selected);
-  final bool pressed, selected;
+  const _ButtonPainter(this.pressed, this.selected,
+      {this.primary = false, this.hover = false, this.enabled = true});
+  final bool pressed, selected, primary, hover, enabled;
   @override
   void paint(Canvas canvas, Size size) {
-    final r = Offset.zero & size;
-    canvas.drawRect(
-        r, Paint()..color = pressed ? const Color(0xff85858c) : _silver);
-    canvas.drawLine(r.topLeft, r.topRight,
-        Paint()..color = pressed ? Colors.black : Colors.white);
-    canvas.drawLine(r.topLeft, r.bottomLeft,
-        Paint()..color = pressed ? Colors.black : Colors.white);
-    canvas.drawLine(r.bottomLeft, r.bottomRight,
-        Paint()..color = pressed ? Colors.white : Colors.black);
-    canvas.drawLine(r.topRight, r.bottomRight,
-        Paint()..color = pressed ? Colors.white : Colors.black);
+    final r = RRect.fromRectAndRadius(
+        (Offset.zero & size).deflate(1), const Radius.circular(2.5));
+    final fill = primary && enabled
+        ? CrossAmpTheme.accent
+        : selected || pressed || hover
+            ? CrossAmpTheme.selected
+            : CrossAmpTheme.surface;
+    canvas.drawRRect(r, Paint()..color = fill);
+    canvas.drawRRect(
+        r,
+        Paint()
+          ..color = selected || (hover && enabled)
+              ? CrossAmpTheme.accent
+              : CrossAmpTheme.line
+          ..strokeWidth = .65
+          ..style = PaintingStyle.stroke);
   }
 
   @override
   bool shouldRepaint(_ButtonPainter old) =>
-      old.pressed != pressed || old.selected != selected;
+      old.pressed != pressed ||
+      old.selected != selected ||
+      old.primary != primary ||
+      old.hover != hover ||
+      old.enabled != enabled;
 }

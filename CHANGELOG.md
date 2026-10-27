@@ -1,5 +1,15 @@
 # Changelog
 
+## Unreleased
+
+- Bring the website's graphite and signal-green identity to the default player,
+  EQ, playlist and menus, with distinct transport controls and the Signal gate
+  logo on the main panel.
+- Move the EQ preset menu onto the right-hand PRESETS button. Keep ON as the EQ
+  toggle and show AUTO as unavailable until automatic preset loading exists.
+- Align skinned playlist title buttons and omit the inactive duplicate footer
+  transport using the skin's own background artwork.
+
 ## 0.1.0-rc.2+4 — first public beta
 
 - Live HU/EN site at [crossamp.netlify.app](https://crossamp.netlify.app/), with

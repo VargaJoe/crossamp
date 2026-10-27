@@ -12,6 +12,7 @@ import 'services/android_runtime.dart';
 import 'services/app_storage.dart';
 import 'src/rust/frb_generated.dart';
 import 'ui/main_window.dart';
+import 'ui/crossamp_theme.dart';
 
 PlayerSession? activeSession;
 
@@ -120,6 +121,6 @@ class CrossAmpApp extends StatelessWidget {
   Widget build(BuildContext context) => MaterialApp(
       debugShowCheckedModeBanner: false,
       title: 'CrossAmp',
-      theme: ThemeData.dark(useMaterial3: false),
+      theme: CrossAmpTheme.material,
       home: MainWindowPage(session: session));
 }

@@ -1,6 +1,7 @@
 import 'dart:math' as math;
 import 'package:flutter/material.dart';
 import 'package:flutter/scheduler.dart';
+import '../crossamp_theme.dart';
 
 /// Rendering state is separate from the queue and only repaints this tiny canvas.
 class SpectrumLevels extends ChangeNotifier {
@@ -158,18 +159,18 @@ class SpectrumPainter extends CustomPainter {
     canvas.scale(size.width / 75, size.height / 16);
     final paint = Paint()..isAntiAlias = false;
     canvas.drawRect(const Rect.fromLTWH(0, 0, 75, 16),
-        paint..color = _color(0, Colors.black));
+        paint..color = _color(0, CrossAmpTheme.surfaceSoft));
     for (var i = 0; i < 20; i++) {
       final x = (i * 75 / 20).floorToDouble();
       final height = (levels.heights[i] * 16).round();
       for (var row = 0; row < height; row++) {
         // viscolor rows 2..17 run from the top to the bottom of a full bar.
-        paint.color = _color(17 - row, const Color(0xff00ff00));
+        paint.color = _color(17 - row, CrossAmpTheme.accent);
         canvas.drawRect(Rect.fromLTWH(x, 15.0 - row, 3, 1), paint);
       }
       final peak = (levels.peaks[i] * 16).round();
       if (peak > 0) {
-        paint.color = _color(23, Colors.white);
+        paint.color = _color(23, CrossAmpTheme.text);
         canvas.drawRect(Rect.fromLTWH(x, 16.0 - peak, 3, 1), paint);
       }
     }
