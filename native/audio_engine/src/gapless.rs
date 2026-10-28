@@ -174,6 +174,7 @@ pub(crate) struct Control {
 }
 pub(crate) struct View {
     pub path: String,
+    pub stream_title: Option<String>,
     pub duration_ms: u64,
     pub position_ms: u64,
     pub ended: bool,
@@ -211,6 +212,14 @@ impl Control {
             None
         };
         View {
+            stream_title: if failed.is_some() {
+                None
+            } else {
+                current
+                    .remote
+                    .as_ref()
+                    .and_then(|remote| remote.stream_title())
+            },
             input_format: if failed.is_some() {
                 Default::default()
             } else {

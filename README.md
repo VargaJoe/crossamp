@@ -98,6 +98,8 @@ same-key versionCode2→4 upgrade checks on the Motorola API33/4KiB phone; skin,
 queue, EQ, volume, balance and repeat were retained, and the owner confirmed
 hearing the normal candidate. The [release validation ledger](docs/release-validation.md)
 records these checks separately from earlier APKs in the [phone proof](docs/android-phone-proof.md).
-Android remote audio is unsupported. Other phones, real 16 KiB devices, broader
+The frozen beta lacks Android remote audio. Unreleased A0 adds
+[HTTP/HTTPS, MP3/AAC/ICY and HLS streaming](docs/android-streaming.md) through
+the existing Rust PCM owner, with local emulator/JNI proof. Other phones, real 16 KiB devices, broader
 lifecycle/interruptions and arbitrary skin/preset compatibility remain
 unqualified; successful build/signature/alignment checks do not establish them.

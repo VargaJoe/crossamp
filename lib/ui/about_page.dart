@@ -76,6 +76,14 @@ class CrossAmpAboutPage extends StatelessWidget {
         ListTile(
             contentPadding: EdgeInsets.zero,
             leading: const Icon(Icons.list_alt),
+            title: const Text('Android streaming licenses'),
+            subtitle: const Text('Media3, Guava & source locations'),
+            trailing: const Icon(Icons.chevron_right),
+            onTap: () => _asset(context, 'Android streaming licenses',
+                'assets/visualizations/licenses/Android-streaming-NOTICES.txt')),
+        ListTile(
+            contentPadding: EdgeInsets.zero,
+            leading: const Icon(Icons.list_alt),
             title: const Text('Flutter & package licenses'),
             trailing: const Icon(Icons.chevron_right),
             onTap: () {

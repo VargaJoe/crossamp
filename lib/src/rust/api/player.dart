@@ -80,6 +80,9 @@ class PlayerSnapshot {
   final String path;
   final String title;
 
+  /// Ephemeral ICY now-playing text; does not rename the saved station.
+  final String? streamTitle;
+
   /// Zero when the decoder cannot determine a duration.
   final BigInt durationMs;
   final BigInt positionMs;
@@ -110,6 +113,7 @@ class PlayerSnapshot {
   const PlayerSnapshot({
     required this.path,
     required this.title,
+    this.streamTitle,
     required this.durationMs,
     required this.positionMs,
     required this.volume,
@@ -131,6 +135,7 @@ class PlayerSnapshot {
   int get hashCode =>
       path.hashCode ^
       title.hashCode ^
+      streamTitle.hashCode ^
       durationMs.hashCode ^
       positionMs.hashCode ^
       volume.hashCode ^
@@ -154,6 +159,7 @@ class PlayerSnapshot {
           runtimeType == other.runtimeType &&
           path == other.path &&
           title == other.title &&
+          streamTitle == other.streamTitle &&
           durationMs == other.durationMs &&
           positionMs == other.positionMs &&
           volume == other.volume &&

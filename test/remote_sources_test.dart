@@ -171,7 +171,7 @@ void main() {
         session
             .buildMenu()
             .items!
-            .any((item) => item.label == 'Stream hozzáadása / Add stream...'),
+            .any((item) => item.label == 'Add stream...'),
         isTrue);
     await main.command('stream', {'autoplay': false});
     expect(opened, isTrue);

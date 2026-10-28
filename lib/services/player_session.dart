@@ -2077,7 +2077,7 @@ class PlayerSession extends ChangeNotifier with WindowListener {
         menus.MenuItem(
             label: owner?.remoteSourcesSupported == false
                 ? 'Streams unavailable on Android…'
-                : 'Stream hozzáadása / Add stream...',
+                : 'Add stream...',
             onClick: (_) => command('stream')),
         menus.MenuItem(
             label: 'Open playlist (M3U / M3U8 / PLS)...',

@@ -863,6 +863,7 @@ impl SseDecode for crate::api::player::PlayerSnapshot {
     fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
         let mut var_path = <String>::sse_decode(deserializer);
         let mut var_title = <String>::sse_decode(deserializer);
+        let mut var_streamTitle = <Option<String>>::sse_decode(deserializer);
         let mut var_durationMs = <u64>::sse_decode(deserializer);
         let mut var_positionMs = <u64>::sse_decode(deserializer);
         let mut var_volume = <f64>::sse_decode(deserializer);
@@ -881,6 +882,7 @@ impl SseDecode for crate::api::player::PlayerSnapshot {
         return crate::api::player::PlayerSnapshot {
             path: var_path,
             title: var_title,
+            stream_title: var_streamTitle,
             duration_ms: var_durationMs,
             position_ms: var_positionMs,
             volume: var_volume,
@@ -1080,6 +1082,7 @@ impl flutter_rust_bridge::IntoDart for crate::api::player::PlayerSnapshot {
         [
             self.path.into_into_dart().into_dart(),
             self.title.into_into_dart().into_dart(),
+            self.stream_title.into_into_dart().into_dart(),
             self.duration_ms.into_into_dart().into_dart(),
             self.position_ms.into_into_dart().into_dart(),
             self.volume.into_into_dart().into_dart(),
@@ -1304,6 +1307,7 @@ impl SseEncode for crate::api::player::PlayerSnapshot {
     fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
         <String>::sse_encode(self.path, serializer);
         <String>::sse_encode(self.title, serializer);
+        <Option<String>>::sse_encode(self.stream_title, serializer);
         <u64>::sse_encode(self.duration_ms, serializer);
         <u64>::sse_encode(self.position_ms, serializer);
         <f64>::sse_encode(self.volume, serializer);

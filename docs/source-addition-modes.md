@@ -1,9 +1,10 @@
 # Source addition modes
 
 The menu names, Ctrl+O and shaded-window behavior below describe Windows.
-Android uses system document/tree pickers for local imports; remote playback is
-unavailable in the current candidate. Its separate behavior and qualification
-are in [phone proof](android-phone-proof.md) and [release readiness](release-readiness.md).
+Android uses system document/tree pickers for local imports and the same URL
+dialog/add modes for the new [A0 streaming implementation](android-streaming.md).
+Frozen candidates keep their earlier scope; dated device qualification is in
+[phone proof](android-phone-proof.md) and [release readiness](release-readiness.md).
 
 Every user action that adds local files, a folder or a stream first asks how to
 change the playback queue. The Open control, player menu, Ctrl+O and playlist ADD

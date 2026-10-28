@@ -41,6 +41,7 @@ class Playback {
   const Playback(
       {this.path = '',
       this.title = '',
+      this.streamTitle,
       this.status = 'stopped',
       this.positionMs = 0,
       this.durationMs = 0,
@@ -57,6 +58,7 @@ class Playback {
       this.transitionNotice,
       this.error});
   final String path, title, status;
+  final String? streamTitle;
   final String? error;
   final int positionMs, durationMs;
   final double volume;
@@ -70,6 +72,7 @@ class Playback {
       Playback(
           path: path,
           title: title ?? this.title,
+          streamTitle: streamTitle,
           status: status,
           positionMs: positionMs,
           durationMs: durationMs ?? this.durationMs,
@@ -88,6 +91,7 @@ class Playback {
   Map<String, dynamic> toJson() => {
         'path': path,
         'title': title,
+        'streamTitle': streamTitle,
         'status': status,
         'positionMs': positionMs,
         'durationMs': durationMs,
@@ -107,6 +111,7 @@ class Playback {
   factory Playback.fromJson(Map<String, dynamic> data) => Playback(
       path: data['path'] as String? ?? '',
       title: data['title'] as String? ?? '',
+      streamTitle: data['streamTitle'] as String?,
       status: data['status'] as String? ?? 'stopped',
       positionMs: (data['positionMs'] as num?)?.toInt() ?? 0,
       durationMs: (data['durationMs'] as num?)?.toInt() ?? 0,
@@ -168,6 +173,7 @@ class NativeAudioBackend implements AudioBackend, BalanceAudioBackend {
     return Playback(
         path: s.path,
         title: s.title,
+        streamTitle: s.streamTitle,
         status: s.status,
         positionMs: s.positionMs.toInt(),
         durationMs: s.durationMs.toInt(),
@@ -676,10 +682,11 @@ class PlayerController extends ChangeNotifier {
     try {
       final snapshot = await backend.snapshot();
       if (_pending > 0 || _disposed || revision != _commandRevision) return;
-      final changedTrack = snapshot.path != playback.path ||
-          snapshot.title != playback.title ||
-          snapshot.durationMs != playback.durationMs;
+      final previous = playback;
       _adopt(snapshot);
+      final changedTrack = playback.path != previous.path ||
+          playback.title != previous.title ||
+          playback.durationMs != previous.durationMs;
       _notify();
       if (changedTrack) scheduleSave();
     } catch (e) {
@@ -759,7 +766,10 @@ class PlayerController extends ChangeNotifier {
           ? updated
           : TrackItem.occurrence(updated, old.queueId);
       playback = snapshot.copyWith(
-          title: updated.displayTitle, durationMs: updated.durationMs);
+          title: old.source.isRemote && snapshot.streamTitle?.isNotEmpty == true
+              ? '${updated.displayTitle} • ${snapshot.streamTitle}'
+              : updated.displayTitle,
+          durationMs: updated.durationMs);
     }
   }
 

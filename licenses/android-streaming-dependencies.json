@@ -1,0 +1,164 @@
+{
+  "schema_version": 1,
+  "scope": "Android A0 streaming runtime additions; complete resolved Media3 closure is generated separately",
+  "license": "Apache-2.0",
+  "license_file": "assets/visualizations/licenses/Apache-2.0.txt",
+  "notice_file": "assets/visualizations/licenses/Android-streaming-NOTICES.txt",
+  "components": [
+    {
+      "coordinate": "androidx.media3:media3-exoplayer:1.8.0",
+      "name": "media3-exoplayer",
+      "version": "1.8.0",
+      "sha256": "606275b20c57e5991834470457a23576ffd0e92db5bfa2a4562ac1782d2166fb",
+      "artifact": "media3-exoplayer-1.8.0.aar",
+      "artifact_url": "https://dl.google.com/dl/android/maven2/androidx/media3/media3-exoplayer/1.8.0/media3-exoplayer-1.8.0.aar",
+      "source_url": "https://dl.google.com/dl/android/maven2/androidx/media3/media3-exoplayer/1.8.0/media3-exoplayer-1.8.0-sources.jar",
+      "upstream": "https://github.com/androidx/media/tree/1.8.0",
+      "dependencies": [
+        "androidx.media3:media3-common:1.8.0",
+        "androidx.media3:media3-container:1.8.0",
+        "androidx.media3:media3-datasource:1.8.0",
+        "androidx.media3:media3-decoder:1.8.0",
+        "androidx.media3:media3-extractor:1.8.0",
+        "androidx.media3:media3-database:1.8.0"
+      ]
+    },
+    {
+      "coordinate": "com.google.guava:listenablefuture:9999.0-empty-to-avoid-conflict-with-guava",
+      "name": "listenablefuture",
+      "version": "9999.0-empty-to-avoid-conflict-with-guava",
+      "sha256": "b372a037d4230aa57fbeffdef30fd6123f9c0c2db85d0aced00c91b974f33f99",
+      "artifact": "listenablefuture-9999.0-empty-to-avoid-conflict-with-guava.jar",
+      "artifact_url": "https://repo.maven.apache.org/maven2/com/google/guava/listenablefuture/9999.0-empty-to-avoid-conflict-with-guava/listenablefuture-9999.0-empty-to-avoid-conflict-with-guava.jar",
+      "source_url": "https://repo.maven.apache.org/maven2/com/google/guava/listenablefuture/9999.0-empty-to-avoid-conflict-with-guava/listenablefuture-9999.0-empty-to-avoid-conflict-with-guava-sources.jar",
+      "upstream": "https://github.com/google/guava",
+      "dependencies": []
+    },
+    {
+      "coordinate": "androidx.media3:media3-common:1.8.0",
+      "name": "media3-common",
+      "version": "1.8.0",
+      "sha256": "001efb6ce0d21965a32c17b9c5be317c07c8722fb680601b19906f64064536b2",
+      "artifact": "media3-common-1.8.0.aar",
+      "artifact_url": "https://dl.google.com/dl/android/maven2/androidx/media3/media3-common/1.8.0/media3-common-1.8.0.aar",
+      "source_url": "https://dl.google.com/dl/android/maven2/androidx/media3/media3-common/1.8.0/media3-common-1.8.0-sources.jar",
+      "upstream": "https://github.com/androidx/media/tree/1.8.0",
+      "dependencies": [
+        "com.google.guava:guava:33.3.1-android",
+        "androidx.media3:media3-container:1.8.0",
+        "androidx.media3:media3-database:1.8.0",
+        "androidx.media3:media3-datasource:1.8.0",
+        "androidx.media3:media3-decoder:1.8.0",
+        "androidx.media3:media3-exoplayer:1.8.0",
+        "androidx.media3:media3-exoplayer-hls:1.8.0",
+        "androidx.media3:media3-extractor:1.8.0"
+      ]
+    },
+    {
+      "coordinate": "com.google.guava:guava:33.3.1-android",
+      "name": "guava",
+      "version": "33.3.1-android",
+      "sha256": "2c3e41d1b380f2044d257947a3aa82dabf3ae4b978622745254aa18b6cf89ab0",
+      "artifact": "guava-33.3.1-android.jar",
+      "artifact_url": "https://repo.maven.apache.org/maven2/com/google/guava/guava/33.3.1-android/guava-33.3.1-android.jar",
+      "source_url": "https://repo.maven.apache.org/maven2/com/google/guava/guava/33.3.1-android/guava-33.3.1-android-sources.jar",
+      "upstream": "https://github.com/google/guava",
+      "dependencies": [
+        "com.google.guava:failureaccess:1.0.2",
+        "com.google.guava:listenablefuture:9999.0-empty-to-avoid-conflict-with-guava"
+      ]
+    },
+    {
+      "coordinate": "com.google.guava:failureaccess:1.0.2",
+      "name": "failureaccess",
+      "version": "1.0.2",
+      "sha256": "8a8f81cf9b359e3f6dfa691a1e776985c061ef2f223c9b2c80753e1b458e8064",
+      "artifact": "failureaccess-1.0.2.jar",
+      "artifact_url": "https://repo.maven.apache.org/maven2/com/google/guava/failureaccess/1.0.2/failureaccess-1.0.2.jar",
+      "source_url": "https://repo.maven.apache.org/maven2/com/google/guava/failureaccess/1.0.2/failureaccess-1.0.2-sources.jar",
+      "upstream": "https://github.com/google/guava",
+      "dependencies": []
+    },
+    {
+      "coordinate": "androidx.media3:media3-container:1.8.0",
+      "name": "media3-container",
+      "version": "1.8.0",
+      "sha256": "3860a15aa5b2a2baf2dcde38c3b638a384a84daf4855ac47867714c9dac0368d",
+      "artifact": "media3-container-1.8.0.aar",
+      "artifact_url": "https://dl.google.com/dl/android/maven2/androidx/media3/media3-container/1.8.0/media3-container-1.8.0.aar",
+      "source_url": "https://dl.google.com/dl/android/maven2/androidx/media3/media3-container/1.8.0/media3-container-1.8.0-sources.jar",
+      "upstream": "https://github.com/androidx/media/tree/1.8.0",
+      "dependencies": [
+        "androidx.media3:media3-common:1.8.0"
+      ]
+    },
+    {
+      "coordinate": "androidx.media3:media3-database:1.8.0",
+      "name": "media3-database",
+      "version": "1.8.0",
+      "sha256": "13bf4ccce6bc9e8ef8e04a62e90fa6c1589b89bee8633f0db9f61ae2c23f6ef6",
+      "artifact": "media3-database-1.8.0.aar",
+      "artifact_url": "https://dl.google.com/dl/android/maven2/androidx/media3/media3-database/1.8.0/media3-database-1.8.0.aar",
+      "source_url": "https://dl.google.com/dl/android/maven2/androidx/media3/media3-database/1.8.0/media3-database-1.8.0-sources.jar",
+      "upstream": "https://github.com/androidx/media/tree/1.8.0",
+      "dependencies": [
+        "androidx.media3:media3-common:1.8.0"
+      ]
+    },
+    {
+      "coordinate": "androidx.media3:media3-datasource:1.8.0",
+      "name": "media3-datasource",
+      "version": "1.8.0",
+      "sha256": "9bb676ab1f259b822b30f00755879c6111d7e88466622f9041d588fc7aeb6915",
+      "artifact": "media3-datasource-1.8.0.aar",
+      "artifact_url": "https://dl.google.com/dl/android/maven2/androidx/media3/media3-datasource/1.8.0/media3-datasource-1.8.0.aar",
+      "source_url": "https://dl.google.com/dl/android/maven2/androidx/media3/media3-datasource/1.8.0/media3-datasource-1.8.0-sources.jar",
+      "upstream": "https://github.com/androidx/media/tree/1.8.0",
+      "dependencies": [
+        "androidx.media3:media3-common:1.8.0",
+        "androidx.media3:media3-database:1.8.0"
+      ]
+    },
+    {
+      "coordinate": "androidx.media3:media3-decoder:1.8.0",
+      "name": "media3-decoder",
+      "version": "1.8.0",
+      "sha256": "ffa96597c2418de39d6b24975c788d3aa4bdab00fb89e6b5b22aef2a49a919e8",
+      "artifact": "media3-decoder-1.8.0.aar",
+      "artifact_url": "https://dl.google.com/dl/android/maven2/androidx/media3/media3-decoder/1.8.0/media3-decoder-1.8.0.aar",
+      "source_url": "https://dl.google.com/dl/android/maven2/androidx/media3/media3-decoder/1.8.0/media3-decoder-1.8.0-sources.jar",
+      "upstream": "https://github.com/androidx/media/tree/1.8.0",
+      "dependencies": [
+        "androidx.media3:media3-common:1.8.0"
+      ]
+    },
+    {
+      "coordinate": "androidx.media3:media3-exoplayer-hls:1.8.0",
+      "name": "media3-exoplayer-hls",
+      "version": "1.8.0",
+      "sha256": "cc7fe465f7e35c5992946ea257b6014b722d29d4cd0d2d1ac39dc712817879f7",
+      "artifact": "media3-exoplayer-hls-1.8.0.aar",
+      "artifact_url": "https://dl.google.com/dl/android/maven2/androidx/media3/media3-exoplayer-hls/1.8.0/media3-exoplayer-hls-1.8.0.aar",
+      "source_url": "https://dl.google.com/dl/android/maven2/androidx/media3/media3-exoplayer-hls/1.8.0/media3-exoplayer-hls-1.8.0-sources.jar",
+      "upstream": "https://github.com/androidx/media/tree/1.8.0",
+      "dependencies": [
+        "androidx.media3:media3-exoplayer:1.8.0"
+      ]
+    },
+    {
+      "coordinate": "androidx.media3:media3-extractor:1.8.0",
+      "name": "media3-extractor",
+      "version": "1.8.0",
+      "sha256": "778312cd8a9975debd50c86a20ae4ed7b0770ff43e9b72acfb6664b6ed36d3ae",
+      "artifact": "media3-extractor-1.8.0.aar",
+      "artifact_url": "https://dl.google.com/dl/android/maven2/androidx/media3/media3-extractor/1.8.0/media3-extractor-1.8.0.aar",
+      "source_url": "https://dl.google.com/dl/android/maven2/androidx/media3/media3-extractor/1.8.0/media3-extractor-1.8.0-sources.jar",
+      "upstream": "https://github.com/androidx/media/tree/1.8.0",
+      "dependencies": [
+        "androidx.media3:media3-decoder:1.8.0",
+        "androidx.media3:media3-common:1.8.0",
+        "androidx.media3:media3-container:1.8.0"
+      ]
+    }
+  ]
+}

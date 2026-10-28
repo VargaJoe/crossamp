@@ -230,6 +230,22 @@ class Inventory:
             self.block("missing-license-text", item["id"], "No local licence/notice file found")
         return sources
 
+    def android_streaming(self):
+        if "android" not in self.platforms:
+            return
+        manifest = json_file(self.root / "licenses/android-streaming-dependencies.json")
+        for record in manifest["components"]:
+            ident = "maven-" + record["coordinate"].rsplit(":", 1)[0].replace(":", "-")
+            item = self.component(ident, record["name"], record["version"],
+                platforms=["android"], scopes=["runtime"], ecosystem="maven",
+                declared_license=manifest["license"], source_url=record["source_url"],
+                artifact_url=record["artifact_url"], artifact_sha256=record["sha256"],
+                linkage="Android DEX; unmodified Maven dependency")
+            item["notices"] = [self.copy(self.root / path, f"notices/{ident}/{Path(path).name}")
+                for path in (manifest["license_file"], manifest["notice_file"])]
+            item["dependencies"] = ["maven-" + name.rsplit(":", 1)[0].replace(":", "-")
+                for name in record["dependencies"]]
+
     def cargo(self, platform: str):
         metadata = json.loads(run(["cargo", "metadata", "--locked", "--offline", "--format-version", "1",
             "--manifest-path", "native/Cargo.toml", "--filter-platform", TARGETS[platform]], self.root))
@@ -974,11 +990,13 @@ def main():
         for platform in inventory.platforms:
             inventory.cargo(platform)
         inventory.dart()
+        inventory.android_streaming()
         inventory.resolve_shared_license_evidence()
         inventory.native()
         inventory.components["crossamp"]["dependencies"] = sorted(c["id"] for c in inventory.components.values()
             if c["id"] in {"pub-cross_amp", "projectm", "glew", "ffmpeg", "flutter-engine", "android-libcxx", "microsoft-vc143-crt"}
-            or c.get("ecosystem") == "cargo" and c["name"] == "rust_lib_cross_amp")
+            or c.get("ecosystem") == "cargo" and c["name"] == "rust_lib_cross_amp"
+            or c.get("ecosystem") == "maven")
         inventory.packaged_artifacts()
         inventory.bundled_assets()
         inventory.finish()

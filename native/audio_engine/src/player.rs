@@ -72,6 +72,7 @@ impl Default for PlayerSnapshot {
         Self {
             path: String::new(),
             title: String::new(),
+            stream_title: None,
             duration_ms: 0,
             position_ms: 0,
             volume: 0.75,
@@ -401,12 +402,14 @@ impl Engine {
                     self.snapshot.sample_rate = view.input_format.sample_rate;
                     self.snapshot.channels = view.input_format.channels;
                     self.snapshot.bitrate_kbps = view.input_format.bitrate_kbps;
+                    self.snapshot.stream_title = view.stream_title;
                 }
                 return;
             }
             self.snapshot.sample_rate = view.input_format.sample_rate;
             self.snapshot.channels = view.input_format.channels;
             self.snapshot.bitrate_kbps = view.input_format.bitrate_kbps;
+            self.snapshot.stream_title = view.stream_title;
             self.snapshot.transition_mode = view.transition_mode;
             self.snapshot.transition_phase = view.transition_phase;
             self.snapshot.transition_progress = view.transition_progress;
