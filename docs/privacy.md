@@ -37,6 +37,15 @@ Browser mirror over HTTPS. Displaying a logo fetches it from its image provider.
 No votes, click counts or station edits are submitted. Favorites/history are not
 uploaded to the catalog.
 
+The unreleased [Media library](media-library.md) keeps selected folder/SAF root
+references, document identities, tags, local artwork caches, favorites and saved
+playlists in app storage. Windows reads the selected root folders. Android keeps
+persisted read grants for selected provider folders and copies selected tracks
+into durable app-private storage only when they are queued. Removing a source
+preserves unavailable list references and existing queue copies; it never deletes
+the original music. The catalog, favorites and lists are not uploaded. A remote
+or cloud document provider can access its own network when asked to read a file.
+
 Android file selection uses the system document picker and grants read access to
 the selected documents or folder. Supported selected files are copied into
 app-private managed storage for later playback/import; the originals remain with

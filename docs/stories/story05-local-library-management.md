@@ -14,6 +14,11 @@
 
 ## Verified state — 2026-09-26
 
+The later unreleased [Media library milestone](../media-library.md) provides the
+separate searchable Windows/Android collection, retained root index, favorites
+and saved playlists. The dated Windows queue/import evidence below keeps its
+original scope and performance measurement.
+
 **Implemented:** Recursive folder/file import, skin playlist, double-click play, drag reorder, previous/next, persisted queue/preferences and a vertically resizable playlist window are implemented. The playlist keeps its 275-pixel logical width, enforces the documented 116-pixel minimum height, and restores the chosen logical height at both 1x and 2x skin scale. A native batch probe reads title, artist, album and duration before rows are displayed; missing tags fall back to the filename and one bad file does not discard other results.
 
 **Validation:** The Windows Release smoke imported 1000 distinct WAV files through the complete `addFolder` path in 389 ms, below the 5-second criterion. It also verified a 275×348 native playlist window and pre-load duration extraction. The opt-in optimized Rust probe gate processed 1000 distinct files in a 1.10-second test run. Other platforms remain unvalidated.

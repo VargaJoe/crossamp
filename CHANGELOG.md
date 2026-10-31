@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- Add a persistent Windows/Android media library separate from the queue, with
+  root-folder/SAF indexing and change tracking, tag views/search/sort, covers,
+  favorites and saved playlists that preserve repeated occurrences.
+
 - Add a shared Windows/Android Radio center with account-free Radio Browser
   search, mirror discovery/failover, manual stations, local favorites/history,
   logos and ICY now-playing. Bound live reconnect with cancellable backoff.

@@ -12,6 +12,7 @@ class MainActivity : FlutterActivity() {
     override fun onResume() {
         super.onResume()
         app.activity = this
+        app.library.onResume()
         app.visualization.setForeground(true)
     }
     override fun onPause() {
@@ -21,9 +22,12 @@ class MainActivity : FlutterActivity() {
     override fun onDestroy() {
         if (app.activity === this) app.activity = null
         app.files.detach(this)
+        app.library.detach(this)
         super.onDestroy()
     }
     override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
-        if (!app.files.result(requestCode, resultCode, data)) super.onActivityResult(requestCode, resultCode, data)
+        if (!app.files.result(requestCode, resultCode, data) && !app.library.result(requestCode, resultCode, data)) {
+            super.onActivityResult(requestCode, resultCode, data)
+        }
     }
 }

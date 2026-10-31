@@ -42,6 +42,7 @@ void main() {
     'Add stream...',
     'Open playlist (M3U / M3U8 / PLS)...',
     'Radio center...',
+    'Media library...',
   ];
 
   testWidgets('full and shaded Open offer all sources before any file picker',
@@ -61,7 +62,7 @@ void main() {
         await tester
             .pumpWidget(MaterialApp(home: MainWindowPage(session: session)));
         await tester.pump();
-        for (final choice in [0, 1, 2, 3, 4]) {
+        for (final choice in [0, 1, 2, 3, 4, 5]) {
           opened = null;
           await tester.tap(
               find.byTooltip('Open media: files, folder, stream or playlist'));
@@ -83,7 +84,8 @@ void main() {
                 'folder',
                 'stream',
                 'loadPlaylist',
-                'radioCenter'
+                'radioCenter',
+                'mediaLibrary'
               ][choice]);
           session.selected.clear();
         }
@@ -91,7 +93,7 @@ void main() {
         await tester.pumpWidget(const SizedBox());
       }
       expect(
-          session.buildMenu().items!.take(5).map((item) => item.label), labels);
+          session.buildMenu().items!.take(6).map((item) => item.label), labels);
     } finally {
       messenger.setMockMethodCallHandler(channel, null);
       session.dispose();
@@ -147,7 +149,7 @@ void main() {
           of: find.byType(SimpleDialog), matching: find.text(labels.last)));
       await tester.pump();
       await tester.pump(const Duration(milliseconds: 300));
-      expect(session.selected, ['radioCenter']);
+      expect(session.selected, ['mediaLibrary']);
       await tester.pumpWidget(const SizedBox());
       expect(session.onChooseSource, isNull);
     } finally {

@@ -16,8 +16,10 @@ Future<void> requireRadioSmokeProfile(String support,
   }
   if (!child &&
       (await File(p.join(support, 'player.json')).exists() ||
-          await File(p.join(support, 'radio.json')).exists())) {
-    throw StateError('Radio smoke refuses an existing player/radio profile.');
+          await File(p.join(support, 'radio.json')).exists() ||
+          await File(p.join(support, 'library.json')).exists())) {
+    throw StateError(
+        'Radio smoke refuses an existing player/radio/library profile.');
   }
 }
 

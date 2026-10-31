@@ -15,6 +15,7 @@ class CrossAmpApplication : Application() {
         private set
     var activity: MainActivity? = null
     val files by lazy { AndroidFileAccess(this) }
+    val library by lazy { AndroidLibraryAccess(this) { activity } }
 
     override fun onCreate() {
         super.onCreate()
@@ -22,6 +23,7 @@ class CrossAmpApplication : Application() {
         engine = FlutterEngine(this)
         visualization = AndroidVisualizationBackend(engine)
         channel = MethodChannel(engine.dartExecutor.binaryMessenger, "crossamp/android")
+        library.bind(MethodChannel(engine.dartExecutor.binaryMessenger, "crossamp/library"))
         channel.setMethodCallHandler { call, result ->
             try {
                 when (call.method) {

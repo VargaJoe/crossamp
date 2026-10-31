@@ -6,8 +6,12 @@ A0 Android streaming is followed by **1 — Radio center**, implemented for Wind
 and Android: open catalog search/discovery/failover, manual stations, local
 favorites/logos/history, ICY now-playing and bounded cancellable reconnect.
 See [behavior, architecture and bounded evidence](radio-center.md). Frozen beta
-packages remain separate. Next serial features are 2 media library, 4 collection
-tools, 5 system controls and 6 device link, each in its own branch/PR/review.
+packages remain separate. **2 — Media library** adds a separate persistent,
+searchable Windows-folder/Android-SAF index, source rescans/change tracking,
+artist/album/genre/year views, covers, favorites and saved playlists. See the
+[media library contract and bounded validation](media-library.md). Next serial
+features are 4 collection tools, 5 system controls and 6 device link, each in its
+own branch/PR/review.
 Account-provider integration remains outside this sequence.
 
 ## Current qualification — 2026-10-25

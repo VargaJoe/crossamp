@@ -36,6 +36,7 @@ remain untested. The release ledger preserves older rc.1 receipts separately.
 | Classic desktop workflow | [Controls and panel workflow](classic-workflow.md), [source addition modes](source-addition-modes.md), [playlist formats](playlist-formats.md) |
 | Remote audio | [Windows HTTP/HTTPS, ICY and HLS sources](remote-media-sources.md), [Android streaming and PCM adapter](android-streaming.md); provider account integration is a separate future story |
 | Radio center | [Catalog search, local stations, ICY and reconnect](radio-center.md), shared Windows/Android UI and bounded validation |
+| Media library | [Persistent folder/SAF collection, source changes, covers, favorites and saved playlists](media-library.md) |
 | Playback transitions | [Three transition modes](playback-transitions.md), [technical gapless baseline](gapless-playback.md), [historical design and broader targets](radio-mix-playback-plan.md) |
 | Visualization | [PCM spectrum](spectrum-analyzer.md), [projectM and imports](community-visualizations.md), [dated user-preset library validation](user-preset-library-validation.md) |
 | Android | [Original skin/preset handoff and phone proof](android-phone-proof.md), [Story11 acceptance gates](stories/story11-android-mobile-port.md) |
