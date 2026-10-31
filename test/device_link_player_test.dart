@@ -1,0 +1,400 @@
+import 'dart:async';
+import 'dart:convert';
+import 'dart:io';
+import 'package:cross_amp/services/device_link.dart';
+import 'package:cross_amp/services/device_link_player.dart';
+import 'package:cross_amp/services/player_controller.dart';
+import 'package:cross_amp/services/player_session.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'player_controller_test.dart' show FakeAudioBackend;
+
+class _GatedBackend extends FakeAudioBackend {
+  Completer<void>? pauseGate, pauseStarted, queueGate, queueStarted;
+  Playback? pauseReply;
+  @override
+  Future<Playback> pause() async {
+    if (pauseStarted?.isCompleted == false) pauseStarted!.complete();
+    await pauseGate?.future;
+    if (pauseReply != null) return state = pauseReply!;
+    return super.pause();
+  }
+
+  @override
+  Future<Playback> queue(List<String> paths, bool shuffle, bool repeat) async {
+    if (queueStarted?.isCompleted == false) queueStarted!.complete();
+    await queueGate?.future;
+    return super.queue(paths, shuffle, repeat);
+  }
+}
+
+Future<void> waitFor(bool Function() done) async {
+  final until = DateTime.now().add(const Duration(seconds: 12));
+  while (!done()) {
+    if (DateTime.now().isAfter(until)) throw StateError('Condition timed out');
+    await Future<void>.delayed(const Duration(milliseconds: 10));
+  }
+}
+
+void main() {
+  late Directory root;
+  late PlayerController a, b;
+  late FakeAudioBackend ba, bb;
+  late PlayerSession sa, sb;
+  late DeviceLinkPlayer da, db;
+  late DevicePeer peer;
+  setUp(() async {
+    root = await Directory.systemTemp.createTemp('crossamp-device-test-');
+    ba = _GatedBackend();
+    bb = _GatedBackend();
+    a = PlayerController(
+        backend: ba, storage: File('${root.path}/a/queue.json'));
+    b = PlayerController(
+        backend: bb, storage: File('${root.path}/b/queue.json'));
+    await a.initialize();
+    await b.initialize();
+    sa = PlayerSession(kind: 'main', rootId: '', window: null, owner: a);
+    sb = PlayerSession(kind: 'main', rootId: '', window: null, owner: b);
+    da = sa.ensureDeviceLink();
+    db = sb.ensureDeviceLink();
+    await da.link.start(InternetAddress.loopbackIPv4);
+    await db.link.start(InternetAddress.loopbackIPv4);
+    final connecting = da.link.connect(db.link.createInvitation().code);
+    await waitFor(() => db.link.pending.isNotEmpty);
+    await db.link.approve(db.link.pending.single.id);
+    peer = await connecting;
+  });
+  tearDown(() async {
+    await da.close();
+    await db.close();
+    sa.dispose();
+    sb.dispose();
+    await a.save();
+    await b.save();
+    a.dispose();
+    b.dispose();
+    await Future<void>.delayed(const Duration(milliseconds: 30));
+    await root.delete(recursive: true);
+  });
+  Future<File> queue({bool play = true, bool duplicate = false}) async {
+    final file = File('${root.path}/chosen.wav');
+    await file.writeAsBytes(List.generate(150000, (i) => i % 251));
+    final item = TrackItem(file.path, 'Selected', 120000, 'Artist', 'Album',
+        true, 'library-user-id');
+    await a.importTracks([item, if (duplicate) item],
+        mode: play
+            ? SourceAddMode.replaceAndPlay
+            : SourceAddMode.appendKeepState);
+    return file;
+  }
+
+  Future<void> transfer({bool handoff = false}) async {
+    final sending = da.send(peer, List.generate(a.tracks.length, (i) => i),
+        handoff: handoff);
+    await waitFor(() => db.offers.isNotEmpty);
+    expect(db.offers.single.state, 'approval');
+    await db.accept(db.offers.single);
+    await sending;
+  }
+
+  test(
+      'real HTTP verified transfer preserves IDs, creates own copies and appends without playback',
+      () async {
+    final source = await queue(duplicate: true);
+    await b.importTracks([const TrackItem('old.wav', 'Existing')],
+        mode: SourceAddMode.replaceAndPlay);
+    final old = b.playback.path;
+    await transfer();
+    expect(b.tracks.length, 3);
+    expect(b.playback.path, old);
+    expect(b.tracks.skip(1).map((t) => t.libraryId),
+        everyElement('library-user-id'));
+    expect(b.tracks.map((t) => t.queueId).toSet().length, 3);
+    for (final t in b.tracks.skip(1)) {
+      expect(t.source.locator, isNot(source.path));
+      expect(await File(t.source.locator).readAsBytes(),
+          await source.readAsBytes());
+    }
+  });
+  test(
+      'handoff uses actual paused position, seeks before playing, keeps source queue',
+      () async {
+    await queue(duplicate: true);
+    await sa.command('seek', {'ms': 12345});
+    final sourcePaths = a.tracks.map((t) => t.path).toList();
+    bb.calls.clear();
+    await transfer(handoff: true);
+    expect(a.playback.status, 'paused');
+    expect(a.tracks.map((t) => t.path), sourcePaths);
+    expect(b.playback.status, 'playing');
+    expect(b.playback.positionMs, 12345);
+    expect(bb.calls.indexOf('seek:12345'), lessThan(bb.calls.indexOf('play')));
+    expect(b.tracks.map((t) => t.libraryId), everyElement('library-user-id'));
+    expect(db.offers.single.state, 'done');
+  });
+  test('paused handoff never starts receiver playback', () async {
+    await queue();
+    await a.seek(const Duration(seconds: 7));
+    await a.pause();
+    bb.calls.clear();
+    await transfer(handoff: true);
+    expect(b.playback.status, 'paused');
+    expect(b.playback.positionMs, 7000);
+    expect(bb.calls, isNot(contains('play')));
+  });
+  test(
+      'remote command exact allowlist, no locator disclosure, bidirectional control',
+      () async {
+    await queue();
+    final state = await da.link.call(peer.id, 'state', {});
+    expect(jsonEncode(state), isNot(contains(root.path)));
+    // da peer points to db; db peer points back to da.
+    final reverse = db.link.peers.single;
+    await db.link.call(reverse.id, 'command', {'op': 'pause'});
+    expect(a.playback.status, 'paused');
+    await db.link.call(reverse.id, 'command', {'op': 'seek', 'ms': 9000});
+    expect(a.playback.positionMs, 9000);
+    await expectLater(
+        db.link.call(reverse.id, 'command', {'op': 'files', 'path': 'secret'}),
+        throwsA(isA<DeviceLinkException>()));
+    await expectLater(
+        db.link.call(reverse.id, 'media', {'cap': root.path, 'offset': 0}),
+        throwsA(isA<DeviceLinkException>()));
+  });
+  test('untrusted local locator offer is rejected and cannot read filesystem',
+      () async {
+    await expectLater(
+        da.link.call(peer.id, 'offer', {
+          'entries': [
+            {
+              'title': 'bad',
+              'remote': {'kind': 'localFile', 'locator': root.path}
+            }
+          ]
+        }),
+        throwsA(isA<DeviceLinkException>()));
+    expect(db.offers, isEmpty);
+  });
+  test('decline leaves both queues intact', () async {
+    await queue();
+    final sending = da.send(peer, [0], handoff: true);
+    final failed = expectLater(sending, throwsA(anything));
+    await waitFor(() => db.offers.isNotEmpty);
+    await db.reject(db.offers.single);
+    await failed;
+    expect(a.playback.status, 'playing');
+    expect(b.tracks, isEmpty);
+  });
+  test('receiver local Stop invalidates a staged handoff', () async {
+    await queue();
+    // Manual protocol retains control over the exact staged/commit boundary.
+    final entry = {
+      'title': 'Live',
+      'remote': {'kind': 'liveStream', 'locator': 'https://example.com/radio'}
+    };
+    final offered = await da.link.call(peer.id, 'offer', {
+      'entries': [entry],
+      'handoff': true
+    });
+    await db.accept(db.offers.single);
+    expect(db.offers.single.state, 'ready');
+    await sb.command('stop');
+    await expectLater(
+        da.link.call(peer.id, 'commit', {
+          'id': offered['id'],
+          'index': 0,
+          'positionMs': 0,
+          'status': 'playing'
+        }),
+        throwsA(isA<DeviceLinkException>()));
+    expect(bb.calls, isNot(contains('play')));
+  });
+  test('revoke while owner load is pending prevents delayed remote Play',
+      () async {
+    await queue();
+    await a.stop();
+    ba.loadGate = Completer();
+    ba.loadStarted = Completer();
+    a.playback = const Playback(); // force serialized load path
+    ba.state = const Playback();
+    final reverse = db.link.peers.single;
+    final pending = db.link.call(reverse.id, 'command', {'op': 'play'});
+    final failed = expectLater(pending, throwsA(anything));
+    await ba.loadStarted!.future;
+    await da.link.revoke(peer.id);
+    ba.loadGate!.complete();
+    await failed;
+    expect(ba.calls.where((c) => c == 'play').length,
+        1); // initial queue playback only
+  });
+
+  test('source Stop during native departure pause prevents remote commit',
+      () async {
+    await queue();
+    final backend = ba as _GatedBackend;
+    backend.pauseGate = Completer();
+    backend.pauseStarted = Completer();
+    final sending = da.send(peer, [0], handoff: true);
+    final failed = expectLater(sending, throwsA(anything));
+    await waitFor(() => db.offers.isNotEmpty);
+    await db.accept(db.offers.single);
+    await backend.pauseStarted!.future;
+    final stopped = sa.command('stop');
+    backend.pauseGate!.complete();
+    await stopped;
+    await failed;
+    expect(a.playback.status, 'stopped');
+    expect(bb.calls, isNot(contains('play')));
+  });
+
+  test('revoke during native queue publish retains files it may reference',
+      () async {
+    await queue();
+    final backend = bb as _GatedBackend;
+    backend.queueGate = Completer();
+    backend.queueStarted = Completer();
+    final sending = da.send(peer, [0], handoff: true);
+    final failed = expectLater(sending, throwsA(anything));
+    await waitFor(() => db.offers.isNotEmpty);
+    await db.accept(db.offers.single);
+    await backend.queueStarted!.future;
+    final files = List<File>.of(db.offers.single.files);
+    await db.link.revoke(db.link.peers.single.id);
+    backend.queueGate!.complete();
+    await failed;
+    await waitFor(() => b.tracks.isNotEmpty);
+    expect(await files.single.exists(), isTrue);
+    expect(bb.calls, isNot(contains('play')));
+  });
+
+  test('revoked remote Seek cannot start after its snapshot wait', () async {
+    await queue();
+    ba.calls.clear();
+    ba.snapshotGate = Completer();
+    final response = db.link
+        .call(db.link.peers.single.id, 'command', {'op': 'seek', 'ms': 4500});
+    final failed = expectLater(response, throwsA(anything));
+    await waitFor(() => ba.calls.contains('snapshot'));
+    await da.link.revoke(peer.id);
+    ba.snapshotGate!.complete(ba.state);
+    await failed;
+    expect(ba.calls, isNot(contains('seek:4500')));
+  });
+
+  test('peer UI state schema rejects malformed, huge and nonfinite values', () {
+    final valid = <String, dynamic>{
+      'queue': [],
+      'index': -1,
+      'status': 'stopped',
+      'positionMs': 0,
+      'durationMs': 0,
+      'volume': 0.5
+    };
+    expect(validateDeviceState(valid), same(valid));
+    for (final invalid in [
+      {...valid, 'queue': true},
+      {...valid, 'volume': 'bad'},
+      {...valid, 'volume': double.nan},
+      {...valid, 'positionMs': double.infinity},
+      {...valid, 'queue': List.filled(201, {})},
+      {
+        ...valid,
+        'queue': [
+          {'title': true}
+        ]
+      },
+    ]) {
+      expect(() => validateDeviceState(invalid), throwsFormatException);
+    }
+  });
+
+  test('EOF reached during departure cannot restart the receiver at zero',
+      () async {
+    await queue();
+    (ba as _GatedBackend).pauseReply = Playback(
+        path: a.playback.path,
+        status: 'ended',
+        positionMs: 120000,
+        durationMs: 120000);
+    final sending = da.send(peer, [0], handoff: true);
+    final failed = expectLater(sending, throwsA(anything));
+    await waitFor(() => db.offers.isNotEmpty);
+    await db.accept(db.offers.single);
+    await failed;
+    expect(bb.calls, isNot(contains('play')));
+  });
+
+  test('ordinary file and radio entries have opaque usable remote jump IDs',
+      () async {
+    final file = await queue();
+    await a.clear();
+    await a.addFiles([file.path]);
+    expect(a.tracks.single.queueId, isNull);
+    final reverse = db.link.peers.single;
+    var state = await db.link.call(reverse.id, 'state', {});
+    final id = (state['queue'] as List).single['queueId'];
+    expect(id, isA<String>());
+    await db.link.call(reverse.id, 'command', {'op': 'jumpTo', 'queueId': id});
+    expect(a.playback.status, 'playing');
+    await a.addSource(MediaSource.remote('https://example.com/radio'),
+        mode: SourceAddMode.appendAndPlay);
+    state = await db.link.call(reverse.id, 'state', {});
+    await db.link.call(reverse.id, 'command',
+        {'op': 'jumpTo', 'queueId': (state['queue'] as List).first['queueId']});
+    expect(a.playback.path, a.tracks.first.path);
+  });
+
+  test('device departure cancels a pending radio retry on the source',
+      () async {
+    await queue();
+    const live = 'crossamp-live:https://example.com/radio';
+    ba.failingPath = live;
+    await a.addSource(MediaSource.remote('https://example.com/radio'),
+        mode: SourceAddMode.appendAndPlay);
+    ba.failingPath = null;
+    expect(a.radioConnectionState, contains('Reconnecting'));
+    final captured = await a.departDevice(a.tracks.map((t) => t.path).toList(),
+        accepts: () => true);
+    expect(captured, isNotNull);
+    expect(a.radioConnectionState, isNull);
+    await Future<void>.delayed(const Duration(milliseconds: 2100));
+    expect(a.playback.status, 'paused');
+  });
+
+  test('recent terminal manifests remain bounded under repeated peer offers',
+      () async {
+    for (var i = 0; i < 20; i++) {
+      final offered = await da.link.call(peer.id, 'offer', {
+        'entries': [
+          {
+            'title': 'Radio',
+            'remote': {
+              'kind': 'liveStream',
+              'locator': 'https://example.com/radio'
+            }
+          }
+        ]
+      });
+      await da.link
+          .call(peer.id, 'receive', {'id': offered['id'], 'cancel': true});
+    }
+    expect(db.offers.length, lessThanOrEqualTo(16));
+  });
+
+  test('double acceptance appends an offer exactly once', () async {
+    await da.link.call(peer.id, 'offer', {
+      'entries': [
+        {
+          'title': 'Radio',
+          'remote': {
+            'kind': 'liveStream',
+            'locator': 'https://example.com/radio'
+          }
+        }
+      ]
+    });
+    final offer = db.offers.single;
+    await Future.wait([db.accept(offer), db.accept(offer)]);
+    expect(b.tracks.length, 1);
+    expect(offer.state, 'done');
+  });
+}

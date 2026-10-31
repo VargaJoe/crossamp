@@ -63,6 +63,16 @@ sharing them with maintainers or placing them in issue reports.
 
 ## Network activity
 
+The unreleased [Device link](device-link.md) listens only after explicit enablement
+on a selected private IPv4 interface. Pairing uses a short-lived private invitation
+and host approval; session-only keys authenticate/encrypt commands and media.
+Control, receive and explicit-file-sharing permissions are visible and revocable.
+Every incoming transfer asks for approval. Selected queue files/stream URLs and
+metadata are shared with that peer; arbitrary folders/SAF roots and local paths
+are not exposed. Verified received copies persist in the local `device-inbox` so
+saved playlists remain usable after disconnect. No account/cloud/relay, network
+discovery broadcast or automatic listener/firewall configuration is added.
+
 When a remote source is played, the selected server receives network requests and
 can observe the client's network address and request details. HLS playback can
 also request playlists, media segments and keys from hosts referenced by the

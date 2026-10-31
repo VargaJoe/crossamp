@@ -18,7 +18,11 @@ stable-identity relinking and non-destructive duplicate suggestions. See the
 Windows global/media keys, tray, per-app output selection and sleep timer;
 Android media-session/lockscreen metadata, system output picker/settings and
 native background sleep timer. See [platform behavior and evidence](system-controls.md).
-Next serial feature is 6 device link in its own branch/PR/review.
+**6 — Device link** adds explicitly enabled Windows–Android private-LAN pairing,
+visible/revocable permissions, remote controls, verified queue/track copies and
+actual position/status handoff through the existing audio owner. See the
+[device-link contract and bounded evidence](device-link.md). This closes the
+approved A0→1→2→4→5→6 feature sequence; no next feature starts automatically.
 Account-provider integration remains outside this sequence.
 
 ## Current qualification — 2026-10-25

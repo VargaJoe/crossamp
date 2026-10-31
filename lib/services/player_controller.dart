@@ -762,6 +762,7 @@ class PlayerController extends ChangeNotifier {
   int _commandRevision = 0;
   int _stateRevision = 0;
   bool _polling = false, _disposed = false;
+  bool Function()? _activeAcceptance;
 
   Future<void> initialize() {
     // Startup participates in the same command order as user actions. No source
@@ -872,18 +873,28 @@ class PlayerController extends ChangeNotifier {
   }
 
   Future<void> _run(Future<void> Function() operation,
-      {bool interruptRadio = false}) {
+      {bool interruptRadio = false, bool Function()? accepts}) {
     if (interruptRadio) _cancelRadioRetry();
     _pending++;
     _commandRevision++;
     return _commands = _commands.then((_) async {
       try {
+        if (accepts?.call() == false || _disposed) return;
+        _activeAcceptance = accepts;
         error = null;
         await operation();
+        // A native prepare/start can complete after a peer is revoked. This
+        // lane still owns that completion, so settle it paused before the next
+        // local command can run.
+        if (accepts?.call() == false) {
+          _cancelRadioRetry();
+          _adopt(await backend.pause());
+        }
         await _tryFlushListeningHistory();
       } catch (e) {
         error = e.toString();
       } finally {
+        _activeAcceptance = null;
         _pending--;
         _notify();
         scheduleSave();
@@ -1061,7 +1072,11 @@ class PlayerController extends ChangeNotifier {
     }
     try {
       final loaded = await backend.load(path);
-      if (_disposed || (live && generation != _radioGeneration)) return;
+      if (_disposed ||
+          _activeAcceptance?.call() == false ||
+          (live && generation != _radioGeneration)) {
+        return;
+      }
       _adopt(loaded, historyOutcome: historyOutcome, historyRestart: true);
       final started = await backend.play();
       if (_disposed || (live && generation != _radioGeneration)) return;
@@ -1090,26 +1105,28 @@ class PlayerController extends ChangeNotifier {
     return _run(() => _loadIndex(index, historyOutcome: 'skipped'));
   }
 
-  Future<void> play() {
+  Future<void> play({bool Function()? accepts}) {
     _cancelRadioRetry();
-    return _run(_play);
+    return _run(_play, accepts: accepts);
   }
 
-  Future<void> playPause() {
+  Future<void> playPause({bool Function()? accepts}) {
     _cancelRadioRetry();
     return _run(() async {
       _adopt(await backend.snapshot());
+      if (_activeAcceptance?.call() == false) return;
       if (playback.status == 'playing') {
         _adopt(await backend.pause());
       } else {
         await _play();
       }
-    });
+    }, accepts: accepts);
   }
 
   Future<void> _play() async {
     if (tracks.isEmpty) return;
     _adopt(await backend.snapshot());
+    if (_activeAcceptance?.call() == false) return;
     if (playback.path.isEmpty ||
         currentIndex < 0 ||
         !_playable(tracks[currentIndex])) {
@@ -1133,24 +1150,25 @@ class PlayerController extends ChangeNotifier {
     }
   }
 
-  Future<void> pause() {
+  Future<void> pause({bool Function()? accepts}) {
     _cancelRadioRetry();
     return _run(() async {
       _cancelRadioRetry();
       _adopt(await backend.pause());
-    });
+    }, accepts: accepts);
   }
 
-  Future<void> stop({bool closing = false}) {
+  Future<void> stop({bool closing = false, bool Function()? accepts}) {
     _cancelRadioRetry();
     return _run(() async {
       _cancelRadioRetry();
       _adopt(await backend.stop(),
           historyOutcome: closing ? 'closed' : 'stopped');
-    });
+    }, accepts: accepts);
   }
 
-  Future<void> seek(Duration value) => _run(() async {
+  Future<void> seek(Duration value, {bool Function()? accepts}) =>
+      _run(() async {
         if (currentIndex >= 0 &&
             currentIndex < tracks.length &&
             (tracks[currentIndex].source.isLive ||
@@ -1163,6 +1181,7 @@ class PlayerController extends ChangeNotifier {
         if (listeningHistory.isRecording && playback.status == 'playing') {
           _adopt(await backend.snapshot());
         }
+        if (_activeAcceptance?.call() == false) return;
         listeningHistory.suspendAccounting();
         try {
           _adopt(
@@ -1173,10 +1192,11 @@ class PlayerController extends ChangeNotifier {
           _adopt(await backend.snapshot(), historySeek: true);
           rethrow;
         }
-      });
-  Future<void> setVolume(double value) => _run(() async {
+      }, accepts: accepts);
+  Future<void> setVolume(double value, {bool Function()? accepts}) =>
+      _run(() async {
         _adopt(await backend.volume(value.clamp(0.0, 1.0)));
-      });
+      }, accepts: accepts);
   Future<List<AudioOutput>> outputDevices() async {
     if (backend case final OutputAudioBackend output) {
       return output.outputDevices();
@@ -1211,7 +1231,7 @@ class PlayerController extends ChangeNotifier {
           throw StateError('The audio backend does not support balance.');
         }
       });
-  Future<void> next() {
+  Future<void> next({bool Function()? accepts}) {
     _cancelRadioRetry();
     return _run(() async {
       _cancelRadioRetry();
@@ -1229,10 +1249,10 @@ class PlayerController extends ChangeNotifier {
       } else if (tracks.isNotEmpty) {
         _requirePlayable(tracks.first);
       }
-    });
+    }, accepts: accepts);
   }
 
-  Future<void> previous() {
+  Future<void> previous({bool Function()? accepts}) {
     _cancelRadioRetry();
     return _run(() async {
       _cancelRadioRetry();
@@ -1247,7 +1267,7 @@ class PlayerController extends ChangeNotifier {
       } else if (tracks.isNotEmpty) {
         _requirePlayable(tracks.first);
       }
-    });
+    }, accepts: accepts);
   }
 
   Future<void> addFiles(List<String> paths,
@@ -1486,13 +1506,86 @@ class PlayerController extends ChangeNotifier {
     await _publishQueue(updated, shuffled: false);
   }
 
-  Future<void> jumpTo(String expectedPath) {
+  Future<void> jumpTo(String expectedPath, {bool Function()? accepts}) {
     _cancelRadioRetry();
     return _run(() async {
       final index = tracks.indexWhere((item) => item.path == expectedPath);
       if (index >= 0) await _loadIndex(index, historyOutcome: 'skipped');
-    });
+    }, accepts: accepts);
   }
+
+  /// Capture the actual paused owner position only if the offered queue is
+  /// still current. Network preparation time is never guessed as audio time.
+  Future<Playback?> departDevice(List<String> expectedPaths,
+      {required bool Function() accepts}) async {
+    _cancelRadioRetry();
+    Playback? captured;
+    await _run(() async {
+      if (!listEquals(expectedPaths, tracks.map((t) => t.path).toList())) {
+        throw StateError('The queue changed. Send a new handoff.');
+      }
+      _adopt(await backend.snapshot());
+      if (!accepts() || !tracks.any((t) => t.path == playback.path)) return;
+      final originalStatus = playback.status;
+      if (!['playing', 'paused', 'stopped'].contains(originalStatus)) {
+        throw StateError('Wait for playback to finish connecting.');
+      }
+      if (originalStatus != 'stopped') _adopt(await backend.pause());
+      _adopt(await backend.snapshot());
+      if (!['paused', 'stopped'].contains(playback.status) ||
+          playback.error != null ||
+          (originalStatus == 'playing' &&
+              playback.durationMs > 0 &&
+              playback.positionMs >= playback.durationMs)) {
+        throw StateError('The source could not pause for handoff.');
+      }
+      if (!accepts()) return;
+      listeningHistory.deviceDeparture();
+      captured =
+          Playback.fromJson({...playback.toJson(), 'status': originalStatus});
+    }, accepts: accepts);
+    return captured;
+  }
+
+  /// Stage/seek/play in the existing owner lane, without briefly playing at 0.
+  Future<void> resumeDevice(
+          List<TrackItem> items, int index, int positionMs, String status,
+          {required bool Function() accepts}) =>
+      _run(() async {
+        if (items.isEmpty ||
+            index < 0 ||
+            index >= items.length ||
+            !['playing', 'paused', 'stopped'].contains(status)) {
+          throw const FormatException('Invalid handoff state.');
+        }
+        final random = Random.secure();
+        final queue = [
+          for (final item in items)
+            TrackItem.occurrence(
+                item,
+                List.generate(
+                    16,
+                    (_) => random
+                        .nextInt(256)
+                        .toRadixString(16)
+                        .padLeft(2, '0')).join())
+        ];
+        await _publishQueue(queue);
+        if (!accepts()) return;
+        _adopt(await backend.load(queue[index].path), historyRestart: true);
+        if (!accepts()) return;
+        final source = queue[index].source;
+        if (!source.isLive && playback.durationMs > 0 && positionMs > 0) {
+          listeningHistory.suspendAccounting();
+          _adopt(await backend.seek(positionMs.clamp(0, playback.durationMs)),
+              historySeek: true);
+        }
+        if (!accepts()) return;
+        if (status != 'stopped') {
+          _adopt(
+              await (status == 'playing' ? backend.play() : backend.pause()));
+        }
+      }, accepts: accepts, interruptRadio: true);
 
   Future<void> clear() => _run(() async {
         await _publishQueue([]);
