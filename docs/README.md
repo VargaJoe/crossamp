@@ -21,8 +21,10 @@ remain untested. The release ledger preserves older rc.1 receipts separately.
 |---|---|
 | [Architecture](architecture.md) | Actual modules, ownership and platform adapters |
 | [Implementation roadmap](implementation-tasks.md) | Story status, bounded beta acceptance and remaining work |
+| [October 31 feature integration](merge-handoff-2026-10-31.md) | PR25–31 squash commits, reviewed-tree preservation, known defects and the next seek-fix task |
 | [Release readiness](release-readiness.md) | Public beta scope, signing/build/package instructions and remaining validation |
 | [Five-minute beta check](beta-testing.md) | Optional peer smoke test and useful bug-report fields |
+| [2026-10-28 owner test guide (HU)](manual-acceptance-2026-10-28-hu.md) | Current A0–M6 feature inventory, updated phone and short/extended manual acceptance steps |
 | [Release validation](release-validation.md) | Exact frozen artifact receipts and evidence boundaries |
 | [Release licences](release-licenses.md) | Dependency/source inventory and distribution obligations |
 | [Source relinking](release-source-relinking.md) | Replaceable library recipes, proof and limits |
@@ -52,6 +54,11 @@ them. Fixture-dependent commands describe their setup and cannot prove an unrun
 phone, physical listening or clean-machine trial.
 
 ## Story specifications
+
+Future feature design: [Karaoke extension plan](karaoke-plan.md) describes the
+proposed offline lyrics/stage, practice, microphone/recording and assisted
+preparation milestones for Windows and Android. It is not an implemented feature
+or a change to the accepted roadmap.
 
 The [roadmap](implementation-tasks.md) owns the status inventory. Original
 acceptance targets, illustrative APIs and future technical proposals in story
