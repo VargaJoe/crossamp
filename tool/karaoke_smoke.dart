@@ -92,7 +92,6 @@ Future<void> main(List<String> arguments) async {
     final recording = '$fixtures/reference.wav';
     await player.addFiles([recording], autoplay: false);
     require(player.tracks.length == 1, 'Fixture queue unavailable');
-    final occurrence = player.tracks.single.path;
     final repository = KaraokeRepository(Directory('$support/karaoke'));
     final song = await repository.importLyrics(recording,
         await File('$fixtures/reference.lrc').readAsBytes(), 'reference.lrc');
@@ -112,7 +111,7 @@ Future<void> main(List<String> arguments) async {
     await session.panels['karaokeStage']!
         .invokeMethod('testAuxiliaryBounds', {'width': 1000, 'height': 620});
     await player.setTransition(mode: TransitionMode.beatSync);
-    await player.startKaraoke(occurrence);
+    await session.karaokeAction('start', {});
     await until(() => player.playback.positionMs > 400);
     require(
         player.playback.transitionMode == 'original' &&
@@ -137,7 +136,7 @@ Future<void> main(List<String> arguments) async {
     await until(() => session.karaokePresentations.length > 3);
     await player.stop();
     session.karaokePresentations.clear();
-    await player.startKaraoke(occurrence);
+    await session.karaokeAction('start', {});
     final generation = player.playback.sourceGeneration;
     final watch = Stopwatch()..start();
     report.addAll({
@@ -231,11 +230,17 @@ Future<void> main(List<String> arguments) async {
     final fullscreen = await stage.invokeMethod<Map>('testKaraokeFullscreen');
     require(
         fullscreen?['fullscreen'] == true, 'Native stage fullscreen failed');
+    require(
+        fullscreen?['width'] == fullscreen?['monitorWidth'] &&
+            fullscreen?['height'] == fullscreen?['monitorHeight'],
+        'Stage window does not cover the selected monitor');
+    report['fullscreenBounds'] = fullscreen;
     await Future<void>.delayed(const Duration(milliseconds: 350));
     final image = await stage.invokeMethod('capture');
     await File('${File(output).parent.path}/stage-fullscreen.png')
         .writeAsBytes((image as List).cast<int>(), flush: true);
     final windowed = await stage.invokeMethod<Map>('testKaraokeFullscreen');
+    report['windowedBounds'] = windowed;
     require(windowed?['fullscreen'] == false, 'Stage fullscreen exit failed');
     report['fullscreenEnterExit'] = true;
     await player.exitKaraoke();

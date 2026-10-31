@@ -13,6 +13,8 @@ Choose an occurrence and **Import lyrics…**. Import/preview never start audio.
 **Start karaoke** pauses the owner, cancels overlap/lookahead, preserves the
 displayed occurrence's original position and plays under Original transitions.
 A different selected occurrence starts at zero. Failure leaves playback paused.
+Start rechecks the recording identity; changed bytes cannot reuse the old lyric
+association. A stage stays empty while a newly selected recording is verified.
 Stop/replay/Next/Previous/seek use the shared command lane.
 
 Windows provides resizable operator and **Open stage** windows. The stage monitor
@@ -64,12 +66,12 @@ These counters precede hardware output latency.
 
 One active-only 20 Hz owner feed supplies source anchors; ordinary state remains
 250 ms. Android receives direct in-process anchors. Each visible active Windows
-display pulls the same owner anchor at20 Hz with one unresolved IPC maximum;
+display pulls the same owner anchor at 20 Hz with one unresolved IPC maximum;
 these reads never poll native again. Both RPC intervals map to the receiving
 isolate's monotonic request/receipt midpoint. No unrelated epochs are subtracted.
 Half RTT contributes to position/uncertainty; the full cross-window RTT is
 deducted from the owner's remaining sample lifetime. A slow/missing owner cannot
-build a request queue. RPCs over100 ms invalidate timing. Ordinary fullstates
+build a request queue. RPCs over 100 ms invalidate timing. Ordinary fullstates
 cannot renew the sampled deadline; missing anchors stop extrapolation within
 250 ms. Physical raster/display/speaker delay still needs calibration.
 
@@ -117,7 +119,7 @@ Its post-frame probe records build/source bounds and current frame submission
 elapsed time. The gate retains both early bounds and the later same-generation
 native receipt as a conservative late bound. The independent
 `tool/verify_karaoke_measurement.py` also checks old-probe rows without current
-paint duration using this joint bound,95%cuecoverage and no repeated cue paints.
+paint duration using this joint bound, 95% cue coverage and no repeated cue paints.
 Raster completion, physical pixels and sound are excluded.
 `tool/karaoke_android_smoke.dart` is an isolated ARM64 runner; successful
 compilation alone does not establish runtime behavior.

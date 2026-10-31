@@ -10,12 +10,12 @@ deployment, public beta change or phone installation was performed.
 | Check | Result |
 |---|---|
 | `flutter analyze --no-pub lib test tool` | Clean |
-| `flutter test --no-pub --concurrency=1 --timeout 2m` |690 passed |
-| `cargo test --manifest-path native/Cargo.toml --workspace -- --test-threads=1` |136 passed,20 opt-in ignored; audio120/19, skin15/1, AI1/0 |
-| Android `gradlew.bat :app:testDebugUnitTest --no-daemon` |26 passed across6 classes |
+| `flutter test --no-pub --concurrency=1 --timeout 2m` | 692 passed |
+| `cargo test --manifest-path native/Cargo.toml --workspace -- --test-threads=1` | 136 passed, 20 opt-in ignored; audio 120/19, skin 15/1, AI 1/0 |
+| Android `gradlew.bat :app:testDebugUnitTest --no-daemon` | 26 passed across 6 classes |
 | `flutter build windows --release --no-pub` |Normal main entrypoint passed |
 | `flutter build apk --debug --target-platform android-arm64 --no-pub` |Normal main entrypoint passed |
-| Generated FRB |Installed2.12.0, native/Dart updated together |
+| Generated FRB |Installed 2.12.0, native/Dart updated together |
 
 Logs are local under ignored `build/karaoke-k1/`. Flutter uses the existing SDK
 with targeted SDK/cache execution permissions; no SDK/config migration. The
@@ -33,32 +33,48 @@ silence/stalls, repeat, original position, policy/preferences and failed entry.
 
 ## Actual Windows source/render evidence
 
-Test material is an owned1220s8kHz mono WAV resampled through the actual
-Rust/Rodio/CPAL owner, with2440 generated500ms lyric groups. Speaker gain is zero;
+Test material is an owned 1220 s 8 kHz mono WAV resampled through the actual
+Rust/Rodio/CPAL owner, with 2440 generated 500 ms lyric groups. Speaker gain is zero;
 the existing decoded-PCM spectrum still proves real sample consumption. A
-separate Flutter stage engine renders at a known1000×620 viewport. It uses the
+separate Flutter stage engine renders at a known 1000×620 viewport. It uses the
 same owner as operator/classic controls; this is not fake-backend evidence.
 
 Earlier prototype receipts remain separately under `build/karaoke-k1/`:
 
 - `soak-1`: stage focus incorrectly suspended Windows clock polling; corrected
   by applying foreground/background feed changes on Android only.
-- `soak-2`: block anchors produced backwards cue flashes;3104 receipt events,
- 619ms raw receipt p95. Corrected with a≤100ms forward-only displayed-group gate.
-- `soak-3`:2405 events over20minutes,75ms raw post-frame/native-receipt p95,
-  first/last200 mean change−9.955ms. Source/render phase passed, with no accumulating
-  drift. A short concurrent run's144ms receipt offset exposed unknown transit.
-- Final `soak-4`: measured request/receipt Windows anchor mapping. Final joint
-  measurement and window/fullscreen receipt are being collected before PR closure.
+- `soak-2`: block anchors produced backwards cue flashes; 3104 receipt events,
+ 619 ms raw receipt p95. Corrected with a ≤100 ms forward-only displayed-group gate.
+- `soak-3`: 2405 events over 20 minutes, 75 ms raw post-frame/native-receipt p95,
+  first/last 200 mean change −9.955 ms. Source/render phase passed, with no accumulating
+  drift. A short concurrent run's 144 ms receipt offset exposed unknown transit.
+- Final `soak-4`: measured request/receipt Windows anchor mapping, independently
+  verified over 20 minutes: 2405 samples, **41.686 ms conservative p95 error bound**,
+  **99.9584% cue coverage**, zero repeated cue paints. First/last 200 mean change
+  is −4.724 ms for mapped source and −6.16 ms for native receipt. The largest
+  conservative bound was 942.197 ms during an isolated long frame; this is a p95
+  result, not a maximum-latency guarantee. Host builds/tests ran concurrently.
+  Original receipt and hash-linked `verified-measurement.json` stay preserved.
+  Report SHA-256: `73bf7fd523d8fa7b3dc3ce427377c99b608357b54b1b5e1270ec7cc63bc0af1f`.
+- Final short `final-window-proof`: real menu-command Start with recording
+  revalidation, native fullscreen **1920×1080**, matching the selected monitor's
+  actual bounds, successful exit, and an inspected 3840×2160 Flutter-render PNG.
+  The native helper is needed because the package fullscreen implementation
+  only toggles its flag when its window is already frameless. The earlier
+  flag-only receipt does not qualify actual monitor coverage.
+
+The long run covers the shared source-clock/render phase. The final short run
+covers the later recording revalidation and actual fullscreen bounds; neither
+changes the steady-state source-clock implementation measured by the long run.
 
 The final gate uses the maximum of mapped build/submission error plus measured
 native/RPC/IPC/frame-clock bounds and positive lateness of the separate native
 snapshot read after post-frame IPC. The later counter bounds actual submission
 lateness even for a slow current paint; preserving the build term also bounds
-early submission if consumption stalls during paint. A130ms slow-paint regression
+early submission if consumption stalls during paint. A 130 ms slow-paint regression
 and falsification cases prevent model-only false acceptance. The independent
-Python verifier checks same-generation data,≥2000 samples,≥95%cuecoverage,
-no repeated cue paints,≤100ms p95 and≤50ms first/last200 mean change. It stores
+Python verifier checks same-generation data, ≥2000 samples, ≥95% cue coverage,
+no repeated cue paints, ≤100 ms p95 and ≤50 ms first/last 200 mean change. It stores
 the input receipt SHA-256. Clock domains are native consumed source frames and
 display-local monotonic request/frame intervals, with no epoch subtraction.
 
@@ -78,7 +94,7 @@ Therefore Android runtime audio, real SAF provider flow/denial, system Back,
 Activity recreation, physical listening and focus/hardware interactions remain
 unaccepted. Framework Back/fullscreen widget tests are separate evidence.
 Windows physical second monitor/hot-unplug and audible/TV calibration remain
-owner acceptance too. No hardware claim follows from build or16KiB alignment.
+owner acceptance too. No hardware claim follows from build or 16 KiB alignment.
 
 Normal Windows was opened idle on a separate `--data-dir` profile and cooperatively
 closed; its saved queue stayed empty. Desktop capture of that frameless root was
@@ -87,8 +103,8 @@ unqualified; the stage's Flutter-rendered PNG is a separate artifact.
 ## Artifacts and reproduction
 
 Final normal candidates and hashes are recorded in ignored
-`build/karaoke-k1/handoff.json`; the Android debug candidate has6 ARM64 native
-libraries, signature/ZIP16KiB checks and ELF LOAD alignment checks. It is not a
+`build/karaoke-k1/handoff.json`; the Android debug candidate has 6 ARM64 native
+libraries, signature/ZIP 16 KiB checks and ELF LOAD alignment checks. It is not a
 production-signed release and must not replace a personally installed app by
 uninstalling its data. The prior seek candidate stays under
 `build/seek-audio-congestion/`.
@@ -107,7 +123,7 @@ flutter build windows --release --no-pub
 ```
 
 `CROSSAMP_KARAOKE_SHORT=true` runs the same muted window/fullscreen workflow with
-a short fixture interval, without claiming20-minute timing acceptance. Android's
+a short fixture interval, without claiming 20-minute timing acceptance. Android's
 isolated ARM64 runner is `tool/karaoke_android_smoke.dart`; its checkpointed Back
 actions require an authorized actual ARM64 target. Owner steps are in the
 [Hungarian smoke guide](karaoke-k1.md#magyar-kézi-smoke).

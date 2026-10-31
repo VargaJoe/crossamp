@@ -60,7 +60,7 @@ class _KaraokePageState extends State<KaraokePage> with WidgetsBindingObserver {
     final next = !_fullscreen;
     try {
       if (session.desktop) {
-        await windowManager.setFullScreen(next);
+        await session.setKaraokeFullscreen(next);
       } else {
         await SystemChrome.setPreferredOrientations(next
             ? [

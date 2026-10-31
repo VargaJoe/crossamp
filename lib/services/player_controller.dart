@@ -868,6 +868,9 @@ class PlayerController extends ChangeNotifier {
   int _pending = 0;
   int _commandRevision = 0;
   int _karaokeTransportRevision = 0;
+
+  /// Captured by cancellable preparation before it enters this command lane.
+  int get transportRevision => _karaokeTransportRevision;
   int _stateRevision = 0;
   bool _polling = false, _disposed = false;
   bool Function()? _activeAcceptance;

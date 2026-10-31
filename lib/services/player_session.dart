@@ -167,6 +167,20 @@ class PlayerSession extends ChangeNotifier with WindowListener {
       desktop && !isMain && (kind == 'karaoke' || kind == 'karaokeStage');
   KaraokeRepository? _karaokeRepository;
   Future<void> Function()? onKaraokeTestFullscreen;
+  Map<String, dynamic> _karaokeFullscreenProof = {};
+  Future<void> setKaraokeFullscreen(bool active) async {
+    final values = {'kind': kind, 'active': active};
+    final Map? result = isMain
+        ? await const MethodChannel('crossamp/lifecycle')
+            .invokeMethod<Map>('karaokeFullscreen', values)
+        : await WindowController.fromWindowId(rootId)
+            .invokeMethod<Map>('karaokeFullscreen', values);
+    _karaokeFullscreenProof = Map<String, dynamic>.from(result ?? {});
+    if (_karaokeFullscreenProof['fullscreen'] != active) {
+      throw StateError('Karaoke fullscreen was not applied.');
+    }
+  }
+
   KaraokeSong? _karaokeSong;
   String? _karaokeSelection,
       _karaokeSongPath,
@@ -315,6 +329,9 @@ class PlayerSession extends ChangeNotifier with WindowListener {
       _publishKaraoke();
       return;
     }
+    // A path may now refer to different recording bytes. Keep the stage empty
+    // until this lookup has checked the recording fingerprint again.
+    _karaokeSongs.remove(selected.locator);
     final ticket = _karaokeTicket;
     final cancellation = KaraokeCancellationToken();
     _karaokeCancellation = cancellation;
@@ -352,6 +369,33 @@ class PlayerSession extends ChangeNotifier with WindowListener {
     } else if (op == 'start') {
       final selected = _selectedKaraokeTrack;
       if (selected == null || _karaokeBusy) return;
+      final ticket = _karaokeTicket;
+      final transportRevision = owner!.transportRevision + 1;
+      await owner!.pause();
+      if (_disposed ||
+          _closing ||
+          ticket != _karaokeTicket ||
+          owner!.transportRevision != transportRevision ||
+          (_auxVisible['karaoke'] != true &&
+              _auxVisible['karaokeStage'] != true)) {
+        return;
+      }
+      await _refreshKaraokeSong();
+      if (_disposed ||
+          _closing ||
+          _karaokeTicket != ticket + 1 ||
+          owner!.transportRevision != transportRevision ||
+          _selectedKaraokeTrack?.path != selected.path ||
+          (_auxVisible['karaoke'] != true &&
+              _auxVisible['karaokeStage'] != true)) {
+        return;
+      }
+      if (_karaokeSong == null || _karaokeSongPath != selected.locator) {
+        _karaokeError ??=
+            'Import lyrics for this recording before starting karaoke.';
+        _publishKaraoke();
+        return;
+      }
       await owner!.startKaraoke(selected.path);
       _publishKaraoke();
     } else if (op == 'exit') {
@@ -858,6 +902,7 @@ class PlayerSession extends ChangeNotifier with WindowListener {
           await onShowMobileAuxiliary?.call(panel);
         } finally {
           _auxVisible[panel] = false;
+          if (panel == 'karaoke') _cancelKaraokeWork();
           if (panel == 'karaoke' &&
               (owner!.karaokeActive || owner!.karaokeStarting)) {
             await owner!.exitKaraoke();
@@ -880,6 +925,11 @@ class PlayerSession extends ChangeNotifier with WindowListener {
   Future<void> _hideAuxiliary(String panel) async {
     _auxVisible[panel] = false;
     _raiseRequested.remove(panel);
+    if ((panel == 'karaoke' || panel == 'karaokeStage') &&
+        _auxVisible['karaoke'] != true &&
+        _auxVisible['karaokeStage'] != true) {
+      _cancelKaraokeWork();
+    }
     if (panel == 'visualization') await visualizations?.close();
     if ((panel == 'karaoke' || panel == 'karaokeStage') &&
         _auxVisible['karaoke'] != true &&
@@ -1825,12 +1875,16 @@ class PlayerSession extends ChangeNotifier with WindowListener {
     switch (call.method) {
       case 'karaokeDisplays':
         return karaokeDisplays();
+      case 'karaokeFullscreen':
+        if (!isMain) throw MissingPluginException();
+        return const MethodChannel('crossamp/lifecycle')
+            .invokeMethod<Map>('karaokeFullscreen', args);
       case 'testKaraokeFullscreen':
         if (!const bool.fromEnvironment('CROSSAMP_TEST')) {
           throw MissingPluginException();
         }
         await onKaraokeTestFullscreen?.call();
-        return {'fullscreen': await windowManager.isFullScreen()};
+        return _karaokeFullscreenProof;
       case 'moveKaraokeStage':
         await moveKaraokeStage(args['id'] as String);
         return true;

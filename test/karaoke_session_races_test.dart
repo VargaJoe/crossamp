@@ -76,7 +76,95 @@ Future<void> adoptSnapshot(PlayerController player, String path) async {
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
-
+  test('Pause during recording verification cancels the pending Start intent',
+      () async {
+    final directory =
+        await Directory.systemTemp.createTemp('crossamp-karaoke-verify-pause-');
+    final recording = File(p.join(directory.path, 'recording.wav'));
+    await recording.writeAsBytes([1, 2, 3]);
+    final repository =
+        GatedKaraokeRepository(Directory(p.join(directory.path, 'lyrics')));
+    await repository.importLyrics(
+        recording.path, utf8.encode('[00:01]Reference'), 'reference.lrc');
+    final backend = KaraokeBackend();
+    final player = PlayerController(
+        backend: backend,
+        storage: File(p.join(directory.path, 'player.json')),
+        poll: false);
+    final session = PlayerSession(
+        kind: 'main',
+        window: null,
+        rootId: 'main',
+        owner: player,
+        karaokeRepository: repository);
+    try {
+      await session.start();
+      await player.addFiles([recording.path], autoplay: false);
+      await session.showAuxiliary('karaoke');
+      repository.holdLookup(recording.path);
+      backend.calls.clear();
+      final starting = session.karaokeAction('start', {});
+      await repository.lookupStarted!.future;
+      // Direct owner intent also covers focus/timer controls, not only UI commands.
+      await player.pause();
+      repository.lookupRelease!.complete();
+      await starting;
+      expect(player.playback.status, 'paused');
+      expect(player.karaokeActive, false);
+      expect(backend.calls.contains('play'), false);
+      expect(backend.calls.contains('karaoke:true'), false);
+    } finally {
+      if (repository.lookupRelease?.isCompleted == false) {
+        repository.lookupRelease!.complete();
+      }
+      await session.closeAll();
+      session.dispose();
+      player.dispose();
+      await directory.delete(recursive: true);
+    }
+  });
+  test('Start revalidates changed recording bytes and leaves playback paused',
+      () async {
+    final directory =
+        await Directory.systemTemp.createTemp('crossamp-karaoke-changed-');
+    final recording = File(p.join(directory.path, 'changed.wav'));
+    await recording.writeAsBytes([1, 2, 3]);
+    final repository =
+        KaraokeRepository(Directory(p.join(directory.path, 'lyrics')));
+    await repository.importLyrics(
+        recording.path, utf8.encode('[00:01]Old recording'), 'old.lrc');
+    final backend = KaraokeBackend();
+    final player = PlayerController(
+        backend: backend,
+        storage: File(p.join(directory.path, 'player.json')),
+        poll: false);
+    final session = PlayerSession(
+        kind: 'main',
+        window: null,
+        rootId: 'main',
+        owner: player,
+        karaokeRepository: repository);
+    try {
+      await session.start();
+      await player.addFiles([recording.path], autoplay: false);
+      await session.showAuxiliary('karaoke');
+      expect(session.karaokeSnapshot['song'], isNotNull);
+      await recording.writeAsBytes([9, 8, 7, 6]);
+      backend.calls.clear();
+      await session.karaokeAction('start', {});
+      expect(player.playback.status, 'paused');
+      expect(player.karaokeActive, false);
+      expect(backend.calls.contains('play'), false);
+      expect(backend.calls.contains('karaoke:true'), false);
+      expect(session.karaokeSnapshot['song'], isNull);
+      expect(session.karaokeSnapshot['error'], contains('Import lyrics'));
+    } finally {
+      await session.closeAll();
+      session.dispose();
+      player.dispose();
+      await directory.delete(recursive: true);
+    }
+  });
   test(
       'late delay save after automatic Next retains new song and updates content aliases',
       () async {
@@ -160,16 +248,14 @@ void main() {
       expect((await restarted.lookup(first.path))!.delayMs, 750);
       expect((await restarted.lookup(alias.path))!.delayMs, 750);
 
-      // Inspect stage state while a fresh alias lookup is held. Its existing
-      // content-alias cache must already carry the completed original delay.
+      // Even an existing alias stays hidden while its bytes are reverified.
       repository.holdLookup(alias.path);
       backend.update(path: alias.path, status: 'playing', positionMs: 0);
       await adoptSnapshot(player, alias.path);
       await repository.lookupStarted!.future;
       final stage = session.data['karaokeStage'] as Map;
       expect(stage['selectedId'], alias.path);
-      expect((stage['song'] as Map)['recordingId'], firstSong.recordingId);
-      expect((stage['song'] as Map)['delayMs'], 750);
+      expect(stage['song'], isNull);
       expect(session.karaokeSnapshot['busy'], isTrue);
       repository.lookupRelease!.complete();
       await waitForSession(
