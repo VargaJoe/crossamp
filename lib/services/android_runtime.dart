@@ -63,7 +63,11 @@ class AndroidRuntime {
 
 /// The native owner and platform focus must agree before a start is published.
 class AndroidAudioBackend
-    implements AudioBackend, BalanceAudioBackend, RemoteSourceAudioBackend {
+    implements
+        AudioBackend,
+        BalanceAudioBackend,
+        RemoteSourceAudioBackend,
+        KaraokeAudioBackend {
   AndroidAudioBackend(
       {NativeAudioBackend? nativeBackend,
       MethodChannel channel = AndroidRuntime.channel})
@@ -74,6 +78,9 @@ class AndroidAudioBackend
   // path without opening a test machine's real audio device.
   final NativeAudioBackend _native;
   final MethodChannel _channel;
+
+  @override
+  Future<Playback> karaoke(bool active) => _idle(() => _native.karaoke(active));
 
   @override
   bool get supportsRemoteSources => true;

@@ -1,7 +1,9 @@
 # CrossAmp karaoke extension plan
 
-Status: **proposed design, not implemented**. Prepared on 2026-10-31 against
-`3e252cdba59a5dbb28cb7054a7d9cdc366854dbf`. The request authorizes planning.
+Status: **K1 implementation commissioned; K2–K4 remain proposed**. See
+[the K1 implementation and acceptance](karaoke-k1.md). The original plan was
+prepared on 2026-10-31 against `3e252cdba59a5dbb28cb7054a7d9cdc366854dbf` for planning.
+Joe later authorized K1 Windows/Android execution independently of seek PR33 acceptance.
 The order below is a proposal, not a change to the accepted product roadmap.
 
 ## Product goal and first usable release
@@ -384,8 +386,10 @@ authorized one-feature-per-commit squash integration, which completed at
 See [the integration handoff](merge-handoff-2026-10-31.md). The next authorized task
 is the focused seek investigation/fix from clean merged develop on a separate
 branch. Device Link pairing/transfer and UX findings have their own follow-up;
-they are not dependencies of offline K1. Karaoke implementation remains proposed,
-and the seek work is a bounded slice rather than a broad stabilization milestone.
+they are not dependencies of offline K1. Karaoke remained proposed at that
+priority checkpoint. Joe subsequently authorized K1 on a separate branch while
+seek PR33 physical acceptance stayed pending; see [the K1 handoff](karaoke-k1.md).
+The seek work remains a bounded slice rather than a broad stabilization milestone.
 
 Technical references: [Android audio latency](https://developer.android.com/ndk/guides/audio/audio-latency),
 [Android recording permissions/lifecycle](https://developer.android.com/media/platform/mediarecorder),

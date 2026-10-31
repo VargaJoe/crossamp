@@ -16,6 +16,7 @@ import 'media_library_page.dart';
 import 'queue_tools_page.dart';
 import 'system_controls_page.dart';
 import 'device_link_page.dart';
+import 'karaoke/karaoke_page.dart';
 import 'mobile/mobile_route_guard.dart';
 import 'mobile/mobile_skin_composition.dart';
 import '../src/rust/api/player.dart' as native;
@@ -90,6 +91,9 @@ class _MainWindowPageState extends State<MainWindowPage>
 
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (!s.desktop) {
+      s.owner?.setKaraokeForeground(state == AppLifecycleState.resumed);
+    }
     if (state == AppLifecycleState.resumed) {
       unawaited(s.mediaLibrary?.refreshOnResume().catchError((Object error) {
         s.owner?.reportError(error);
@@ -190,6 +194,15 @@ class _MainWindowPageState extends State<MainWindowPage>
 
   Future<void> _showMobileAuxiliaryNow(String panel) async {
     if (!mounted) return;
+    if (panel == 'karaoke' || panel == 'karaokeStage') {
+      await s.withReadableDialog(() async {
+        if (mounted) {
+          await _pushRoute<void>(
+              MaterialPageRoute(builder: (_) => KaraokePage(session: s)));
+        }
+      });
+      return;
+    }
     await s.withReadableDialog(() async {
       if (!mounted) return;
       await _pushRoute<void>(MaterialPageRoute(
@@ -513,6 +526,9 @@ class _MainWindowPageState extends State<MainWindowPage>
   }
 
   Widget _auxiliary() {
+    if (s.kind == 'karaoke' || s.kind == 'karaokeStage') {
+      return KaraokePage(session: s, stageOnly: s.kind == 'karaokeStage');
+    }
     final v = s.visualizationSnapshot;
     final renderer = s.kind == 'visualization';
     Future<void> action(String op, [Map<String, dynamic> args = const {}]) =>

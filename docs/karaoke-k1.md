@@ -1,0 +1,149 @@
+# Offline karaoke K1 (unreleased)
+
+K1 adds imported LRC/plain lyrics, recording-specific correction and a shared
+source-time stage on Windows and Android. It retains the existing queue and Rust
+audio owner. Microphone, recording, cloud lyrics, AI, practice DSP, casting and
+package transfer belong to later milestones. The public beta is unchanged.
+See [the original design](karaoke-plan.md) and [validation receipt](karaoke-k1-validation.md).
+
+## Workflow
+
+Add local music, then **Player menu → Karaoke · offline lyrics and stage…**.
+Choose an occurrence and **Import lyrics…**. Import/preview never start audio.
+**Start karaoke** pauses the owner, cancels overlap/lookahead, preserves the
+displayed occurrence's original position and plays under Original transitions.
+A different selected occurrence starts at zero. Failure leaves playback paused.
+Stop/replay/Next/Previous/seek use the shared command lane.
+
+Windows provides resizable operator and **Open stage** windows. The stage monitor
+button selects a connected screen; fullscreen uses that screen. F/F11 enter and
+Escape leaves fullscreen. Windows returns an off-screen stage to an available
+monitor after disconnection. Android uses one shared page; fullscreen shows the
+landscape stage. System Back leaves fullscreen first, then returns to the player
+and exits karaoke paused. Orientation/system UI are restored on disposal.
+Closing the last surface also cancels pending Start. Closing only the operator
+while a stage remains keeps the session. Android backgrounding reduces clock
+polling; resume reanchors. Existing background audio policy still applies.
+
+The stage shows grouped simultaneous lines, previous/current/next lines, title
+and next song. A blank timed cue denotes an instrumental break. Before the first
+cue it shows a waiting/break state. Plain text is an untimed sheet; K1 never
+invents word timing. Adjustable 24–96 logical-pixel text respects system text scale
+and remains scrollable. All imported content renders as text.
+
+## LRC and correction contract
+
+- Strict UTF-8/BOM; original bytes and decoded text are retained.
+- `[mm:ss]`, one-to-three decimal digits and colon fractions; multiple leading
+  timestamps create separate cues. Stable sorting retains duplicates/input order.
+- Metadata and last-valid whole-file `[offset:N]`: positive imported offset
+  **advances** lyrics, normalized time = timestamp − N. Negative times survive.
+  See the [interoperability fixture](../test/fixtures/karaoke/README.md).
+- Malformed tags, mixed untimed lines and reordering produce bounded warnings.
+  Limits: 1 MiB UTF-8, 10,000 cues, 16 KiB per line.
+- **Lyrics earlier/later**, Reset and bracket-left/right adjust per-recording
+  delay in 50 ms steps within ±10 s. Positive UI delay **delays** text. Compare cues
+  against `source position − song delay − display delay`.
+- Display calibration is separate and session-only. Calibrate while watching and
+  listening on the named output/display. Source snapshots do not measure speaker
+  or TV latency; recalibrate after changing output or DSP.
+
+## Owner, clock and cancellation
+
+`PlayerController` serializes transport/settings; `PlayerSession` distributes
+state to display-only engines. Native `player_set_karaoke` keeps Original separate
+from the saved normal preference: no crossfade, beat stretching or edge trimming.
+Preference edits during karaoke are saved normally; exit restores the latest
+choice. Startup never restores active karaoke or autoplays.
+
+Native generations identify prepared occurrences. Seek/load/Stop/replay/repeat,
+removal, output replacement and failure replace/discard clocks. Source position
+counts consumed original PCM, including original silence, excluding prefetch and
+inserted underrun silence. Pause/stall/EOF/stale callbacks freeze advancement.
+These counters precede hardware output latency.
+
+One active-only 20 Hz owner feed supplies source anchors; ordinary state remains
+250 ms. Android receives direct in-process anchors. Each visible active Windows
+display pulls the same owner anchor at20 Hz with one unresolved IPC maximum;
+these reads never poll native again. Both RPC intervals map to the receiving
+isolate's monotonic request/receipt midpoint. No unrelated epochs are subtracted.
+Half RTT contributes to position/uncertainty; the full cross-window RTT is
+deducted from the owner's remaining sample lifetime. A slow/missing owner cannot
+build a request queue. RPCs over100 ms invalidate timing. Ordinary fullstates
+cannot renew the sampled deadline; missing anchors stop extrapolation within
+250 ms. Physical raster/display/speaker delay still needs calibration.
+
+Device callbacks advance in blocks. An unchanged generation/occurrence/asset/
+correction cannot flicker backwards across a cue edge for a ≤100 ms anchor
+correction; a larger backstep shows waiting. Source position/rate remain unchanged,
+so later thresholds accumulate no phase bias. Timing edits and discontinuities
+reset this forward-only line gate.
+
+A dedicated transport revision prevents late starts; ordinary overlapping
+volume/EQ/preference edits keep playback running. Closing the last surface covers
+Start's first awaited pause too. Import/lookup use cancellable selection tickets.
+Late offset saves update their recording/aliases without replacing a new song.
+
+## Storage and platform access
+
+Independent app-private storage: `<support>/karaoke/karaoke-v1/assets/` contains
+immutable original lyric bytes named by SHA-256; `recordings/` holds versioned
+`<recording-sha256>.<revision>.json` records. Full recording-byte SHA-256 identity
+is separate from title/path/queue occurrence. Identical copies share lyrics and
+delay; changed bytes need an association under the new identity. Rename/relink
+retains verified identity. Bounded stat-verified caches cannot detect deliberate
+byte edits preserving every observed stat field.
+
+One hash worker cooperatively cancels after bounded 64 KiB reads and closes its
+Windows file handle before acknowledging cancellation. Writes flush unique
+staging files then rename to new revisions; restart ignores incomplete staging
+and can recover a prior intact record/asset. Latest three correction revisions
+and accepted originals remain. There is one repository writer; power-loss
+durability has no physical qualification. Player/library/source files are untouched.
+
+Android uses actual ACTION_OPEN_DOCUMENT via `AndroidFileAccess` for `.lrc`/`.txt`,
+with a 1 MiB copy limit. Accepted private copies survive provider revocation.
+Cleanup targets only the new operation's managed staging directory. Device Link
+does not acquire karaoke assets.
+
+## Verification tools
+
+Focused Flutter tests: `karaoke_assets_test.dart`, `karaoke_content_test.dart`,
+`karaoke_session_test.dart`, `karaoke_session_races_test.dart`. Native decoded-PCM
+fixtures are in `gapless.rs`/`player.rs`. `tool/generate_karaoke_reference.py`
+generates owned 1220 s WAV/LRC fixtures. `tool/karaoke_smoke.dart` refuses existing
+profiles and runs muted actual Windows output plus a separate Flutter stage.
+Its post-frame probe records build/source bounds and current frame submission
+elapsed time. The gate retains both early bounds and the later same-generation
+native receipt as a conservative late bound. The independent
+`tool/verify_karaoke_measurement.py` also checks old-probe rows without current
+paint duration using this joint bound,95%cuecoverage and no repeated cue paints.
+Raster completion, physical pixels and sound are excluded.
+`tool/karaoke_android_smoke.dart` is an isolated ARM64 runner; successful
+compilation alone does not establish runtime behavior.
+
+## Magyar kézi smoke
+
+1. Adatmegőrző buildet használj. A debug APK más aláírása miatt nem feltétlenül
+   telepíthető a publikus példány fölé. Ne töröld a személyes appot/adatokat.
+   A seek PR33 teszt-APK-ja külön marad.
+2. Adj hozzá eldobható helyi zenét. Player menu → Karaoke. Importálj UTF-8 LRC-t,
+   majd sima `.txt`-t. Import ne indítsa el a zenét. Nézd meg a hibás timestamp
+   figyelmeztetését, az egyidejű sorokat és az üres instrumental cue-t.
+3. Start karaoke; hallgasd/figyeld a szinkront. Lyrics later +50 ms késleltessen,
+   earlier −50 ms előre hozzon; Reset nullázzon. Offline újraindítás után a dal
+   korrekciója maradjon, autoplay ne legyen.
+4. Pause, seek mindkét irányba, Stop/Play, Next/Previous, repeat, aktív dal törlése:
+   ne maradjon régi szöveg/késői hang. Azonos felvétel két occurrence-e ossza meg
+   a dalszöveget és korrekciót.
+5. Windows: stage méretezés, monitorválasztó, második kijelző, fullscreen/Escape,
+   kijelző le/felcsatlakozás. A konkrét TV/hangút késleltetését külön Display
+   calibration lépéssel állítsd be.
+6. Android: valódi SAF; fullscreen landscape; Back először fullscreenből, majd
+   playerre. Háttér/előtér, recreation, audio-focus vesztés/visszatérés ne indítson
+   második ownert vagy váratlan hangot.
+7. Karaoke alatt változtasd a normál transition preference-t: effektív Original
+   maradjon. Exit a legfrissebb mentett választást állítsa vissza paused állapotban.
+
+Fizikai második kijelző/leválasztás, telefonos SAF/Back/recreation és hallgatási
+kalibráció csak tényleges eszközpróbával fogadható el.

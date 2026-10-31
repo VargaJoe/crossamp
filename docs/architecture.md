@@ -57,6 +57,10 @@ crossamp/
 ---
 
 ## Key Constraints
+- **Karaoke source time**: [K1](karaoke-k1.md) adds one active 20 Hz owner clock,
+  generation-bound display interpolation and a transient Original override;
+  display engines own no audio. Lyrics/recording fingerprints live separately
+  from queue occurrences and normal player/library persistence.
 - **Audio thread isolation**: Rust audio engine runs in dedicated threads; never blocked by UI or AI workloads.
 - **Skin pixel accuracy**: Main window is exactly 275×116 px; sprite coordinates must match original Winamp 2.x layout.
 - **Portability**: Share skin parsing, panel widgets, queue/audio state and decoded PCM. Use explicit native adapters for file access, audio lifecycle and rendering.

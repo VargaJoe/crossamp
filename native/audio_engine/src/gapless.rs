@@ -9,7 +9,7 @@ use std::{
         atomic::{AtomicBool, AtomicU64, Ordering},
         mpsc, Arc, Mutex,
     },
-    time::Duration,
+    time::{Duration, Instant},
 };
 
 #[path = "mix_stream.rs"]
@@ -21,6 +21,13 @@ const CHANNELS: u16 = 2;
 const CHUNK: usize = 1024;
 const BUFFER_SAMPLES: usize = 48_000; // 500 ms stereo, about 192 KiB.
 const MAX_CHUNKS: usize = 256; // Also bounds metadata for extremely short files.
+                               // Occurrence identities must survive decoder/control replacement and distinguish
+                               // a one-item repeat from the previous playback of the exact same recording.
+static SOURCE_GENERATION: AtomicU64 = AtomicU64::new(1);
+pub(crate) fn next_source_generation() -> u64 {
+    SOURCE_GENERATION.fetch_add(1, Ordering::Relaxed)
+}
+const SOURCE_CLOCK_STALE_MS: u64 = 100;
 struct Audio {
     samples: UniformSourceIterator<Decoded<AudioDecoder>>,
     format_error: Arc<AtomicBool>,
@@ -126,6 +133,7 @@ impl Queue {
 
 pub(crate) struct Track {
     pub path: String,
+    pub source_generation: u64,
     pub duration_ms: u64,
     pub remote: Option<Arc<crate::remote::RemoteState>>,
     pub input_format: crate::metadata::InputFormat,
@@ -157,6 +165,7 @@ struct State {
     active: Option<Arc<mix_stream::Overlap>>,
     notice: Option<String>,
     preparing: bool,
+    failure_generation: Option<u64>,
 }
 struct Shared {
     state: Mutex<State>,
@@ -164,6 +173,9 @@ struct Shared {
     paused: AtomicBool,
     shutdown: Arc<AtomicBool>,
     underruns: AtomicU64,
+    clock_origin: Instant,
+    last_pcm_at_us: AtomicU64,
+    pcm_advancing: AtomicBool,
     #[cfg(test)]
     before_mix: Mutex<Option<(Arc<std::sync::Barrier>, Arc<std::sync::Barrier>)>>,
 }
@@ -177,6 +189,9 @@ pub(crate) struct View {
     pub stream_title: Option<String>,
     pub duration_ms: u64,
     pub position_ms: u64,
+    pub source_generation: u64,
+    pub source_advancing: bool,
+    pub source_uncertainty_ms: u32,
     pub ended: bool,
     pub stopped: bool,
     pub error: Option<String>,
@@ -193,6 +208,9 @@ impl Control {
         // Serialize the gate with selection of the first chunk of a new track.
         let _state = self.shared.state.lock().unwrap();
         self.shared.paused.store(paused, Ordering::Release);
+        if paused {
+            self.shared.pcm_advancing.store(false, Ordering::Release);
+        }
     }
     pub fn view(&self) -> View {
         let state = self.shared.state.lock().unwrap();
@@ -211,7 +229,23 @@ impl Control {
         } else {
             None
         };
+        let last_pcm = self.shared.last_pcm_at_us.load(Ordering::Acquire);
+        let elapsed_us = self.shared.clock_origin.elapsed().as_micros() as u64 + 1;
+        let age_ms = elapsed_us.saturating_sub(last_pcm).div_ceil(1000);
+        let advancing = !state.ended
+            && !self.shared.stopped.load(Ordering::Acquire)
+            && !self.shared.paused.load(Ordering::Acquire)
+            && self.shared.pcm_advancing.load(Ordering::Acquire)
+            && last_pcm != 0
+            && age_ms <= SOURCE_CLOCK_STALE_MS;
         View {
+            source_generation: state
+                .failure_generation
+                .unwrap_or(current.source_generation),
+            source_advancing: advancing,
+            // The callback timestamps at least once per millisecond of PCM;
+            // integer source-position conversion contributes another <1 ms.
+            source_uncertainty_ms: if advancing { age_ms as u32 + 2 } else { 1 },
             stream_title: if failed.is_some() {
                 None
             } else {
@@ -397,6 +431,7 @@ impl Stream {
         let input_format = decoder.input_format();
         let track = Arc::new(Track {
             path: path.into(),
+            source_generation: next_source_generation(),
             duration_ms,
             remote: remote.clone(),
             input_format,
@@ -418,11 +453,15 @@ impl Stream {
                 active: None,
                 notice: None,
                 preparing: false,
+                failure_generation: None,
             }),
             stopped: AtomicBool::new(false),
             paused: AtomicBool::new(false),
             shutdown: Arc::new(AtomicBool::new(false)),
             underruns: AtomicU64::new(0),
+            clock_origin: Instant::now(),
+            last_pcm_at_us: AtomicU64::new(0),
+            pcm_advancing: AtomicBool::new(false),
             #[cfg(test)]
             before_mix: Mutex::new(None),
         });
@@ -556,6 +595,7 @@ fn produce(shared: Arc<Shared>, mut track: Arc<Track>, source: Audio, ready: mps
                     (
                         Arc::new(Track {
                             path: path.clone(),
+                            source_generation: next_source_generation(),
                             duration_ms,
                             remote,
                             input_format,
@@ -641,9 +681,11 @@ impl Iterator for Stream {
     type Item = f32;
     fn next(&mut self) -> Option<f32> {
         if self.shared.stopped.load(Ordering::Acquire) {
+            self.shared.pcm_advancing.store(false, Ordering::Release);
             return None;
         }
         if self.silence_remaining > 0 {
+            self.shared.pcm_advancing.store(false, Ordering::Release);
             self.silence_remaining -= 1;
             self.synthetic_samples.fetch_add(1, Ordering::Relaxed);
             if self.silence_is_underrun {
@@ -652,6 +694,7 @@ impl Iterator for Stream {
             return Some(0.);
         }
         if self.shared.paused.load(Ordering::Acquire) && self.offset % CHANNELS as usize == 0 {
+            self.shared.pcm_advancing.store(false, Ordering::Release);
             self.synthetic_samples.fetch_add(1, Ordering::Relaxed);
             self.silence_remaining = CHANNELS as usize - 1;
             self.silence_is_underrun = false;
@@ -663,6 +706,7 @@ impl Iterator for Stream {
             .is_none_or(|chunk| self.offset == chunk.pcm.len())
         {
             let Ok(mut state) = self.shared.state.try_lock() else {
+                self.shared.pcm_advancing.store(false, Ordering::Release);
                 self.synthetic_samples.fetch_add(1, Ordering::Relaxed);
                 self.shared.underruns.fetch_add(1, Ordering::Relaxed);
                 self.silence_remaining = CHANNELS as usize - 1;
@@ -670,6 +714,7 @@ impl Iterator for Stream {
                 return Some(0.);
             };
             if self.shared.paused.load(Ordering::Acquire) {
+                self.shared.pcm_advancing.store(false, Ordering::Release);
                 self.synthetic_samples.fetch_add(1, Ordering::Relaxed);
                 self.silence_remaining = CHANNELS as usize - 1;
                 self.silence_is_underrun = false;
@@ -706,12 +751,17 @@ impl Iterator for Stream {
                     }
                 }
                 Some(Packet::End(error)) => {
+                    self.shared.pcm_advancing.store(false, Ordering::Release);
+                    if error.is_some() {
+                        state.failure_generation = Some(next_source_generation());
+                    }
                     state.ended = true;
                     state.error = error;
                     return None;
                 }
                 None if state.ended => return None,
                 None => {
+                    self.shared.pcm_advancing.store(false, Ordering::Release);
                     self.synthetic_samples.fetch_add(1, Ordering::Relaxed);
                     self.shared.underruns.fetch_add(1, Ordering::Relaxed);
                     self.silence_remaining = CHANNELS as usize - 1;
@@ -723,6 +773,13 @@ impl Iterator for Stream {
         let chunk = self.chunk.as_ref().unwrap();
         let sample = chunk.pcm[self.offset];
         self.offset += 1;
+        if self.offset % 96 == 1 {
+            self.shared.last_pcm_at_us.store(
+                self.shared.clock_origin.elapsed().as_micros() as u64 + 1,
+                Ordering::Release,
+            );
+        }
+        self.shared.pcm_advancing.store(true, Ordering::Release);
         if let Some(overlap) = &chunk.overlap {
             let progress = chunk.overlap_offset + self.offset;
             overlap
@@ -841,6 +898,132 @@ mod tests {
             0,
         )
         .unwrap()
+    }
+
+    #[test]
+    fn source_clock_counts_decoded_silence_and_freezes_for_pause_stall_and_stale_callbacks() {
+        let fixture = WavFixture::new(RATE, CHANNELS, RATE);
+        let mut wav = std::fs::read(&fixture.path).unwrap();
+        wav[44..].fill(0);
+        std::fs::write(&fixture.path, wav).unwrap();
+        let (mut stream, control) = start(vec![fixture.path.clone()]);
+        let initial = control.view();
+        assert!(
+            !initial.source_advancing,
+            "prepared PCM is not consumed PCM"
+        );
+        assert!(initial.source_generation > 0);
+        for _ in 0..CHUNK {
+            assert_eq!(stream.next(), Some(0.));
+        }
+        let consumed = control.view();
+        assert!(
+            consumed.source_advancing,
+            "decoded musical silence advances"
+        );
+        assert_eq!(consumed.position_ms, CHUNK as u64 / 96);
+        assert_eq!(consumed.source_generation, initial.source_generation);
+
+        // Force the actual callback's underrun branch at a chunk boundary.
+        {
+            let shared = stream.shared.clone();
+            let _blocked_queue = shared.state.lock().unwrap();
+            assert_eq!(stream.next(), Some(0.));
+            assert_eq!(stream.next(), Some(0.));
+        }
+        let stalled = control.view();
+        assert!(!stalled.source_advancing);
+        assert_eq!(stalled.position_ms, consumed.position_ms);
+        assert_eq!(stalled.source_generation, consumed.source_generation);
+        assert_eq!(stream.next(), Some(0.));
+        assert!(control.view().source_advancing);
+        // Complete the frame before pause, matching the device's stereo gate.
+        stream.next();
+        control.set_paused(true);
+        let paused = control.view();
+        assert!(!paused.source_advancing);
+        for _ in 0..4096 {
+            assert_eq!(stream.next(), Some(0.));
+        }
+        assert_eq!(control.view().position_ms, paused.position_ms);
+        assert_eq!(control.view().source_uncertainty_ms, 1);
+        control.set_paused(false);
+        assert!(
+            !control.view().source_advancing,
+            "Play alone cannot advance the clock"
+        );
+        stream.next();
+        assert!(control.view().source_advancing);
+        let last_position = control.view().position_ms;
+        std::thread::sleep(Duration::from_millis(SOURCE_CLOCK_STALE_MS + 5));
+        let stale = control.view();
+        assert!(
+            !stale.source_advancing,
+            "missing callbacks expire the advancing signal"
+        );
+        assert_eq!(stale.position_ms, last_position);
+        assert_eq!(stale.source_generation, initial.source_generation);
+    }
+
+    #[test]
+    fn source_generation_distinguishes_same_recording_occurrences_repeats_and_seek() {
+        let fixture = WavFixture::new(RATE, CHANNELS, 480);
+        let first = format!("crossamp-entry:clock-a:{}", fixture.path);
+        let second = format!("crossamp-entry:clock-b:{}", fixture.path);
+        let (mut stream, control) = Stream::prepare(
+            &first,
+            crate::player::open_decoder(&first).unwrap(),
+            Queue {
+                paths: vec![first.clone(), second.clone()],
+                repeat: true,
+                shuffle: false,
+            },
+            0,
+        )
+        .unwrap();
+        let first_generation = control.view().source_generation;
+        let mut occurrences = vec![(first.clone(), first_generation)];
+        let deadline = Instant::now() + Duration::from_secs(2);
+        while occurrences.len() < 3 && Instant::now() < deadline {
+            assert!(stream.next().is_some());
+            let view = control.view();
+            if view.source_generation != occurrences.last().unwrap().1 {
+                occurrences.push((view.path, view.source_generation));
+            }
+        }
+        assert_eq!(occurrences.len(), 3);
+        assert_eq!(occurrences[1].0, second);
+        assert_eq!(occurrences[2].0, first);
+        assert_ne!(occurrences[2].1, first_generation);
+        let (_sought, sought) = Stream::prepare(
+            &first,
+            crate::player::open_decoder(&first).unwrap(),
+            Queue::default(),
+            5,
+        )
+        .unwrap();
+        assert_eq!(sought.view().position_ms, 5);
+        assert_ne!(sought.view().source_generation, occurrences[2].1);
+
+        let (mut repeated, repeat_control) = Stream::prepare(
+            &first,
+            crate::player::open_decoder(&first).unwrap(),
+            Queue {
+                paths: vec![first.clone()],
+                repeat: true,
+                shuffle: false,
+            },
+            0,
+        )
+        .unwrap();
+        let initial_repeat = repeat_control.view().source_generation;
+        let deadline = Instant::now() + Duration::from_secs(2);
+        while repeat_control.view().source_generation == initial_repeat && Instant::now() < deadline
+        {
+            assert!(repeated.next().is_some());
+        }
+        assert_eq!(repeat_control.view().path, first);
+        assert_ne!(repeat_control.view().source_generation, initial_repeat);
     }
 
     #[test]
@@ -1166,12 +1349,16 @@ mod tests {
         let first = fixture("wav");
         let bad = fixture("missing");
         let (mut stream, control) = start(vec![first.clone(), bad]);
+        let generation = control.view().source_generation;
         let (actual, _) = drain(&mut stream);
         assert_eq!(actual, reference(&first));
         let view = control.view();
         assert!(view.ended);
+        assert!(!view.source_advancing);
+        assert_ne!(view.source_generation, generation);
         assert!(view.error.unwrap().contains("Cannot prepare next track"));
         assert!(stream.next().is_none());
+        assert_eq!(control.view().source_generation, view.source_generation);
     }
 
     #[test]

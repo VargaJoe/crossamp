@@ -42,6 +42,7 @@ remain untested. The release ledger preserves older rc.1 receipts separately.
 | Collection tools | [File tags/covers, ratings, listening history, smart lists and relinking](collection-tools.md) |
 | System controls | [Queue tools, native platform controls, outputs and sleep timers](system-controls.md) |
 | Device link | [Explicit LAN pairing, revocable controls, verified media transfer and playback handoff](device-link.md) |
+| Offline karaoke K1 | [LRC, correction, source clock and Windows/Android stage](karaoke-k1.md), [validation and physical acceptance boundaries](karaoke-k1-validation.md) |
 | Playback transitions | [Three transition modes](playback-transitions.md), [technical gapless baseline](gapless-playback.md), [historical design and broader targets](radio-mix-playback-plan.md) |
 | Visualization | [PCM spectrum](spectrum-analyzer.md), [projectM and imports](community-visualizations.md), [dated user-preset library validation](user-preset-library-validation.md) |
 | Android | [Original skin/preset handoff and phone proof](android-phone-proof.md), [Story11 acceptance gates](stories/story11-android-mobile-port.md) |
@@ -55,10 +56,10 @@ phone, physical listening or clean-machine trial.
 
 ## Story specifications
 
-Future feature design: [Karaoke extension plan](karaoke-plan.md) describes the
-proposed offline lyrics/stage, practice, microphone/recording and assisted
-preparation milestones for Windows and Android. It is not an implemented feature
-or a change to the accepted roadmap.
+[Karaoke extension plan](karaoke-plan.md) retains the four milestone design.
+Joe authorized K1 Windows/Android implementation on 2026-10-31; see its current
+handoff above. K2 practice, K3 microphone/recording and K4 assisted preparation
+remain proposals.
 
 The [roadmap](implementation-tasks.md) owns the status inventory. Original
 acceptance targets, illustrative APIs and future technical proposals in story

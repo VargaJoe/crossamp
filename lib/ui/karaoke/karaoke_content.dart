@@ -1,0 +1,748 @@
+import 'dart:math' as math;
+
+import 'package:flutter/material.dart';
+import 'package:flutter/scheduler.dart';
+import 'package:flutter/services.dart';
+
+import '../crossamp_theme.dart';
+
+/// A presentation-only karaoke surface. The session remains the audio owner.
+///
+/// Timeline positions are source milliseconds at receipt, never wall-clock
+/// epochs. Each new sequence reanchors the local frame clock; an advancing
+/// anchor expires after 250 ms rather than allowing lyrics to drift forever.
+class KaraokeContent extends StatefulWidget {
+  const KaraokeContent({
+    super.key,
+    required this.snapshot,
+    required this.onCommand,
+    this.stageOnly = false,
+    this.onFullscreen,
+    this.fullscreen = false,
+    this.onPresentation,
+  });
+
+  final Map<String, dynamic> snapshot;
+  final Future<void> Function(String, Map<String, dynamic>) onCommand;
+  final bool stageOnly;
+  final Future<void> Function()? onFullscreen;
+  final bool fullscreen;
+
+  /// Optional test instrumentation after Flutter paints a new timed group.
+  /// This observes frame submission, not raster completion, physical display
+  /// latency, speaker output, or synchronization between those devices.
+  final ValueChanged<Map<String, dynamic>>? onPresentation;
+
+  @override
+  State<KaraokeContent> createState() => _KaraokeContentState();
+}
+
+class _KaraokeContentState extends State<KaraokeContent>
+    with SingleTickerProviderStateMixin {
+  late final Ticker _ticker;
+  final _frameWatch = Stopwatch()..start();
+  Duration _frameTime = Duration.zero;
+  Duration _anchorFrameTime = Duration.zero;
+  num? _sequence;
+  num? _generation;
+  String? _anchorTrack;
+  String? _anchorAsset;
+  bool _anchorActive = false;
+  bool _valid = false;
+  bool _advancing = false;
+  bool _stale = false;
+  double _anchorPosition = 0;
+  double _frameIntervalMs = 17;
+  double _fontSize = 44;
+  double? _seekDrag;
+  double? _delayDrag;
+  bool _commandPending = false;
+  String? _commandError;
+  String? _shownCueContext;
+  int _shownCueIndex = -1;
+  bool _cueClockInvalid = false;
+  List<_LyricGroup> _lyricGroups = const [];
+  String? _parsedAssetId;
+  Object? _parsedSheet;
+  String? _lastPresentation;
+  String? _pendingPresentation;
+  String? _builtPresentationIdentity;
+  int _presentationTicket = 0;
+
+  Map<String, dynamic> get _track => _map(widget.snapshot['track']);
+  bool get _active => widget.snapshot['active'] == true;
+  bool get _busy => widget.snapshot['busy'] == true || _commandPending;
+
+  Map<String, dynamic> get _song {
+    final song = _map(widget.snapshot['song']);
+    final trackId = _track['id'];
+    final selectedId = widget.snapshot['selectedId'];
+    // Queue occurrences and recording IDs are different identities. The owner
+    // may explicitly include trackId after resolving the recording association.
+    if ((selectedId != null && selectedId != trackId) ||
+        (song['trackId'] != null && song['trackId'] != trackId)) {
+      return const {};
+    }
+    return song;
+  }
+
+  double get _delay => _number(_song['delayMs']).clamp(-10000, 10000);
+  double get _displayDelay =>
+      _number(widget.snapshot['displayDelayMs']).clamp(-10000, 10000);
+
+  @override
+  void initState() {
+    super.initState();
+    _ticker = createTicker(_tick);
+    _receiveSnapshot(force: true);
+  }
+
+  @override
+  void didUpdateWidget(covariant KaraokeContent oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    _receiveSnapshot();
+  }
+
+  void _receiveSnapshot({bool force = false}) {
+    final song = _song;
+    final assetId = song['assetId']?.toString();
+    final sheet = song['sheet'];
+    // Imported asset IDs identify immutable lyric content. Timeline-only
+    // snapshots must not sort a 10,000-cue sheet again on every update.
+    if (force ||
+        assetId != _parsedAssetId ||
+        (assetId == null && !identical(sheet, _parsedSheet))) {
+      _lyricGroups = _groups(_map(sheet));
+      _parsedAssetId = assetId;
+      _parsedSheet = sheet;
+    }
+    final timeline = _map(widget.snapshot['timeline']);
+    final sequence = timeline['sequence'] as num?;
+    final generation = timeline['generation'] as num?;
+    final trackId = _track['id']?.toString();
+    if (!force &&
+        _sequence == sequence &&
+        _generation == generation &&
+        _anchorTrack == trackId &&
+        _anchorAsset == assetId &&
+        _anchorActive == _active) {
+      return;
+    }
+    _sequence = sequence;
+    _generation = generation;
+    _anchorTrack = trackId;
+    _anchorAsset = assetId;
+    _anchorActive = _active;
+    _anchorPosition = math.max(0, _number(timeline['positionMs']));
+    _valid = timeline['valid'] == true;
+    _advancing = timeline['advancing'] == true;
+    _stale = false;
+    _anchorFrameTime = _frameTime;
+    if (_active && _valid && _advancing) {
+      if (!_ticker.isActive) {
+        _frameTime = Duration.zero;
+        _anchorFrameTime = Duration.zero;
+        _ticker.start();
+      }
+    } else {
+      _ticker.stop();
+    }
+  }
+
+  void _tick(Duration elapsed) {
+    _frameWatch.reset();
+    final age = elapsed - _anchorFrameTime;
+    final frameInterval = (elapsed - _frameTime).inMicroseconds / 1000;
+    if (frameInterval > 0) _frameIntervalMs = frameInterval;
+    setState(() {
+      _frameTime = elapsed;
+      _stale = age >= const Duration(milliseconds: 250);
+    });
+    if (_stale) _ticker.stop();
+  }
+
+  double get _position {
+    final elapsed = _active && _valid && _advancing
+        ? ((_frameTime - _anchorFrameTime).inMicroseconds / 1000)
+            .clamp(0, 250)
+            .toDouble()
+        : 0.0;
+    return math.max(0, _anchorPosition + elapsed);
+  }
+
+  bool get _waiting => _active && (!_valid || _stale || _cueClockInvalid);
+
+  Future<void> _command(String command,
+      [Map<String, dynamic> payload = const {}]) async {
+    if (_busy) return;
+    setState(() {
+      _commandPending = true;
+      _commandError = null;
+    });
+    try {
+      await widget.onCommand(command, payload);
+    } catch (error) {
+      if (mounted) setState(() => _commandError = '$error');
+    } finally {
+      if (mounted) setState(() => _commandPending = false);
+    }
+  }
+
+  Future<void> _fullscreen() async {
+    try {
+      await widget.onFullscreen?.call();
+    } catch (error) {
+      if (mounted) setState(() => _commandError = '$error');
+    }
+  }
+
+  void _adjustDelay(int delta, {bool display = false}) {
+    if (!display && _song.isEmpty) return;
+    final value = ((display ? _displayDelay : _delay) + delta)
+        .clamp(-10000, 10000)
+        .round();
+    _command(display ? 'displayDelay' : 'delay', {'value': value});
+  }
+
+  @override
+  void dispose() {
+    _ticker.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return CallbackShortcuts(
+      bindings: {
+        const SingleActivator(LogicalKeyboardKey.bracketLeft): () =>
+            _adjustDelay(-50),
+        const SingleActivator(LogicalKeyboardKey.bracketRight): () =>
+            _adjustDelay(50),
+        if (widget.onFullscreen != null)
+          const SingleActivator(LogicalKeyboardKey.keyF): _fullscreen,
+        if (widget.fullscreen && widget.onFullscreen != null)
+          const SingleActivator(LogicalKeyboardKey.escape): _fullscreen,
+      },
+      child: Focus(
+        autofocus: true,
+        child: ColoredBox(
+          color: CrossAmpTheme.background,
+          child: DefaultTextStyle(
+            style: const TextStyle(color: CrossAmpTheme.text, fontSize: 15),
+            child: SafeArea(
+              child: widget.stageOnly ? _stagePage() : _operatorPage(),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _operatorPage() {
+    final tracks = (widget.snapshot['tracks'] as List? ?? const [])
+        .map(_map)
+        .where((track) => track['id'] != null)
+        .toList();
+    final uniqueTracks = <String, Map<String, dynamic>>{
+      for (final track in tracks) track['id'].toString(): track,
+    };
+    final selected = widget.snapshot['selectedId']?.toString();
+    final selectedValue = uniqueTracks.containsKey(selected) ? selected : null;
+    final song = _song;
+    final sheet = _map(song['sheet']);
+    final warnings = sheet['warnings'] as List? ?? const [];
+    final error = widget.snapshot['error']?.toString() ?? _commandError;
+    return ListView(
+      padding: const EdgeInsets.all(16),
+      children: [
+        Semantics(
+          header: true,
+          child: const Text('Karaoke',
+              style: TextStyle(fontSize: 25, fontWeight: FontWeight.bold)),
+        ),
+        const SizedBox(height: 12),
+        if (uniqueTracks.isNotEmpty)
+          DropdownButtonFormField<String>(
+            key: ValueKey(selectedValue),
+            value: selectedValue,
+            isExpanded: true,
+            decoration: const InputDecoration(
+                labelText: 'Local track', border: OutlineInputBorder()),
+            items: uniqueTracks.entries
+                .map((entry) => DropdownMenuItem(
+                      value: entry.key,
+                      child: Text(_title(entry.value),
+                          maxLines: 1, overflow: TextOverflow.ellipsis),
+                    ))
+                .toList(),
+            onChanged: _busy
+                ? null
+                : (id) {
+                    if (id != null) _command('chooseTrack', {'id': id});
+                  },
+          )
+        else
+          const Text('Add a local track to the playlist to prepare karaoke.'),
+        const SizedBox(height: 12),
+        Wrap(
+          spacing: 8,
+          runSpacing: 8,
+          children: [
+            _button('Import lyrics…', Icons.lyrics_outlined,
+                _track.isEmpty ? null : () => _command('import')),
+            _button('Start karaoke', Icons.play_arrow,
+                _track.isEmpty || song.isEmpty ? null : () => _command('start'),
+                primary: true),
+            _button(
+                'Open stage', Icons.desktop_windows, () => _command('stage')),
+            if (_active)
+              _button('Exit karaoke', Icons.close, () => _command('exit')),
+          ],
+        ),
+        const SizedBox(height: 8),
+        const Text('Import and preview first. Start karaoke begins playback.',
+            style: TextStyle(color: CrossAmpTheme.muted)),
+        if (song.isNotEmpty) ...[
+          const SizedBox(height: 12),
+          Text('Lyrics: ${song['lyricName'] ?? 'Imported lyrics'}'),
+          Text(_lyricGroups.isEmpty
+              ? (sheet['originalText']?.toString().trim().isNotEmpty == true
+                  ? 'Untimed lyric sheet'
+                  : 'Empty lyric sheet')
+              : '${_lyricGroups.length} timed lyric groups'),
+        ],
+        for (final warning in warnings)
+          Padding(
+            padding: const EdgeInsets.only(top: 8),
+            child: Text('Lyrics warning: $warning',
+                style: const TextStyle(color: Color(0xffffdc8a))),
+          ),
+        if (error != null && error.isNotEmpty)
+          Padding(
+            padding: const EdgeInsets.symmetric(vertical: 12),
+            child: Semantics(
+              liveRegion: true,
+              child:
+                  Text(error, style: const TextStyle(color: Color(0xffffb3ae))),
+            ),
+          ),
+        if (_busy) const LinearProgressIndicator(),
+        const SizedBox(height: 16),
+        if (song.isNotEmpty) _delayControls(),
+        if (widget.snapshot.containsKey('displayDelayMs')) ...[
+          const SizedBox(height: 12),
+          _displayDelayControls(),
+        ],
+        const SizedBox(height: 12),
+        _transport(),
+        const SizedBox(height: 16),
+        DecoratedBox(
+          decoration: BoxDecoration(
+            border: Border.all(color: CrossAmpTheme.line),
+            borderRadius: BorderRadius.circular(8),
+          ),
+          child: Padding(
+            padding: const EdgeInsets.all(16),
+            child: _stageBody(),
+          ),
+        ),
+      ],
+    );
+  }
+
+  Widget _stagePage() => LayoutBuilder(
+        builder: (context, constraints) => SingleChildScrollView(
+          padding: const EdgeInsets.all(20),
+          child: ConstrainedBox(
+            constraints: BoxConstraints(
+                minHeight: math.max(0, constraints.maxHeight - 40)),
+            child: _stageBody(),
+          ),
+        ),
+      );
+
+  Widget _stageBody() {
+    final sheet = _map(_song['sheet']);
+    final groups = _lyricGroups;
+    final originalText = sheet['originalText']?.toString().trim() ?? '';
+    final nextTitle = widget.snapshot['nextTitle']?.toString().trim() ?? '';
+    final lyricPosition = _position - _delay - _displayDelay;
+    var lower = 0;
+    var upper = groups.length;
+    while (lower < upper) {
+      final middle = (lower + upper) ~/ 2;
+      if (groups[middle].timeMs <= lyricPosition) {
+        lower = middle + 1;
+      } else {
+        upper = middle;
+      }
+    }
+    var currentIndex = lower - 1;
+    // Device callbacks advance source frames in blocks. A new anchor may be a
+    // few milliseconds behind the previous interpolated frame near a cue edge.
+    // Within one unchanged source generation lyrics progress forwards. Keeping
+    // the last group avoids A -> B -> A flashes without biasing future source
+    // positions or accumulating drift. Seeks and timing edits reset this gate.
+    final cueContext =
+        '$_generation|$_anchorTrack|$_anchorAsset|$_delay|$_displayDelay|$_active';
+    if (_shownCueContext != cueContext) {
+      _shownCueContext = cueContext;
+      _shownCueIndex = currentIndex;
+      _cueClockInvalid = false;
+    } else if (_active && _valid && !_stale) {
+      _cueClockInvalid = currentIndex < _shownCueIndex &&
+          groups[_shownCueIndex].timeMs - lyricPosition > 100;
+      if (!_cueClockInvalid) {
+        currentIndex = math.max(currentIndex, _shownCueIndex);
+        _shownCueIndex = currentIndex;
+      }
+    }
+    final previous = currentIndex > 0 ? groups[currentIndex - 1].text : '';
+    final current = currentIndex >= 0 ? groups[currentIndex].text : '';
+    final nextIndex = currentIndex + 1;
+    final next = nextIndex < groups.length ? groups[nextIndex].text : '';
+    final timeline = _map(widget.snapshot['timeline']);
+    final status = timeline['status']?.toString() ?? 'stopped';
+    final error = widget.snapshot['error']?.toString() ?? _commandError;
+    if (widget.onPresentation != null) {
+      if (_active && !_waiting && currentIndex >= 0) {
+        _reportPresentation(groups[currentIndex]);
+      } else {
+        _builtPresentationIdentity = null;
+        _pendingPresentation = null;
+        _presentationTicket++;
+      }
+    }
+    return Column(
+      mainAxisAlignment: MainAxisAlignment.center,
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Wrap(
+          alignment: WrapAlignment.spaceBetween,
+          crossAxisAlignment: WrapCrossAlignment.center,
+          spacing: 12,
+          runSpacing: 8,
+          children: [
+            const Text('CROSSAMP · KARAOKE',
+                style:
+                    TextStyle(color: CrossAmpTheme.accent, letterSpacing: 1.5)),
+            Wrap(children: [
+              IconButton(
+                tooltip: 'Smaller lyrics',
+                onPressed: _fontSize <= 24
+                    ? null
+                    : () => setState(() => _fontSize -= 4),
+                icon: const Icon(Icons.text_decrease),
+              ),
+              IconButton(
+                tooltip: 'Larger lyrics',
+                onPressed: _fontSize >= 96
+                    ? null
+                    : () => setState(() => _fontSize += 4),
+                icon: const Icon(Icons.text_increase),
+              ),
+              if (widget.onFullscreen != null)
+                IconButton(
+                  tooltip: widget.fullscreen
+                      ? 'Exit fullscreen'
+                      : 'Enter fullscreen',
+                  onPressed: _fullscreen,
+                  icon: Icon(widget.fullscreen
+                      ? Icons.fullscreen_exit
+                      : Icons.fullscreen),
+                ),
+            ]),
+          ],
+        ),
+        const SizedBox(height: 16),
+        Semantics(
+          header: true,
+          child: Text(_track.isEmpty ? 'Choose a song' : _title(_track),
+              textAlign: TextAlign.center,
+              style:
+                  const TextStyle(fontSize: 24, fontWeight: FontWeight.w600)),
+        ),
+        const SizedBox(height: 8),
+        Text(
+          !_active
+              ? 'Preview · Start karaoke when ready'
+              : _waiting
+                  ? 'Waiting for playback timing…'
+                  : status == 'paused'
+                      ? 'Paused'
+                      : status == 'stopped'
+                          ? 'Stopped'
+                          : 'Karaoke active',
+          textAlign: TextAlign.center,
+          style: const TextStyle(color: CrossAmpTheme.muted),
+        ),
+        if (widget.stageOnly && error != null && error.isNotEmpty)
+          Padding(
+            padding: const EdgeInsets.only(top: 12),
+            child: Text(error,
+                textAlign: TextAlign.center,
+                style: const TextStyle(color: Color(0xffffb3ae))),
+          ),
+        const SizedBox(height: 28),
+        if (_song.isEmpty)
+          _stageMessage('Import lyrics to prepare this track.')
+        else if (groups.isEmpty) ...[
+          _stageMessage(originalText.isEmpty
+              ? 'This lyric file has no readable lines.'
+              : 'Untimed lyric sheet'),
+          if (originalText.isNotEmpty) ...[
+            const SizedBox(height: 20),
+            Text(originalText,
+                key: const ValueKey('karaoke-plain-lyrics'),
+                textAlign: TextAlign.center,
+                style: TextStyle(fontSize: _fontSize, height: 1.35)),
+          ],
+        ] else if (_waiting)
+          _stageMessage('Waiting for playback timing…')
+        else ...[
+          if (previous.isNotEmpty)
+            _lyricLine(previous, 'karaoke-previous', current: false),
+          const SizedBox(height: 16),
+          Semantics(
+            liveRegion: true,
+            child: _lyricLine(current.isEmpty ? 'Instrumental break' : current,
+                'karaoke-current',
+                current: true, instrumental: current.isEmpty),
+          ),
+          const SizedBox(height: 16),
+          if (next.isNotEmpty) _lyricLine(next, 'karaoke-next', current: false),
+        ],
+        const SizedBox(height: 28),
+        if (nextTitle.isNotEmpty)
+          Text('Next song: $nextTitle',
+              textAlign: TextAlign.center,
+              style: const TextStyle(color: CrossAmpTheme.muted, fontSize: 18)),
+        if (_active && _number(timeline['uncertaintyMs']) > 100)
+          const Padding(
+            padding: EdgeInsets.only(top: 8),
+            child: Text('Playback timing is approximate',
+                textAlign: TextAlign.center,
+                style: TextStyle(color: CrossAmpTheme.muted)),
+          ),
+      ],
+    );
+  }
+
+  Widget _lyricLine(String text, String key,
+          {required bool current, bool instrumental = false}) =>
+      Text(text,
+          key: ValueKey(key),
+          textAlign: TextAlign.center,
+          softWrap: true,
+          style: TextStyle(
+            fontSize: current ? _fontSize : _fontSize * .64,
+            height: 1.3,
+            color: current ? CrossAmpTheme.accent : CrossAmpTheme.muted,
+            fontWeight: current ? FontWeight.bold : FontWeight.normal,
+            fontStyle: instrumental ? FontStyle.italic : FontStyle.normal,
+          ));
+
+  void _reportPresentation(_LyricGroup group) {
+    final trackId = _track['id']?.toString();
+    final assetId = _song['assetId']?.toString();
+    final identity =
+        '$_generation|$trackId|$assetId|${group.timeMs}|${group.text}';
+    _builtPresentationIdentity = identity;
+    if (_lastPresentation == identity || _pendingPresentation == identity) {
+      return;
+    }
+    _pendingPresentation = identity;
+    final ticket = ++_presentationTicket;
+    final generation = _generation;
+    final sequence = _sequence;
+    final sourcePosition = _position;
+    final anchorUncertainty =
+        _number(_map(widget.snapshot['timeline'])['uncertaintyMs']);
+    final frameUncertainty = _frameIntervalMs;
+    final advancing = _advancing;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted || ticket != _presentationTicket) return;
+      _pendingPresentation = null;
+      if (!_active ||
+          _waiting ||
+          _builtPresentationIdentity != identity ||
+          _generation != generation ||
+          _track['id']?.toString() != trackId ||
+          _song['assetId']?.toString() != assetId) {
+        return;
+      }
+      _lastPresentation = identity;
+      final submissionElapsedMs = _frameWatch.elapsedMicroseconds / 1000;
+      widget.onPresentation?.call({
+        'cueTimeMs': group.timeMs.round(),
+        'sourcePositionMs': sourcePosition,
+        'submissionSourcePositionMs':
+            sourcePosition + (advancing ? submissionElapsedMs : 0),
+        'frameSubmissionElapsedMs': submissionElapsedMs,
+        'anchorUncertaintyMs': anchorUncertainty,
+        'frameClockUncertaintyMs': frameUncertainty,
+        'generation': generation,
+        'sequence': sequence,
+        'waiting': false,
+        'trackId': trackId,
+        'assetId': assetId,
+      });
+    });
+  }
+
+  Widget _stageMessage(String text) => Text(text,
+      textAlign: TextAlign.center,
+      style: TextStyle(fontSize: _fontSize * .64, color: CrossAmpTheme.muted));
+
+  Widget _delayControls() => Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text('Lyrics delay: ${_signed(_delayDrag ?? _delay)} ms'),
+          const Text('Positive delay shows lyrics later. Range: ±10 seconds.',
+              style: TextStyle(color: CrossAmpTheme.muted)),
+          Slider(
+            value: _delayDrag ?? _delay,
+            min: -10000,
+            max: 10000,
+            divisions: 400,
+            label: '${_signed(_delayDrag ?? _delay)} ms',
+            semanticFormatterCallback: (value) =>
+                '${_signed(value)} milliseconds',
+            onChanged:
+                _busy ? null : (value) => setState(() => _delayDrag = value),
+            onChangeEnd: (value) {
+              setState(() => _delayDrag = null);
+              _command('delay', {'value': (value / 50).round() * 50});
+            },
+          ),
+          Wrap(spacing: 8, runSpacing: 8, children: [
+            _button('Lyrics earlier · 50 ms', Icons.keyboard_arrow_left,
+                () => _adjustDelay(-50)),
+            _button('Lyrics later · 50 ms', Icons.keyboard_arrow_right,
+                () => _adjustDelay(50)),
+            _button('Reset lyrics delay', Icons.restart_alt,
+                () => _command('delay', {'value': 0})),
+          ]),
+        ],
+      );
+
+  Widget _displayDelayControls() => Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text('Display calibration: ${_signed(_displayDelay)} ms'),
+          const Text('This display/session only; separate from the song delay.',
+              style: TextStyle(color: CrossAmpTheme.muted)),
+          Wrap(spacing: 8, runSpacing: 8, children: [
+            _button('Display earlier · 50 ms', Icons.keyboard_arrow_left,
+                () => _adjustDelay(-50, display: true)),
+            _button('Display later · 50 ms', Icons.keyboard_arrow_right,
+                () => _adjustDelay(50, display: true)),
+            _button('Reset display calibration', Icons.restart_alt,
+                () => _command('displayDelay', {'value': 0})),
+          ]),
+        ],
+      );
+
+  Widget _transport() {
+    final duration = math.max(0.0, _number(_track['durationMs']));
+    final value = (_seekDrag ?? _position).clamp(0, duration).toDouble();
+    final status = _map(widget.snapshot['timeline'])['status'];
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Text('${_time(value)} / ${_time(duration)}'),
+        Slider(
+          key: const ValueKey('karaoke-seek'),
+          min: 0,
+          max: duration > 0 ? duration : 1,
+          value: value,
+          semanticFormatterCallback: (value) => _time(value),
+          onChanged: !_active || _busy || duration <= 0
+              ? null
+              : (value) => setState(() => _seekDrag = value),
+          onChangeEnd: (value) {
+            setState(() => _seekDrag = null);
+            _command('seek', {'positionMs': value.round()});
+          },
+        ),
+        Wrap(spacing: 8, runSpacing: 8, children: [
+          _button('Previous', Icons.skip_previous,
+              _active ? () => _command('previous') : null),
+          _button(
+              status == 'playing' ? 'Pause' : 'Play',
+              status == 'playing' ? Icons.pause : Icons.play_arrow,
+              _active ? () => _command('playPause') : null),
+          _button('Stop', Icons.stop, _active ? () => _command('stop') : null),
+          _button(
+              'Next', Icons.skip_next, _active ? () => _command('next') : null),
+        ]),
+      ],
+    );
+  }
+
+  Widget _button(String label, IconData icon, VoidCallback? onPressed,
+      {bool primary = false}) {
+    final style = ElevatedButton.styleFrom(
+        minimumSize: const Size(48, 48),
+        foregroundColor:
+            primary ? CrossAmpTheme.background : CrossAmpTheme.text,
+        backgroundColor:
+            primary ? CrossAmpTheme.accent : CrossAmpTheme.surface);
+    return ElevatedButton.icon(
+      style: style,
+      onPressed: _busy ? null : onPressed,
+      icon: Icon(icon),
+      label: Text(label),
+    );
+  }
+}
+
+Map<String, dynamic> _map(Object? value) =>
+    value is Map ? Map<String, dynamic>.from(value) : const <String, dynamic>{};
+
+double _number(Object? value) =>
+    value is num && value.isFinite ? value.toDouble() : 0;
+
+String _title(Map<String, dynamic> track) =>
+    track['title']?.toString().trim().isNotEmpty == true
+        ? track['title'].toString()
+        : 'Local track';
+
+String _signed(double value) => '${value >= 0 ? '+' : ''}${value.round()}';
+
+String _time(double milliseconds) {
+  final seconds = milliseconds ~/ 1000;
+  return '${seconds ~/ 60}:${(seconds % 60).toString().padLeft(2, '0')}';
+}
+
+class _LyricGroup {
+  const _LyricGroup(this.timeMs, this.text);
+  final double timeMs;
+  final String text;
+}
+
+List<_LyricGroup> _groups(Map<String, dynamic> sheet) {
+  final cues = (sheet['cues'] as List? ?? const [])
+      .map(_map)
+      .indexed
+      .where((entry) => entry.$2['timeMs'] is num)
+      .toList()
+    ..sort((a, b) {
+      final time = _number(a.$2['timeMs']).compareTo(_number(b.$2['timeMs']));
+      return time != 0 ? time : a.$1.compareTo(b.$1);
+    });
+  final groups = <_LyricGroup>[];
+  for (final entry in cues) {
+    final cue = entry.$2;
+    final time = _number(cue['timeMs']);
+    final text = cue['text']?.toString().trim() ?? '';
+    if (groups.isNotEmpty && groups.last.timeMs == time) {
+      final previous = groups.removeLast();
+      groups.add(_LyricGroup(time,
+          [previous.text, text].where((line) => line.isNotEmpty).join('\n')));
+    } else {
+      groups.add(_LyricGroup(time, text));
+    }
+  }
+  return groups;
+}

@@ -252,6 +252,7 @@ fn open(path: String, trim: bool, shared: &Shared) -> Result<Deck> {
         .unwrap_or(0);
     let track = Arc::new(Track {
         path,
+        source_generation: next_source_generation(),
         duration_ms,
         remote,
         input_format,

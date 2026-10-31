@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+- Add offline K1 karaoke: bounded LRC/plain lyrics import, persistent recording
+  identity/delay, native source-clock anchors and session Original policy.
+  Windows operator/stage windows and Android landscape/fullscreen share one
+  audio owner. Physical display/phone/listening acceptance remains separate.
+
 - Add queue play-next/append/search/jump with stable occurrence/library identity.
   Add Windows global/media keys, tray controls, per-app audio output selection
   and sleep timer; extend Android media-session metadata/actions, system output

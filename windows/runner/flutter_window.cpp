@@ -21,6 +21,39 @@
 #endif
 
 namespace {
+struct KaraokeDisplay { std::string id; RECT work; bool primary; };
+BOOL CALLBACK CollectKaraokeDisplay(HMONITOR handle, HDC, LPRECT, LPARAM data) {
+  MONITORINFOEXA info{};
+  info.cbSize = sizeof(info);
+  if (GetMonitorInfoA(handle, &info)) {
+    reinterpret_cast<std::vector<KaraokeDisplay>*>(data)->push_back(
+        {info.szDevice, info.rcWork, (info.dwFlags & MONITORINFOF_PRIMARY) != 0});
+  }
+  return TRUE;
+}
+std::vector<KaraokeDisplay> KaraokeDisplays() {
+  std::vector<KaraokeDisplay> displays;
+  EnumDisplayMonitors(nullptr, nullptr, CollectKaraokeDisplay,
+                      reinterpret_cast<LPARAM>(&displays));
+  return displays;
+}
+BOOL CALLBACK FindKaraokeStage(HWND window, LPARAM data) {
+  DWORD process = 0;
+  GetWindowThreadProcessId(window, &process);
+  wchar_t title[256]{};
+  GetWindowTextW(window, title, 256);
+  if (process == GetCurrentProcessId() &&
+      std::wstring(title) == L"CrossAmp - karaokeStage") {
+    *reinterpret_cast<HWND*>(data) = window;
+    return FALSE;
+  }
+  return TRUE;
+}
+HWND KaraokeStageWindow() {
+  HWND stage = nullptr;
+  EnumWindows(FindKaraokeStage, reinterpret_cast<LPARAM>(&stage));
+  return stage;
+}
 constexpr UINT kShutdownWindows = WM_APP + 51;
 HWND classicOwner = nullptr;
 std::vector<std::unique_ptr<flutter::MethodChannel<flutter::EncodableValue>>> surfaceChannels;
@@ -129,6 +162,31 @@ bool FlutterWindow::OnCreate() {
     } else if (call.method_name() == "raiseOwnedWindows") {
       EnumWindows(RaiseOwnedWindow, reinterpret_cast<LPARAM>(GetHandle()));
       result->Success();
+    } else if (call.method_name() == "karaokeDisplays") {
+      using V = flutter::EncodableValue;
+      flutter::EncodableList values;
+      for (const auto& display : KaraokeDisplays()) {
+        values.emplace_back(flutter::EncodableMap{
+            {V("id"), V(display.id)}, {V("primary"), V(display.primary)}});
+      }
+      result->Success(V(values));
+    } else if (call.method_name() == "moveKaraokeStage") {
+      const auto* id = std::get_if<std::string>(call.arguments());
+      const auto displays = KaraokeDisplays();
+      const auto stage = KaraokeStageWindow();
+      bool moved = false;
+      for (const auto& display : displays) {
+        if (!stage || !id || display.id != *id) continue;
+        RECT old{};
+        GetWindowRect(stage, &old);
+        const auto& work = display.work;
+        moved = SetWindowPos(stage, nullptr, work.left, work.top,
+            (std::min)(old.right - old.left, work.right - work.left),
+            (std::min)(old.bottom - old.top, work.bottom - work.top),
+            SWP_NOZORDER | SWP_NOACTIVATE) != FALSE;
+      }
+      if (moved) result->Success();
+      else result->Error("display_unavailable", "The selected display is unavailable; choose a connected display");
     } else if (call.method_name() == "workArea") {
       MONITORINFO monitor{sizeof(MONITORINFO)};
       if (!GetMonitorInfoW(MonitorFromWindow(GetHandle(), MONITOR_DEFAULTTONEAREST), &monitor)) {
@@ -275,6 +333,18 @@ FlutterWindow::MessageHandler(HWND hwnd, UINT const message,
   }
 
   switch (message) {
+    case WM_DISPLAYCHANGE: {
+      const auto stage = KaraokeStageWindow();
+      if (stage && !MonitorFromWindow(stage, MONITOR_DEFAULTTONULL)) {
+        MONITORINFO monitor{sizeof(MONITORINFO)};
+        if (GetMonitorInfoW(MonitorFromWindow(stage, MONITOR_DEFAULTTONEAREST), &monitor)) {
+          const auto& work = monitor.rcWork;
+          SetWindowPos(stage, nullptr, work.left, work.top,
+              work.right - work.left, work.bottom - work.top, SWP_NOZORDER | SWP_NOACTIVATE);
+        }
+      }
+      break;
+    }
     case WM_FONTCHANGE:
       flutter_controller_->engine()->ReloadSystemFonts();
       break;

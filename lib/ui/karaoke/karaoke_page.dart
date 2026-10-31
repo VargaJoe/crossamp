@@ -1,0 +1,175 @@
+import 'dart:async';
+import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
+import 'package:window_manager/window_manager.dart';
+import '../../services/player_session.dart';
+import 'karaoke_content.dart';
+
+/// Android keeps the shared owner; Windows stages are independent display engines.
+class KaraokePage extends StatefulWidget {
+  const KaraokePage({super.key, required this.session, this.stageOnly = false});
+  final PlayerSession session;
+  final bool stageOnly;
+  @override
+  State<KaraokePage> createState() => _KaraokePageState();
+}
+
+class _KaraokePageState extends State<KaraokePage> with WidgetsBindingObserver {
+  bool _fullscreen = false, _changing = false;
+  List<Map<String, dynamic>> _displays = [];
+  String? _displayError;
+  PlayerSession get session => widget.session;
+
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addObserver(this);
+    if (const bool.fromEnvironment('CROSSAMP_TEST')) {
+      session.onKaraokeTestFullscreen = _toggleFullscreen;
+    }
+    if (session.desktop && widget.stageOnly) unawaited(_loadDisplays());
+  }
+
+  Future<void> _loadDisplays() async {
+    try {
+      final values = await session.karaokeDisplays();
+      if (mounted) {
+        setState(() => _displays = [
+              for (final value in values) Map<String, dynamic>.from(value)
+            ]);
+      }
+    } catch (error) {
+      if (mounted) setState(() => _displayError = '$error');
+    }
+  }
+
+  Future<void> _moveToDisplay(String id) async {
+    try {
+      if (_fullscreen) await _toggleFullscreen();
+      await session.moveKaraokeStage(id);
+      if (mounted) setState(() => _displayError = null);
+    } catch (error) {
+      if (mounted) setState(() => _displayError = '$error');
+    }
+    await _loadDisplays();
+  }
+
+  Future<void> _toggleFullscreen() async {
+    if (_changing) return;
+    _changing = true;
+    final next = !_fullscreen;
+    try {
+      if (session.desktop) {
+        await windowManager.setFullScreen(next);
+      } else {
+        await SystemChrome.setPreferredOrientations(next
+            ? [
+                DeviceOrientation.landscapeLeft,
+                DeviceOrientation.landscapeRight
+              ]
+            : []);
+        await SystemChrome.setEnabledSystemUIMode(
+            next ? SystemUiMode.immersiveSticky : SystemUiMode.edgeToEdge);
+      }
+      if (mounted) setState(() => _fullscreen = next);
+    } finally {
+      _changing = false;
+    }
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (session.isMain && !session.desktop) {
+      session.owner?.setKaraokeForeground(state == AppLifecycleState.resumed);
+    }
+    if (state == AppLifecycleState.resumed && _fullscreen && !session.desktop) {
+      unawaited(
+          SystemChrome.setEnabledSystemUIMode(SystemUiMode.immersiveSticky));
+    }
+  }
+
+  @override
+  void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
+    if (session.onKaraokeTestFullscreen == _toggleFullscreen) {
+      session.onKaraokeTestFullscreen = null;
+    }
+    if (!session.desktop) {
+      unawaited(SystemChrome.setPreferredOrientations([]));
+      unawaited(SystemChrome.setEnabledSystemUIMode(SystemUiMode.edgeToEdge));
+    }
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) => PopScope(
+      canPop: !_fullscreen,
+      onPopInvokedWithResult: (didPop, _) {
+        if (!didPop && _fullscreen) unawaited(_toggleFullscreen());
+      },
+      child: CallbackShortcuts(
+        bindings: {
+          const SingleActivator(LogicalKeyboardKey.escape): () {
+            if (_fullscreen) unawaited(_toggleFullscreen());
+          },
+          const SingleActivator(LogicalKeyboardKey.f11): () =>
+              unawaited(_toggleFullscreen()),
+        },
+        child: Focus(
+            autofocus: true,
+            child: Scaffold(
+              backgroundColor: Colors.black,
+              appBar: _fullscreen
+                  ? null
+                  : AppBar(
+                      automaticallyImplyLeading: false,
+                      title: GestureDetector(
+                          onPanStart: session.desktop
+                              ? (_) => windowManager.startDragging()
+                              : null,
+                          child: Text(widget.stageOnly
+                              ? 'CrossAmp · Karaoke stage'
+                              : 'CrossAmp · Karaoke')),
+                      actions: [
+                        if (session.desktop && widget.stageOnly)
+                          PopupMenuButton<String>(
+                            tooltip: _displayError ?? 'Choose stage display',
+                            icon: const Icon(Icons.monitor),
+                            onOpened: () => unawaited(_loadDisplays()),
+                            onSelected: (id) => unawaited(_moveToDisplay(id)),
+                            itemBuilder: (_) => [
+                              for (var i = 0; i < _displays.length; i++)
+                                PopupMenuItem(
+                                    value: _displays[i]['id'] as String,
+                                    child: Text(
+                                        'Display ${i + 1}${_displays[i]['primary'] == true ? ' · primary' : ''}')),
+                            ],
+                          ),
+                        if (session.desktop)
+                          IconButton(
+                              tooltip: 'Close karaoke window',
+                              onPressed: () => session.close(),
+                              icon: const Icon(Icons.close)),
+                      ],
+                    ),
+              body: SafeArea(
+                  child: AnimatedBuilder(
+                animation: session,
+                builder: (context, child) => KaraokeContent(
+                  snapshot: session.karaokeSnapshot,
+                  onCommand: (op, args) => op == 'stage' && !session.desktop
+                      ? _toggleFullscreen()
+                      : session.karaokeAction(op, args),
+                  stageOnly: widget.stageOnly || _fullscreen,
+                  fullscreen: _fullscreen,
+                  onFullscreen: _toggleFullscreen,
+                  onPresentation: (widget.stageOnly || _fullscreen) &&
+                          const bool.fromEnvironment('CROSSAMP_TEST')
+                      ? (value) =>
+                          unawaited(session.recordKaraokePresentation(value))
+                      : null,
+                ),
+              )),
+            )),
+      ));
+}

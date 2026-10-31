@@ -38,7 +38,7 @@ flutter_rust_bridge::frb_generated_boilerplate!(
     default_rust_auto_opaque = RustAutoOpaqueMoi,
 );
 pub(crate) const FLUTTER_RUST_BRIDGE_CODEGEN_VERSION: &str = "2.12.0";
-pub(crate) const FLUTTER_RUST_BRIDGE_CODEGEN_CONTENT_HASH: i32 = 1122620912;
+pub(crate) const FLUTTER_RUST_BRIDGE_CODEGEN_CONTENT_HASH: i32 = -56635256;
 
 // Section: executor
 
@@ -584,6 +584,41 @@ fn wire__crate__api__player__player_set_equalizer_impl(
         },
     )
 }
+fn wire__crate__api__player__player_set_karaoke_impl(
+    port_: flutter_rust_bridge::for_generated::MessagePort,
+    ptr_: flutter_rust_bridge::for_generated::PlatformGeneralizedUint8ListPtr,
+    rust_vec_len_: i32,
+    data_len_: i32,
+) {
+    FLUTTER_RUST_BRIDGE_HANDLER.wrap_normal::<flutter_rust_bridge::for_generated::SseCodec, _, _>(
+        flutter_rust_bridge::for_generated::TaskInfo {
+            debug_name: "player_set_karaoke",
+            port: Some(port_),
+            mode: flutter_rust_bridge::for_generated::FfiCallMode::Normal,
+        },
+        move || {
+            let message = unsafe {
+                flutter_rust_bridge::for_generated::Dart2RustMessageSse::from_wire(
+                    ptr_,
+                    rust_vec_len_,
+                    data_len_,
+                )
+            };
+            let mut deserializer =
+                flutter_rust_bridge::for_generated::SseDeserializer::new(message);
+            let api_active = <bool>::sse_decode(&mut deserializer);
+            deserializer.end();
+            move |context| {
+                transform_result_sse::<_, flutter_rust_bridge::for_generated::anyhow::Error>(
+                    (move || {
+                        let output_ok = crate::api::player::player_set_karaoke(api_active)?;
+                        Ok(output_ok)
+                    })(),
+                )
+            }
+        },
+    )
+}
 fn wire__crate__api__player__player_set_output_device_impl(
     port_: flutter_rust_bridge::for_generated::MessagePort,
     ptr_: flutter_rust_bridge::for_generated::PlatformGeneralizedUint8ListPtr,
@@ -1089,6 +1124,9 @@ impl SseDecode for crate::api::player::PlayerSnapshot {
         let mut var_streamTitle = <Option<String>>::sse_decode(deserializer);
         let mut var_durationMs = <u64>::sse_decode(deserializer);
         let mut var_positionMs = <u64>::sse_decode(deserializer);
+        let mut var_sourceGeneration = <u64>::sse_decode(deserializer);
+        let mut var_sourceAdvancing = <bool>::sse_decode(deserializer);
+        let mut var_sourceUncertaintyMs = <u32>::sse_decode(deserializer);
         let mut var_volume = <f64>::sse_decode(deserializer);
         let mut var_balance = <f64>::sse_decode(deserializer);
         let mut var_sampleRate = <Option<u32>>::sse_decode(deserializer);
@@ -1108,6 +1146,9 @@ impl SseDecode for crate::api::player::PlayerSnapshot {
             stream_title: var_streamTitle,
             duration_ms: var_durationMs,
             position_ms: var_positionMs,
+            source_generation: var_sourceGeneration,
+            source_advancing: var_sourceAdvancing,
+            source_uncertainty_ms: var_sourceUncertaintyMs,
             volume: var_volume,
             balance: var_balance,
             sample_rate: var_sampleRate,
@@ -1255,21 +1296,22 @@ fn pde_ffi_dispatcher_primary_impl(
         15 => {
             wire__crate__api__player__player_set_equalizer_impl(port, ptr, rust_vec_len, data_len)
         }
-        16 => wire__crate__api__player__player_set_output_device_impl(
+        16 => wire__crate__api__player__player_set_karaoke_impl(port, ptr, rust_vec_len, data_len),
+        17 => wire__crate__api__player__player_set_output_device_impl(
             port,
             ptr,
             rust_vec_len,
             data_len,
         ),
-        17 => wire__crate__api__player__player_set_queue_impl(port, ptr, rust_vec_len, data_len),
-        18 => {
+        18 => wire__crate__api__player__player_set_queue_impl(port, ptr, rust_vec_len, data_len),
+        19 => {
             wire__crate__api__player__player_set_transition_impl(port, ptr, rust_vec_len, data_len)
         }
-        19 => wire__crate__api__player__player_set_volume_impl(port, ptr, rust_vec_len, data_len),
-        20 => wire__crate__api__player__player_snapshot_impl(port, ptr, rust_vec_len, data_len),
-        21 => wire__crate__api__player__player_stop_impl(port, ptr, rust_vec_len, data_len),
-        22 => wire__crate__api__player__track_probe_impl(port, ptr, rust_vec_len, data_len),
-        23 => {
+        20 => wire__crate__api__player__player_set_volume_impl(port, ptr, rust_vec_len, data_len),
+        21 => wire__crate__api__player__player_snapshot_impl(port, ptr, rust_vec_len, data_len),
+        22 => wire__crate__api__player__player_stop_impl(port, ptr, rust_vec_len, data_len),
+        23 => wire__crate__api__player__track_probe_impl(port, ptr, rust_vec_len, data_len),
+        24 => {
             wire__crate__api__player__visualizer_get_bands_impl(port, ptr, rust_vec_len, data_len)
         }
         _ => unreachable!(),
@@ -1369,6 +1411,9 @@ impl flutter_rust_bridge::IntoDart for crate::api::player::PlayerSnapshot {
             self.stream_title.into_into_dart().into_dart(),
             self.duration_ms.into_into_dart().into_dart(),
             self.position_ms.into_into_dart().into_dart(),
+            self.source_generation.into_into_dart().into_dart(),
+            self.source_advancing.into_into_dart().into_dart(),
+            self.source_uncertainty_ms.into_into_dart().into_dart(),
             self.volume.into_into_dart().into_dart(),
             self.balance.into_into_dart().into_dart(),
             self.sample_rate.into_into_dart().into_dart(),
@@ -1638,6 +1683,9 @@ impl SseEncode for crate::api::player::PlayerSnapshot {
         <Option<String>>::sse_encode(self.stream_title, serializer);
         <u64>::sse_encode(self.duration_ms, serializer);
         <u64>::sse_encode(self.position_ms, serializer);
+        <u64>::sse_encode(self.source_generation, serializer);
+        <bool>::sse_encode(self.source_advancing, serializer);
+        <u32>::sse_encode(self.source_uncertainty_ms, serializer);
         <f64>::sse_encode(self.volume, serializer);
         <f64>::sse_encode(self.balance, serializer);
         <Option<u32>>::sse_encode(self.sample_rate, serializer);
