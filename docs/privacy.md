@@ -30,6 +30,13 @@ treat exported playlists, state files and diagnostic logs accordingly. A stream
 URL's query parameters may contain access tokens even when it has no username or
 password field.
 
+The unreleased [Radio center](radio-center.md) keeps favorites, manual station
+names/URLs/logo URLs and up to 50 recent distinct stations in local `radio.json`.
+Explicit searches send filters and a CrossAmp User-Agent to a discovered Radio
+Browser mirror over HTTPS. Displaying a logo fetches it from its image provider.
+No votes, click counts or station edits are submitted. Favorites/history are not
+uploaded to the catalog.
+
 Android file selection uses the system document picker and grants read access to
 the selected documents or folder. Supported selected files are copied into
 app-private managed storage for later playback/import; the originals remain with

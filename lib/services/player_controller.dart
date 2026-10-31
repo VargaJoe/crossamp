@@ -488,12 +488,122 @@ class PlayerController extends ChangeNotifier {
       required this.storage,
       this.poll = true,
       this.errorLifetime = const Duration(seconds: 12),
-      this.noticeLifetime = const Duration(seconds: 12)});
+      this.noticeLifetime = const Duration(seconds: 12),
+      this.radioRetryDelays = const [
+        Duration(seconds: 2),
+        Duration(seconds: 5),
+        Duration(seconds: 10)
+      ]});
   final AudioBackend backend;
   final File storage;
   final bool poll;
   final Duration errorLifetime;
   final Duration noticeLifetime;
+  final List<Duration> radioRetryDelays;
+  Timer? _radioRetryTimer;
+  int _radioGeneration = 0, _radioAttempts = 0;
+  String? _radioPath;
+  String? radioConnectionState;
+  bool _radioRetryRunning = false;
+  bool _radioInitialPending = false;
+
+  // Invalidate at command submission, before the serialized operation runs.
+  // A queued retry must never restart a source after a user's Stop/Next/load.
+  void _cancelRadioRetry() {
+    _radioGeneration++;
+    _radioRetryTimer?.cancel();
+    _radioRetryTimer = null;
+    _radioPath = null;
+    _radioInitialPending = false;
+    _radioAttempts = 0;
+    radioConnectionState = null;
+  }
+
+  void _observeRadio() {
+    // A failed new radio load can leave the former local/finite source playing.
+    // Its polls must not cancel the user's pending radio connection attempt.
+    if (_radioInitialPending && _radioPath != null) {
+      if (playback.path != _radioPath) return;
+      _radioInitialPending = false;
+    }
+    if (currentIndex < 0 ||
+        currentIndex >= tracks.length ||
+        !tracks[currentIndex].source.isLive) {
+      if (_radioPath != null) _cancelRadioRetry();
+      return;
+    }
+    if (playback.status == 'playing' && playback.error == null) {
+      if (_radioPath != playback.path) {
+        _cancelRadioRetry();
+        _radioPath = playback.path;
+      }
+      if (_radioRetryTimer == null && !_radioRetryRunning) {
+        radioConnectionState = 'Connected';
+      }
+      // Brief connections do not replenish the retry budget.
+      if (playback.positionMs >= 30000) _radioAttempts = 0;
+    } else if (_radioPath == playback.path &&
+        (playback.error != null || playback.status == 'ended')) {
+      _scheduleRadioRetry();
+    }
+  }
+
+  void _scheduleRadioRetry() {
+    if (_disposed ||
+        _radioPath == null ||
+        _radioRetryTimer != null ||
+        _radioRetryRunning) {
+      return;
+    }
+    if (_radioAttempts >= radioRetryDelays.length) {
+      radioConnectionState = 'Disconnected · Press Play to retry';
+      return;
+    }
+    final generation = _radioGeneration;
+    final path = _radioPath!;
+    final delay = radioRetryDelays[_radioAttempts++];
+    radioConnectionState = 'Reconnecting in ${delay.inSeconds}s '
+        '($_radioAttempts/${radioRetryDelays.length})';
+    _radioRetryTimer = Timer(delay, () {
+      _radioRetryTimer = null;
+      unawaited(_run(() async {
+        if (_disposed ||
+            generation != _radioGeneration ||
+            _radioPath != path ||
+            !tracks.any((item) => item.path == path)) {
+          return;
+        }
+        _radioRetryRunning = true;
+        var connected = false;
+        radioConnectionState =
+            'Connecting ($_radioAttempts/${radioRetryDelays.length})';
+        _notify();
+        try {
+          final loaded = await backend.load(path);
+          if (generation != _radioGeneration || _disposed) return;
+          _adopt(loaded);
+          final started = await backend.play();
+          if (generation != _radioGeneration || _disposed) return;
+          _adopt(started);
+          connected = playback.path == path &&
+              playback.status == 'playing' &&
+              playback.error == null;
+        } catch (e) {
+          if (generation == _radioGeneration && !_disposed) error = '$e';
+        } finally {
+          _radioRetryRunning = false;
+          if (generation == _radioGeneration && !_disposed) {
+            if (!connected) {
+              _scheduleRadioRetry();
+            } else {
+              radioConnectionState = 'Connected';
+            }
+          }
+        }
+      }));
+    });
+  }
+
   bool get remoteSourcesSupported =>
       backend is! RemoteSourceAudioBackend ||
       (backend as RemoteSourceAudioBackend).supportsRemoteSources;
@@ -658,7 +768,9 @@ class PlayerController extends ChangeNotifier {
     if (!_disposed) notifyListeners();
   }
 
-  Future<void> _run(Future<void> Function() operation) {
+  Future<void> _run(Future<void> Function() operation,
+      {bool interruptRadio = false}) {
+    if (interruptRadio) _cancelRadioRetry();
     _pending++;
     _commandRevision++;
     return _commands = _commands.then((_) async {
@@ -748,7 +860,10 @@ class PlayerController extends ChangeNotifier {
           : snapshot.title;
       final updated = TrackItem.fromSource(
           old.source,
-          ((old.source.isRemote && old.queueId == null) || old.title.isEmpty) &&
+          ((old.source.isRemote &&
+                          old.queueId == null &&
+                          !old.metadataProbed) ||
+                      old.title.isEmpty) &&
                   nativeTitle.isNotEmpty
               ? nativeTitle
               : old.title,
@@ -771,10 +886,14 @@ class PlayerController extends ChangeNotifier {
               : updated.displayTitle,
           durationMs: updated.durationMs);
     }
+    _observeRadio();
   }
 
   Future<void> _publishQueue(List<TrackItem> updated,
       {bool? shuffled, bool? repeated}) async {
+    if (_radioPath != null && !updated.any((item) => item.path == _radioPath)) {
+      _cancelRadioRetry();
+    }
     final selectedPath = currentIndex >= 0 && currentIndex < tracks.length
         ? tracks[currentIndex].path
         : null;
@@ -796,9 +915,24 @@ class PlayerController extends ChangeNotifier {
   Future<void> _loadIndex(int index) async {
     if (index < 0 || index >= tracks.length) return;
     _requirePlayable(tracks[index]);
-    final loaded = await backend.load(tracks[index].path);
-    _adopt(loaded);
-    _adopt(await backend.play());
+    final path = tracks[index].path;
+    final live = tracks[index].source.isLive;
+    final generation = _radioGeneration;
+    if (live) {
+      _radioPath = path;
+      _radioInitialPending = true;
+    }
+    try {
+      final loaded = await backend.load(path);
+      if (_disposed || (live && generation != _radioGeneration)) return;
+      _adopt(loaded);
+      final started = await backend.play();
+      if (_disposed || (live && generation != _radioGeneration)) return;
+      _adopt(started);
+    } catch (_) {
+      if (_radioPath == path) _scheduleRadioRetry();
+      rethrow;
+    }
   }
 
   Future<void> _loadPlayableFrom(int start,
@@ -814,26 +948,57 @@ class PlayerController extends ChangeNotifier {
     if (start >= 0 && start < tracks.length) _requirePlayable(tracks[start]);
   }
 
-  Future<void> playIndex(int index) => _run(() => _loadIndex(index));
-  Future<void> play() => _run(() async {
-        if (tracks.isEmpty) return;
-        _adopt(await backend.snapshot());
-        if (playback.path.isEmpty ||
-            currentIndex < 0 ||
-            !_playable(tracks[currentIndex])) {
-          await _loadPlayableFrom(currentIndex < 0 ? 0 : currentIndex,
-              wrap: true);
-        } else {
-          _requirePlayable(tracks[currentIndex]);
-          _adopt(await backend.play());
+  Future<void> playIndex(int index) {
+    _cancelRadioRetry();
+    return _run(() => _loadIndex(index));
+  }
+
+  Future<void> play() {
+    _cancelRadioRetry();
+    return _run(() async {
+      if (tracks.isEmpty) return;
+      _adopt(await backend.snapshot());
+      if (playback.path.isEmpty ||
+          currentIndex < 0 ||
+          !_playable(tracks[currentIndex])) {
+        await _loadPlayableFrom(currentIndex < 0 ? 0 : currentIndex,
+            wrap: true);
+      } else {
+        _requirePlayable(tracks[currentIndex]);
+        final live = tracks[currentIndex].source.isLive;
+        if (live) {
+          _radioPath = tracks[currentIndex].path;
+          _radioInitialPending = true;
         }
-      });
-  Future<void> pause() => _run(() async {
-        _adopt(await backend.pause());
-      });
-  Future<void> stop() => _run(() async {
-        _adopt(await backend.stop());
-      });
+        final generation = _radioGeneration;
+        try {
+          final started = await backend.play();
+          if (_disposed || (live && generation != _radioGeneration)) return;
+          _adopt(started);
+        } catch (_) {
+          if (generation == _radioGeneration) _scheduleRadioRetry();
+          rethrow;
+        }
+      }
+    });
+  }
+
+  Future<void> pause() {
+    _cancelRadioRetry();
+    return _run(() async {
+      _cancelRadioRetry();
+      _adopt(await backend.pause());
+    });
+  }
+
+  Future<void> stop() {
+    _cancelRadioRetry();
+    return _run(() async {
+      _cancelRadioRetry();
+      _adopt(await backend.stop());
+    });
+  }
+
   Future<void> seek(Duration value) => _run(() async {
         if (currentIndex >= 0 &&
             currentIndex < tracks.length &&
@@ -859,34 +1024,39 @@ class PlayerController extends ChangeNotifier {
           throw StateError('The audio backend does not support balance.');
         }
       });
-  Future<void> next() => _run(() async {
-        if (tracks.any(_playable)) {
-          if (!shuffle &&
-              currentIndex >= 0 &&
-              !_playable(tracks[currentIndex])) {
-            await _loadPlayableFrom((currentIndex + 1) % tracks.length,
-                wrap: true);
-          } else {
-            _adopt(await backend.next());
-          }
-        } else if (tracks.isNotEmpty) {
-          _requirePlayable(tracks.first);
+  Future<void> next() {
+    _cancelRadioRetry();
+    return _run(() async {
+      _cancelRadioRetry();
+      if (tracks.any(_playable)) {
+        if (!shuffle && currentIndex >= 0 && !_playable(tracks[currentIndex])) {
+          await _loadPlayableFrom((currentIndex + 1) % tracks.length,
+              wrap: true);
+        } else {
+          _adopt(await backend.next());
         }
-      });
-  Future<void> previous() => _run(() async {
-        if (tracks.any(_playable)) {
-          if (!shuffle &&
-              currentIndex >= 0 &&
-              !_playable(tracks[currentIndex])) {
-            await _loadPlayableFrom((currentIndex - 1) % tracks.length,
-                wrap: true, step: -1);
-          } else {
-            _adopt(await backend.previous());
-          }
-        } else if (tracks.isNotEmpty) {
-          _requirePlayable(tracks.first);
+      } else if (tracks.isNotEmpty) {
+        _requirePlayable(tracks.first);
+      }
+    });
+  }
+
+  Future<void> previous() {
+    _cancelRadioRetry();
+    return _run(() async {
+      _cancelRadioRetry();
+      if (tracks.any(_playable)) {
+        if (!shuffle && currentIndex >= 0 && !_playable(tracks[currentIndex])) {
+          await _loadPlayableFrom((currentIndex - 1) % tracks.length,
+              wrap: true, step: -1);
+        } else {
+          _adopt(await backend.previous());
         }
-      });
+      } else if (tracks.isNotEmpty) {
+        _requirePlayable(tracks.first);
+      }
+    });
+  }
 
   Future<void> addFiles(List<String> paths,
           {bool autoplay = true, SourceAddMode? mode}) =>
@@ -931,10 +1101,15 @@ class PlayerController extends ChangeNotifier {
         updated.addAll(imported);
         await _publishQueue(updated);
         if (action.startsPlayback) await _loadIndex(start);
-      });
+      },
+          interruptRadio: (mode ??
+                  (autoplay
+                      ? SourceAddMode.appendAndPlay
+                      : SourceAddMode.appendKeepState))
+              .startsPlayback);
 
   Future<void> addSource(MediaSource source,
-          {bool autoplay = true, SourceAddMode? mode}) =>
+          {bool autoplay = true, SourceAddMode? mode, String? title}) =>
       _run(() async {
         if (!source.isRemote) {
           throw ArgumentError('Use Open files for local audio.');
@@ -954,10 +1129,21 @@ class PlayerController extends ChangeNotifier {
         final index = action.replacesQueue ? 0 : tracks.length;
         await _publishQueue([
           if (!action.replacesQueue) ...tracks,
-          TrackItem.fromSource(source, source.locator),
+          TrackItem.fromSource(
+              source,
+              title?.trim().isNotEmpty == true ? title!.trim() : source.locator,
+              0,
+              '',
+              '',
+              title?.trim().isNotEmpty == true),
         ]);
         if (action.startsPlayback) await _loadIndex(index);
-      });
+      },
+          interruptRadio: (mode ??
+                  (autoplay
+                      ? SourceAddMode.appendAndPlay
+                      : SourceAddMode.appendKeepState))
+              .startsPlayback);
 
   Future<List<TrackItem>> _probeMetadata(List<TrackItem> items) async {
     final paths = [
@@ -1061,11 +1247,11 @@ class PlayerController extends ChangeNotifier {
         if (items.any((track) => !_playable(track))) {
           error = remoteSourceUnavailableReason;
         }
-      });
+      }, interruptRadio: mode.startsPlayback);
   Future<void> clear() => _run(() async {
         await _publishQueue([]);
         currentIndex = -1;
-      });
+      }, interruptRadio: true);
   Future<void> reorder(int oldIndex, int newIndex) => _run(() async {
         if (oldIndex < 0 ||
             oldIndex >= tracks.length ||
@@ -1295,6 +1481,7 @@ class PlayerController extends ChangeNotifier {
         'tracks': tracks.map((t) => t.toJson()).toList(),
         'currentIndex': currentIndex,
         'playback': playback.toJson(),
+        'radioConnectionState': radioConnectionState,
         'skinPath': skinPath,
         'error': error,
         'latestError': latestError,
@@ -1328,6 +1515,7 @@ class PlayerController extends ChangeNotifier {
     _saveTimer?.cancel();
     final contents = jsonEncode(toJson()
       ..remove('playback')
+      ..remove('radioConnectionState')
       ..remove('stateRevision')
       ..remove('latestError')
       ..remove('visibleTransitionNotice')
@@ -1350,6 +1538,7 @@ class PlayerController extends ChangeNotifier {
   @override
   void dispose() {
     _disposed = true;
+    _cancelRadioRetry();
     _timer?.cancel();
     _saveTimer?.cancel();
     _errorTimer?.cancel();

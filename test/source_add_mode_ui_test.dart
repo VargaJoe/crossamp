@@ -32,7 +32,7 @@ class RecordingSourceController extends PlayerController {
 
   @override
   Future<void> addSource(MediaSource source,
-      {bool autoplay = true, SourceAddMode? mode}) async {
+      {bool autoplay = true, SourceAddMode? mode, String? title}) async {
     additions.add(('stream', mode));
   }
 }
