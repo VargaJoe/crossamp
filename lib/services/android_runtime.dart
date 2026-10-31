@@ -62,25 +62,9 @@ class AndroidAudioBackend
   final MethodChannel _channel;
 
   @override
-  bool get supportsRemoteSources => false;
+  bool get supportsRemoteSources => true;
   @override
-  String get remoteSourceUnavailableReason =>
-      'HTTP media and live streams are unavailable in this Android release. '
-      'Open local audio files or a music folder instead. Remote playlist entries '
-      'are kept for use on Windows and skipped by Android playback.';
-
-  bool _remote(String path) {
-    if (path.startsWith('crossamp-entry:')) {
-      final separator = path.indexOf(':', 'crossamp-entry:'.length);
-      if (separator >= 0) path = path.substring(separator + 1);
-    }
-    return path.startsWith('crossamp-http:') ||
-        path.startsWith('crossamp-live:');
-  }
-
-  void _requireLocal(String path) {
-    if (_remote(path)) throw UnsupportedError(remoteSourceUnavailableReason);
-  }
+  String? get remoteSourceUnavailableReason => null;
 
   Future<Playback> _finish(int permit, Playback actual) async {
     final accepted = await _channel.invokeMethod<bool>('finishPlayback', {
@@ -129,17 +113,10 @@ class AndroidAudioBackend
   }
 
   @override
-  Future<Playback> load(String path) async {
-    _requireLocal(path);
-    return _native.load(path);
-  }
+  Future<Playback> load(String path) => _native.load(path);
 
   @override
-  Future<Playback> play() => _withFocus(() async {
-        // Focus denial must still stop before touching the native bridge.
-        _requireLocal((await _native.snapshot()).path);
-        return _native.play();
-      });
+  Future<Playback> play() => _withFocus(_native.play);
 
   @override
   Future<Playback> next() => _withFocus(_native.next);
@@ -159,8 +136,7 @@ class AndroidAudioBackend
   Future<Playback> snapshot() => _native.snapshot();
   @override
   Future<Playback> queue(List<String> paths, bool shuffle, bool repeat) =>
-      _native.queue(
-          paths.where((path) => !_remote(path)).toList(), shuffle, repeat);
+      _native.queue(paths, shuffle, repeat);
   @override
   Future<Playback> equalizer(bool enabled, double preamp, List<double> bands) =>
       _native.equalizer(enabled, preamp, bands);

@@ -1,8 +1,8 @@
 # Privacy and local data
 
-CrossAmp plays local files on Windows and Android. User-selected HTTP/HTTPS media
-playback is currently supported on Windows; Android can retain remote playlist
-entries but does not play them. The current application does not implement an
+CrossAmp plays local files and user-selected HTTP/HTTPS media on Windows and
+Android. Android streaming is new unreleased A0 work; frozen beta packages retain
+their earlier capabilities. The current application does not implement an
 account service or a hosted music library. Its playback and projectM visualizations
 run locally. No telemetry or analytics service
 is configured in the current application code.
@@ -54,6 +54,8 @@ playlist. Redirects can reach another host. On Windows, CrossAmp's validated
 transport and FFmpeg decoder communicate through a tokenized loopback route on
 the same device;
 this route does not replace the upstream provider's privacy policy.
+Android uses the platform HTTP/TLS stack through Media3 for those requests,
+including optional HEAD requests to identify extensionless HLS sources.
 
 HTTP sources may use cleartext transport. HTTPS protects transport to the provider,
 but does not hide the request from that provider. User-supplied sources and linked

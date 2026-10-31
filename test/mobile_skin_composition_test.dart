@@ -1120,7 +1120,7 @@ void main() {
     await tester.pumpAndSettle();
     await tester.tap(http);
     await tester.pump();
-    await tester.tap(find.text('Add stream'));
+    await tester.tap(find.widgetWithText(FilledButton, 'Add stream'));
     await routeFrame(tester);
     expect(selected?.kind, SourceKind.httpMedia);
     expect(selected?.locator, 'https://example.test/song');

@@ -7,6 +7,8 @@ use crate::player as engine;
 pub struct PlayerSnapshot {
     pub path: String,
     pub title: String,
+    /// Ephemeral ICY now-playing text; does not rename the saved station.
+    pub stream_title: Option<String>,
     /// Zero when the decoder cannot determine a duration.
     pub duration_ms: u64,
     pub position_ms: u64,

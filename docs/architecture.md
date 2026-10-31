@@ -18,7 +18,7 @@ future stories, not implemented product promises.
 | Audio Engine | Rust, Rodio/CPAL, Symphonia | Local decoding, output, EQ and transitions |
 | Flutter ↔ Rust Bridge | `flutter_rust_bridge`, JSON snapshots | Shared queue and native audio state |
 | Native visualizations | Strict projectM 4.1.8, decoded PCM C ABI | Windows WGL; Android EGL/GLES adapter, device qualification pending |
-| Remote decoding | Rust HTTP ingress + FFmpeg | Qualified Windows direct media; Android not packaged |
+| Remote decoding | Windows: Rust HTTP ingress + FFmpeg; Android: Media3/MediaCodec PCM adapter | One Rust output/EQ/spectrum/projectM chain |
 | AI / provider APIs | Future stories | No current voice, recommendations or provider account integration claim |
 
 ---
@@ -72,8 +72,8 @@ Local audio retains Rodio/Symphonia. Remote audio uses a Rust certificate-verify
 context before Rust/CPAL initialization. Activity recreation, panel focus and
 fullscreen share the existing `PlayerSession` owner. The platform media service
 supplies focus, notification and system controls. Local decoding remains
-Rodio/Symphonia; the Windows FFmpeg subprocess has not been packaged or qualified
-for Android.
+Rodio/Symphonia. Android remote media now uses the bounded audio-only
+[Media3 PCM adapter](android-streaming.md); FFmpeg remains the Windows backend.
 
 `AndroidFileAccess` uses system document/tree pickers and bounded byte-preserving
 copies into app storage. Rust receives managed paths; `content://` is never

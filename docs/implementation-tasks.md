@@ -10,8 +10,9 @@ release branch; `develop` holds ongoing work.
 [Release validation](release-validation.md) records accepted bounded Windows
 package checks and final no-PVR Motorola API33/4KiB playback/listening, visualizer
 and same-key code2→4 retained-preference upgrade. The [Android handoff](android-phone-proof.md)
-preserves earlier development evidence separately. Android remote playback is
-unavailable. Actual 16KiB devices, clean Windows machines and broader reliability
+preserves earlier development evidence separately. That frozen beta lacks Android
+remote playback; the new [A0 Android streaming implementation](android-streaming.md)
+is separate, unreleased feature work. Actual 16KiB devices, clean Windows machines and broader reliability
 remain untested; the next stabilization scope still needs measured acceptance
 criteria. See [release scope](release-readiness.md) and the optional
 [five-minute beta check](beta-testing.md).

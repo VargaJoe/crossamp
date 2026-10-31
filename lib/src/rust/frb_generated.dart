@@ -728,26 +728,27 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   PlayerSnapshot dco_decode_player_snapshot(dynamic raw) {
     // Codec=Dco (DartCObject based), see doc to use other codecs
     final arr = raw as List<dynamic>;
-    if (arr.length != 17)
-      throw Exception('unexpected arr length: expect 17 but see ${arr.length}');
+    if (arr.length != 18)
+      throw Exception('unexpected arr length: expect 18 but see ${arr.length}');
     return PlayerSnapshot(
       path: dco_decode_String(arr[0]),
       title: dco_decode_String(arr[1]),
-      durationMs: dco_decode_u_64(arr[2]),
-      positionMs: dco_decode_u_64(arr[3]),
-      volume: dco_decode_f_64(arr[4]),
-      balance: dco_decode_f_64(arr[5]),
-      sampleRate: dco_decode_opt_box_autoadd_u_32(arr[6]),
-      channels: dco_decode_opt_box_autoadd_u_32(arr[7]),
-      bitrateKbps: dco_decode_opt_box_autoadd_u_32(arr[8]),
-      status: dco_decode_String(arr[9]),
-      error: dco_decode_opt_String(arr[10]),
-      transitionMode: dco_decode_String(arr[11]),
-      transitionPhase: dco_decode_String(arr[12]),
-      transitionProgress: dco_decode_f_64(arr[13]),
-      transitionOutgoingPath: dco_decode_String(arr[14]),
-      transitionIncomingPath: dco_decode_String(arr[15]),
-      transitionNotice: dco_decode_opt_String(arr[16]),
+      streamTitle: dco_decode_opt_String(arr[2]),
+      durationMs: dco_decode_u_64(arr[3]),
+      positionMs: dco_decode_u_64(arr[4]),
+      volume: dco_decode_f_64(arr[5]),
+      balance: dco_decode_f_64(arr[6]),
+      sampleRate: dco_decode_opt_box_autoadd_u_32(arr[7]),
+      channels: dco_decode_opt_box_autoadd_u_32(arr[8]),
+      bitrateKbps: dco_decode_opt_box_autoadd_u_32(arr[9]),
+      status: dco_decode_String(arr[10]),
+      error: dco_decode_opt_String(arr[11]),
+      transitionMode: dco_decode_String(arr[12]),
+      transitionPhase: dco_decode_String(arr[13]),
+      transitionProgress: dco_decode_f_64(arr[14]),
+      transitionOutgoingPath: dco_decode_String(arr[15]),
+      transitionIncomingPath: dco_decode_String(arr[16]),
+      transitionNotice: dco_decode_opt_String(arr[17]),
     );
   }
 
@@ -963,6 +964,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     // Codec=Sse (Serialization based), see doc to use other codecs
     var var_path = sse_decode_String(deserializer);
     var var_title = sse_decode_String(deserializer);
+    var var_streamTitle = sse_decode_opt_String(deserializer);
     var var_durationMs = sse_decode_u_64(deserializer);
     var var_positionMs = sse_decode_u_64(deserializer);
     var var_volume = sse_decode_f_64(deserializer);
@@ -981,6 +983,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     return PlayerSnapshot(
         path: var_path,
         title: var_title,
+        streamTitle: var_streamTitle,
         durationMs: var_durationMs,
         positionMs: var_positionMs,
         volume: var_volume,
@@ -1233,6 +1236,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     // Codec=Sse (Serialization based), see doc to use other codecs
     sse_encode_String(self.path, serializer);
     sse_encode_String(self.title, serializer);
+    sse_encode_opt_String(self.streamTitle, serializer);
     sse_encode_u_64(self.durationMs, serializer);
     sse_encode_u_64(self.positionMs, serializer);
     sse_encode_f_64(self.volume, serializer);

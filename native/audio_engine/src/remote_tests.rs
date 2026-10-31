@@ -101,6 +101,12 @@ fn remote_fixture_radio_icy_and_hls_decode_unknown_duration() {
             "invented live duration {path}"
         );
         assert!(decoder.try_seek(Duration::from_secs(1)).is_err());
+        if path == "/icy" {
+            assert_eq!(
+                decoder.remote_state().unwrap().stream_title().as_deref(),
+                Some("Fixture Radio")
+            );
+        }
         println!("verified {path}: playable PCM, no seek or invented duration");
     }
 }
@@ -339,6 +345,7 @@ fn remote_fixture_unknown_length_boundary_preserves_authored_tail() {
         let mut maximum = 0;
         let mut reached = false;
         while Instant::now() < deadline {
+            let previous_position = control.view().position_ms;
             let pcm: Vec<_> = stream.by_ref().take(96).collect();
             let view = control.view();
             assert_ne!(
@@ -355,7 +362,14 @@ fn remote_fixture_unknown_length_boundary_preserves_authored_tail() {
             if pcm.is_empty() {
                 break;
             }
-            std::thread::sleep(Duration::from_micros(500));
+            // This is an accelerated PCM/identity check, not wall-clock output.
+            // Sub-millisecond sleeps round up on Windows and can spend the
+            // entire deadline on the local fixture before probing the stream.
+            if view.position_ms == previous_position {
+                std::thread::sleep(Duration::from_millis(1));
+            } else {
+                std::thread::yield_now();
+            }
         }
         assert!(reached, "unknown-length successor did not play");
         assert!(

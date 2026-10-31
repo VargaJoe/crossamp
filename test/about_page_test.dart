@@ -31,6 +31,7 @@ void main() {
             'assets/visualizations/NOTICE.md',
             'assets/visualizations/licenses/LGPL-3.0.txt',
             'assets/visualizations/licenses/GLEW-LICENSE.txt',
+            'assets/visualizations/licenses/Android-streaming-NOTICES.txt',
             'assets/release-notices/THIRD_PARTY_NOTICES.txt',
             'assets/release-notices/LICENSE_TEXTS.txt',
           ]) {

@@ -775,7 +775,7 @@ class _AddStreamDialogState extends State<AddStreamDialog> {
   Widget build(BuildContext context) {
     if (widget.mobile && MediaQuery.sizeOf(context).height >= 240) {
       return AlertDialog(
-          title: const Text('Stream hozzáadása / Add stream'),
+          title: const Text('Add stream'),
           scrollable: true,
           content: SizedBox(
               width: 480,
@@ -834,7 +834,7 @@ class _AddStreamDialogState extends State<AddStreamDialog> {
                     mainAxisSize: MainAxisSize.min,
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      const Text('Stream hozzáadása / Add stream...',
+                      const Text('Add stream...',
                           maxLines: 1,
                           overflow: TextOverflow.ellipsis,
                           style: TextStyle(fontSize: 11, height: 1.1)),

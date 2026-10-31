@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+- Play Android HTTP/HTTPS media, MP3/AAC/ICY radio and HLS through a bounded
+  Media3 PCM adapter into the existing Rust audio owner, EQ and visualizations.
+  Enable the stream dialog and mixed local/remote queue, finite seek and
+  ephemeral now-playing metadata. Include Android decoder licenses/source pins.
+
 - Bring the website's graphite and signal-green identity to the default player,
   EQ, playlist and menus, with distinct transport controls and the Signal gate
   logo on the main panel.

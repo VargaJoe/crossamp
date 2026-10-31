@@ -39,7 +39,7 @@ void main() {
   const labels = [
     'Open audio files...  Ctrl+O',
     'Add music folder...',
-    'Stream hozzáadása / Add stream...',
+    'Add stream...',
     'Open playlist (M3U / M3U8 / PLS)...'
   ];
 

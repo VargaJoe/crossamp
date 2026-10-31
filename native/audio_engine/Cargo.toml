@@ -8,6 +8,10 @@ license.workspace = true
 [lib]
 crate-type = ["staticlib", "cdylib", "lib"]
 
+[features]
+# Isolated emulator JNI proof only; never enabled in application builds.
+android-decoder-proof = []
+
 [dependencies]
 flutter_rust_bridge = "=2.12.0"
 skin_engine = { path = "../skin_engine" }

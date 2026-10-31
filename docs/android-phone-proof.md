@@ -1,5 +1,13 @@
 # Android original asset proof — Motorola handoff
 
+## A0 implementation follow-up — 2026-10-28
+
+New Android streaming code is documented in [Android streaming](android-streaming.md).
+Its Media3 PCM adapter replaces the implementation gap described by the historical
+checkpoints below. This session has no attached physical phone; the new code's
+build/emulator checks do not extend the earlier Motorola listening evidence or
+change any frozen release artifact.
+
 ## Current production qualification — 2026-10-13
 
 The current local candidate is 0.1.0-rc.1+3, production identity
