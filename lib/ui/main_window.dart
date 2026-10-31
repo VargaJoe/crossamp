@@ -13,6 +13,8 @@ import 'mobile/mobile_player_menu.dart';
 import 'about_page.dart';
 import 'radio_center.dart';
 import 'media_library_page.dart';
+import 'queue_tools_page.dart';
+import 'system_controls_page.dart';
 import 'mobile/mobile_route_guard.dart';
 import 'mobile/mobile_skin_composition.dart';
 import '../src/rust/api/player.dart' as native;
@@ -42,6 +44,8 @@ class _MainWindowPageState extends State<MainWindowPage>
     s.onAbout = _about;
     s.onRadioCenter = _radioCenter;
     s.onMediaLibrary = _mediaLibrary;
+    s.onQueueTools = () => _controlsRoute(QueueToolsPage(session: s));
+    s.onSystemControls = () => _controlsRoute(SystemControlsPage(session: s));
     if (!s.desktop) {
       s.onOpenMenu = _openMobileMenu;
       s.onShowMobileAuxiliary = _showMobileAuxiliary;
@@ -72,6 +76,8 @@ class _MainWindowPageState extends State<MainWindowPage>
     s.onAbout = null;
     s.onRadioCenter = null;
     s.onMediaLibrary = null;
+    s.onQueueTools = null;
+    s.onSystemControls = null;
     if (!s.desktop) {
       s.onOpenMenu = null;
       s.onShowMobileAuxiliary = null;
@@ -86,6 +92,13 @@ class _MainWindowPageState extends State<MainWindowPage>
         s.owner?.reportError(error);
       }));
     }
+  }
+
+  Future<void> _controlsRoute(Widget page) async {
+    await _runMobileRoute(() => s.withReadableDialog(() async {
+          if (!mounted) return;
+          await _pushRoute<void>(MaterialPageRoute(builder: (_) => page));
+        }));
   }
 
   Future<void> _mediaLibrary() async {
@@ -667,6 +680,8 @@ class _MainWindowPageState extends State<MainWindowPage>
                 bindings: {
                   const SingleActivator(LogicalKeyboardKey.keyO, control: true):
                       () => _command('files'),
+                  const SingleActivator(LogicalKeyboardKey.keyJ, control: true):
+                      () => _command('queueTools'),
                   const SingleActivator(LogicalKeyboardKey.keyK, control: true):
                       () => _command('skin'),
                   const SingleActivator(LogicalKeyboardKey.keyE, control: true):
@@ -769,19 +784,31 @@ class SourceAddModeDialog extends StatelessWidget {
                 child: Column(mainAxisSize: MainAxisSize.min, children: [
                   const Text('Hozzáadás módja',
                       style: TextStyle(fontSize: 11, height: 1.1)),
-                  for (final mode in SourceAddMode.values)
-                    SizedBox(
-                        height: 22,
-                        width: double.infinity,
-                        child: TextButton(
-                            style: TextButton.styleFrom(
-                                padding:
-                                    const EdgeInsets.symmetric(horizontal: 4),
-                                minimumSize: Size.zero,
-                                tapTargetSize: MaterialTapTargetSize.shrinkWrap,
-                                textStyle: const TextStyle(fontSize: 11)),
-                            onPressed: () => Navigator.pop(context, mode),
-                            child: Text(mode.label, maxLines: 1))),
+                  for (var offset = 0;
+                      offset < SourceAddMode.values.length;
+                      offset += 2)
+                    Row(children: [
+                      for (final mode
+                          in SourceAddMode.values.skip(offset).take(2))
+                        Expanded(
+                            child: SizedBox(
+                                height: 22,
+                                width: double.infinity,
+                                child: TextButton(
+                                    style: TextButton.styleFrom(
+                                        padding: const EdgeInsets.symmetric(
+                                            horizontal: 4),
+                                        minimumSize: Size.zero,
+                                        tapTargetSize:
+                                            MaterialTapTargetSize.shrinkWrap,
+                                        textStyle:
+                                            const TextStyle(fontSize: 11)),
+                                    onPressed: () =>
+                                        Navigator.pop(context, mode),
+                                    child: Text(mode.label,
+                                        maxLines: 1,
+                                        overflow: TextOverflow.ellipsis)))),
+                    ]),
                   SizedBox(
                       height: 22,
                       child: Align(

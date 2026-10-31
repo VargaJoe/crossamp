@@ -21,12 +21,15 @@ class RecordingSourceController extends PlayerController {
 
   @override
   Future<void> addFiles(List<String> paths,
-      {bool autoplay = true, SourceAddMode? mode}) async {
+      {bool autoplay = true,
+      SourceAddMode? mode,
+      bool Function()? accepts}) async {
     additions.add(('files', mode));
   }
 
   @override
-  Future<void> addFolder(String path, {SourceAddMode? mode}) async {
+  Future<void> addFolder(String path,
+      {SourceAddMode? mode, bool Function()? accepts}) async {
     additions.add(('folder', mode));
   }
 

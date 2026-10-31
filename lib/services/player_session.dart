@@ -23,6 +23,7 @@ import 'radio_catalog.dart';
 import 'media_library.dart';
 import 'collection_history.dart';
 import 'media_library_access.dart';
+import 'system_controls.dart';
 import 'android_library.dart';
 import 'package:path/path.dart' as path;
 
@@ -43,6 +44,9 @@ class PlayerSession extends ChangeNotifier with WindowListener {
   Future<void> Function()? onAbout;
   Future<void> Function()? onRadioCenter;
   Future<void> Function()? onMediaLibrary;
+  Future<void> Function()? onQueueTools;
+  Future<void> Function()? onSystemControls;
+  SystemControls? systemControls;
   MediaLibrary? mediaLibrary;
   Future<MediaLibrary>? _mediaLibraryLoading;
   int _libraryQueueIntent = 0;
@@ -118,7 +122,10 @@ class PlayerSession extends ChangeNotifier with WindowListener {
     final library = await ensureMediaLibrary();
     final tracks = await library.prepareTracks(ids);
     if (_disposed || _closing || intent != _libraryQueueIntent) return;
-    await owner!.importTracks(tracks, mode: mode);
+    await owner!.importTracks(tracks,
+        mode: mode,
+        accepts: () =>
+            !_disposed && !_closing && intent == _libraryQueueIntent);
     if (owner!.error != null) throw StateError(owner!.error!);
   }
 
@@ -221,6 +228,7 @@ class PlayerSession extends ChangeNotifier with WindowListener {
   final Set<String> _presentable = {};
   final Map<String, bool> _visibility = {};
   bool _minimized = false;
+  bool _trayHidden = false;
   Map<String, dynamic> data = {};
   final GlobalKey captureKey = GlobalKey();
   SkinImageCache? skin;
@@ -268,6 +276,7 @@ class PlayerSession extends ChangeNotifier with WindowListener {
       _movingGroup = false;
   DateTime _ignoreMovesUntil = DateTime(0);
   bool get minimized => _minimized;
+  bool get hiddenToTray => _trayHidden;
   bool get desktop => window != null;
   bool get isMain => kind == 'main';
   double get scale => (data['scale'] as num?)?.toDouble() ?? 1;
@@ -380,6 +389,13 @@ class PlayerSession extends ChangeNotifier with WindowListener {
       }
       owner!.addListener(_ownerChanged);
       if (Platform.isAndroid) AndroidRuntime.bind(command);
+      if (Platform.isWindows || Platform.isAndroid) {
+        systemControls = SystemControls(
+            storage: File(
+                path.join(owner!.storage.parent.path, 'system-controls.json')),
+            command: command);
+        await systemControls!.initialize();
+      }
       systemLog.add('system', 'CrossAmp elindult.');
       data = _sessionState();
       await _applyState(data);
@@ -578,6 +594,7 @@ class PlayerSession extends ChangeNotifier with WindowListener {
     if (!_raiseRequested.contains(panel) ||
         !_presentable.contains(panel) ||
         _closing ||
+        _trayHidden ||
         _minimized ||
         _dialogDepth > 0 ||
         !panelVisible(panel)) {
@@ -923,8 +940,14 @@ class PlayerSession extends ChangeNotifier with WindowListener {
       _lastRadioHistoryPath = null;
     }
     if (Platform.isAndroid) {
-      unawaited(
-          AndroidRuntime.update(owner!.playback).catchError((Object error) {
+      unawaited(AndroidRuntime.update(owner!.playback,
+              canSeek: selected?.source.isLive != true &&
+                  player.playback.durationMs > 0,
+              canNext: player.tracks.length > 1,
+              canPrevious: player.tracks.isNotEmpty,
+              artist: selected?.artist ?? '',
+              album: selected?.album ?? '')
+          .catchError((Object error) {
         systemLog.add('android', '$error', level: 'error');
       }));
     }
@@ -1116,7 +1139,7 @@ class PlayerSession extends ChangeNotifier with WindowListener {
       await windowManager.setBounds(bounds);
       _dialogDepth--;
       if (!_disposed && !_closing) await _resizeWindow();
-      if (isMain && !_disposed && !_closing) {
+      if (isMain && !_disposed && !_closing && !_trayHidden) {
         await _syncPanels();
         await windowManager.focus();
       }
@@ -1338,6 +1361,7 @@ class PlayerSession extends ChangeNotifier with WindowListener {
         !isMain ||
         !_started ||
         _closing ||
+        _trayHidden ||
         _minimized ||
         _dialogDepth > 0) {
       return;
@@ -1346,7 +1370,7 @@ class PlayerSession extends ChangeNotifier with WindowListener {
     for (final panel in ['equalizer', 'playlist', ...auxiliaryKinds]) {
       // Creating/showing another engine yields. A dialog or minimize may have
       // started since this synchronization pass entered.
-      if (_closing || _minimized || _dialogDepth > 0) return;
+      if (_closing || _trayHidden || _minimized || _dialogDepth > 0) return;
       final visible = panelVisible(panel);
       final existing = panels[panel];
       if (existing != null &&
@@ -1355,7 +1379,7 @@ class PlayerSession extends ChangeNotifier with WindowListener {
         _visibility[panel] = visible;
         if (visible) {
           await existing.show();
-          if (_closing || _minimized || _dialogDepth > 0) {
+          if (_closing || _trayHidden || _minimized || _dialogDepth > 0) {
             await existing.hide();
             _visibility[panel] = false;
           }
@@ -1541,7 +1565,7 @@ class PlayerSession extends ChangeNotifier with WindowListener {
       case 'presentable':
         final panel = args['kind'] as String;
         _presentable.add(panel);
-        if (_closing || _minimized || _dialogDepth > 0) {
+        if (_closing || _trayHidden || _minimized || _dialogDepth > 0) {
           await panels[panel]?.hide();
           _visibility[panel] = false;
         }
@@ -1777,6 +1801,11 @@ class PlayerSession extends ChangeNotifier with WindowListener {
       'previous',
       'play',
       'playIndex',
+      'playPause',
+      'jumpTo',
+      'moveNext',
+      'selectOutput',
+      'seek',
       'clear',
       'files',
       'folder',
@@ -1787,6 +1816,8 @@ class PlayerSession extends ChangeNotifier with WindowListener {
     }.contains(op)) {
       _libraryQueueIntent++;
     }
+    final intent = _libraryQueueIntent;
+    bool accepts() => !_disposed && !_closing && intent == _libraryQueueIntent;
     try {
       if ((op == 'stream' || op == 'addStream') &&
           owner?.remoteSourcesSupported == false) {
@@ -1855,6 +1886,33 @@ class PlayerSession extends ChangeNotifier with WindowListener {
         case 'mediaLibrary':
           await onMediaLibrary?.call();
           break;
+        case 'queueTools':
+          await onQueueTools?.call();
+          break;
+        case 'systemControls':
+          await onSystemControls?.call();
+          break;
+        case 'show':
+          _trayHidden = false;
+          await systemControls?.show();
+          await _syncPanels();
+          break;
+        case 'hideToTray':
+          // A route closes through the geometry lane. Hide only after its
+          // original bounds/panels have been restored, then suspend later sync.
+          await _playlistGeometryWrites;
+          _trayHidden = true;
+          try {
+            await visualizations?.suspend(true);
+            await systemControls?.hideToTray();
+          } catch (_) {
+            _trayHidden = false;
+            rethrow;
+          }
+          break;
+        case 'selectOutput':
+          await owner!.selectOutput(args['id'] as String?);
+          break;
         case 'addRadio':
           final station = RadioStation.fromJson(
               Map<String, dynamic>.from(args['station'] as Map));
@@ -1869,11 +1927,14 @@ class PlayerSession extends ChangeNotifier with WindowListener {
           await closeAll();
           break;
         case 'play':
-          if (owner!.tracks.isEmpty) {
+          if (owner!.tracks.isEmpty && args['system'] != true) {
             await openSourceMenu();
           } else {
             await owner!.play();
           }
+          break;
+        case 'playPause':
+          await owner!.playPause();
           break;
         case 'pause':
           await owner!.pause();
@@ -1920,7 +1981,7 @@ class PlayerSession extends ChangeNotifier with WindowListener {
                 }
               }
               await owner!.importTracks(imported,
-                  mode: SourceAddMode.fromArguments(args));
+                  mode: SourceAddMode.fromArguments(args), accepts: accepts);
             }
             break;
           }
@@ -1932,7 +1993,7 @@ class PlayerSession extends ChangeNotifier with WindowListener {
           if (path != null) {
             final imported = await const PlaylistCodec().read(File(path));
             await owner!.importTracks(imported,
-                mode: SourceAddMode.fromArguments(args));
+                mode: SourceAddMode.fromArguments(args), accepts: accepts);
           }
           break;
         case 'savePlaylist':
@@ -1993,7 +2054,8 @@ class PlayerSession extends ChangeNotifier with WindowListener {
           }
           break;
         case 'files':
-          await _pickFiles(mode: SourceAddMode.fromArguments(args));
+          await _pickFiles(
+              mode: SourceAddMode.fromArguments(args), accepts: accepts);
           break;
         case 'stream':
           if (onAddStream == null) {
@@ -2017,14 +2079,18 @@ class PlayerSession extends ChangeNotifier with WindowListener {
         case 'folder':
           final mode = SourceAddMode.fromArguments(args);
           if (Platform.isAndroid) {
-            await owner!.addFiles(
-                AndroidRuntime.paths(await AndroidRuntime.pick('audioTree')),
-                mode: mode);
+            final paths =
+                AndroidRuntime.paths(await AndroidRuntime.pick('audioTree'));
+            if (accepts()) {
+              await owner!.addFiles(paths, mode: mode, accepts: accepts);
+            }
             break;
           }
           final path = await FilePicker.platform
               .getDirectoryPath(dialogTitle: 'Add music folder');
-          if (path != null) await owner!.addFolder(path, mode: mode);
+          if (path != null && accepts()) {
+            await owner!.addFolder(path, mode: mode, accepts: accepts);
+          }
           break;
         case 'skin':
           if (Platform.isAndroid) {
@@ -2060,6 +2126,13 @@ class PlayerSession extends ChangeNotifier with WindowListener {
           break;
         case 'playIndex':
           await owner!.playIndex((args['index'] as num).toInt());
+          break;
+        case 'jumpTo':
+          await owner!.jumpTo(args['path'] as String);
+          break;
+        case 'moveNext':
+          await owner!.moveNext((args['index'] as num).toInt(),
+              expectedPath: args['path'] as String);
           break;
         case 'remove':
           await owner!.remove((args['index'] as num).toInt());
@@ -2171,11 +2244,13 @@ class PlayerSession extends ChangeNotifier with WindowListener {
     }
   }
 
-  Future<void> _pickFiles({required SourceAddMode mode}) async {
+  Future<void> _pickFiles(
+      {required SourceAddMode mode, bool Function()? accepts}) async {
     if (Platform.isAndroid) {
-      await owner!.addFiles(
-          AndroidRuntime.paths(await AndroidRuntime.pick('audio')),
-          mode: mode);
+      final paths = AndroidRuntime.paths(await AndroidRuntime.pick('audio'));
+      if (accepts?.call() != false) {
+        await owner!.addFiles(paths, mode: mode, accepts: accepts);
+      }
       return;
     }
     final picked = await FilePicker.platform.pickFiles(
@@ -2184,9 +2259,9 @@ class PlayerSession extends ChangeNotifier with WindowListener {
             PlayerController.extensions.map((e) => e.substring(1)).toList(),
         allowMultiple: true,
         dialogTitle: 'Open local audio');
-    if (picked != null) {
-      await owner!
-          .addFiles(picked.paths.whereType<String>().toList(), mode: mode);
+    if (picked != null && accepts?.call() != false) {
+      await owner!.addFiles(picked.paths.whereType<String>().toList(),
+          mode: mode, accepts: accepts);
     }
   }
 
@@ -2283,6 +2358,9 @@ class PlayerSession extends ChangeNotifier with WindowListener {
     return menus.Menu(items: [
       ...buildSourceMenu().items!,
       item('Save playlist (M3U8 / M3U / PLS)...', 'savePlaylist'),
+      item('Queue · search and jump...', 'queueTools'),
+      if (Platform.isWindows || Platform.isAndroid)
+        item('System controls · output and sleep timer...', 'systemControls'),
       if (data['latestError'] != null)
         item('Last error details...', 'lastError'),
       if (data['latestTransitionNotice'] != null)
@@ -2424,6 +2502,8 @@ class PlayerSession extends ChangeNotifier with WindowListener {
       await finishResource('radio', () async => await radioLibrary?.flush());
       await finishResource('library', () async => await mediaLibrary?.flush());
       await finishResource(
+          'system controls', () async => await systemControls?.close());
+      await finishResource(
           'visualizations',
           () async => await visualizations
               ?.close()
@@ -2452,6 +2532,7 @@ class PlayerSession extends ChangeNotifier with WindowListener {
     visualizations?.dispose();
     radioLibrary?.dispose();
     mediaLibrary?.dispose();
+    systemControls?.dispose();
     _playlistResizeTicket++;
     _playlistResizeOrigin = null;
     _moveTimer?.cancel();

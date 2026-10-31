@@ -13,6 +13,8 @@ class CrossAmpApplication : Application() {
         private set
     lateinit var visualization: AndroidVisualizationBackend
         private set
+    lateinit var system: AndroidSystemControls
+        private set
     var activity: MainActivity? = null
     val files by lazy { AndroidFileAccess(this) }
     val library by lazy { AndroidLibraryAccess(this) { activity } }
@@ -24,6 +26,8 @@ class CrossAmpApplication : Application() {
         visualization = AndroidVisualizationBackend(engine)
         channel = MethodChannel(engine.dartExecutor.binaryMessenger, "crossamp/android")
         library.bind(MethodChannel(engine.dartExecutor.binaryMessenger, "crossamp/library"))
+        system = AndroidSystemControls(this)
+        system.bind(MethodChannel(engine.dartExecutor.binaryMessenger, "crossamp/system"))
         channel.setMethodCallHandler { call, result ->
             try {
                 when (call.method) {

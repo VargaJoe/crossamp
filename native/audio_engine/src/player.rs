@@ -1,9 +1,9 @@
 //! Local streaming audio. CPAL's device handle and rodio's player are created,
 //! used, and dropped on the owner thread, never in a Flutter bridge worker.
-use crate::api::player::PlayerSnapshot;
+use crate::api::player::{AudioOutputDevice, PlayerSnapshot};
 use crate::media_source::{AudioDecoder, MediaSource};
 use anyhow::{anyhow, bail, Context, Result};
-use rodio::{Decoder, DeviceSinkBuilder, MixerDeviceSink, Player, Source};
+use rodio::{Decoder, MixerDeviceSink, Player, Source};
 use std::{
     fs::File,
     io::BufReader,
@@ -11,6 +11,9 @@ use std::{
     sync::{mpsc, Arc, Mutex, OnceLock},
     time::Duration,
 };
+
+#[path = "output_devices.rs"]
+mod output_devices;
 
 pub(crate) enum Command {
     Load(String),
@@ -20,6 +23,8 @@ pub(crate) enum Command {
     Seek(u64),
     Volume(f64),
     Balance(f64),
+    OutputDevices(mpsc::Sender<Result<Vec<AudioOutputDevice>>>),
+    OutputDevice(Option<String>),
     Queue(crate::gapless::Queue),
     Transition(crate::gapless::TransitionConfig),
     Next,
@@ -67,6 +72,14 @@ pub(crate) fn request(command: Command) -> Result<PlayerSnapshot> {
         .context("Audio thread stopped before completing the action")?
 }
 
+pub(crate) fn output_devices() -> Result<Vec<AudioOutputDevice>> {
+    let (reply, result) = mpsc::channel();
+    request(Command::OutputDevices(reply))?;
+    result
+        .recv()
+        .context("Audio thread stopped before listing outputs")?
+}
+
 impl Default for PlayerSnapshot {
     fn default() -> Self {
         Self {
@@ -97,6 +110,9 @@ struct Engine {
     // Drop the player before its output device.
     player: Option<Player>,
     output: Option<MixerDeviceSink>,
+    // None means resolve the current system default whenever reopening. An
+    // explicit endpoint remains selected after disconnection; never substitute.
+    output_device_id: Option<String>,
     stream_error: Arc<Mutex<Option<String>>>,
     snapshot: PlayerSnapshot,
     equalizer: Arc<Mutex<EqSettings>>,
@@ -109,26 +125,124 @@ struct Engine {
 impl Engine {
     fn ensure_output(&mut self) -> Result<()> {
         if self.output.is_none() {
-            let errors = self.stream_error.clone();
-            self.output = Some(
-                DeviceSinkBuilder::from_default_device()
-                    .context("No default audio output device is available")?
-                    .with_error_callback(move |error| {
-                        if let Ok(mut slot) = errors.lock() {
-                            *slot = Some(format!("Audio output failed: {error}"));
-                        }
-                    })
-                    .open_sink_or_fallback()
-                    .context("Cannot open the default audio output device")?,
-            );
+            self.output = Some(output_devices::open_playback(
+                self.output_device_id.as_deref(),
+                self.stream_error.clone(),
+            )?);
         }
         Ok(())
+    }
+
+    fn set_output_device(&mut self, id: Option<String>) -> Result<()> {
+        // Candidate errors have their own mailbox: a failed candidate must not
+        // tear down the still-working old route during the next refresh.
+        let errors = Arc::new(Mutex::new(None));
+        let output = output_devices::open_selected(id.as_deref(), errors.clone())?;
+        // The new output contains no source yet. Pause only after opening it
+        // succeeds, then take the final finite position before decoder reopen.
+        let status = self.freeze_for_output_switch();
+        let prepared = match self.prepare_output_source() {
+            Ok(prepared) => prepared,
+            Err(error) => {
+                self.restore_output_transport(&status);
+                return Err(error.context(
+                    "Cannot restore playback on the new output; the previous output was retained",
+                ));
+            }
+        };
+        if let Some(error) = errors.lock().ok().and_then(|mut slot| slot.take()) {
+            self.restore_output_transport(&status);
+            bail!("{error}; the previous output was retained");
+        }
+
+        // Drop the old audible owner before starting the new player. Source
+        // preparation and every fallible operation happened before this point.
+        self.player.take();
+        self.gapless.take();
+        self.output.take();
+        self.output = Some(output);
+        self.output_device_id = id;
+        self.stream_error = errors;
+        if let Some((source, control)) = prepared {
+            let player = Player::connect_new(self.output.as_ref().unwrap().mixer());
+            self.install_source(player, source, control);
+        } else {
+            self.clear_transition();
+            self.visualizer.capture.reset();
+        }
+        self.restore_output_transport(&status);
+        Ok(())
+    }
+
+    fn freeze_for_output_switch(&mut self) -> String {
+        if self.snapshot.status == "playing" {
+            if let Some(player) = &self.player {
+                player.pause();
+            }
+            if let Some(control) = &self.gapless {
+                control.set_paused(true);
+            }
+            self.refresh_source(false);
+            // A source which reached EOF in the last callback stays ended.
+            if self.snapshot.status == "playing" {
+                self.snapshot.status = "paused".into();
+                return "playing".into();
+            }
+        }
+        self.snapshot.status.clone()
+    }
+
+    fn restore_output_transport(&mut self, status: &str) {
+        let playing = status == "playing";
+        if let Some(control) = &self.gapless {
+            control.set_paused(!playing);
+        }
+        if let Some(player) = &self.player {
+            if playing {
+                player.play();
+            } else {
+                player.pause();
+            }
+        }
+        self.snapshot.status = status.into();
+    }
+
+    fn prepare_output_source(
+        &self,
+    ) -> Result<Option<(crate::gapless::Stream, crate::gapless::Control)>> {
+        // Stop deliberately discards the decoder, and ended playback should
+        // still replay from zero. Neither state needs to reopen a deleted file
+        // merely to select an output for its next Play.
+        if self.player.is_none() || self.snapshot.status == "ended" {
+            return Ok(None);
+        }
+        let position_ms = if self.snapshot.duration_ms > 0 {
+            bounded_position(self.snapshot.position_ms, self.snapshot.duration_ms)
+        } else {
+            // Live and unknown-length sources have no supported seek target.
+            0
+        };
+        let (source, control) = crate::gapless::Stream::prepare_with_transition(
+            &self.snapshot.path,
+            open_decoder(&self.snapshot.path)?,
+            self.queue.clone(),
+            position_ms,
+            self.transition.clone(),
+            true,
+        )?;
+        control.set_paused(true);
+        Ok(Some((source, control)))
     }
 
     fn execute(&mut self, command: Command) -> Result<PlayerSnapshot> {
         self.refresh();
         match command {
             Command::Snapshot => return Ok(self.snapshot.clone()),
+            Command::OutputDevices(reply) => {
+                let _ = reply.send(output_devices::list());
+                return Ok(self.snapshot.clone());
+            }
+            Command::OutputDevice(id) => self.set_output_device(id)?,
             Command::Visualizer(reply) => {
                 let bands = if self.snapshot.status == "playing" {
                     self.visualizer.bands()
@@ -321,6 +435,16 @@ impl Engine {
             explicit_seek,
         )?;
         let player = Player::connect_new(self.output.as_ref().unwrap().mixer());
+        self.install_source(player, source, control);
+        Ok(())
+    }
+
+    fn install_source(
+        &mut self,
+        player: Player,
+        source: crate::gapless::Stream,
+        control: crate::gapless::Control,
+    ) {
         player.pause();
         player.set_volume(self.snapshot.volume as f32);
         self.visualizer.capture = Arc::default();
@@ -334,7 +458,6 @@ impl Engine {
         );
         self.player = Some(player);
         self.adopt_prepared_control(control);
-        Ok(())
     }
 
     fn adopt_prepared_control(&mut self, control: crate::gapless::Control) {
@@ -1736,5 +1859,216 @@ mod visualizer_integration_tests {
             levels.push(analyzer.bands().into_iter().fold(0_f32, f32::max));
         }
         assert!((levels[0] - levels[1] - 0.2).abs() < 0.001);
+    }
+}
+
+#[cfg(test)]
+mod output_switch_tests {
+    use super::*;
+
+    fn fixture_engine(status: &str) -> (Engine, rodio::queue::SourcesQueueOutput) {
+        let local = format!("{}/tests/fixtures/tone.wav", env!("CARGO_MANIFEST_DIR"));
+        let path = format!("crossamp-entry:occurrence-a:{local}");
+        let mut engine = Engine::default();
+        engine.queue = crate::gapless::Queue {
+            paths: vec![path.clone(), format!("crossamp-entry:occurrence-b:{local}")],
+            shuffle: false,
+            repeat: true,
+        };
+        engine.snapshot.volume = 0.37;
+        engine.snapshot.balance = 1.;
+        *engine.equalizer.lock().unwrap() = EqSettings {
+            enabled: true,
+            preamp_db: -6.,
+            balance: 1.,
+            ..Default::default()
+        };
+        let (source, control) = crate::gapless::Stream::prepare(
+            &path,
+            open_decoder(&path).unwrap(),
+            engine.queue.clone(),
+            100,
+        )
+        .unwrap();
+        let (player, output) = Player::new();
+        engine.install_source(player, source, control);
+        engine.restore_output_transport(status);
+        (engine, output)
+    }
+
+    #[test]
+    fn output_replacement_retains_finite_position_occurrence_settings_and_transport() {
+        for status in ["playing", "paused", "stopped"] {
+            let (mut engine, _old_samples) = fixture_engine(status);
+            let before = engine.snapshot.clone();
+            let settings = *engine.equalizer.lock().unwrap();
+            let capture = engine.visualizer.capture.clone();
+            let resume = engine.freeze_for_output_switch();
+            let (source, control) = engine.prepare_output_source().unwrap().unwrap();
+            assert_eq!(control.view().path, before.path);
+            assert_eq!(control.view().position_ms, 100);
+            // Exercise the same prepared source installation without opening or
+            // changing any personal output endpoint.
+            let (player, mut samples) = Player::new();
+            engine.player.take();
+            engine.gapless.take();
+            engine.install_source(player, source, control);
+            engine.restore_output_transport(&resume);
+            let after = engine.execute(Command::Snapshot).unwrap();
+            assert_eq!(after.path, before.path);
+            assert_eq!(after.position_ms, before.position_ms);
+            assert_eq!(after.status, status);
+            assert_eq!(after.volume, 0.37);
+            assert_eq!(after.balance, 1.);
+            assert_eq!(*engine.equalizer.lock().unwrap(), settings);
+            assert!(!Arc::ptr_eq(&capture, &engine.visualizer.capture));
+            assert_eq!(engine.queue.paths.len(), 2);
+            assert_ne!(engine.queue.paths[0], engine.queue.paths[1]);
+            if status != "playing" {
+                assert!(samples.by_ref().take(2048).all(|sample| sample == 0.));
+                assert_eq!(engine.execute(Command::Snapshot).unwrap().position_ms, 100);
+                engine.execute(Command::Play).unwrap();
+            }
+            let pcm: Vec<_> = samples.by_ref().take(4096).collect();
+            assert!(pcm.iter().any(|sample| sample.abs() > 0.001));
+            // The original stereo balance is still in the PCM chain.
+            assert!(pcm.chunks_exact(2).all(|frame| frame[0].abs() < 0.00001));
+            assert!(engine.visualizer.bands().iter().any(|level| *level > 0.));
+            assert!(engine.execute(Command::Snapshot).unwrap().position_ms > 100);
+        }
+    }
+
+    #[test]
+    fn output_replacement_cancels_active_overlap_at_the_visible_occurrence() {
+        let (mut engine, _) = fixture_engine("paused");
+        engine.transition =
+            crate::gapless::TransitionConfig::validated("crossfade".into(), 1000).unwrap();
+        let (source, control) = crate::gapless::Stream::prepare_with_transition(
+            &engine.snapshot.path,
+            open_decoder(&engine.snapshot.path).unwrap(),
+            engine.queue.clone(),
+            0,
+            engine.transition.clone(),
+            false,
+        )
+        .unwrap();
+        let (player, mut samples) = Player::new();
+        engine.install_source(player, source, control);
+        engine.restore_output_transport("playing");
+        for _ in 0..48_000 {
+            samples.next();
+            if engine.gapless.as_ref().unwrap().view().transition_progress > 0.1 {
+                break;
+            }
+        }
+        samples.next();
+        engine.refresh();
+        assert_eq!(engine.snapshot.transition_phase, "overlapping");
+        let status = engine.freeze_for_output_switch();
+        let before = engine.snapshot.clone();
+        let (source, control) = engine.prepare_output_source().unwrap().unwrap();
+        let (player, _new_samples) = Player::new();
+        engine.install_source(player, source, control);
+        engine.restore_output_transport(&status);
+        let after = engine.execute(Command::Snapshot).unwrap();
+        assert_eq!(after.path, before.path);
+        assert_eq!(after.position_ms, before.position_ms);
+        assert_eq!(after.transition_mode, "crossfade");
+        assert_ne!(after.transition_phase, "overlapping");
+        assert_eq!(after.transition_progress, 0.);
+        assert!(after.transition_incoming_path.is_empty());
+        assert!(after.transition_outgoing_path.is_empty());
+        assert_eq!(engine.queue.paths.len(), 2);
+    }
+
+    #[test]
+    fn failed_source_reopen_retains_the_previous_player_and_resumes_its_pcm() {
+        let (mut engine, mut samples) = fixture_engine("playing");
+        let original = engine.snapshot.path.clone();
+        let status = engine.freeze_for_output_switch();
+        // Simulate a locator which became unavailable after the old decoder
+        // already buffered its audio. Preparation must not replace that player.
+        engine.snapshot.path = format!(
+            "{}/missing-output-switch-fixture.wav",
+            env!("CARGO_MANIFEST_DIR")
+        );
+        let before = engine.snapshot.clone();
+        assert!(engine.prepare_output_source().is_err());
+        engine.restore_output_transport(&status);
+        assert_eq!(engine.snapshot.position_ms, before.position_ms);
+        assert!(!engine.player.as_ref().unwrap().is_paused());
+        let pcm: Vec<_> = samples.by_ref().take(4096).collect();
+        assert!(pcm.iter().any(|sample| sample.abs() > 0.001));
+        let after = engine.execute(Command::Snapshot).unwrap();
+        assert_eq!(after.path, original);
+        assert_eq!(after.status, "playing");
+        assert!(after.position_ms > 100);
+    }
+
+    #[test]
+    fn invalid_output_id_does_not_pause_or_replace_playback() {
+        let (mut engine, mut samples) = fixture_engine("playing");
+        let before = engine.snapshot.clone();
+        assert!(engine
+            .execute(Command::OutputDevice(Some("Speakers".into())))
+            .is_err());
+        assert_eq!(engine.snapshot, before);
+        assert!(engine.output_device_id.is_none());
+        assert!(!engine.player.as_ref().unwrap().is_paused());
+        assert!(samples
+            .by_ref()
+            .take(4096)
+            .any(|sample| sample.abs() > 0.001));
+    }
+
+    #[test]
+    fn stopped_and_ended_output_selection_does_not_reopen_missing_media() {
+        let mut engine = Engine::default();
+        engine.snapshot.path = "missing-after-stop.wav".into();
+        assert!(engine.prepare_output_source().unwrap().is_none());
+        engine.snapshot.status = "ended".into();
+        engine.player = Some(Player::new().0);
+        assert!(engine.prepare_output_source().unwrap().is_none());
+    }
+
+    #[test]
+    fn unknown_length_output_replacement_restarts_without_attempting_seek() {
+        let (mut engine, _samples) = fixture_engine("paused");
+        engine.snapshot.duration_ms = 0;
+        let (_source, control) = engine.prepare_output_source().unwrap().unwrap();
+        assert_eq!(control.view().path, engine.snapshot.path);
+        assert_eq!(control.view().position_ms, 0);
+    }
+
+    #[test]
+    #[cfg(windows)]
+    #[ignore = "opt-in real Windows endpoint proof; all playback is muted"]
+    fn real_output_switch_is_muted_and_preserves_play_pause_stop() {
+        let devices = output_devices::list().unwrap();
+        assert!(!devices.is_empty());
+        let mut engine = Engine::default();
+        engine.execute(Command::Volume(0.)).unwrap();
+        let local = format!("{}/tests/fixtures/tone.wav", env!("CARGO_MANIFEST_DIR"));
+        engine.execute(Command::Load(local)).unwrap();
+        engine.execute(Command::Seek(100)).unwrap();
+        let before = engine.snapshot.clone();
+        let after = engine
+            .execute(Command::OutputDevice(Some(devices[0].id.clone())))
+            .unwrap();
+        assert_eq!(after.status, "paused");
+        assert_eq!(after.path, before.path);
+        assert_eq!(after.position_ms, 100);
+        assert_eq!(after.volume, 0.);
+        engine.execute(Command::Play).unwrap();
+        let after = engine.execute(Command::OutputDevice(None)).unwrap();
+        assert_eq!(after.status, "playing");
+        assert_eq!(after.volume, 0.);
+        engine.execute(Command::Stop).unwrap();
+        let after = engine
+            .execute(Command::OutputDevice(Some(devices[0].id.clone())))
+            .unwrap();
+        assert_eq!(after.status, "stopped");
+        assert_eq!(after.position_ms, 0);
+        engine.execute(Command::Stop).unwrap();
     }
 }

@@ -1,5 +1,6 @@
 #include "flutter_window.h"
 #include "visualization_host.h"
+#include "system_controls_host.h"
 
 #include <dwmapi.h>
 #include <optional>
@@ -80,6 +81,44 @@ bool FlutterWindow::OnCreate() {
   }
   ConfigureClassicWindow(GetHandle());
   RegisterPlugins(flutter_controller_->engine());
+  system_channel_ = std::make_unique<flutter::MethodChannel<flutter::EncodableValue>>(
+      flutter_controller_->engine()->messenger(), "crossamp/system",
+      &flutter::StandardMethodCodec::GetInstance());
+  system_controls_ = std::make_unique<SystemControlsHost>(GetHandle(), [this](const char* op) {
+    if (system_channel_)
+      system_channel_->InvokeMethod("command", std::make_unique<flutter::EncodableValue>(
+          flutter::EncodableMap{{flutter::EncodableValue("op"), flutter::EncodableValue(op)}}));
+  });
+  system_channel_->SetMethodCallHandler([this](const auto& call, auto result) {
+    using V = flutter::EncodableValue;
+    if (call.method_name() == "initialize" || call.method_name() == "configure") {
+      const auto* args = call.arguments() ? std::get_if<flutter::EncodableMap>(call.arguments()) : nullptr;
+      if (!args) { result->Error("arguments", "Expected a hotkeys boolean"); return; }
+      const auto found = args->find(V("hotkeys"));
+      const auto* enabled = found == args->end() ? nullptr : std::get_if<bool>(&found->second);
+      if (!enabled) { result->Error("arguments", "Expected a hotkeys boolean"); return; }
+      const auto state = system_controls_->Configure(*enabled);
+      flutter::EncodableList errors;
+      for (const auto& error : state.hotkey_errors) errors.emplace_back(error);
+      flutter::EncodableList bindings;
+      for (const auto& binding : state.registered_hotkeys) bindings.emplace_back(binding);
+      result->Success(V(flutter::EncodableMap{
+          {V("requestedHotkeys"), V(state.requested_hotkeys)},
+          {V("hotkeys"), V(state.hotkeys)},
+          {V("hotkeyErrors"), V(errors)},
+          {V("registeredHotkeys"), V(bindings)},
+          {V("trayAvailable"), V(state.tray_available)}}));
+    } else if (call.method_name() == "hide") {
+      if (system_controls_->HideToTray()) result->Success();
+      else result->Error("tray_unavailable", "The notification icon is unavailable; the player remains visible");
+    } else if (call.method_name() == "show") {
+      system_controls_->Show();
+      result->Success();
+    } else if (call.method_name() == "dispose") {
+      system_controls_->Dispose(false);
+      result->Success();
+    } else result->NotImplemented();
+  });
   lifecycle_channel_ = std::make_unique<flutter::MethodChannel<flutter::EncodableValue>>(
       flutter_controller_->engine()->messenger(), "crossamp/lifecycle",
       &flutter::StandardMethodCodec::GetInstance());
@@ -195,6 +234,8 @@ bool FlutterWindow::OnCreate() {
 }
 
 void FlutterWindow::OnDestroy() {
+  system_channel_.reset();
+  system_controls_.reset();
   visualization_channel_.reset();
   visualization_.reset();
   lifecycle_channel_.reset();
@@ -214,9 +255,14 @@ FlutterWindow::MessageHandler(HWND hwnd, UINT const message,
     // preferences. Multi-engine teardown stalls for 6-7 seconds even when all
     // child HWNDs are destroyed first. End our own process without running the
     // problematic plugin/engine destructors; Windows releases its resources.
+    if (system_controls_) system_controls_->Dispose(false);
     if (visualization_) visualization_->Close();
     TerminateProcess(GetCurrentProcess(), EXIT_SUCCESS);
     return 0;
+  }
+  if (system_controls_) {
+    const auto result = system_controls_->HandleMessage(message, wparam, lparam);
+    if (result) return *result;
   }
   // Give Flutter, including plugins, an opportunity to handle window messages.
   if (flutter_controller_) {

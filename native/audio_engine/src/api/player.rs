@@ -3,6 +3,15 @@ use anyhow::Result;
 
 use crate::player as engine;
 
+/// One currently available Windows output endpoint. The ID is CPAL's stable
+/// WASAPI endpoint ID, never a display-name or enumeration-order surrogate.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct AudioOutputDevice {
+    pub id: String,
+    pub name: String,
+    pub is_default: bool,
+}
+
 #[derive(Clone, Debug, PartialEq)]
 pub struct PlayerSnapshot {
     pub path: String,
@@ -99,6 +108,21 @@ pub fn player_set_volume(volume: f64) -> Result<PlayerSnapshot> {
 
 pub fn player_set_balance(balance: f64) -> Result<PlayerSnapshot> {
     engine::request(engine::Command::Balance(balance))
+}
+
+/// Enumerate available Windows audio outputs on the audio owner thread.
+/// Other platforms return an explicit unsupported error.
+pub fn player_output_devices() -> Result<Vec<AudioOutputDevice>> {
+    engine::output_devices()
+}
+
+/// Select a Windows endpoint by its stable ID, or the current system default
+/// with None. A missing endpoint is an error; no other device is substituted.
+/// Finite playback retains its position and transport state. Live/unknown-length
+/// sources restart their decoder; an active overlap restarts from the currently
+/// visible queue occurrence, retaining the configured transition mode.
+pub fn player_set_output_device(id: Option<String>) -> Result<PlayerSnapshot> {
+    engine::request(engine::Command::OutputDevice(id))
 }
 
 pub fn player_snapshot() -> Result<PlayerSnapshot> {

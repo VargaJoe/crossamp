@@ -513,7 +513,9 @@ class _MediaLibraryPageState extends State<MediaLibraryPage> {
                                     SourceAddMode.appendAndPlay =>
                                       'Append and play',
                                     SourceAddMode.appendKeepState =>
-                                      'Append, keep playback'
+                                      'Append, keep playback',
+                                    SourceAddMode.playNext =>
+                                      'Play next (Shuffle off)'
                                   })),
                             TextButton(
                                 onPressed: _busy ? null : _saveSelection,

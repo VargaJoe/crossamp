@@ -123,7 +123,7 @@ void main() {
       await controller.importTracks(imported, mode: mode);
       expect(controller.tracks.length, 2);
       expect(native.audio.queued, controller.tracks.map((t) => t.path));
-      if (mode == SourceAddMode.appendKeepState) {
+      if (!mode.startsPlayback) {
         expect(native.audio.calls, isNot(contains('play')));
         await controller.playIndex(0);
       }

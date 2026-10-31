@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+- Add queue play-next/append/search/jump with stable occurrence/library identity.
+  Add Windows global/media keys, tray controls, per-app audio output selection
+  and sleep timer; extend Android media-session metadata/actions, system output
+  picker/settings and monotonic background sleep timer on the existing owner.
+
 - Add a persistent Windows/Android media library separate from the queue, with
   root-folder/SAF indexing and change tracking, tag views/search/sort, covers,
   favorites and saved playlists that preserve repeated occurrences.

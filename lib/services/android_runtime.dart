@@ -33,16 +33,30 @@ class AndroidRuntime {
           .map((file) => (file as Map)['path'] as String)
           .toList();
 
-  static Future<void> update(Playback playback) =>
-      channel.invokeMethod<void>('playback', playback.toJson());
+  static Future<void> update(Playback playback,
+          {bool? canSeek,
+          bool? canNext,
+          bool? canPrevious,
+          String? artist,
+          String? album}) =>
+      channel.invokeMethod<void>('playback', {
+        ...playback.toJson(),
+        if (canSeek != null) 'canSeek': canSeek,
+        if (canNext != null) 'canNext': canNext,
+        if (canPrevious != null) 'canPrevious': canPrevious,
+        if (artist != null) 'artist': artist,
+        if (album != null) 'album': album
+      });
 
   static void bind(
       Future<void> Function(String, Map<String, dynamic>) command) {
     channel.setMethodCallHandler((call) async {
       if (call.method != 'mediaCommand') return;
       final values = Map<String, dynamic>.from(call.arguments as Map);
-      await command(values['op'] as String,
-          Map<String, dynamic>.from(values['args'] as Map? ?? {}));
+      await command(values['op'] as String, {
+        ...Map<String, dynamic>.from(values['args'] as Map? ?? {}),
+        'system': true
+      });
     });
   }
 }

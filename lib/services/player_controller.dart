@@ -146,6 +146,17 @@ abstract class AudioBackend {
   Future<List<TrackMetadataProbe>> probe(List<String> paths);
 }
 
+class AudioOutput {
+  const AudioOutput(this.id, this.name, {this.isDefault = false});
+  final String id, name;
+  final bool isDefault;
+}
+
+abstract interface class OutputAudioBackend {
+  Future<List<AudioOutput>> outputDevices();
+  Future<Playback> selectOutput(String? id);
+}
+
 class TrackMetadataProbe {
   const TrackMetadataProbe(
       {required this.path,
@@ -169,7 +180,17 @@ abstract interface class RemoteSourceAudioBackend {
   String? get remoteSourceUnavailableReason;
 }
 
-class NativeAudioBackend implements AudioBackend, BalanceAudioBackend {
+class NativeAudioBackend
+    implements AudioBackend, BalanceAudioBackend, OutputAudioBackend {
+  @override
+  Future<List<AudioOutput>> outputDevices() async =>
+      (await native.playerOutputDevices())
+          .map((device) =>
+              AudioOutput(device.id, device.name, isDefault: device.isDefault))
+          .toList();
+  @override
+  Future<Playback> selectOutput(String? id) async =>
+      _convert(await native.playerSetOutputDevice(id: id));
   Playback _convert(native.PlayerSnapshot s) {
     return Playback(
         path: s.path,
@@ -247,14 +268,16 @@ enum SourceKind { localFile, httpMedia, liveStream }
 enum SourceAddMode {
   replaceAndPlay,
   appendAndPlay,
-  appendKeepState;
+  appendKeepState,
+  playNext;
 
   bool get replacesQueue => this == replaceAndPlay;
-  bool get startsPlayback => this != appendKeepState;
+  bool get startsPlayback => this == replaceAndPlay || this == appendAndPlay;
   String get label => switch (this) {
         replaceAndPlay => 'Sor cseréje és lejátszás',
         appendAndPlay => 'Hozzáfűzés és lejátszás',
         appendKeepState => 'Hozzáfűzés, állapot megtartása',
+        playNext => 'Play next (Shuffle off)',
       };
 
   static SourceAddMode fromArguments(Map<String, dynamic> args) {
@@ -1069,32 +1092,45 @@ class PlayerController extends ChangeNotifier {
 
   Future<void> play() {
     _cancelRadioRetry();
+    return _run(_play);
+  }
+
+  Future<void> playPause() {
+    _cancelRadioRetry();
     return _run(() async {
-      if (tracks.isEmpty) return;
       _adopt(await backend.snapshot());
-      if (playback.path.isEmpty ||
-          currentIndex < 0 ||
-          !_playable(tracks[currentIndex])) {
-        await _loadPlayableFrom(currentIndex < 0 ? 0 : currentIndex,
-            wrap: true);
+      if (playback.status == 'playing') {
+        _adopt(await backend.pause());
       } else {
-        _requirePlayable(tracks[currentIndex]);
-        final live = tracks[currentIndex].source.isLive;
-        if (live) {
-          _radioPath = tracks[currentIndex].path;
-          _radioInitialPending = true;
-        }
-        final generation = _radioGeneration;
-        try {
-          final started = await backend.play();
-          if (_disposed || (live && generation != _radioGeneration)) return;
-          _adopt(started);
-        } catch (_) {
-          if (generation == _radioGeneration) _scheduleRadioRetry();
-          rethrow;
-        }
+        await _play();
       }
     });
+  }
+
+  Future<void> _play() async {
+    if (tracks.isEmpty) return;
+    _adopt(await backend.snapshot());
+    if (playback.path.isEmpty ||
+        currentIndex < 0 ||
+        !_playable(tracks[currentIndex])) {
+      await _loadPlayableFrom(currentIndex < 0 ? 0 : currentIndex, wrap: true);
+    } else {
+      _requirePlayable(tracks[currentIndex]);
+      final live = tracks[currentIndex].source.isLive;
+      if (live) {
+        _radioPath = tracks[currentIndex].path;
+        _radioInitialPending = true;
+      }
+      final generation = _radioGeneration;
+      try {
+        final started = await backend.play();
+        if (_disposed || (live && generation != _radioGeneration)) return;
+        _adopt(started);
+      } catch (_) {
+        if (generation == _radioGeneration) _scheduleRadioRetry();
+        rethrow;
+      }
+    }
   }
 
   Future<void> pause() {
@@ -1140,6 +1176,29 @@ class PlayerController extends ChangeNotifier {
       });
   Future<void> setVolume(double value) => _run(() async {
         _adopt(await backend.volume(value.clamp(0.0, 1.0)));
+      });
+  Future<List<AudioOutput>> outputDevices() async {
+    if (backend case final OutputAudioBackend output) {
+      return output.outputDevices();
+    }
+    throw StateError('Output selection is unavailable on this platform.');
+  }
+
+  String? outputDeviceId;
+  Future<void> selectOutput(String? id) => _run(() async {
+        if (backend case final OutputAudioBackend output) {
+          _adopt(await backend.snapshot());
+          listeningHistory.suspendAccounting();
+          try {
+            _adopt(await output.selectOutput(id), historySeek: true);
+            outputDeviceId = id;
+          } catch (_) {
+            _adopt(await backend.snapshot(), historySeek: true);
+            rethrow;
+          }
+        } else {
+          throw StateError('Output selection is unavailable on this platform.');
+        }
       });
   Future<void> setBalance(double value) => _run(() async {
         if (!value.isFinite || value < -1 || value > 1) {
@@ -1192,7 +1251,9 @@ class PlayerController extends ChangeNotifier {
   }
 
   Future<void> addFiles(List<String> paths,
-          {bool autoplay = true, SourceAddMode? mode}) =>
+          {bool autoplay = true,
+          SourceAddMode? mode,
+          bool Function()? accepts}) =>
       _run(() async {
         final action = mode ??
             (autoplay
@@ -1200,7 +1261,9 @@ class PlayerController extends ChangeNotifier {
                 : SourceAddMode.appendKeepState);
         final updated =
             action.replacesQueue ? <TrackItem>[] : List<TrackItem>.of(tracks);
-        final start = updated.length;
+        final start = action == SourceAddMode.playNext
+            ? (currentIndex + 1).clamp(0, updated.length)
+            : updated.length;
         final existing = updated
             .map((t) => t.source.isRemote
                 ? t.source.wire
@@ -1225,14 +1288,16 @@ class PlayerController extends ChangeNotifier {
           for (final path in candidates)
             TrackItem(path, p.basenameWithoutExtension(path))
         ]);
+        if (accepts?.call() == false) return;
         if (action.replacesQueue &&
             imported.any((track) => !track.metadataProbed)) {
           error = 'Some selected audio files could not be read. '
               'The current queue was kept.';
           return;
         }
-        updated.addAll(imported);
-        await _publishQueue(updated);
+        updated.insertAll(start, imported);
+        await _publishQueue(updated,
+            shuffled: action == SourceAddMode.playNext ? false : null);
         if (action.startsPlayback) await _loadIndex(start);
       },
           interruptRadio: (mode ??
@@ -1257,19 +1322,28 @@ class PlayerController extends ChangeNotifier {
             : tracks.indexWhere((track) => track.source.wire == source.wire);
         if (existing >= 0) {
           if (action.startsPlayback) await _loadIndex(existing);
+          if (action == SourceAddMode.playNext) {
+            await _moveNext(existing, expectedPath: tracks[existing].path);
+          }
           return;
         }
-        final index = action.replacesQueue ? 0 : tracks.length;
-        await _publishQueue([
-          if (!action.replacesQueue) ...tracks,
-          TrackItem.fromSource(
-              source,
-              title?.trim().isNotEmpty == true ? title!.trim() : source.locator,
-              0,
-              '',
-              '',
-              title?.trim().isNotEmpty == true),
-        ]);
+        final updated = action.replacesQueue ? <TrackItem>[] : [...tracks];
+        final index = action == SourceAddMode.playNext
+            ? (currentIndex + 1).clamp(0, updated.length)
+            : updated.length;
+        updated.insert(
+            index,
+            TrackItem.fromSource(
+                source,
+                title?.trim().isNotEmpty == true
+                    ? title!.trim()
+                    : source.locator,
+                0,
+                '',
+                '',
+                title?.trim().isNotEmpty == true));
+        await _publishQueue(updated,
+            shuffled: action == SourceAddMode.playNext ? false : null);
         if (action.startsPlayback) await _loadIndex(index);
       },
           interruptRadio: (mode ??
@@ -1317,7 +1391,8 @@ class PlayerController extends ChangeNotifier {
         : TrackItem.occurrence(updated, existing.queueId);
   }
 
-  Future<void> addFolder(String path, {SourceAddMode? mode}) async {
+  Future<void> addFolder(String path,
+      {SourceAddMode? mode, bool Function()? accepts}) async {
     try {
       final files = <String>[];
       await for (final entity
@@ -1328,7 +1403,9 @@ class PlayerController extends ChangeNotifier {
         }
       }
       files.sort();
-      await addFiles(files, autoplay: tracks.isEmpty, mode: mode);
+      if (accepts?.call() == false) return;
+      await addFiles(files,
+          autoplay: tracks.isEmpty, mode: mode, accepts: accepts);
     } catch (e) {
       error = 'Could not scan folder: $e';
       _notify();
@@ -1356,8 +1433,9 @@ class PlayerController extends ChangeNotifier {
       });
 
   Future<void> importTracks(List<TrackItem> imported,
-          {required SourceAddMode mode}) =>
+          {required SourceAddMode mode, bool Function()? accepts}) =>
       _run(() async {
+        if (accepts?.call() == false) return;
         if (imported.isEmpty) {
           throw const FormatException(
               'The playlist contains no playable entries.');
@@ -1375,13 +1453,47 @@ class PlayerController extends ChangeNotifier {
                         .toRadixString(16)
                         .padLeft(2, '0')).join())
         ];
-        final start = mode.replacesQueue ? 0 : tracks.length;
-        await _publishQueue([if (!mode.replacesQueue) ...tracks, ...items]);
+        final updated = mode.replacesQueue ? <TrackItem>[] : [...tracks];
+        final start = mode == SourceAddMode.playNext
+            ? (currentIndex + 1).clamp(0, updated.length)
+            : updated.length;
+        updated.insertAll(start, items);
+        await _publishQueue(updated,
+            shuffled: mode == SourceAddMode.playNext ? false : null);
         if (mode.startsPlayback) await _loadPlayableFrom(start);
         if (items.any((track) => !_playable(track))) {
           error = remoteSourceUnavailableReason;
         }
       }, interruptRadio: mode.startsPlayback);
+
+  /// Move an existing occurrence without replacing its identity or playback.
+  Future<void> moveNext(int index, {required String expectedPath}) =>
+      _run(() => _moveNext(index, expectedPath: expectedPath));
+
+  Future<void> _moveNext(int index, {required String expectedPath}) async {
+    if (index < 0 ||
+        index >= tracks.length ||
+        tracks[index].path != expectedPath ||
+        index == currentIndex) {
+      return;
+    }
+    final updated = [...tracks];
+    final item = updated.removeAt(index);
+    final selected = currentIndex < 0 ? null : tracks[currentIndex].path;
+    final anchor =
+        selected == null ? -1 : updated.indexWhere((t) => t.path == selected);
+    updated.insert(anchor + 1, item);
+    await _publishQueue(updated, shuffled: false);
+  }
+
+  Future<void> jumpTo(String expectedPath) {
+    _cancelRadioRetry();
+    return _run(() async {
+      final index = tracks.indexWhere((item) => item.path == expectedPath);
+      if (index >= 0) await _loadIndex(index, historyOutcome: 'skipped');
+    });
+  }
+
   Future<void> clear() => _run(() async {
         await _publishQueue([]);
         currentIndex = -1;
