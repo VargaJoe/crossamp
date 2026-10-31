@@ -160,7 +160,7 @@ elfogadása ettől még nem állítható.
 
 | Azonosító | Megfigyelés vagy igény | Állapot |
 |---|---|---|
-| CA-MAN-001 | Android seek közben pár tizedmásodperces hallható torlódás; a pozíció helyes | Következő célzott reprodukció/javítás; forrásformátum és gyökérok még nincs igazolva |
+| CA-MAN-001 | Android seek közben pár tizedmásodperces hallható torlódás; a pozíció helyes | [A húzás köztes seek-parancsainak célzott javítása](seek-audio-congestion.md); az eredeti panasz fizikai hangpróbája továbbra is nyitott |
 | CA-MAN-002 | A médiatár favorite ikonja legyen a rádióhoz hasonló csillag | Későbbi konzisztenciajavítás; a 0–5 rating külön funkció |
 | CA-MAN-003 | A kijelölési műveletek túlzsúfoltak telefonon | Későbbi UX-javítás |
 | CA-MAN-004 | Saved playlistből eltávolítás nehezen megtalálható | A Remove selected tracks előkerült; megtalálhatósági/konzisztencia tétel, nem igazolt funkcióhiány |

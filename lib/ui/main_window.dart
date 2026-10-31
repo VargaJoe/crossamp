@@ -418,6 +418,7 @@ class _MainWindowPageState extends State<MainWindowPage>
                   : s.playback.title,
       position: Duration(milliseconds: s.playback.positionMs),
       duration: Duration(milliseconds: s.playback.durationMs),
+      seekIdentity: s.playback.path,
       live: s.currentTrack?.source.isLive ?? false,
       playback: s.playback.status,
       volume: s.playback.volume,
