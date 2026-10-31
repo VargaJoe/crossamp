@@ -1,5 +1,9 @@
 # Remote media sources
 
+The shared Windows/Android [Radio center](radio-center.md) adds catalog search,
+saved named stations, ICY display and bounded cancellable live reconnect. The
+earlier behavior and validation below retain their dated scope.
+
 Android A0 now implements direct HTTP/HTTPS, MP3/AAC/ICY radio and HLS through
 a Media3/MediaCodec PCM adapter feeding the same Rust owner. Its stream action
 and mixed queue are enabled. See [Android architecture, limits and verification](android-streaming.md).

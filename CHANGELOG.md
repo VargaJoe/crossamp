@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- Add a shared Windows/Android Radio center with account-free Radio Browser
+  search, mirror discovery/failover, manual stations, local favorites/history,
+  logos and ICY now-playing. Bound live reconnect with cancellable backoff.
+
 - Play Android HTTP/HTTPS media, MP3/AAC/ICY radio and HLS through a bounded
   Media3 PCM adapter into the existing Rust audio owner, EQ and visualizations.
   Enable the stream dialog and mixed local/remote queue, finite seek and

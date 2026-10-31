@@ -1,5 +1,15 @@
 # CrossAmp — Implementation Roadmap
 
+## Feature sequence — 2026-10-28 (unreleased)
+
+A0 Android streaming is followed by **1 — Radio center**, implemented for Windows
+and Android: open catalog search/discovery/failover, manual stations, local
+favorites/logos/history, ICY now-playing and bounded cancellable reconnect.
+See [behavior, architecture and bounded evidence](radio-center.md). Frozen beta
+packages remain separate. Next serial features are 2 media library, 4 collection
+tools, 5 system controls and 6 device link, each in its own branch/PR/review.
+Account-provider integration remains outside this sequence.
+
 ## Current qualification — 2026-10-25
 
 The first public beta is **0.1.0-rc.2+4**, Android identity `app.crossamp.player`,

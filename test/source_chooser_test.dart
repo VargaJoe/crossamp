@@ -40,7 +40,8 @@ void main() {
     'Open audio files...  Ctrl+O',
     'Add music folder...',
     'Add stream...',
-    'Open playlist (M3U / M3U8 / PLS)...'
+    'Open playlist (M3U / M3U8 / PLS)...',
+    'Radio center...',
   ];
 
   testWidgets('full and shaded Open offer all sources before any file picker',
@@ -60,10 +61,10 @@ void main() {
         await tester
             .pumpWidget(MaterialApp(home: MainWindowPage(session: session)));
         await tester.pump();
-        for (final choice in [0, 1, 2, 3]) {
+        for (final choice in [0, 1, 2, 3, 4]) {
           opened = null;
-          await tester
-              .tap(find.byTooltip('Open media: files, folder, stream or playlist'));
+          await tester.tap(
+              find.byTooltip('Open media: files, folder, stream or playlist'));
           await tester.pump();
           expect(session.selected, isEmpty);
           final items = (opened!['menu'] as Map)['items'] as List;
@@ -76,14 +77,21 @@ void main() {
               (_) {});
           await tester.pump();
           expect(
-              session.selected.single, ['files', 'folder', 'stream', 'loadPlaylist'][choice]);
+              session.selected.single,
+              [
+                'files',
+                'folder',
+                'stream',
+                'loadPlaylist',
+                'radioCenter'
+              ][choice]);
           session.selected.clear();
         }
         expect(tester.takeException(), isNull);
         await tester.pumpWidget(const SizedBox());
       }
       expect(
-          session.buildMenu().items!.take(4).map((item) => item.label), labels);
+          session.buildMenu().items!.take(5).map((item) => item.label), labels);
     } finally {
       messenger.setMockMethodCallHandler(channel, null);
       session.dispose();
@@ -123,7 +131,8 @@ void main() {
       await tester
           .pumpWidget(MaterialApp(home: MainWindowPage(session: session)));
       await tester.pump();
-      await tester.tap(find.byTooltip('Open media: files, folder, stream or playlist'));
+      await tester
+          .tap(find.byTooltip('Open media: files, folder, stream or playlist'));
       await tester.pump();
       await tester.pump(const Duration(milliseconds: 300));
       expect(find.byType(SimpleDialog), findsOneWidget);
@@ -138,7 +147,7 @@ void main() {
           of: find.byType(SimpleDialog), matching: find.text(labels.last)));
       await tester.pump();
       await tester.pump(const Duration(milliseconds: 300));
-      expect(session.selected, ['loadPlaylist']);
+      expect(session.selected, ['radioCenter']);
       await tester.pumpWidget(const SizedBox());
       expect(session.onChooseSource, isNull);
     } finally {

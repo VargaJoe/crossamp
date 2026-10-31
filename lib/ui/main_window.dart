@@ -11,6 +11,7 @@ import 'skin/classic_auxiliary_panel.dart';
 import 'auxiliary_content.dart';
 import 'mobile/mobile_player_menu.dart';
 import 'about_page.dart';
+import 'radio_center.dart';
 import 'mobile/mobile_route_guard.dart';
 import 'mobile/mobile_skin_composition.dart';
 import '../src/rust/api/player.dart' as native;
@@ -36,6 +37,7 @@ class _MainWindowPageState extends State<MainWindowPage> {
     s.onShowMessage = _showError;
     s.onVisualizations = _visualizations;
     s.onAbout = _about;
+    s.onRadioCenter = _radioCenter;
     if (!s.desktop) {
       s.onOpenMenu = _openMobileMenu;
       s.onShowMobileAuxiliary = _showMobileAuxiliary;
@@ -44,6 +46,7 @@ class _MainWindowPageState extends State<MainWindowPage> {
       try {
         await s.start();
       } catch (e) {
+        if (!mounted) return;
         s.owner?.reportError(e);
         s.skinError = 'Window startup failed: $e';
         debugPrint('CrossAmp window startup failed: $e');
@@ -62,6 +65,7 @@ class _MainWindowPageState extends State<MainWindowPage> {
     s.onShowMessage = null;
     s.onVisualizations = null;
     s.onAbout = null;
+    s.onRadioCenter = null;
     if (!s.desktop) {
       s.onOpenMenu = null;
       s.onShowMobileAuxiliary = null;
@@ -113,6 +117,24 @@ class _MainWindowPageState extends State<MainWindowPage> {
           builder: (_) => CrossAmpAboutPage(
               android: s.owner?.remoteSourcesSupported == false));
       await _pushRoute(route);
+    });
+  }
+
+  Future<void> _radioCenter() async {
+    await _runMobileRoute(() async {
+      final library = await s.ensureRadioLibrary();
+      if (!mounted) return;
+      await s.withReadableDialog(() async {
+        if (!mounted) return;
+        await _pushRoute<void>(MaterialPageRoute(
+            builder: (_) => RadioCenterPage(
+                library: library,
+                player: s.owner!,
+                onAdd: (station, mode) => _command('addRadio', {
+                      'station': station.toJson(),
+                      'addMode': mode.name,
+                    }))));
+      });
     });
   }
 
@@ -327,12 +349,16 @@ class _MainWindowPageState extends State<MainWindowPage> {
         readBands: native.visualizerGetBands,
         colors: s.skin?.visualizerColors ?? const [],
       ),
-      title: s.shaded &&
-              (s.data['visibleTransitionNotice'] as String?)?.isNotEmpty == true
-          ? '${s.data['visibleTransitionNotice']} • ${s.playback.title}'
-          : s.playback.title.isEmpty
-              ? 'CrossAmp - Open audio or add a stream'
-              : s.playback.title,
+      title: s.data['radioConnectionState'] != null &&
+              s.data['radioConnectionState'] != 'Connected'
+          ? '${s.data['radioConnectionState']} · ${s.playback.title}'
+          : s.shaded &&
+                  (s.data['visibleTransitionNotice'] as String?)?.isNotEmpty ==
+                      true
+              ? '${s.data['visibleTransitionNotice']} • ${s.playback.title}'
+              : s.playback.title.isEmpty
+                  ? 'CrossAmp - Open audio or add a stream'
+                  : s.playback.title,
       position: Duration(milliseconds: s.playback.positionMs),
       duration: Duration(milliseconds: s.playback.durationMs),
       live: s.currentTrack?.source.isLive ?? false,
