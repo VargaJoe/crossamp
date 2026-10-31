@@ -59,6 +59,14 @@ class CollectionHistoryRecorder {
   /// first observes a fresh snapshot, then observes the seek result with seek.
   void suspendAccounting() => _suspended = true;
 
+  /// Called only after the owner confirmed an actual device-departure pause.
+  /// It closes this listening interval without counting network transfer time.
+  void deviceDeparture() {
+    if (_active != null && _previous?.status != 'playing') {
+      _finish('deviceDeparture', _clock().toUtc());
+    }
+  }
+
   void observe(CollectionPlaybackObservation next,
       {String? departure, bool seek = false, bool restart = false}) {
     final tick = _monotonicMs();

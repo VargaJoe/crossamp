@@ -38,6 +38,8 @@ remain untested. The release ledger preserves older rc.1 receipts separately.
 | Radio center | [Catalog search, local stations, ICY and reconnect](radio-center.md), shared Windows/Android UI and bounded validation |
 | Media library | [Persistent folder/SAF collection, source changes, covers, favorites and saved playlists](media-library.md) |
 | Collection tools | [File tags/covers, ratings, listening history, smart lists and relinking](collection-tools.md) |
+| System controls | [Queue tools, native platform controls, outputs and sleep timers](system-controls.md) |
+| Device link | [Explicit LAN pairing, revocable controls, verified media transfer and playback handoff](device-link.md) |
 | Playback transitions | [Three transition modes](playback-transitions.md), [technical gapless baseline](gapless-playback.md), [historical design and broader targets](radio-mix-playback-plan.md) |
 | Visualization | [PCM spectrum](spectrum-analyzer.md), [projectM and imports](community-visualizations.md), [dated user-preset library validation](user-preset-library-validation.md) |
 | Android | [Original skin/preset handoff and phone proof](android-phone-proof.md), [Story11 acceptance gates](stories/story11-android-mobile-port.md) |

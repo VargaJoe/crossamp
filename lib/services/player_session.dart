@@ -24,6 +24,7 @@ import 'media_library.dart';
 import 'collection_history.dart';
 import 'media_library_access.dart';
 import 'system_controls.dart';
+import 'device_link_player.dart';
 import 'android_library.dart';
 import 'package:path/path.dart' as path;
 
@@ -46,6 +47,13 @@ class PlayerSession extends ChangeNotifier with WindowListener {
   Future<void> Function()? onMediaLibrary;
   Future<void> Function()? onQueueTools;
   Future<void> Function()? onSystemControls;
+  Future<void> Function()? onDeviceLink;
+  DeviceLinkPlayer? deviceLink;
+  DeviceLinkPlayer ensureDeviceLink() => deviceLink ??= DeviceLinkPlayer(
+      player: owner!,
+      command: command,
+      inbox: Directory(path.join(owner!.storage.parent.path, 'device-inbox')),
+      name: Platform.isAndroid ? 'CrossAmp Android' : 'CrossAmp Windows');
   SystemControls? systemControls;
   MediaLibrary? mediaLibrary;
   Future<MediaLibrary>? _mediaLibraryLoading;
@@ -1812,12 +1820,22 @@ class PlayerSession extends ChangeNotifier with WindowListener {
       'stream',
       'loadPlaylist',
       'addRadio',
-      'addStream'
+      'addStream',
+      'devicePrepare',
+      'deviceDepart'
     }.contains(op)) {
       _libraryQueueIntent++;
     }
     final intent = _libraryQueueIntent;
-    bool accepts() => !_disposed && !_closing && intent == _libraryQueueIntent;
+    final deviceGuard = args['_deviceAccepts'] as bool Function()?;
+    final bool Function()? remoteGuard = deviceGuard == null
+        ? null
+        : () => !_disposed && !_closing && deviceGuard();
+    bool accepts() =>
+        !_disposed &&
+        !_closing &&
+        intent == _libraryQueueIntent &&
+        remoteGuard?.call() != false;
     try {
       if ((op == 'stream' || op == 'addStream') &&
           owner?.remoteSourcesSupported == false) {
@@ -1835,6 +1853,27 @@ class PlayerSession extends ChangeNotifier with WindowListener {
         return;
       }
       switch (op) {
+        case 'deviceLink':
+          await onDeviceLink?.call();
+          break;
+        case 'devicePrepare':
+          (args['result'] as Map)['accepts'] = accepts;
+          break;
+        case 'deviceAppend':
+          await owner!.importTracks((args['tracks'] as List).cast<TrackItem>(),
+              mode: SourceAddMode.appendKeepState, accepts: accepts);
+          break;
+        case 'deviceDepart':
+          (args['result'] as Map)['accepts'] = accepts;
+          (args['result'] as Map)['playback'] = await owner!.departDevice(
+              (args['paths'] as List).cast<String>(),
+              accepts: accepts);
+          break;
+        case 'deviceResume':
+          await owner!.resumeDevice((args['tracks'] as List).cast<TrackItem>(),
+              args['index'] as int, args['ms'] as int, args['status'] as String,
+              accepts: accepts);
+          break;
         case 'visualization':
           await _toggleAuxiliary('visualization');
           break;
@@ -1930,30 +1969,31 @@ class PlayerSession extends ChangeNotifier with WindowListener {
           if (owner!.tracks.isEmpty && args['system'] != true) {
             await openSourceMenu();
           } else {
-            await owner!.play();
+            await owner!.play(accepts: remoteGuard);
           }
           break;
         case 'playPause':
-          await owner!.playPause();
+          await owner!.playPause(accepts: remoteGuard);
           break;
         case 'pause':
-          await owner!.pause();
+          await owner!.pause(accepts: remoteGuard);
           break;
         case 'stop':
-          await owner!.stop();
+          await owner!.stop(accepts: remoteGuard);
           break;
         case 'previous':
-          await owner!.previous();
+          await owner!.previous(accepts: remoteGuard);
           break;
         case 'next':
-          await owner!.next();
+          await owner!.next(accepts: remoteGuard);
           break;
         case 'seek':
-          await owner!
-              .seek(Duration(milliseconds: (args['ms'] as num).toInt()));
+          await owner!.seek(Duration(milliseconds: (args['ms'] as num).toInt()),
+              accepts: remoteGuard);
           break;
         case 'volume':
-          await owner!.setVolume((args['value'] as num).toDouble());
+          await owner!.setVolume((args['value'] as num).toDouble(),
+              accepts: remoteGuard);
           break;
         case 'balance':
           await owner!.setBalance((args['value'] as num).toDouble());
@@ -2128,7 +2168,7 @@ class PlayerSession extends ChangeNotifier with WindowListener {
           await owner!.playIndex((args['index'] as num).toInt());
           break;
         case 'jumpTo':
-          await owner!.jumpTo(args['path'] as String);
+          await owner!.jumpTo(args['path'] as String, accepts: remoteGuard);
           break;
         case 'moveNext':
           await owner!.moveNext((args['index'] as num).toInt(),
@@ -2359,6 +2399,11 @@ class PlayerSession extends ChangeNotifier with WindowListener {
       ...buildSourceMenu().items!,
       item('Save playlist (M3U8 / M3U / PLS)...', 'savePlaylist'),
       item('Queue · search and jump...', 'queueTools'),
+      item(
+          deviceLink?.link.isListening == true
+              ? 'Device link · enabled, ${deviceLink!.link.peers.length} paired...'
+              : 'Device link · pair and transfer...',
+          'deviceLink'),
       if (Platform.isWindows || Platform.isAndroid)
         item('System controls · output and sleep timer...', 'systemControls'),
       if (data['latestError'] != null)
@@ -2502,6 +2547,8 @@ class PlayerSession extends ChangeNotifier with WindowListener {
       await finishResource('radio', () async => await radioLibrary?.flush());
       await finishResource('library', () async => await mediaLibrary?.flush());
       await finishResource(
+          'device link', () async => await deviceLink?.close());
+      await finishResource(
           'system controls', () async => await systemControls?.close());
       await finishResource(
           'visualizations',
@@ -2533,6 +2580,7 @@ class PlayerSession extends ChangeNotifier with WindowListener {
     radioLibrary?.dispose();
     mediaLibrary?.dispose();
     systemControls?.dispose();
+    deviceLink?.dispose();
     _playlistResizeTicket++;
     _playlistResizeOrigin = null;
     _moveTimer?.cancel();

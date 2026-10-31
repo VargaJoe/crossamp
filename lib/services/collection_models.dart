@@ -56,7 +56,8 @@ class ListeningRecord {
     'stopped',
     'changed',
     'error',
-    'closed'
+    'closed',
+    'deviceDeparture'
   };
   final String trackId, occurrenceId, outcome;
   final DateTime startedAt, endedAt;

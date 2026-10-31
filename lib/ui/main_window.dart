@@ -15,6 +15,7 @@ import 'radio_center.dart';
 import 'media_library_page.dart';
 import 'queue_tools_page.dart';
 import 'system_controls_page.dart';
+import 'device_link_page.dart';
 import 'mobile/mobile_route_guard.dart';
 import 'mobile/mobile_skin_composition.dart';
 import '../src/rust/api/player.dart' as native;
@@ -46,6 +47,7 @@ class _MainWindowPageState extends State<MainWindowPage>
     s.onMediaLibrary = _mediaLibrary;
     s.onQueueTools = () => _controlsRoute(QueueToolsPage(session: s));
     s.onSystemControls = () => _controlsRoute(SystemControlsPage(session: s));
+    s.onDeviceLink = () => _controlsRoute(DeviceLinkPage(session: s));
     if (!s.desktop) {
       s.onOpenMenu = _openMobileMenu;
       s.onShowMobileAuxiliary = _showMobileAuxiliary;
@@ -78,6 +80,7 @@ class _MainWindowPageState extends State<MainWindowPage>
     s.onMediaLibrary = null;
     s.onQueueTools = null;
     s.onSystemControls = null;
+    s.onDeviceLink = null;
     if (!s.desktop) {
       s.onOpenMenu = null;
       s.onShowMobileAuxiliary = null;
