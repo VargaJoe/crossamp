@@ -15,6 +15,12 @@ import 'package:flutter_rust_bridge/flutter_rust_bridge_for_generated.dart';
 Future<List<TrackMetadata>> trackProbe({required List<String> paths}) =>
     RustLib.instance.api.crateApiPlayerTrackProbe(paths: paths);
 
+/// Read library tags and cache bounded embedded cover art without touching playback.
+Future<List<LibraryMetadata>> libraryProbe(
+        {required List<String> paths, required String artworkDirectory}) =>
+    RustLib.instance.api.crateApiPlayerLibraryProbe(
+        paths: paths, artworkDirectory: artworkDirectory);
+
 /// Prepare a local file at position zero; call player_play to start playback.
 Future<PlayerSnapshot> playerLoad({required String path}) =>
     RustLib.instance.api.crateApiPlayerPlayerLoad(path: path);

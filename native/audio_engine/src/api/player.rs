@@ -39,6 +39,14 @@ pub fn track_probe(paths: Vec<String>) -> Vec<crate::metadata::TrackMetadata> {
     crate::metadata::probe_tracks(paths)
 }
 
+/// Read library tags and cache bounded embedded cover art without touching playback.
+pub fn library_probe(
+    paths: Vec<String>,
+    artwork_directory: String,
+) -> Vec<crate::metadata::LibraryMetadata> {
+    crate::metadata::probe_library_tracks(paths, artwork_directory)
+}
+
 /// Prepare a local file at position zero; call player_play to start playback.
 pub fn player_load(path: String) -> Result<PlayerSnapshot> {
     engine::request(engine::Command::Load(path))

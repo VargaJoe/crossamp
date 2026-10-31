@@ -12,6 +12,7 @@ import 'auxiliary_content.dart';
 import 'mobile/mobile_player_menu.dart';
 import 'about_page.dart';
 import 'radio_center.dart';
+import 'media_library_page.dart';
 import 'mobile/mobile_route_guard.dart';
 import 'mobile/mobile_skin_composition.dart';
 import '../src/rust/api/player.dart' as native;
@@ -23,7 +24,8 @@ class MainWindowPage extends StatefulWidget {
   State<MainWindowPage> createState() => _MainWindowPageState();
 }
 
-class _MainWindowPageState extends State<MainWindowPage> {
+class _MainWindowPageState extends State<MainWindowPage>
+    with WidgetsBindingObserver {
   PlayerSession get s => widget.session;
   bool _messageOpen = false;
   bool _mobileVisualizationFullscreen = false;
@@ -31,6 +33,7 @@ class _MainWindowPageState extends State<MainWindowPage> {
   @override
   void initState() {
     super.initState();
+    WidgetsBinding.instance.addObserver(this);
     s.onAddStream = _addStream;
     s.onChooseSource = _chooseSource;
     s.onChooseAddMode = _chooseAddMode;
@@ -38,6 +41,7 @@ class _MainWindowPageState extends State<MainWindowPage> {
     s.onVisualizations = _visualizations;
     s.onAbout = _about;
     s.onRadioCenter = _radioCenter;
+    s.onMediaLibrary = _mediaLibrary;
     if (!s.desktop) {
       s.onOpenMenu = _openMobileMenu;
       s.onShowMobileAuxiliary = _showMobileAuxiliary;
@@ -59,6 +63,7 @@ class _MainWindowPageState extends State<MainWindowPage> {
       s.command(op, args);
   @override
   void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
     s.onAddStream = null;
     s.onChooseSource = null;
     s.onChooseAddMode = null;
@@ -66,11 +71,36 @@ class _MainWindowPageState extends State<MainWindowPage> {
     s.onVisualizations = null;
     s.onAbout = null;
     s.onRadioCenter = null;
+    s.onMediaLibrary = null;
     if (!s.desktop) {
       s.onOpenMenu = null;
       s.onShowMobileAuxiliary = null;
     }
     super.dispose();
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.resumed) {
+      unawaited(s.mediaLibrary?.refreshOnResume().catchError((Object error) {
+        s.owner?.reportError(error);
+      }));
+    }
+  }
+
+  Future<void> _mediaLibrary() async {
+    await _runMobileRoute(() async {
+      final library = await s.ensureMediaLibrary();
+      if (!mounted) return;
+      await s.withReadableDialog(() async {
+        if (!mounted) return;
+        await _pushRoute<void>(MaterialPageRoute(
+            builder: (_) => MediaLibraryPage(
+                library: library,
+                onAddSource: s.addLibrarySource,
+                onQueue: s.queueLibraryTracks)));
+      });
+    });
   }
 
   Future<void> _visualizations() async {

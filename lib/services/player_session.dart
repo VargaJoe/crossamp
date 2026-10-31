@@ -20,6 +20,9 @@ import 'visualization_library.dart';
 import 'system_log.dart';
 import 'android_runtime.dart';
 import 'radio_catalog.dart';
+import 'media_library.dart';
+import 'media_library_access.dart';
+import 'android_library.dart';
 import 'package:path/path.dart' as path;
 
 /// Every native window has its own engine. Only main owns the audio queue.
@@ -38,6 +41,62 @@ class PlayerSession extends ChangeNotifier with WindowListener {
   Future<void> Function()? onOpenMenu;
   Future<void> Function()? onAbout;
   Future<void> Function()? onRadioCenter;
+  Future<void> Function()? onMediaLibrary;
+  MediaLibrary? mediaLibrary;
+  Future<MediaLibrary>? _mediaLibraryLoading;
+  int _libraryQueueIntent = 0;
+  Future<MediaLibrary> ensureMediaLibrary() =>
+      _mediaLibraryLoading ??= (() async {
+        final root = owner!.storage.parent;
+        final library = MediaLibrary(
+            storage: File(path.join(root.path, 'library.json')),
+            access: Platform.isAndroid
+                ? SafMediaLibraryAccess()
+                : WindowsMediaLibraryAccess(
+                    Directory(path.join(root.path, 'library-artwork'))));
+        await library.initialize();
+        if (_disposed) {
+          library.dispose();
+          throw StateError('The player session has closed.');
+        }
+        mediaLibrary = library;
+        return library;
+      })();
+
+  Future<void> addLibrarySource() async {
+    final library = await ensureMediaLibrary();
+    if (Platform.isAndroid) {
+      final root = await AndroidLibraryAccess().pickRoot();
+      if (root != null) {
+        await library.addSource(
+            locator: root['id'] as String,
+            name: root['name'] as String,
+            android: true);
+      }
+    } else {
+      final folder = await FilePicker.platform
+          .getDirectoryPath(dialogTitle: 'Choose a music library folder');
+      if (folder != null) {
+        final canonical = await Directory(folder).resolveSymbolicLinks();
+        await library.addSource(
+            locator: canonical,
+            name: path.basename(canonical).isEmpty
+                ? canonical
+                : path.basename(canonical),
+            android: false);
+      }
+    }
+  }
+
+  Future<void> queueLibraryTracks(List<String> ids, SourceAddMode mode) async {
+    final intent = ++_libraryQueueIntent;
+    final library = await ensureMediaLibrary();
+    final tracks = await library.prepareTracks(ids);
+    if (_disposed || _closing || intent != _libraryQueueIntent) return;
+    await owner!.importTracks(tracks, mode: mode);
+    if (owner!.error != null) throw StateError(owner!.error!);
+  }
+
   RadioLibrary? radioLibrary;
   Future<RadioLibrary>? _radioLibraryLoading;
   final Map<String, RadioStation> _radioStations = {};
@@ -261,6 +320,10 @@ class PlayerSession extends ChangeNotifier with WindowListener {
         if (!_disposed) _ownerChanged();
       }).catchError((Object error) {
         if (!_disposed) systemLog.add('radio', '$error', level: 'error');
+      }));
+      unawaited(
+          ensureMediaLibrary().then<void>((_) {}, onError: (Object error) {
+        if (!_disposed) systemLog.add('library', '$error', level: 'error');
       }));
       if (_disposed) return;
       if ((desktop && Platform.isWindows) || Platform.isAndroid) {
@@ -1679,6 +1742,23 @@ class PlayerSession extends ChangeNotifier with WindowListener {
           .invokeMethod('command', {'op': op, 'args': args});
       return;
     }
+    if (const {
+      'stop',
+      'pause',
+      'next',
+      'previous',
+      'play',
+      'playIndex',
+      'clear',
+      'files',
+      'folder',
+      'stream',
+      'loadPlaylist',
+      'addRadio',
+      'addStream'
+    }.contains(op)) {
+      _libraryQueueIntent++;
+    }
     try {
       if ((op == 'stream' || op == 'addStream') &&
           owner?.remoteSourcesSupported == false) {
@@ -1743,6 +1823,9 @@ class PlayerSession extends ChangeNotifier with WindowListener {
           break;
         case 'radioCenter':
           await onRadioCenter?.call();
+          break;
+        case 'mediaLibrary':
+          await onMediaLibrary?.call();
           break;
         case 'addRadio':
           final station = RadioStation.fromJson(
@@ -2149,6 +2232,8 @@ class PlayerSession extends ChangeNotifier with WindowListener {
             onClick: (_) => command('loadPlaylist')),
         menus.MenuItem(
             label: 'Radio center...', onClick: (_) => command('radioCenter')),
+        menus.MenuItem(
+            label: 'Media library...', onClick: (_) => command('mediaLibrary')),
       ]);
 
   Future<void> openSourceMenu() async {
@@ -2274,6 +2359,7 @@ class PlayerSession extends ChangeNotifier with WindowListener {
   }
 
   Future<void> closeAll({void Function(String)? trace}) async {
+    _libraryQueueIntent++;
     if (!isMain) {
       await WindowController.fromWindowId(rootId)
           .invokeMethod('command', {'op': 'exit'});
@@ -2294,6 +2380,7 @@ class PlayerSession extends ChangeNotifier with WindowListener {
           .timeout(const Duration(seconds: 2), onTimeout: () {});
       trace?.call('savedAndStopped');
       await radioLibrary?.flush();
+      await mediaLibrary?.flush();
       await visualizations?.close().timeout(const Duration(seconds: 3));
     } catch (error) {
       trace?.call('saveOrCloseFailed: $error');
@@ -2320,6 +2407,7 @@ class PlayerSession extends ChangeNotifier with WindowListener {
     _cancelAuxiliaryResize();
     visualizations?.dispose();
     radioLibrary?.dispose();
+    mediaLibrary?.dispose();
     _playlistResizeTicket++;
     _playlistResizeOrigin = null;
     _moveTimer?.cancel();
