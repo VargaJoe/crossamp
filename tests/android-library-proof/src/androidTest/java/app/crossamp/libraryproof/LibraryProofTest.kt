@@ -1,6 +1,7 @@
 package app.crossamp.libraryproof
 
 import android.content.Intent
+import android.content.IntentFilter
 import android.net.Uri
 import android.os.Process
 import android.provider.DocumentsContract
@@ -27,10 +28,12 @@ abstract class LibraryProofBase : InstrumentationTestCase() {
         if (resetFixture) {
             for (grant in target.contentResolver.persistedUriPermissions) {
                 if (grant.uri.authority == FixtureDocumentsProvider.AUTHORITY && grant.isReadPermission) {
-                    target.contentResolver.releasePersistableUriPermission(grant.uri, Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                    target.contentResolver.releasePersistableUriPermission(grant.uri, Intent.FLAG_GRANT_READ_URI_PERMISSION or
+                        (if (grant.isWritePermission) Intent.FLAG_GRANT_WRITE_URI_PERMISSION else 0))
                 }
             }
             check(target.getSharedPreferences("media-library-roots", 0).edit().clear().commit())
+            File(target.filesDir, "library-edit-recovery").deleteRecursively()
             control("reset")
         }
         host = instrumentation.startActivitySync(Intent(target, ProofActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) as ProofActivity
@@ -81,6 +84,111 @@ abstract class LibraryProofBase : InstrumentationTestCase() {
 }
 
 class LibraryProofTest : LibraryProofBase() {
+    @Suppress("UNCHECKED_CAST")
+    private fun stage(locator: String) = invoke("prepareWrite", mapOf("locator" to locator)) as Map<String, String>
+    private fun authorize(locator: String) { assertEquals(true, invoke("authorizeWrite", mapOf("locator" to locator))) }
+
+    fun test91ReadGrantCannotWriteAndExactDocumentMustBeSelected() {
+        val root = pick()["id"] as String
+        val locator = tagged(scan(root))["locator"] as String
+        val before = control("info")!!.getString("sha256")
+        expectFailure("library_permission") { stage(locator) }
+        instrumentation.runOnMainSync { host.nextWriteGrant = false }
+        expectFailure("library_permission") { authorize(locator) }
+        instrumentation.runOnMainSync { host.nextWriteGrant = true; host.nextDocument = "library/nested/tone" }
+        expectFailure("library") { authorize(locator) }
+        assertEquals(before, control("info")!!.getString("sha256"))
+    }
+
+    fun test92WriteCapabilityIsIndependentOfActualPersistedWriteGrant() {
+        val root = pick()["id"] as String
+        val locator = tagged(scan(root))["locator"] as String
+        authorize(locator)
+        assertTrue(target.contentResolver.persistedUriPermissions.any { it.isReadPermission && it.isWritePermission &&
+            DocumentsContract.getDocumentId(it.uri) == "library/tagged" })
+        control("mode", "no-write")
+        expectFailure("library_write_unsupported") { stage(locator) }
+        control("mode", "complete")
+        val transaction = stage(locator)
+        invoke("discardWrite", mapOf("token" to transaction["token"]!!))
+    }
+
+    fun test93VerifiedProviderWritePreservesAlreadyQueuedBytes() {
+        val root = pick()["id"] as String
+        val row = tagged(scan(root)); val locator = row["locator"] as String
+        val queue = materialize(row); val queueHash = hash(queue.readBytes())
+        authorize(locator)
+        val transaction = stage(locator); val work = File(transaction["path"]!!)
+        work.appendBytes(byteArrayOf(1, 2, 3, 4))
+        val editedHash = hash(work.readBytes())
+        invoke("commitWrite", mapOf("token" to transaction["token"]!!))
+        invoke("discardWrite", mapOf("token" to transaction["token"]!!))
+        assertEquals(editedHash, control("info")!!.getString("sha256"))
+        assertEquals(queueHash, hash(queue.readBytes()))
+        assertFalse(queue.path == materialize(tagged(scan(root))).path)
+    }
+
+    fun test94ConcurrentSourceChangeFailsBeforeAnyWrite() {
+        val root = pick()["id"] as String; val locator = tagged(scan(root))["locator"] as String
+        authorize(locator)
+        val transaction = stage(locator)
+        control("change"); val changedHash = control("info")!!.getString("sha256")
+        expectFailure("library_write_conflict") { invoke("commitWrite", mapOf("token" to transaction["token"]!!)) }
+        assertEquals(changedHash, control("info")!!.getString("sha256"))
+        invoke("discardWrite", mapOf("token" to transaction["token"]!!))
+    }
+
+    fun test95ProviderFailureAfterTruncationRestoresOriginalExactly() {
+        val root = pick()["id"] as String; val locator = tagged(scan(root))["locator"] as String
+        val originalHash = control("info")!!.getString("sha256"); authorize(locator)
+        val transaction = stage(locator)
+        File(transaction["path"]!!).appendBytes(byteArrayOf(1, 2, 3))
+        control("mode", "fail-write-once")
+        expectFailure("library") { invoke("commitWrite", mapOf("token" to transaction["token"]!!)) }
+        assertEquals(originalHash, control("info")!!.getString("sha256"))
+        invoke("discardWrite", mapOf("token" to transaction["token"]!!))
+    }
+
+    fun test96FailedRollbackKeepsDurableOriginalForExplicitRecovery() {
+        val root = pick()["id"] as String; val locator = tagged(scan(root))["locator"] as String
+        val originalHash = control("info")!!.getString("sha256"); authorize(locator)
+        val transaction = stage(locator)
+        File(transaction["path"]!!).appendBytes(byteArrayOf(1, 2, 3))
+        control("mode", "fail-write-always")
+        expectFailure("library_write_recovery") { invoke("commitWrite", mapOf("token" to transaction["token"]!!)) }
+        invoke("discardWrite", mapOf("token" to transaction["token"]!!))
+        assertTrue(File(File(transaction["path"]!!).parentFile, "original.audio").isFile)
+        expectFailure("library_write_recovery") { stage(locator) }
+        control("mode", "complete")
+        invoke("restoreWrite", mapOf("locator" to locator))
+        assertEquals(originalHash, control("info")!!.getString("sha256"))
+    }
+
+    fun test97ActualWritePickerIntentAllowsSupportedFilesWithNonAudioMimeTypes() {
+        val root = pick()["id"] as String
+        for (mime in listOf("application/ogg", "application/octet-stream")) {
+            control("mode", mime)
+            val row = scan(root).single { it["name"] == "non-audio-type.mp3" }
+            val locator = row["locator"] as String
+            authorize(locator)
+            // The proof redirects the chooser destination. Assert its original
+            // production intent too, so that redirection cannot hide filtering.
+            val picker = host.lastDocumentPickerIntent!!
+            assertEquals(Intent.ACTION_OPEN_DOCUMENT, picker.action)
+            assertEquals("*/*", picker.type)
+            assertTrue(picker.hasCategory(Intent.CATEGORY_OPENABLE))
+            assertFalse(picker.hasExtra(Intent.EXTRA_MIME_TYPES))
+            val filter = IntentFilter(Intent.ACTION_OPEN_DOCUMENT, picker.type)
+            assertTrue("Actual picker filter must include $mime", filter.matchData(mime, null, null) >= 0)
+            val required = Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_WRITE_URI_PERMISSION or
+                Intent.FLAG_GRANT_PERSISTABLE_URI_PERMISSION
+            assertEquals(required, picker.flags and required)
+            assertEquals(Uri.parse(locator), picker.getParcelableExtra<Uri>(DocumentsContract.EXTRA_INITIAL_URI))
+            val transaction = stage(locator)
+            invoke("discardWrite", mapOf("token" to transaction["token"]!!))
+        }
+    }
+
     fun test10RecursiveMetadataArtworkAndNoEagerAudioCopy() {
         assertTrue("Fixture provider must have a distinct UID", control("info")!!.getInt("providerUid") != Process.myUid())
         val before = audioFiles().map { it.name }.toSet()
@@ -207,9 +315,16 @@ class LibraryProofTest : LibraryProofBase() {
 
     fun test99PreparePersistedRootAndAudioForASeparateProcessRestart() {
         val root = pick()["id"] as String
-        val copy = materialize(tagged(scan(root)))
+        val row = tagged(scan(root)); val locator = row["locator"] as String
+        val copy = materialize(row)
+        authorize(locator)
+        val transaction = stage(locator)
+        File(transaction["path"]!!).appendBytes(byteArrayOf(1, 2, 3))
+        control("mode", "fail-write-always")
+        expectFailure("library_write_recovery") { invoke("commitWrite", mapOf("token" to transaction["token"]!!)) }
         File(target.filesDir, "restart-proof.json").writeText(JSONObject().put("root", root).put("path", copy.path)
-            .put("sha256", hash(copy.readBytes())).put("pid", Process.myPid()).toString())
+            .put("sha256", hash(copy.readBytes())).put("pid", Process.myPid()).put("locator", locator)
+            .put("token", transaction["token"]).put("interruptedHash", control("info")!!.getString("sha256")).toString())
     }
 }
 
@@ -221,6 +336,14 @@ class LibraryRestartProofTest : LibraryProofBase() {
         assertFalse("The runner must start a fresh target process", saved.getInt("pid") == Process.myPid())
         val root = saved.getString("root")
         assertTrue(target.contentResolver.persistedUriPermissions.any { it.uri.toString() == root && it.isReadPermission })
+        assertTrue(target.contentResolver.persistedUriPermissions.any { it.isWritePermission })
+        // Startup never rewrites a provider document, even with a recovery marker.
+        assertEquals(saved.getString("interruptedHash"), control("info")!!.getString("sha256"))
+        val original = File(target.filesDir, "library-edit-recovery/${saved.getString("token")}/original.audio")
+        assertEquals(saved.getString("sha256"), hash(original.readBytes()))
+        control("mode", "complete")
+        invoke("restoreWrite", mapOf("locator" to saved.getString("locator")))
+        assertEquals(saved.getString("sha256"), control("info")!!.getString("sha256"))
         assertEquals(1, (invoke("listRoots") as List<*>).size)
         val copy = materialize(tagged(scan(root)))
         assertEquals(saved.getString("path"), copy.path)

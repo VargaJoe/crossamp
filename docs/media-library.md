@@ -49,7 +49,8 @@ errors retain the previous snapshot and show a source error. A successfully
 removed file remains as unavailable metadata, preserving favorites and list
 references. Removing a root never deletes music or queued audio. Restoring a
 root/file and rescanning makes retained identities available again. Automatic
-move/relink and duplicate tools belong to the next collection milestone.
+move/relink and duplicate tools are available in the separate
+[collection milestone](collection-tools.md).
 
 ## Android access and storage
 
@@ -65,7 +66,9 @@ the app's data is removed. This milestone does not garbage-collect queued copies
 
 Only grants newly acquired by this feature are released on source removal;
 preexisting grants are preserved. No broad media/storage permission, source-file
-write, account, upload or cloud catalog is involved. Embedded Android covers are
+write during indexing, account, upload or cloud catalog is involved. Explicit
+[collection edits](collection-tools.md) separately request exact-document write
+access; adding a library source never requests it. Embedded Android covers are
 optional cache files and can be evicted by the OS.
 
 The index supports at most 100,000 retained tracks, 64 sources, 500 playlists,

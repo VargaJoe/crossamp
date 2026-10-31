@@ -6,6 +6,7 @@ import 'package:flutter/foundation.dart';
 import 'package:path/path.dart' as p;
 import '../src/rust/api/player.dart' as native;
 import 'window_layout.dart';
+import 'collection_history.dart';
 
 enum TransitionMode {
   original('original', 'Original',
@@ -348,14 +349,16 @@ class TrackItem {
       [this.durationMs = 0,
       this.artist = '',
       this.album = '',
-      this.metadataProbed = false])
+      this.metadataProbed = false,
+      this.libraryId])
       : _source = null,
         queueId = null;
   const TrackItem.fromSource(MediaSource source, this.title,
       [this.durationMs = 0,
       this.artist = '',
       this.album = '',
-      this.metadataProbed = false])
+      this.metadataProbed = false,
+      this.libraryId])
       : _source = source,
         _path = '',
         queueId = null;
@@ -366,8 +369,10 @@ class TrackItem {
         durationMs = item.durationMs,
         artist = item.artist,
         album = item.album,
-        metadataProbed = item.metadataProbed;
+        metadataProbed = item.metadataProbed,
+        libraryId = item.libraryId;
   final String? queueId;
+  final String? libraryId;
   final MediaSource? _source;
   final String _path, title, artist, album;
   MediaSource get source => _source ?? MediaSource.fromWire(_path);
@@ -380,6 +385,7 @@ class TrackItem {
   Map<String, dynamic> toJson() => {
         'path': path,
         'queueId': queueId,
+        'libraryId': libraryId,
         'source': source.toJson(),
         'title': title,
         'artist': artist,
@@ -397,7 +403,8 @@ class TrackItem {
         (data['durationMs'] as num?)?.toInt() ?? 0,
         data['artist'] as String? ?? '',
         data['album'] as String? ?? '',
-        data['metadataProbed'] == true);
+        data['metadataProbed'] == true,
+        data['libraryId'] as String?);
     final id = data['queueId'];
     if (id == null) return item;
     if (id is! String || !RegExp(r'^[A-Za-z0-9-]{1,64}$').hasMatch(id)) {
@@ -487,16 +494,89 @@ class PlayerController extends ChangeNotifier {
       {required this.backend,
       required this.storage,
       this.poll = true,
+      DateTime Function()? historyClock,
+      int Function()? historyMonotonicMs,
       this.errorLifetime = const Duration(seconds: 12),
       this.noticeLifetime = const Duration(seconds: 12),
       this.radioRetryDelays = const [
         Duration(seconds: 2),
         Duration(seconds: 5),
         Duration(seconds: 10)
-      ]});
+      ]}) {
+    listeningHistory = CollectionHistoryRecorder(
+        onRecord: _queueListeningRecord,
+        clock: historyClock,
+        monotonicMs: historyMonotonicMs);
+  }
   final AudioBackend backend;
   final File storage;
   final bool poll;
+  late final CollectionHistoryRecorder listeningHistory;
+  Future<void> Function(CollectionListeningRecord record)? onListeningRecord;
+  static const maxPendingListeningRecords = 2000;
+  final List<CollectionListeningRecord> _listeningRecords = [];
+  CollectionListeningRecord? _deliveringListeningRecord;
+  int _droppedListeningRecords = 0;
+  Future<void>? _listeningDrain;
+  int get pendingListeningRecordCount => _listeningRecords.length;
+  int get droppedListeningRecordCount => _droppedListeningRecords;
+  String? get listeningHistoryWarning => _droppedListeningRecords == 0
+      ? null
+      : 'Collection history buffer reached its $maxPendingListeningRecords-event '
+          'limit. $_droppedListeningRecords history events could not be retained; '
+          'recent listening outcomes are retained for retry.';
+
+  void _queueListeningRecord(CollectionListeningRecord record) {
+    if (onListeningRecord == null) return;
+    if (_listeningRecords.length >= maxPendingListeningRecords) {
+      // Retain terminal outcomes before start notifications, and never evict
+      // the record currently awaiting its writer's acknowledgement.
+      var oldest = _listeningRecords.indexWhere((item) =>
+          item.outcome == 'started' &&
+          !identical(item, _deliveringListeningRecord));
+      if (oldest < 0 && record.outcome != 'started') {
+        oldest = _listeningRecords
+            .indexWhere((item) => !identical(item, _deliveringListeningRecord));
+      }
+      if (oldest >= 0) _listeningRecords.removeAt(oldest);
+      _droppedListeningRecords++;
+      error = listeningHistoryWarning;
+      if (oldest < 0) return;
+    }
+    _listeningRecords.add(record);
+  }
+
+  /// Acknowledged records leave the bounded retry buffer. Callers may await a
+  /// slow store, but a rejected write must never gate transport or snapshots.
+  Future<void> flushListeningHistory() {
+    if (_listeningDrain != null) return _listeningDrain!;
+    final writer = onListeningRecord;
+    if (writer == null || _listeningRecords.isEmpty) return Future.value();
+    return _listeningDrain = (() async {
+      try {
+        while (_listeningRecords.isNotEmpty) {
+          final record = _listeningRecords.first;
+          _deliveringListeningRecord = record;
+          await writer(record);
+          _listeningRecords.remove(record);
+        }
+      } finally {
+        _deliveringListeningRecord = null;
+        _listeningDrain = null;
+      }
+    })();
+  }
+
+  Future<void> _tryFlushListeningHistory() async {
+    try {
+      await flushListeningHistory();
+    } catch (failure) {
+      final warning = listeningHistoryWarning;
+      error = 'Could not save collection history: $failure'
+          '${warning == null ? '' : '\n$warning'}';
+    }
+  }
+
   final Duration errorLifetime;
   final Duration noticeLifetime;
   final List<Duration> radioRetryDelays;
@@ -777,6 +857,7 @@ class PlayerController extends ChangeNotifier {
       try {
         error = null;
         await operation();
+        await _tryFlushListeningHistory();
       } catch (e) {
         error = e.toString();
       } finally {
@@ -801,6 +882,8 @@ class PlayerController extends ChangeNotifier {
           playback.durationMs != previous.durationMs;
       _notify();
       if (changedTrack) scheduleSave();
+      await _tryFlushListeningHistory();
+      if (error != null) _notify();
     } catch (e) {
       if (_disposed || revision != _commandRevision) return;
       error = e.toString();
@@ -810,7 +893,10 @@ class PlayerController extends ChangeNotifier {
     }
   }
 
-  void _adopt(Playback snapshot) {
+  void _adopt(Playback snapshot,
+      {String? historyOutcome,
+      bool historySeek = false,
+      bool historyRestart = false}) {
     playback = snapshot;
     final notice = snapshot.transitionNotice;
     final hasPair = snapshot.transitionOutgoingPath.isNotEmpty ||
@@ -849,7 +935,10 @@ class PlayerController extends ChangeNotifier {
       error = snapshot.error;
     }
     _nativeErrorFingerprint = fingerprint;
-    if (snapshot.path.isEmpty) return; // Retain the restored, idle selection.
+    if (snapshot.path.isEmpty) {
+      _observeListening(snapshot, historyOutcome: historyOutcome);
+      return; // Retain the restored, idle selection.
+    }
     currentIndex = tracks.indexWhere((track) => track.path == snapshot.path);
     if (currentIndex >= 0) {
       final old = tracks[currentIndex];
@@ -876,7 +965,8 @@ class PlayerController extends ChangeNotifier {
                       : old.durationMs,
           old.artist,
           old.album,
-          old.metadataProbed);
+          old.metadataProbed,
+          old.libraryId);
       tracks[currentIndex] = old.queueId == null
           ? updated
           : TrackItem.occurrence(updated, old.queueId);
@@ -886,7 +976,30 @@ class PlayerController extends ChangeNotifier {
               : updated.displayTitle,
           durationMs: updated.durationMs);
     }
+    _observeListening(snapshot,
+        historyOutcome: historyOutcome,
+        historySeek: historySeek,
+        historyRestart: historyRestart);
     _observeRadio();
+  }
+
+  void _observeListening(Playback snapshot,
+      {String? historyOutcome,
+      bool historySeek = false,
+      bool historyRestart = false}) {
+    final selected =
+        tracks.where((track) => track.path == snapshot.path).firstOrNull;
+    listeningHistory.observe(
+        CollectionPlaybackObservation(
+            trackId: selected?.libraryId,
+            occurrenceId: selected?.queueId ?? selected?.path,
+            status: snapshot.status,
+            positionMs: snapshot.positionMs,
+            durationMs: snapshot.durationMs,
+            hasError: snapshot.error != null),
+        departure: historyOutcome,
+        seek: historySeek,
+        restart: historyRestart);
   }
 
   Future<void> _publishQueue(List<TrackItem> updated,
@@ -909,10 +1022,11 @@ class PlayerController extends ChangeNotifier {
     if (snapshot.path.isEmpty) {
       currentIndex = tracks.indexWhere((track) => track.path == selectedPath);
     }
-    _adopt(snapshot);
+    _adopt(snapshot, historyOutcome: 'changed');
   }
 
-  Future<void> _loadIndex(int index) async {
+  Future<void> _loadIndex(int index,
+      {String historyOutcome = 'changed'}) async {
     if (index < 0 || index >= tracks.length) return;
     _requirePlayable(tracks[index]);
     final path = tracks[index].path;
@@ -925,7 +1039,7 @@ class PlayerController extends ChangeNotifier {
     try {
       final loaded = await backend.load(path);
       if (_disposed || (live && generation != _radioGeneration)) return;
-      _adopt(loaded);
+      _adopt(loaded, historyOutcome: historyOutcome, historyRestart: true);
       final started = await backend.play();
       if (_disposed || (live && generation != _radioGeneration)) return;
       _adopt(started);
@@ -950,7 +1064,7 @@ class PlayerController extends ChangeNotifier {
 
   Future<void> playIndex(int index) {
     _cancelRadioRetry();
-    return _run(() => _loadIndex(index));
+    return _run(() => _loadIndex(index, historyOutcome: 'skipped'));
   }
 
   Future<void> play() {
@@ -991,11 +1105,12 @@ class PlayerController extends ChangeNotifier {
     });
   }
 
-  Future<void> stop() {
+  Future<void> stop({bool closing = false}) {
     _cancelRadioRetry();
     return _run(() async {
       _cancelRadioRetry();
-      _adopt(await backend.stop());
+      _adopt(await backend.stop(),
+          historyOutcome: closing ? 'closed' : 'stopped');
     });
   }
 
@@ -1007,8 +1122,21 @@ class PlayerController extends ChangeNotifier {
                     playback.durationMs <= 0))) {
           return;
         }
-        _adopt(await backend
-            .seek(value.inMilliseconds < 0 ? 0 : value.inMilliseconds));
+        // Observe audio before reopening at the seek target. Decoder/seek wait
+        // time and the target's position jump are never listening time.
+        if (listeningHistory.isRecording && playback.status == 'playing') {
+          _adopt(await backend.snapshot());
+        }
+        listeningHistory.suspendAccounting();
+        try {
+          _adopt(
+              await backend
+                  .seek(value.inMilliseconds < 0 ? 0 : value.inMilliseconds),
+              historySeek: true);
+        } catch (_) {
+          _adopt(await backend.snapshot(), historySeek: true);
+          rethrow;
+        }
       });
   Future<void> setVolume(double value) => _run(() async {
         _adopt(await backend.volume(value.clamp(0.0, 1.0)));
@@ -1033,7 +1161,11 @@ class PlayerController extends ChangeNotifier {
           await _loadPlayableFrom((currentIndex + 1) % tracks.length,
               wrap: true);
         } else {
-          _adopt(await backend.next());
+          final canAdvance = currentIndex < tracks.length - 1 ||
+              repeat ||
+              (shuffle && tracks.where(_playable).length > 1);
+          _adopt(await backend.next(),
+              historyOutcome: 'skipped', historyRestart: canAdvance);
         }
       } else if (tracks.isNotEmpty) {
         _requirePlayable(tracks.first);
@@ -1050,7 +1182,8 @@ class PlayerController extends ChangeNotifier {
           await _loadPlayableFrom((currentIndex - 1) % tracks.length,
               wrap: true, step: -1);
         } else {
-          _adopt(await backend.previous());
+          _adopt(await backend.previous(),
+              historyOutcome: 'skipped', historyRestart: true);
         }
       } else if (tracks.isNotEmpty) {
         _requirePlayable(tracks.first);
@@ -1177,7 +1310,8 @@ class PlayerController extends ChangeNotifier {
         (item?.durationMs ?? 0) > 0 ? item!.durationMs : existing.durationMs,
         taggedArtist.isEmpty ? existing.artist : taggedArtist,
         taggedAlbum.isEmpty ? existing.album : taggedAlbum,
-        item != null && item.error == null);
+        item != null && item.error == null,
+        existing.libraryId);
     return existing.queueId == null
         ? updated
         : TrackItem.occurrence(updated, existing.queueId);

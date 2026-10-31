@@ -1,5 +1,6 @@
 # Preserve exact upstream evidence bytes, including original trailing blank lines.
 licenses/evidence/** whitespace=-blank-at-eof
+licenses/evidence/lofty-*/** -text
 assets/visualizations/licenses/PROJECTM_VENDORED_PROVENANCE.json -text
 licenses/Microsoft-Visual-Cpp-Runtime-2015-2022.txt -text whitespace=-blank-at-eol
 tools/ffmpeg/build-source.sh text eol=lf

@@ -47,6 +47,30 @@ pub fn library_probe(
     crate::metadata::probe_library_tracks(paths, artwork_directory)
 }
 
+/// Explicitly edit one local source (or an Android transaction work copy).
+/// Audio ownership and the playback queue are never involved.
+pub fn library_write_tags(
+    path: String,
+    title: String,
+    artist: String,
+    album: String,
+    genre: String,
+    year: Option<u32>,
+    artwork_path: Option<String>,
+    remove_artwork: bool,
+) -> Result<()> {
+    crate::collection_edit::write_tags(
+        &path,
+        &title,
+        &artist,
+        &album,
+        &genre,
+        year,
+        artwork_path.as_deref(),
+        remove_artwork,
+    )
+}
+
 /// Prepare a local file at position zero; call player_play to start playback.
 pub fn player_load(path: String) -> Result<PlayerSnapshot> {
     engine::request(engine::Command::Load(path))

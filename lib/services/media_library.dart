@@ -6,6 +6,8 @@ import 'dart:math';
 import 'package:flutter/foundation.dart';
 
 import 'player_controller.dart';
+import 'collection_models.dart';
+export 'collection_models.dart';
 
 /// Library identities are independent of queue occurrences and file cache paths.
 class LibraryTrack {
@@ -21,9 +23,12 @@ class LibraryTrack {
       this.artworkPath,
       this.size = 0,
       this.modifiedMs = 0,
+      this.scanId,
       this.error});
   final String id, locator, title, artist, album, genre;
   final String? artworkPath, error;
+  final String? scanId;
+  String get nativeId => scanId ?? id;
   final int? year;
   final int durationMs, size, modifiedMs;
   Map<String, dynamic> toJson() => {
@@ -38,6 +43,7 @@ class LibraryTrack {
         'artworkPath': artworkPath,
         'size': size,
         'modifiedMs': modifiedMs,
+        'scanId': scanId,
         'error': error
       };
   factory LibraryTrack.fromJson(Map<String, dynamic> j) => LibraryTrack(
@@ -52,6 +58,7 @@ class LibraryTrack {
       artworkPath: j['artworkPath'] as String?,
       size: (j['size'] as num?)?.toInt() ?? 0,
       modifiedMs: (j['modifiedMs'] as num?)?.toInt() ?? 0,
+      scanId: j['scanId'] as String?,
       error: j['error'] as String?);
 }
 
@@ -116,7 +123,16 @@ abstract class MediaLibraryAccess {
   Future<int> revision() async => 0;
 }
 
-enum LibraryView { tracks, artists, albums, genres, years, favorites }
+enum LibraryView {
+  tracks,
+  artists,
+  albums,
+  genres,
+  years,
+  favorites,
+  unavailable,
+  duplicates
+}
 
 enum LibrarySort { title, artist, album, year, recentlyAdded }
 
@@ -136,6 +152,13 @@ class MediaLibrary extends ChangeNotifier {
   final Map<String, LibrarySource> _sources = {};
   final Map<String, LibraryPlaylist> _playlists = {};
   final Set<String> _favorites = {};
+  final Map<String, ListeningStats> _stats = {};
+  final List<ListeningRecord> _history = [];
+  final Map<String, SmartPlaylist> _smartLists = {};
+  final Map<String, String> _aliases = {};
+  ListeningStats stats(String id) => _stats[id] ?? const ListeningStats();
+  List<ListeningRecord> get history => List.unmodifiable(_history.reversed);
+  List<SmartPlaylist> get smartLists => List.unmodifiable(_smartLists.values);
   final List<StreamSubscription<void>> _subscriptions = [];
   List<LibraryTrack> get tracks => List.unmodifiable(_tracks.values);
   List<LibrarySource> get sources => List.unmodifiable(_sources.values);
@@ -178,6 +201,26 @@ class MediaLibrary extends ChangeNotifier {
                 LibraryPlaylist.fromJson(Map<String, dynamic>.from(v as Map)))
             .toList();
         final favorites = (j['favorites'] as List).cast<String>();
+        final collection = j['collection'] as Map?;
+        final stats = <String, ListeningStats>{};
+        final history = <ListeningRecord>[];
+        final smart = <SmartPlaylist>[];
+        final aliases = <String, String>{};
+        if (collection != null) {
+          if (collection['version'] != 1) {
+            throw const FormatException('Unsupported collection version');
+          }
+          for (final entry in (collection['stats'] as Map).entries) {
+            stats[entry.key as String] = ListeningStats.fromJson(
+                Map<String, dynamic>.from(entry.value as Map));
+          }
+          history.addAll((collection['history'] as List).map((r) =>
+              ListeningRecord.fromJson(Map<String, dynamic>.from(r as Map))));
+          smart.addAll((collection['smartLists'] as List).map((r) =>
+              SmartPlaylist.fromJson(Map<String, dynamic>.from(r as Map))));
+          aliases.addAll(
+              Map<String, String>.from(collection['aliases'] as Map? ?? {}));
+        }
         final trackIds = tracks.map((t) => t.id).toSet();
         if (tracks.length > maxTracks ||
             sources.length > 64 ||
@@ -190,16 +233,30 @@ class MediaLibrary extends ChangeNotifier {
             sources.map((s) => s.id).toSet().length != sources.length ||
             lists.map((l) => l.id).toSet().length != lists.length ||
             tracks.any((t) => t.id.isEmpty || t.locator.isEmpty) ||
+            tracks.any((t) => t.nativeId.isEmpty) ||
+            tracks.map((t) => t.nativeId).toSet().length != tracks.length ||
             sources
                 .any((s) => s.trackIds.any((id) => !trackIds.contains(id))) ||
             lists.any((l) => l.trackIds.any((id) => !trackIds.contains(id))) ||
-            favorites.any((id) => !trackIds.contains(id))) {
+            favorites.any((id) => !trackIds.contains(id)) ||
+            stats.keys.any((id) => !trackIds.contains(id)) ||
+            history.length > 2000 ||
+            history.any((r) => !trackIds.contains(r.trackId)) ||
+            smart.length > 100 ||
+            smart.map((s) => s.id).toSet().length != smart.length ||
+            aliases.length > maxTracks ||
+            aliases.entries.any((e) =>
+                trackIds.contains(e.key) || !trackIds.contains(e.value))) {
           throw const FormatException('Invalid library references');
         }
         _tracks.addEntries(tracks.map((t) => MapEntry(t.id, t)));
         _sources.addEntries(sources.map((s) => MapEntry(s.id, s)));
         _playlists.addEntries(lists.map((l) => MapEntry(l.id, l)));
         _favorites.addAll(favorites);
+        _stats.addAll(stats);
+        _history.addAll(history);
+        _smartLists.addEntries(smart.map((s) => MapEntry(s.id, s)));
+        _aliases.addAll(aliases);
       }
     } catch (e) {
       _writable = false;
@@ -298,12 +355,27 @@ class MediaLibrary extends ChangeNotifier {
           if (_disposed || !_sources.containsKey(id)) continue;
           final unique = <String, LibraryTrack>{};
           final oldByLocator = {for (final t in _tracks.values) t.locator: t};
+          final oldByNative = {for (final t in _tracks.values) t.nativeId: t};
           for (final candidate in found) {
             // Existing locators retain their ID even when shared by roots.
-            final old = oldByLocator[candidate.locator];
-            final actual = old == null || old.id == candidate.id
+            final old = oldByLocator[candidate.locator] ??
+                oldByNative[candidate.nativeId];
+            var actual = old == null || old.id == candidate.id
                 ? candidate
-                : LibraryTrack.fromJson({...candidate.toJson(), 'id': old.id});
+                : LibraryTrack.fromJson({
+                    ...candidate.toJson(),
+                    'id': old.id,
+                    'scanId': candidate.nativeId
+                  });
+            if (old == null &&
+                (_aliases.containsKey(actual.id) ||
+                    _tracks.containsKey(actual.id))) {
+              actual = LibraryTrack.fromJson({
+                ...actual.toJson(),
+                'id': _id(),
+                'scanId': candidate.nativeId
+              });
+            }
             unique[actual.id] = actual;
           }
           if ({..._tracks.keys, ...unique.keys}.length > maxTracks) {
@@ -320,13 +392,14 @@ class MediaLibrary extends ChangeNotifier {
           scannedCount += unique.length;
         } catch (e) {
           if (_disposed || !_sources.containsKey(id)) continue;
+          final current = _sources[id]!;
           _sources[id] = LibrarySource(
               id: id,
               locator: source.locator,
               name: source.name,
               android: source.android,
-              trackIds: source.trackIds,
-              scannedAt: source.scannedAt,
+              trackIds: current.trackIds,
+              scannedAt: current.scannedAt,
               error: '$e');
           scanError =
               'Some sources could not be scanned. Their saved entries are preserved.';
@@ -343,6 +416,252 @@ class MediaLibrary extends ChangeNotifier {
     _requireWritable();
     if (!_tracks.containsKey(id)) return;
     if (!_favorites.remove(id)) _favorites.add(id);
+    await _save();
+  }
+
+  Future<void> setRating(String id, int rating) async {
+    _requireWritable();
+    if (!_tracks.containsKey(id) || rating < 0 || rating > 5) {
+      throw const FormatException('Choose a track and a rating of 0–5.');
+    }
+    _stats[id] = stats(id).withRating(rating);
+    await _save();
+  }
+
+  /// Called by the playback owner, never by scans, selection or enqueue alone.
+  Future<void> recordListening(
+      {required String trackId,
+      required String occurrenceId,
+      required String outcome,
+      required DateTime startedAt,
+      required DateTime endedAt,
+      required int listenedMs}) async {
+    await initialize();
+    trackId = _aliases[trackId] ?? trackId;
+    if (_disposed || !_writable || !_tracks.containsKey(trackId)) return;
+    if (_history.any((r) =>
+        r.trackId == trackId &&
+        r.occurrenceId == occurrenceId &&
+        r.startedAt.isAtSameMomentAs(startedAt) &&
+        r.outcome == outcome)) {
+      // A failed disk write may be retried after its in-memory update.
+      await _save();
+      return;
+    }
+    final record = ListeningRecord.fromJson(ListeningRecord(
+            trackId: trackId,
+            occurrenceId: occurrenceId,
+            outcome: outcome,
+            startedAt: startedAt,
+            endedAt: endedAt,
+            listenedMs: listenedMs)
+        .toJson());
+    final old = stats(trackId), duration = _tracks[trackId]!.durationMs;
+    // A play needs actual listening: 30 seconds, or half a shorter known track.
+    final threshold =
+        duration > 0 ? min(30000, max(1000, duration ~/ 2)) : 30000;
+    _stats[trackId] = ListeningStats(
+        rating: old.rating,
+        playCount: old.playCount +
+            (outcome != 'started' && listenedMs >= threshold ? 1 : 0),
+        skipCount: old.skipCount + (outcome == 'skipped' ? 1 : 0),
+        listenedMs: old.listenedMs + (outcome == 'started' ? 0 : listenedMs),
+        lastPlayed: old.lastPlayed == null || startedAt.isAfter(old.lastPlayed!)
+            ? startedAt
+            : old.lastPlayed);
+    _history.add(record);
+    if (_history.length > 2000) _history.removeRange(0, _history.length - 2000);
+    await _save();
+  }
+
+  Future<String> saveSmartList(String name, List<SmartRule> rules,
+      {String? id,
+      bool matchAll = true,
+      SmartOrder order = SmartOrder.title,
+      int limit = 1000}) async {
+    _requireWritable();
+    if (id != null && !_smartLists.containsKey(id)) {
+      throw StateError('This smart list no longer exists.');
+    }
+    if (id == null && _smartLists.length >= 100) {
+      throw StateError('At most 100 smart lists are supported.');
+    }
+    final list = SmartPlaylist(
+        id: id ?? _id(),
+        name: name.trim(),
+        rules: rules,
+        matchAll: matchAll,
+        order: order,
+        limit: limit);
+    list.validate();
+    _smartLists[list.id] = list;
+    await _save();
+    return list.id;
+  }
+
+  Future<void> deleteSmartList(String id) async {
+    _requireWritable();
+    _smartLists.remove(id);
+    await _save();
+  }
+
+  List<LibraryTrack> smartTracks(String id, {DateTime? now}) {
+    final list = _smartLists[id];
+    if (list == null) return [];
+    final at = now ?? DateTime.now();
+    bool matches(LibraryTrack t, SmartRule rule) {
+      final s = stats(t.id);
+      final Object? value = switch (rule.field) {
+        SmartField.title => t.title,
+        SmartField.artist => t.artist,
+        SmartField.album => t.album,
+        SmartField.genre => t.genre,
+        SmartField.year => t.year,
+        SmartField.rating => s.rating,
+        SmartField.playCount => s.playCount,
+        SmartField.skipCount => s.skipCount,
+        SmartField.lastPlayedDays => s.lastPlayed == null
+            ? null
+            : max(0, at.difference(s.lastPlayed!).inDays),
+        SmartField.favorite => isFavorite(t.id),
+        SmartField.available => available(t)
+      };
+      if (rule.operator == SmartOperator.never) return value == null;
+      if (value == null) return false;
+      if (value is String) {
+        final clean = value.toLowerCase(),
+            wanted = rule.value.trim().toLowerCase();
+        return rule.operator == SmartOperator.contains
+            ? clean.contains(wanted)
+            : clean == wanted;
+      }
+      if (value is bool) return value == (rule.value == 'true');
+      final n = int.parse(rule.value);
+      return switch (rule.operator) {
+        SmartOperator.atLeast => (value as int) >= n,
+        SmartOperator.atMost => (value as int) <= n,
+        _ => value == n
+      };
+    }
+
+    final result = _tracks.values
+        .where((t) => list.matchAll
+            ? list.rules.every((r) => matches(t, r))
+            : list.rules.any((r) => matches(t, r)))
+        .toList();
+    result.sort((a, b) {
+      final sa = stats(a.id), sb = stats(b.id);
+      final c = switch (list.order) {
+        SmartOrder.title =>
+          a.title.toLowerCase().compareTo(b.title.toLowerCase()),
+        SmartOrder.rating => sb.rating.compareTo(sa.rating),
+        SmartOrder.playCount => sb.playCount.compareTo(sa.playCount),
+        SmartOrder.lastPlayed => (sb.lastPlayed?.millisecondsSinceEpoch ?? 0)
+            .compareTo(sa.lastPlayed?.millisecondsSinceEpoch ?? 0)
+      };
+      return c == 0 ? a.id.compareTo(b.id) : c;
+    });
+    return result.take(list.limit).toList();
+  }
+
+  /// Suggestions based on matching title/artist and duration; never auto-delete.
+  List<List<LibraryTrack>> duplicateGroups() {
+    final buckets = <String, List<LibraryTrack>>{};
+    String clean(String text) =>
+        text.toLowerCase().trim().replaceAll(RegExp(r'\s+'), ' ');
+    for (final t in _tracks.values) {
+      if (t.title.trim().isEmpty ||
+          t.artist.trim().isEmpty ||
+          t.durationMs <= 0) {
+        continue;
+      }
+      buckets
+          .putIfAbsent('${clean(t.title)}\u0000${clean(t.artist)}', () => [])
+          .add(t);
+    }
+    final groups = <List<LibraryTrack>>[];
+    for (final bucket in buckets.values) {
+      bucket.sort((a, b) => a.durationMs.compareTo(b.durationMs));
+      var group = <LibraryTrack>[];
+      for (final t in bucket) {
+        if (group.isNotEmpty && t.durationMs - group.first.durationMs > 2000) {
+          if (group.length > 1) groups.add(group);
+          group = [];
+        }
+        group.add(t);
+      }
+      if (group.length > 1) groups.add(group);
+    }
+    return groups;
+  }
+
+  /// Explicitly merge a scanned replacement into an unavailable stable identity.
+  /// Queue occurrences retain the audio path already imported into the player.
+  Future<void> relink(String missingId, String replacementId) async {
+    _requireWritable();
+    final missing = _tracks[missingId], replacement = _tracks[replacementId];
+    if (missing == null ||
+        replacement == null ||
+        available(missing) ||
+        !available(replacement) ||
+        missingId == replacementId) {
+      throw StateError(
+          'Select an unavailable entry and an available scanned replacement.');
+    }
+    if (_aliases.length >= maxTracks && !_aliases.containsKey(replacementId)) {
+      throw StateError('The retained relink identity limit has been reached.');
+    }
+    _tracks[missingId] = LibraryTrack.fromJson({
+      ...replacement.toJson(),
+      'id': missingId,
+      'scanId': replacement.nativeId
+    });
+    _tracks.remove(replacementId);
+    for (final alias in _aliases.entries.toList()) {
+      if (alias.value == replacementId) _aliases[alias.key] = missingId;
+    }
+    _aliases[replacementId] = missingId;
+    for (final source in _sources.values.toList()) {
+      _sources[source.id] = LibrarySource(
+          id: source.id,
+          locator: source.locator,
+          name: source.name,
+          android: source.android,
+          error: source.error,
+          scannedAt: source.scannedAt,
+          trackIds: source.trackIds
+              .where((id) => id != missingId)
+              .map((id) => id == replacementId ? missingId : id));
+    }
+    for (final list in _playlists.values.toList()) {
+      _playlists[list.id] = LibraryPlaylist(
+          id: list.id,
+          name: list.name,
+          trackIds:
+              list.trackIds.map((id) => id == replacementId ? missingId : id));
+    }
+    if (_favorites.remove(replacementId)) _favorites.add(missingId);
+    final a = stats(missingId), b = stats(replacementId);
+    _stats[missingId] = ListeningStats(
+        rating: a.rating == 0 ? b.rating : a.rating,
+        playCount: a.playCount + b.playCount,
+        skipCount: a.skipCount + b.skipCount,
+        listenedMs: a.listenedMs + b.listenedMs,
+        lastPlayed: a.lastPlayed == null
+            ? b.lastPlayed
+            : b.lastPlayed == null
+                ? a.lastPlayed
+                : a.lastPlayed!.isAfter(b.lastPlayed!)
+                    ? a.lastPlayed
+                    : b.lastPlayed);
+    _stats.remove(replacementId);
+    for (var i = 0; i < _history.length; i++) {
+      final h = _history[i];
+      if (h.trackId == replacementId) {
+        _history[i] =
+            ListeningRecord.fromJson({...h.toJson(), 'trackId': missingId});
+      }
+    }
     await _save();
   }
 
@@ -382,9 +701,12 @@ class MediaLibrary extends ChangeNotifier {
       LibraryView view = LibraryView.tracks,
       LibrarySort sort = LibrarySort.title,
       String? group,
-      String? playlistId}) {
+      String? playlistId,
+      String? smartListId}) {
     Iterable<LibraryTrack> result;
-    if (playlistId != null) {
+    if (smartListId != null) {
+      result = smartTracks(smartListId);
+    } else if (playlistId != null) {
       result = (_playlists[playlistId]?.trackIds ?? [])
           .map((id) => _tracks[id])
           .whereType<LibraryTrack>();
@@ -397,8 +719,13 @@ class MediaLibrary extends ChangeNotifier {
         .split(RegExp(r'\s+'))
         .where((w) => w.isNotEmpty)
         .toList();
+    final duplicates = view == LibraryView.duplicates
+        ? duplicateGroups().expand((g) => g).map((t) => t.id).toSet()
+        : const <String>{};
     result = result.where((t) =>
         (view != LibraryView.favorites || _favorites.contains(t.id)) &&
+        (view != LibraryView.unavailable || !available(t)) &&
+        (view != LibraryView.duplicates || duplicates.contains(t.id)) &&
         (group == null || groupKey(t, view) == group) &&
         words.every((w) =>
             '${t.title}\n${t.artist}\n${t.album}\n${t.genre}\n${t.year ?? ''}\n${t.locator}'
@@ -406,7 +733,8 @@ class MediaLibrary extends ChangeNotifier {
                 .contains(w)));
     final rows = result.toList();
     // Saved lists retain their user-defined order (including repeats) by default.
-    if (playlistId == null || sort != LibrarySort.recentlyAdded) {
+    if (smartListId == null &&
+        (playlistId == null || sort != LibrarySort.recentlyAdded)) {
       int compare(LibraryTrack a, LibraryTrack b) => switch (sort) {
             LibrarySort.title =>
               a.title.toLowerCase().compareTo(b.title.toLowerCase()),
@@ -448,8 +776,8 @@ class MediaLibrary extends ChangeNotifier {
       }
       final path = await access.resolve(t);
       if (_disposed) throw StateError('The media library has closed.');
-      result
-          .add(TrackItem(path, t.title, t.durationMs, t.artist, t.album, true));
+      result.add(TrackItem(
+          path, t.title, t.durationMs, t.artist, t.album, true, t.id));
     }
     if (result.isEmpty) throw StateError('Select at least one track.');
     return result;
@@ -516,7 +844,14 @@ class MediaLibrary extends ChangeNotifier {
       'sources': _sources.values.map((s) => s.toJson()).toList(),
       'tracks': _tracks.values.map((t) => t.toJson()).toList(),
       'favorites': _favorites.toList(),
-      'playlists': _playlists.values.map((l) => l.toJson()).toList()
+      'playlists': _playlists.values.map((l) => l.toJson()).toList(),
+      'collection': {
+        'version': 1,
+        'stats': _stats.map((id, s) => MapEntry(id, s.toJson())),
+        'history': _history.map((r) => r.toJson()).toList(),
+        'smartLists': _smartLists.values.map((l) => l.toJson()).toList(),
+        'aliases': _aliases
+      }
     });
     final next = _writeTail.then((_) async {
       final temp = File('${storage.path}.tmp');

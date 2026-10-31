@@ -1,5 +1,6 @@
 // audio_engine/src/lib.rs
 pub mod api;
+mod collection_edit;
 mod community_pcm;
 mod frb_generated;
 mod gapless;

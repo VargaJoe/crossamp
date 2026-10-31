@@ -9,8 +9,12 @@ See [behavior, architecture and bounded evidence](radio-center.md). Frozen beta
 packages remain separate. **2 — Media library** adds a separate persistent,
 searchable Windows-folder/Android-SAF index, source rescans/change tracking,
 artist/album/genre/year views, covers, favorites and saved playlists. See the
-[media library contract and bounded validation](media-library.md). Next serial
-features are 4 collection tools, 5 system controls and 6 device link, each in its
+[media library contract and bounded validation](media-library.md).
+**4 — Collection tools** adds explicit local tag/cover writes on Windows and
+Android SAF, ratings and actual play/skip history, rule-based smart lists,
+stable-identity relinking and non-destructive duplicate suggestions. See the
+[collection contract and bounded validation](collection-tools.md). Next serial
+features are 5 system controls and 6 device link, each in its
 own branch/PR/review.
 Account-provider integration remains outside this sequence.
 

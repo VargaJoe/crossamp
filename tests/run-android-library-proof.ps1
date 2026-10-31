@@ -80,7 +80,7 @@ try {
     & $adb -s $serial shell am instrument -w -r -e class app.crossamp.libraryproof.LibraryProofTest app.crossamp.libraryproof.test/app.crossamp.libraryproof.ProofRunner 2>&1 | Tee-Object "$run/instrumentation.log" | Where-Object { $_ -match 'test=|stack=|OK \(|FAILURES|Tests run:|INSTRUMENTATION_CODE|INSTRUMENTATION_FAILED|Process crashed' }
     $firstExit = $LASTEXITCODE
     $firstLog = Get-Content "$run/instrumentation.log" -Raw
-    $firstPassed = $firstExit -eq 0 -and $firstLog -match 'OK \(10 tests\)' -and $firstLog -notmatch 'FAILURES!!!|INSTRUMENTATION_FAILED|Process crashed'
+    $firstPassed = $firstExit -eq 0 -and $firstLog -match 'OK \(17 tests\)' -and $firstLog -notmatch 'FAILURES!!!|INSTRUMENTATION_FAILED|Process crashed'
     $restartPassed = $false
     if ($firstPassed) {
         # Explicit process death: persisted SAF permission, registry and durable
@@ -107,14 +107,14 @@ try {
         $fixtureHashes[$_.Name] = (Get-FileHash -LiteralPath $_.FullName -Algorithm SHA256).Hash.ToLowerInvariant()
     }
     $passed = $firstPassed -and $restartPassed -and $compiledHash -eq $finalHash
-    @{ passed=$passed; tests=11; mainTestsPassed=$firstPassed; restartPassed=$restartPassed;
+    @{ passed=$passed; tests=18; mainTestsPassed=$firstPassed; restartPassed=$restartPassed;
        durationSeconds=([DateTime]::UtcNow-$began).TotalSeconds; serial=$serial; avd=$Avd;
        backendSha256=$finalHash; compiledBackendSha256=$compiledHash; harnessSha256=$sourceHashes; fixtureSha256=$fixtureHashes;
-       scope='Exact production AndroidLibraryAccess.kt on owned emulator with external-UID DocumentsProvider and real persisted read grants. Flutter MethodChannel transport stubbed; no full-app UI/physical phone claim.';
+       scope='Exact production AndroidLibraryAccess.kt on owned emulator with external-UID DocumentsProvider, real persisted read/write grants, verified provider commit/rollback and durable explicit recovery after process restart. Flutter MethodChannel transport stubbed; no full-app UI/physical phone claim.';
        evidence=@('instrumentation.log','restart.log','logcat.txt','gradle.log','device.txt','fixtures.log') } |
         ConvertTo-Json -Depth 6 | Set-Content "$run/result.json"
     if (-not $passed) { throw "Android library proof failed; see $run" }
-    Write-Output "Android SAF library proof passed: 11 tests including process restart. Evidence: $run"
+    Write-Output "Android SAF library proof passed: 18 tests including picker MIME coverage, write grants, rollback/recovery and process restart. Evidence: $run"
 } catch {
     if (-not (Test-Path -LiteralPath "$run/result.json")) {
         @{ passed=$false; phase=$phase; error=$_.Exception.Message; serial=$serial; avd=$Avd; compiledBackendSha256=$compiledHash } |
