@@ -20,6 +20,9 @@ class MobileSkinComposition extends StatefulWidget {
     required this.playlistVisible,
     required this.shaded,
     required this.onOpenMenu,
+    required this.onToggleEqualizer,
+    required this.onTogglePlaylist,
+    required this.onHidePanels,
     required this.onOpenVisualization,
     required this.onVisualizationSettings,
     required this.onVisualizationVisibility,
@@ -44,6 +47,9 @@ class MobileSkinComposition extends StatefulWidget {
       visualizationReady;
   final String? error, transitionNotice;
   final Future<void> Function() onOpenMenu;
+  final Future<void> Function() onToggleEqualizer,
+      onTogglePlaylist,
+      onHidePanels;
   final Future<void> Function() onOpenVisualization, onVisualizationSettings;
   final Future<void> Function(bool) onVisualizationVisibility;
   final Future<void> Function(bool)? onVisualizationFullscreen;
@@ -61,6 +67,24 @@ class _MobileSkinCompositionState extends State<MobileSkinComposition> {
   int _viewRequest = 0;
   final _ownRouteGuard = MobileRouteGuard();
   MobileRouteGuard get _routeGuard => widget.routeGuard ?? _ownRouteGuard;
+
+  @override
+  void didUpdateWidget(covariant MobileSkinComposition oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if ((_visualization || _opening) &&
+        ((!oldWidget.eqVisible && widget.eqVisible) ||
+            (!oldWidget.playlistVisible && widget.playlistVisible))) {
+      // The original skin and toolbar share the same panel state. A skin
+      // button must also bring its newly enabled panel out from behind the viz.
+      final request = ++_viewRequest;
+      _visualization = false;
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted && request == _viewRequest && !_covered) {
+          widget.onVisualizationVisibility(false);
+        }
+      });
+    }
+  }
 
   @override
   void didChangeDependencies() {
@@ -94,6 +118,8 @@ class _MobileSkinCompositionState extends State<MobileSkinComposition> {
       setState(() => _opening = true);
       try {
         await widget.onOpenVisualization();
+        if (!mounted || request != _viewRequest) return;
+        await widget.onHidePanels();
       } finally {
         if (mounted) setState(() => _opening = false);
       }
@@ -122,19 +148,13 @@ class _MobileSkinCompositionState extends State<MobileSkinComposition> {
     });
   }
 
-  Future<void> _focus(
-          String title, WidgetBuilder builder, Size Function() size) =>
-      _cover(() async {
-        await _routeGuard.push<void>(
-            context,
-            MaterialPageRoute(
-                builder: (_) => MobileSkinFocusPage(
-                      title: title,
-                      animation: widget.animation,
-                      panelBuilder: builder,
-                      logicalSize: size,
-                    )));
-      });
+  Future<void> _togglePanel(Future<void> Function() toggle) async {
+    if (_covered) return;
+    final selecting = _setVisualization(false);
+    final request = _viewRequest;
+    await selecting;
+    if (mounted && !_covered && request == _viewRequest) await toggle();
+  }
 
   Future<void> _fullscreenPlayer() async {
     if (_covered) return;
@@ -168,6 +188,8 @@ class _MobileSkinCompositionState extends State<MobileSkinComposition> {
 
   Future<void> _fullscreen() async {
     if (_covered || !widget.visualizationReady) return;
+    if (!_visualization) await _setVisualization(true);
+    if (!mounted || !_visualization || _covered) return;
     await _routeGuard.run(_fullscreenNow);
   }
 
@@ -210,65 +232,104 @@ class _MobileSkinCompositionState extends State<MobileSkinComposition> {
     }
   }
 
-  Widget _navigation() => SingleChildScrollView(
-      scrollDirection: Axis.horizontal,
-      child: Row(children: [
-        IconButton(
-            key: const Key('mobile-menu'),
-            tooltip: 'Player menu',
-            onPressed: () => _cover(widget.onOpenMenu),
-            icon: const Icon(Icons.menu)),
-        IconButton(
-            key: const Key('mobile-player-view'),
-            tooltip: _landscape == true ? 'Player' : 'Player and panels',
-            isSelected: !_visualization,
-            onPressed: () => _setVisualization(false),
-            icon: const Icon(Icons.view_agenda_outlined)),
-        IconButton(
-            key: const Key('mobile-focus-player'),
-            tooltip: 'Fullscreen player',
-            onPressed: _fullscreenPlayer,
-            icon: const Icon(Icons.fullscreen)),
-        if (widget.eqVisible)
-          IconButton(
-              key: const Key('mobile-focus-equalizer'),
-              tooltip: 'Equalizer panel',
-              onPressed: () => _focus(
-                  'Equalizer controls',
-                  widget.equalizerBuilder,
-                  () => Size(275, widget.shaded ? 14 : 116)),
-              icon: const Icon(Icons.equalizer)),
-        if (widget.playlistVisible)
-          IconButton(
-              key: const Key('mobile-focus-playlist'),
-              tooltip: 'Playlist panel',
-              onPressed: () => _focus(
-                  'Playlist controls',
-                  widget.playlistBuilder,
-                  () => Size(275, widget.shaded ? 14 : 232)),
-              icon: const Icon(Icons.queue_music)),
-        IconButton(
-            key: const Key('mobile-visualization-view'),
-            tooltip: widget.visualizationReady
-                ? (_landscape == true
-                    ? 'Visualization'
-                    : 'Player and visualization')
-                : 'Start / retry visualization',
-            isSelected: _visualization,
-            onPressed: _opening ? null : () => _setVisualization(true),
-            icon: const Icon(Icons.auto_awesome)),
-        if (_visualization) ...[
-          IconButton(
-              key: const Key('mobile-visualization-fullscreen'),
-              tooltip: 'Fullscreen visualization',
-              onPressed: widget.visualizationReady ? _fullscreen : null,
-              icon: const Icon(Icons.fullscreen)),
-          IconButton(
-              tooltip: 'Visualization settings',
-              onPressed: () => _cover(widget.onVisualizationSettings),
-              icon: const Icon(Icons.tune)),
-        ],
+  Widget _visualizationIcon(IconData base) => SizedBox.square(
+      dimension: 24,
+      child: Stack(children: [
+        Icon(base),
+        Positioned(
+            right: 5,
+            bottom: 5,
+            child: DecoratedBox(
+                decoration: const BoxDecoration(color: Colors.black),
+                child: const Icon(Icons.auto_awesome, size: 12))),
       ]));
+
+  Widget _navigation() => SizedBox(
+      width: double.infinity,
+      child: IconButtonTheme(
+          data: IconButtonThemeData(
+              style: IconButton.styleFrom(
+                  foregroundColor: Colors.white,
+                  minimumSize: const Size(48, 48),
+                  tapTargetSize: MaterialTapTargetSize.shrinkWrap)),
+          child: LayoutBuilder(builder: (context, constraints) {
+            final maxColumns = (constraints.maxWidth / 48).floor().clamp(1, 8);
+            final rows = (8 / maxColumns).ceil();
+            final columns = (8 / rows).ceil();
+            return Wrap(
+                alignment: WrapAlignment.center,
+                children: <Widget>[
+                  IconButton(
+                      key: const Key('mobile-menu'),
+                      tooltip: 'Player menu',
+                      onPressed: () => _cover(widget.onOpenMenu),
+                      icon: const Icon(Icons.tune)),
+                  IconButton(
+                      key: const Key('mobile-player-view'),
+                      tooltip:
+                          _landscape == true ? 'Player' : 'Player and panels',
+                      isSelected: !_visualization,
+                      color: !_visualization ? Colors.white : Colors.grey,
+                      onPressed: () => _setVisualization(false),
+                      icon: const Icon(Icons.view_agenda_outlined)),
+                  IconButton(
+                      key: const Key('mobile-focus-player'),
+                      tooltip: 'Fullscreen player',
+                      onPressed: _fullscreenPlayer,
+                      icon: const Icon(Icons.fullscreen)),
+                  Semantics(
+                      toggled: widget.eqVisible,
+                      child: IconButton(
+                          key: const Key('mobile-focus-equalizer'),
+                          tooltip: 'Equalizer panel',
+                          isSelected: widget.eqVisible,
+                          color: widget.eqVisible ? Colors.white : Colors.grey,
+                          onPressed: () =>
+                              _togglePanel(widget.onToggleEqualizer),
+                          icon: const Icon(Icons.equalizer))),
+                  Semantics(
+                      toggled: widget.playlistVisible,
+                      child: IconButton(
+                          key: const Key('mobile-focus-playlist'),
+                          tooltip: 'Playlist panel',
+                          isSelected: widget.playlistVisible,
+                          color: widget.playlistVisible
+                              ? Colors.white
+                              : Colors.grey,
+                          onPressed: () =>
+                              _togglePanel(widget.onTogglePlaylist),
+                          icon: const Icon(Icons.queue_music))),
+                  IconButton(
+                      key: const Key('mobile-visualization-view'),
+                      tooltip: widget.visualizationReady
+                          ? (_landscape == true
+                              ? 'Visualization'
+                              : 'Player and visualization')
+                          : 'Start / retry visualization',
+                      isSelected: _visualization,
+                      color: _visualization ? Colors.white : Colors.grey,
+                      onPressed: _opening
+                          ? null
+                          : () => _setVisualization(
+                              !_visualization || !widget.visualizationReady),
+                      icon: const Icon(Icons.auto_awesome)),
+                  IconButton(
+                      key: const Key('mobile-visualization-fullscreen'),
+                      tooltip: 'Fullscreen visualization',
+                      onPressed: widget.visualizationReady && !_opening
+                          ? _fullscreen
+                          : null,
+                      icon: _visualizationIcon(Icons.fullscreen)),
+                  IconButton(
+                      key: const Key('mobile-visualization-settings'),
+                      tooltip: 'Visualization settings',
+                      onPressed: () => _cover(widget.onVisualizationSettings),
+                      icon: _visualizationIcon(Icons.tune)),
+                ]
+                    .map((button) => SizedBox(
+                        width: constraints.maxWidth / columns, child: button))
+                    .toList());
+          })));
 
   Widget _panel(WidgetBuilder builder, Size size, double scale, String name) =>
       SizedBox(
@@ -286,13 +347,9 @@ class _MobileSkinCompositionState extends State<MobileSkinComposition> {
     final height = math.max(1.0, constraints.maxHeight);
     final landscape = constraints.maxWidth > constraints.maxHeight;
     final logicalMainHeight = widget.shaded ? 14.0 : 116.0;
-    if (landscape) {
-      final scale = math.min(width / 275, height / logicalMainHeight);
-      return Center(
-          child: _panel(widget.playerBuilder, Size(275, logicalMainHeight),
-              scale, 'player'));
-    }
-    final scale = width / 275;
+    final scale = landscape
+        ? math.min(width / 275, height / logicalMainHeight)
+        : width / 275;
     final fixedHeight = logicalMainHeight * (widget.eqVisible ? 2 : 1);
     final playlistHeight = widget.shaded
         ? 14.0
@@ -348,6 +405,19 @@ class _MobileSkinCompositionState extends State<MobileSkinComposition> {
                   icon: const Icon(Icons.close)),
           ]));
 
+  bool _noticeFits(BoxConstraints constraints) {
+    final columns = (constraints.maxWidth / 48).floor().clamp(1, 8);
+    final toolbarHeight = (8 / columns).ceil() * 48;
+    final labelStyle = Theme.of(context).textTheme.labelLarge;
+    final lineHeight =
+        MediaQuery.textScalerOf(context).scale(labelStyle?.fontSize ?? 14) *
+            (labelStyle?.height ?? 1.4);
+    // Keep a usable player area below the complete toolbar. Error details are
+    // still available from the menu when a short viewport cannot fit a banner.
+    return constraints.maxHeight >=
+        toolbarHeight + math.max(48, lineHeight * 2 + 16) + 48;
+  }
+
   @override
   Widget build(BuildContext context) => PopScope(
       canPop: !(_landscape == true && _visualization),
@@ -370,11 +440,11 @@ class _MobileSkinCompositionState extends State<MobileSkinComposition> {
                                     _visualization
                                         ? _playerAndVisualization(constraints)
                                         : _panels(constraints))),
-                        if (safeConstraints.maxHeight >= 96 &&
+                        if (_noticeFits(safeConstraints) &&
                             widget.error != null)
                           _notice('Error · details', widget.onShowError,
                               error: true, dismiss: widget.onDismissError)
-                        else if (safeConstraints.maxHeight >= 96 &&
+                        else if (_noticeFits(safeConstraints) &&
                             widget.transitionNotice?.isNotEmpty == true)
                           _notice(
                               'Track transition · details', widget.onShowError,

@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:contextual_menu/contextual_menu.dart' as menus;
 import 'package:cross_amp/ui/mobile/mobile_player_menu.dart';
 import 'package:cross_amp/ui/about_page.dart';
+import 'package:cross_amp/ui/crossamp_theme.dart';
 import 'package:cross_amp/ui/mobile/mobile_skin_composition.dart';
 import 'package:cross_amp/ui/mobile/mobile_skin_focus.dart';
 import 'package:cross_amp/services/player_controller.dart';
@@ -16,6 +17,7 @@ import 'package:flutter_test/flutter_test.dart';
 class PhoneFixture extends ChangeNotifier {
   bool eqVisible = true, playlistVisible = true, shaded = false;
   bool visualizationReady = true;
+  String? error, transitionNotice;
   int plays = 0, pauses = 0, stops = 0, sources = 0, menusOpened = 0;
   int visualizationStarts = 0, settingsOpened = 0;
   Future<void> Function(bool)? visibilityCallback;
@@ -93,6 +95,7 @@ class PhoneFixture extends ChangeNotifier {
           onReorder: (_, __) {});
 
   Widget host({double fontScale = 1}) => MaterialApp(
+      theme: CrossAmpTheme.material,
       builder: (context, child) => MediaQuery(
           data: MediaQuery.of(context).copyWith(
               textScaler: TextScaler.linear(fontScale),
@@ -111,10 +114,23 @@ class PhoneFixture extends ChangeNotifier {
               playlistVisible: playlistVisible,
               shaded: shaded,
               visualizationReady: visualizationReady,
+              error: error,
+              transitionNotice: transitionNotice,
+              onShowError: () {},
+              onDismissError: () => update(() => error = null),
+              onDismissTransition: () => update(() => transitionNotice = null),
               onOpenMenu: () async {
                 menusOpened++;
                 await menuCallback?.call();
               },
+              onToggleEqualizer: () async =>
+                  update(() => eqVisible = !eqVisible),
+              onTogglePlaylist: () async =>
+                  update(() => playlistVisible = !playlistVisible),
+              onHidePanels: () async => update(() {
+                    eqVisible = false;
+                    playlistVisible = false;
+                  }),
               onOpenVisualization: () async {
                 visualizationStarts++;
                 await openVisualizationCallback?.call();
@@ -274,7 +290,7 @@ void main() {
     final size = tester.getSize(surface);
     expect(size.width / size.height, closeTo(275 / 116, .001));
     expect(size.height, closeTo(272, .001)); // 360 - safe 40 - nav 48
-    expect(find.byType(ClassicEqualizerPanel), findsNothing);
+    expect(find.byType(ClassicEqualizerPanel), findsOneWidget);
     expect(find.byKey(const Key('mobile-focus-equalizer')), findsOneWidget);
     await tester.tap(find.byTooltip('Pause'));
     await tester.pump();
@@ -311,8 +327,10 @@ void main() {
       final surface =
           find.byKey(const Key('mobile-landscape-visualization-surface'));
       expect(find.byKey(const Key('fixture-visualization')), findsOneWidget);
-      expect(tester.getRect(surface),
-          Rect.fromLTRB(12, 72, size.width - 8, size.height - 16));
+      expect(
+          tester.getRect(surface),
+          Rect.fromLTRB(12, size.width < 404 ? 120 : 72, size.width - 8,
+              size.height - 16));
       final settings = find.byTooltip('Visualization settings');
       await tester.ensureVisible(settings);
       await tester.tap(settings);
@@ -364,7 +382,7 @@ void main() {
     await tester.pumpWidget(const SizedBox());
   });
 
-  for (final cover in ['menu', 'equalizer', 'playlist']) {
+  for (final cover in ['menu']) {
     testWidgets('rotation under $cover returns to the whole landscape player',
         (tester) async {
       await viewport(tester, const Size(360, 800));
@@ -608,55 +626,221 @@ void main() {
     await tester.pumpWidget(const SizedBox());
   });
 
-  testWidgets('auxiliary focus starts and resets to the whole original panel',
-      (tester) async {
-    await viewport(tester, const Size(320, 500));
-    final fixture = PhoneFixture();
-    addTearDown(fixture.dispose);
-    await tester.pumpWidget(fixture.host(fontScale: 2));
-    await tester.pump();
-    for (final kind in ['equalizer', 'playlist']) {
-      final panel = kind == 'equalizer'
-          ? find.byType(ClassicEqualizerPanel)
-          : find.byType(ClassicPlaylistPanel);
-      await tester.tap(find.byKey(Key('mobile-focus-$kind')));
-      await routeFrame(tester);
-      expect(find.byType(MobileSkinFocusPage), findsOneWidget);
-      expect(find.byType(BackButton), findsNothing);
-      expect(find.byIcon(Icons.arrow_back), findsNothing);
-      expectEntirePanel(
-          tester, panel, find.byKey(const Key('mobile-focus-viewport')));
-      final viewer = tester.widget<InteractiveViewer>(
-          find.byKey(const Key('mobile-focus-viewport')));
-      final fitScale =
-          viewer.transformationController!.value.getMaxScaleOnAxis();
-      await tester.tap(find.byTooltip('Zoom in'));
+  for (final size in const [Size(320, 800), Size(430, 800), Size(800, 360)]) {
+    testWidgets('$size toolbar keeps every action visible and toggles panels',
+        (tester) async {
+      await viewport(tester, size);
+      final fixture = PhoneFixture()
+        ..eqVisible = false
+        ..playlistVisible = false;
+      addTearDown(fixture.dispose);
+      await tester.pumpWidget(fixture.host(fontScale: 2));
       await tester.pump();
-      expect(viewer.transformationController!.value.getMaxScaleOnAxis(),
-          greaterThan(fitScale));
-      await tester.tap(find.byTooltip('Reset to entire panel'));
-      await tester.pump();
-      expect(viewer.transformationController!.value.getMaxScaleOnAxis(),
-          closeTo(fitScale, .001));
-      expectEntirePanel(
-          tester, panel, find.byKey(const Key('mobile-focus-viewport')));
-      if (kind == 'equalizer') {
-        await tester.tapAt(skinPoint(tester, panel, const Offset(85, 45)));
+      final screen = Rect.fromLTWH(12, 24, size.width - 20, size.height - 40);
+      for (final key in [
+        'mobile-menu',
+        'mobile-player-view',
+        'mobile-focus-player',
+        'mobile-focus-equalizer',
+        'mobile-focus-playlist',
+        'mobile-visualization-view',
+        'mobile-visualization-fullscreen',
+        'mobile-visualization-settings',
+      ]) {
+        final button = find.byKey(Key(key));
+        expect(button, findsOneWidget);
+        expect(screen.contains(tester.getRect(button).topLeft), isTrue);
+        expect(
+            screen.inflate(.001).contains(tester.getRect(button).bottomRight),
+            isTrue);
+        expect(tester.getSize(button).shortestSide, greaterThanOrEqualTo(48));
+        expect(button.hitTestable(), findsOneWidget);
+      }
+      for (final kind in ['equalizer', 'playlist']) {
+        final button = find.byKey(Key('mobile-focus-$kind'));
+        final panel = kind == 'equalizer'
+            ? find.byType(ClassicEqualizerPanel)
+            : find.byType(ClassicPlaylistPanel);
+        expect(tester.widget<IconButton>(button).color, Colors.grey);
+        await tester.tap(button);
         await tester.pump();
-        expect(fixture.bands.first, greaterThan(0));
-      } else {
-        await tester.tapAt(skinPoint(tester, panel, const Offset(15, 218)));
-        await routeFrame(tester);
-        await tester.tap(find.text('Add files'));
+        expect(panel, findsOneWidget);
+        expect(tester.widget<IconButton>(button).isSelected, isTrue);
+        expect(tester.widget<IconButton>(button).color, Colors.white);
+        expect(find.byType(MobileSkinFocusPage), findsNothing);
+        final main =
+            tester.widget<ClassicMainPanel>(find.byType(ClassicMainPanel));
+        expect(kind == 'equalizer' ? main.eqVisible : main.playlistVisible,
+            isTrue);
+        await tester.tap(button);
         await tester.pump();
-        expect(fixture.sources, 1);
+        expect(panel, findsNothing);
+        expect(tester.widget<IconButton>(button).isSelected, isFalse);
+        expect(tester.widget<IconButton>(button).color, Colors.grey);
       }
       expect(tester.takeException(), isNull);
-      await tester.binding.handlePopRoute();
-      await routeFrame(tester);
+      await tester.pumpWidget(const SizedBox());
+    });
+  }
+
+  testWidgets('visualization and original skin buttons share panel state',
+      (tester) async {
+    await viewport(tester, const Size(360, 800));
+    final fixture = PhoneFixture();
+    addTearDown(fixture.dispose);
+    await tester.pumpWidget(fixture.host());
+    await tester.pump();
+    final eq = find.byKey(const Key('mobile-focus-equalizer'));
+    final pl = find.byKey(const Key('mobile-focus-playlist'));
+    final viz = find.byKey(const Key('mobile-visualization-view'));
+    await tester.tap(viz);
+    await tester.pump();
+    expect(fixture.eqVisible, isFalse);
+    expect(fixture.playlistVisible, isFalse);
+    var main = tester.widget<ClassicMainPanel>(find.byType(ClassicMainPanel));
+    expect(main.eqVisible, isFalse);
+    expect(main.playlistVisible, isFalse);
+    expect(tester.widget<IconButton>(eq).color, Colors.grey);
+    expect(tester.widget<IconButton>(pl).color, Colors.grey);
+    expect(tester.widget<IconButton>(eq).onPressed, isNotNull);
+    await tester.tap(eq);
+    await tester.pump();
+    expect(find.byType(ClassicEqualizerPanel), findsOneWidget);
+    expect(find.byKey(const Key('fixture-visualization')), findsNothing);
+    expect(fixture.visibility.last, isFalse);
+    await tester.tap(viz);
+    await tester.pump();
+    // Exercise the real small original skin button while viz covers the panels.
+    await tester.tap(find.byTooltip('Playlist').first);
+    await tester.pump();
+    await tester.pump();
+    expect(fixture.playlistVisible, isTrue);
+    expect(find.byType(ClassicPlaylistPanel), findsOneWidget);
+    expect(find.byKey(const Key('fixture-visualization')), findsNothing);
+    expect(fixture.visibility.last, isFalse);
+    expect(tester.widget<IconButton>(pl).color, Colors.white);
+    await tester.tap(viz);
+    await tester.pump();
+    await tester.tap(find.byTooltip('Equalizer').first);
+    await tester.pump();
+    await tester.pump();
+    expect(find.byType(ClassicEqualizerPanel), findsOneWidget);
+    expect(find.byKey(const Key('fixture-visualization')), findsNothing);
+    await tester.tap(viz);
+    await tester.pump();
+    await tester.tap(viz);
+    await tester.pump();
+    expect(find.byKey(const Key('fixture-visualization')), findsNothing);
+    expect(fixture.eqVisible, isFalse);
+    expect(fixture.playlistVisible, isFalse);
+    expect(fixture.plays, 0);
+    expect(tester.takeException(), isNull);
+    await tester.pumpWidget(const SizedBox());
+  });
+
+  testWidgets('panel selection cancels a pending visualization start',
+      (tester) async {
+    await viewport(tester, const Size(360, 800));
+    final opened = Completer<void>();
+    final fixture = PhoneFixture()
+      ..eqVisible = false
+      ..playlistVisible = false
+      ..openVisualizationCallback = (() => opened.future);
+    addTearDown(fixture.dispose);
+    await tester.pumpWidget(fixture.host());
+    await tester.pump();
+    await tester.tap(find.byKey(const Key('mobile-visualization-view')));
+    await tester.pump();
+    await tester.tap(find.byTooltip('Equalizer').first);
+    await tester.pump();
+    opened.complete();
+    await tester.pump();
+    await tester.pump();
+    expect(fixture.eqVisible, isTrue);
+    expect(find.byType(ClassicEqualizerPanel), findsOneWidget);
+    expect(find.byKey(const Key('fixture-visualization')), findsNothing);
+    expect(fixture.visibility.last, isFalse);
+    expect(tester.takeException(), isNull);
+    await tester.pumpWidget(const SizedBox());
+  });
+
+  testWidgets('later visualization selection cancels a delayed panel toggle',
+      (tester) async {
+    await viewport(tester, const Size(360, 800));
+    final fixture = PhoneFixture();
+    addTearDown(fixture.dispose);
+    await tester.pumpWidget(fixture.host());
+    await tester.pump();
+    final viz = find.byKey(const Key('mobile-visualization-view'));
+    await tester.tap(viz);
+    await tester.pump();
+    final suspended = Completer<void>();
+    fixture.visibilityCallback = (visible) async {
+      if (!visible) await suspended.future;
+    };
+    await tester.tap(find.byKey(const Key('mobile-focus-equalizer')));
+    await tester.pump();
+    await tester.tap(viz);
+    await tester.pump();
+    suspended.complete();
+    await tester.pump();
+    await tester.pump();
+    expect(fixture.eqVisible, isFalse);
+    expect(find.byKey(const Key('fixture-visualization')), findsOneWidget);
+    expect(fixture.visibility.last, isTrue);
+    expect(tester.takeException(), isNull);
+    await tester.pumpWidget(const SizedBox());
+  });
+
+  for (final size in const [Size(320, 180), Size(360, 800)]) {
+    for (final error in [true, false]) {
+      testWidgets(
+          '$size wrapped toolbar fits with ${error ? 'error' : 'transition'} notice',
+          (tester) async {
+        await viewport(tester, size);
+        final fixture = PhoneFixture()
+          ..error = error ? 'Error fixture' : null
+          ..transitionNotice = error ? null : 'Transition fixture';
+        addTearDown(fixture.dispose);
+        await tester.pumpWidget(fixture.host(fontScale: 2));
+        await tester.pump();
+        expect(
+            find.byKey(const Key('mobile-menu')).hitTestable(), findsOneWidget);
+        expect(
+            find
+                .byKey(const Key('mobile-visualization-settings'))
+                .hitTestable(),
+            findsOneWidget);
+        expect(find.byType(ClassicMainPanel), findsOneWidget);
+        final dismiss = find
+            .byTooltip(error ? 'Dismiss error' : 'Dismiss transition notice');
+        expect(dismiss, size.height > 180 ? findsOneWidget : findsNothing);
+        expect(tester.takeException(), isNull);
+        await tester.pumpWidget(const SizedBox());
+      });
     }
-    expect(fixture.bands.first, greaterThan(0));
-    expect(fixture.sources, 1);
+  }
+
+  testWidgets('fullscreen visualization starts from the panel view',
+      (tester) async {
+    await viewport(tester, const Size(360, 800));
+    final fixture = PhoneFixture();
+    addTearDown(fixture.dispose);
+    await tester.pumpWidget(fixture.host());
+    await tester.pump();
+    await tester.tap(find.byKey(const Key('mobile-visualization-fullscreen')));
+    await routeFrame(tester);
+    expect(fixture.eqVisible, isFalse);
+    expect(fixture.playlistVisible, isFalse);
+    expect(fixture.fullscreen, [true]);
+    expect(find.byKey(const Key('mobile-fullscreen-visualization-surface')),
+        findsOneWidget);
+    await tester.binding.handlePopRoute();
+    await routeFrame(tester);
+    expect(fixture.fullscreen, [true, false]);
+    expect(find.byKey(const Key('fixture-visualization')), findsOneWidget);
+    expect(fixture.visibility.last, isTrue);
+    expect(tester.takeException(), isNull);
     await tester.pumpWidget(const SizedBox());
   });
 

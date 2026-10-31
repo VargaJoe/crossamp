@@ -208,6 +208,7 @@ class _MainWindowPageState extends State<MainWindowPage>
                               entries: s.logEntries,
                               onClear: () => _command('clearLogs'))
                           : VisualizationSettingsContent(
+                              mobile: true,
                               skin: s.skin,
                               snapshot: s.visualizationSnapshot,
                               onCommand: s.visualizationAction))))));
@@ -280,6 +281,16 @@ class _MainWindowPageState extends State<MainWindowPage>
               error: error,
               transitionNotice: transitionNotice,
               onOpenMenu: s.openMenu,
+              onToggleEqualizer: () => _command('equalizer'),
+              onTogglePlaylist: () => _command('playlist'),
+              onHidePanels: () async {
+                if (s.flag('eqVisible')) {
+                  await _command('hide', {'panel': 'equalizer'});
+                }
+                if (s.flag('playlistVisible')) {
+                  await _command('hide', {'panel': 'playlist'});
+                }
+              },
               onOpenVisualization: () async {
                 if (!_mobileVisualizationReady) {
                   await s.visualizationAction('open', const {});
