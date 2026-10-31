@@ -43,9 +43,11 @@ internal review as a GitHub Approved review or local tests as hosted CI.
 
 The unchanged candidate previously passed 637 serial Flutter tests, 38 final
 mobile-navigation tests and active-source analysis, alongside the bounded
-platform/native checks in each feature document. The merge run performs fresh
-active-source analysis and full serial Flutter regression; its exact result is
-recorded in the integration handoff and local proof. Earlier Android/Windows
+platform/native checks in each feature document. Fresh post-merge active-source
+analysis passed in 9.3 seconds and the full serial Flutter run passed all 637
+tests in 2 minutes 23 seconds, with a two-minute per-test timeout. The initial
+sandbox-limited Flutter startup stalled before analysis and was stopped; the
+targeted SDK-capable rerun supplied these results. Earlier Android/Windows
 build receipts retain their original source hashes and hardware limitations.
 No new physical-phone acceptance is implied by tree equality.
 
