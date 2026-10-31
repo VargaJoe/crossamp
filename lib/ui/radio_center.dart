@@ -6,6 +6,7 @@ String radioAddModeLabel(SourceAddMode mode) => switch (mode) {
       SourceAddMode.replaceAndPlay => 'Replace queue and play',
       SourceAddMode.appendAndPlay => 'Append and play',
       SourceAddMode.appendKeepState => 'Append, keep playback',
+      SourceAddMode.playNext => 'Play next (Shuffle off)',
     };
 
 /// The same route is used by the desktop main owner and the Android player.

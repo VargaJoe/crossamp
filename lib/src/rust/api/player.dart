@@ -7,7 +7,7 @@ import '../frb_generated.dart';
 import '../metadata.dart';
 import 'package:flutter_rust_bridge/flutter_rust_bridge_for_generated.dart';
 
-// These function are ignored because they are on traits that is not defined in current crate (put an empty `#[frb]` on it to unignore): `clone`, `eq`, `fmt`
+// These function are ignored because they are on traits that is not defined in current crate (put an empty `#[frb]` on it to unignore): `assert_fields_are_eq`, `clone`, `clone`, `eq`, `eq`, `fmt`, `fmt`
 
 /// Read display metadata without loading a source into the audio queue. The
 /// bridge runs this synchronous probe on its worker pool, so large imports do
@@ -65,6 +65,19 @@ Future<PlayerSnapshot> playerSetVolume({required double volume}) =>
 Future<PlayerSnapshot> playerSetBalance({required double balance}) =>
     RustLib.instance.api.crateApiPlayerPlayerSetBalance(balance: balance);
 
+/// Enumerate available Windows audio outputs on the audio owner thread.
+/// Other platforms return an explicit unsupported error.
+Future<List<AudioOutputDevice>> playerOutputDevices() =>
+    RustLib.instance.api.crateApiPlayerPlayerOutputDevices();
+
+/// Select a Windows endpoint by its stable ID, or the current system default
+/// with None. A missing endpoint is an error; no other device is substituted.
+/// Finite playback retains its position and transport state. Live/unknown-length
+/// sources restart their decoder; an active overlap restarts from the currently
+/// visible queue occurrence, retaining the configured transition mode.
+Future<PlayerSnapshot> playerSetOutputDevice({String? id}) =>
+    RustLib.instance.api.crateApiPlayerPlayerSetOutputDevice(id: id);
+
 Future<PlayerSnapshot> playerSnapshot() =>
     RustLib.instance.api.crateApiPlayerPlayerSnapshot();
 
@@ -102,6 +115,32 @@ Future<PlayerSnapshot> playerSetTransition(
         {required String mode, required int durationMs}) =>
     RustLib.instance.api
         .crateApiPlayerPlayerSetTransition(mode: mode, durationMs: durationMs);
+
+/// One currently available Windows output endpoint. The ID is CPAL's stable
+/// WASAPI endpoint ID, never a display-name or enumeration-order surrogate.
+class AudioOutputDevice {
+  final String id;
+  final String name;
+  final bool isDefault;
+
+  const AudioOutputDevice({
+    required this.id,
+    required this.name,
+    required this.isDefault,
+  });
+
+  @override
+  int get hashCode => id.hashCode ^ name.hashCode ^ isDefault.hashCode;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is AudioOutputDevice &&
+          runtimeType == other.runtimeType &&
+          id == other.id &&
+          name == other.name &&
+          isDefault == other.isDefault;
+}
 
 class PlayerSnapshot {
   final String path;

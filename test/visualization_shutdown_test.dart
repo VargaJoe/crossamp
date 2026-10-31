@@ -193,7 +193,7 @@ void main() {
   testWidgets('nested readable dialog resumes visualization after an exception',
       (tester) async {
     createSession();
-    await session.startForLifecycle();
+    await tester.runAsync(session.startForLifecycle);
     visualization.opened = true;
     final failure = StateError('dialog failed');
     final duringDialog = <List<bool>>[];
@@ -219,7 +219,7 @@ void main() {
   testWidgets('restore resumes a visualization hidden by minimizing main',
       (tester) async {
     createSession();
-    await session.startForLifecycle();
+    await tester.runAsync(session.startForLifecycle);
     visualization.opened = true;
     session.onWindowMinimize();
     await tester.pump();
@@ -234,7 +234,7 @@ void main() {
   testWidgets('dismissing a dialog keeps visualization hidden while minimized',
       (tester) async {
     createSession();
-    await session.startForLifecycle();
+    await tester.runAsync(session.startForLifecycle);
     visualization.opened = true;
     final dialog = session.withReadableDialog(() async {
       session.onWindowMinimize();

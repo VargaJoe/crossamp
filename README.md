@@ -23,6 +23,7 @@ visibility and historical cleanup are separate from the public beta downloads.
 - Local MP3, FLAC, WAV and OGG Vorbis playback through rodio, with pause, seek, stop, volume and a real 10-band equalizer.
 - Typed mixed local/HTTP media/live queues, a separate Add stream dialog, and actual HTTP/HTTPS, ICY and HLS audio playback. See the [qualified support matrix and setup](docs/remote-media-sources.md).
 - Shared Windows/Android [Radio center](docs/radio-center.md): open catalog search, manual stations, local favorites/history, logos, ICY now-playing and bounded cancellable reconnect.
+- [System controls](docs/system-controls.md): queue play-next/append/search/jump, Windows global/media keys, tray and output selection; shared sleep timer and Android media-session/system output controls.
 - Separate Windows/Android [Media library](docs/media-library.md): folder/SAF indexing and change tracking, tag views, search/sort, covers, favorites and saved playlists.
 - Real PCM spectrum: 20 bars with peak hold, skin `viscolor.txt` colors, click to toggle, clearing on pause/stop.
 - Windows MilkDrop through projectM 4.1.8 in a skinned, resizable panel: licensed starter presets, bounded `.milk`/folder and texture import, fullscreen, favorites, lock and timed random switching. Separate skinned preset settings and System Logs join EQ/playlist in snapping and Attach. See [architecture, compatibility and validation](docs/community-visualizations.md).

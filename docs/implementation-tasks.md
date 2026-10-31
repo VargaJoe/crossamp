@@ -13,9 +13,12 @@ artist/album/genre/year views, covers, favorites and saved playlists. See the
 **4 — Collection tools** adds explicit local tag/cover writes on Windows and
 Android SAF, ratings and actual play/skip history, rule-based smart lists,
 stable-identity relinking and non-destructive duplicate suggestions. See the
-[collection contract and bounded validation](collection-tools.md). Next serial
-features are 5 system controls and 6 device link, each in its
-own branch/PR/review.
+[collection contract and bounded validation](collection-tools.md).
+**5 — System controls** adds shared queue play-next/append/search/jump,
+Windows global/media keys, tray, per-app output selection and sleep timer;
+Android media-session/lockscreen metadata, system output picker/settings and
+native background sleep timer. See [platform behavior and evidence](system-controls.md).
+Next serial feature is 6 device link in its own branch/PR/review.
 Account-provider integration remains outside this sequence.
 
 ## Current qualification — 2026-10-25
