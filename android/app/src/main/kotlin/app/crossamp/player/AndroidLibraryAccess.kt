@@ -3,6 +3,7 @@ package app.crossamp.player
 import android.app.Activity
 import android.content.Intent
 import android.content.Context
+import android.content.pm.PackageManager
 import android.database.ContentObserver
 import android.database.Cursor
 import android.media.MediaMetadataRetriever
@@ -15,6 +16,7 @@ import org.json.JSONArray
 import org.json.JSONObject
 import java.io.File
 import java.io.FileNotFoundException
+import java.io.FileOutputStream
 import java.security.MessageDigest
 import java.util.UUID
 import java.util.concurrent.Executors
@@ -31,6 +33,8 @@ class AndroidLibraryAccess(private val app: Context, private val activity: () ->
     private var host: Activity? = null
     private val observers = mutableMapOf<String, ContentObserver>()
     private val request = 8715
+    private val writeRequest = 8716
+    private var writeLocator: String? = null
 
     private data class Root(val id: String, val name: String, val ownsGrant: Boolean) {
         fun result() = mapOf("id" to id, "name" to name)
@@ -48,6 +52,12 @@ class AndroidLibraryAccess(private val app: Context, private val activity: () ->
                     "materialize" -> background(result) {
                         materialize(call.argument<String>("locator") ?: error("Missing locator"))
                     }
+                    "authorizeWrite" -> authorizeWrite(activity() ?: error("Open CrossAmp to authorize writing"),
+                        call.argument<String>("locator") ?: error("Missing locator"), result)
+                    "prepareWrite" -> background(result) { prepareWrite(call.argument<String>("locator") ?: error("Missing locator")) }
+                    "commitWrite" -> background(result) { commitWrite(call.argument<String>("token") ?: error("Missing token")); null }
+                    "discardWrite" -> background(result) { discardWrite(call.argument<String>("token") ?: error("Missing token")); null }
+                    "restoreWrite" -> background(result) { restoreWrite(call.argument<String>("locator") ?: error("Missing locator")); null }
                     "releaseRoot" -> background(result) {
                         release(call.argument<String>("root") ?: error("Missing root")); null
                     }
@@ -70,11 +80,16 @@ class AndroidLibraryAccess(private val app: Context, private val activity: () ->
             is SecurityException -> "library_permission"
             is IncompleteScan -> "library_incomplete"
             is FileNotFoundException -> "library_unavailable"
+            is RecoveryRequired -> "library_write_recovery"
+            is WriteConflict -> "library_write_conflict"
+            is UnsupportedOperationException -> "library_write_unsupported"
             else -> "library"
         }, error.message ?: "Cannot read the media library", null)
     }
 
     private class IncompleteScan(message: String) : IllegalStateException(message)
+    private class RecoveryRequired(message: String) : IllegalStateException(message)
+    private class WriteConflict(message: String) : IllegalStateException(message)
 
     private fun roots(): List<Root> {
         val saved = JSONArray(prefs.getString("roots", "[]") ?: "[]")
@@ -118,15 +133,29 @@ class AndroidLibraryAccess(private val app: Context, private val activity: () ->
         pending?.error("picker_closed", "The folder chooser closed. Choose the folder again.", null)
         pending = null
         host = null
+        writeLocator = null
     }
 
     fun result(code: Int, status: Int, data: Intent?): Boolean {
-        if (code != request) return false
+        if (code != request && code != writeRequest) return false
         val complete = pending ?: return true
         pending = null
         host = null
+        val writing = writeLocator
+        writeLocator = null
         val selected = data?.data
-        if (status != Activity.RESULT_OK || selected == null) { complete.success(null); return true }
+        if (status != Activity.RESULT_OK || selected == null) { complete.success(if (code == writeRequest) false else null); return true }
+        if (code == writeRequest) {
+            background(complete) {
+                require(writing != null && sameDocument(Uri.parse(writing), selected)) { "Choose the exact library audio document to authorize its edit" }
+                val flags = Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_WRITE_URI_PERMISSION
+                if (((data?.flags ?: 0) and flags) != flags) throw SecurityException("The provider did not grant both read and write access")
+                resolver.takePersistableUriPermission(selected, flags)
+                writableDocument(writing)
+                true
+            }
+            return true
+        }
         background(complete) {
             require(selected.scheme == "content" && DocumentsContract.isTreeUri(selected)) { "Choose a document folder" }
             val old = roots()
@@ -207,17 +236,17 @@ class AndroidLibraryAccess(private val app: Context, private val activity: () ->
         }
     }
 
-    private data class Document(val id: String, val name: String, val mime: String, val size: Long, val modified: Long)
+    private data class Document(val id: String, val name: String, val mime: String, val size: Long, val modified: Long, val flags: Int)
     private val projection = arrayOf(DocumentsContract.Document.COLUMN_DOCUMENT_ID,
         DocumentsContract.Document.COLUMN_DISPLAY_NAME, DocumentsContract.Document.COLUMN_MIME_TYPE,
-        DocumentsContract.Document.COLUMN_SIZE, DocumentsContract.Document.COLUMN_LAST_MODIFIED)
+        DocumentsContract.Document.COLUMN_SIZE, DocumentsContract.Document.COLUMN_LAST_MODIFIED, DocumentsContract.Document.COLUMN_FLAGS)
 
     private fun row(cursor: Cursor): Document {
         val id = cursor.getString(0) ?: throw IncompleteScan("Document provider omitted an ID")
         val name = cursor.getString(1) ?: throw IncompleteScan("Document provider omitted a filename")
         val mime = cursor.getString(2) ?: throw IncompleteScan("Document provider omitted a content type")
         return Document(id, name, mime, if (cursor.isNull(3)) 0 else cursor.getLong(3),
-            if (cursor.isNull(4)) 0 else cursor.getLong(4))
+            if (cursor.isNull(4)) 0 else cursor.getLong(4), if (cursor.isNull(5)) 0 else cursor.getInt(5))
     }
 
     private fun complete(cursor: Cursor) {
@@ -358,6 +387,164 @@ class AndroidLibraryAccess(private val app: Context, private val activity: () ->
         }
         failure?.let { throw it }
         throw SecurityException("No registered library folder currently grants access to this item. Choose its folder again.")
+    }
+
+    private fun sameDocument(first: Uri, second: Uri): Boolean =
+        first.scheme == "content" && second.scheme == "content" && first.authority == second.authority &&
+            DocumentsContract.isDocumentUri(app, first) && DocumentsContract.isDocumentUri(app, second) &&
+            DocumentsContract.getDocumentId(first) == DocumentsContract.getDocumentId(second)
+
+    private fun authorizeWrite(activity: Activity, locator: String, result: MethodChannel.Result) {
+        check(pending == null) { "A library chooser is already open" }
+        val requested = Uri.parse(locator)
+        require(requested.scheme == "content" && DocumentsContract.isDocumentUri(app, requested)) { "Choose a library document" }
+        // Providers may label valid MP3/FLAC/WAV/Ogg files as application/*.
+        // Exact canonical identity and format/write checks happen after choice.
+        val intent = Intent(Intent.ACTION_OPEN_DOCUMENT).setType("*/*")
+            .addCategory(Intent.CATEGORY_OPENABLE).addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION or
+                Intent.FLAG_GRANT_WRITE_URI_PERMISSION or Intent.FLAG_GRANT_PERSISTABLE_URI_PERMISSION)
+            .putExtra(DocumentsContract.EXTRA_INITIAL_URI, requested)
+        pending = result; host = activity; writeLocator = locator
+        try { activity.startActivityForResult(intent, writeRequest) }
+        catch (e: Exception) { pending = null; host = null; writeLocator = null; throw e }
+    }
+
+    /** Catalog membership, exact-document persisted write grant, and provider capability are independent checks. */
+    private fun writableDocument(locator: String): Uri {
+        val (_, resolved) = resolveDocument(locator)
+        val granted = resolver.persistedUriPermissions.firstOrNull {
+            it.isReadPermission && it.isWritePermission && sameDocument(resolved, it.uri)
+        }?.uri ?: throw SecurityException("Authorize this exact audio document with the system file chooser before saving")
+        if (app.checkUriPermission(granted, android.os.Process.myPid(), android.os.Process.myUid(),
+                Intent.FLAG_GRANT_WRITE_URI_PERMISSION) != PackageManager.PERMISSION_GRANTED) {
+            throw SecurityException("Document write permission was revoked")
+        }
+        val entry = document(granted)
+        if ((entry.flags and DocumentsContract.Document.FLAG_SUPPORTS_WRITE) == 0) {
+            throw UnsupportedOperationException("This document provider does not support writing this audio file")
+        }
+        if (AndroidLibraryPolicy.audioExtension(entry.name, entry.mime) == null) {
+            throw UnsupportedOperationException("Only MP3, FLAC, WAV and Ogg/Vorbis files can be edited")
+        }
+        return granted
+    }
+
+    private val editDirectory get() = File(app.filesDir, "library-edit-recovery")
+    private fun transaction(token: String): File {
+        require(token.matches(Regex("[0-9a-f-]{36}"))) { "Invalid edit transaction" }
+        return File(editDirectory, token)
+    }
+    private fun marker(folder: File): JSONObject = JSONObject(File(folder, "transaction.json").readText())
+    private fun saveMarker(folder: File, value: JSONObject) {
+        val temporary = File(folder, "transaction.tmp")
+        temporary.outputStream().use { it.write(value.toString().toByteArray(Charsets.UTF_8)); it.fd.sync() }
+        check(temporary.renameTo(File(folder, "transaction.json"))) { "Cannot save durable edit recovery information" }
+    }
+    private fun streamHash(uri: Uri, destination: File? = null): String {
+        val hash = MessageDigest.getInstance("SHA-256")
+        var copied = 0L
+        val output = destination?.outputStream()
+        try {
+            (resolver.openInputStream(uri) ?: throw FileNotFoundException("Cannot read audio document")).use { input ->
+                val bytes = ByteArray(65536)
+                while (true) {
+                    val count = input.read(bytes); if (count < 0) break
+                    copied += count
+                    require(copied <= AndroidLibraryPolicy.MAX_AUDIO_BYTES) { "Audio file exceeds the 2 GiB editing limit" }
+                    hash.update(bytes, 0, count); output?.write(bytes, 0, count)
+                }
+            }
+            output?.fd?.sync()
+        } finally { output?.close() }
+        return hash.digest().joinToString("") { "%02x".format(it) }
+    }
+    private fun fileHash(file: File): String {
+        val hash = MessageDigest.getInstance("SHA-256")
+        file.inputStream().use { input ->
+            val bytes = ByteArray(65536)
+            while (true) { val count = input.read(bytes); if (count < 0) break; hash.update(bytes, 0, count) }
+        }
+        return hash.digest().joinToString("") { "%02x".format(it) }
+    }
+    private fun pendingRecovery(locator: String): File? = editDirectory.listFiles()?.firstOrNull {
+        it.isDirectory && try { val state = marker(it); sameDocument(Uri.parse(state.getString("locator")), Uri.parse(locator)) &&
+            state.optString("state") in setOf("committing", "recovery") } catch (_: Exception) { false }
+    }
+    private fun prepareWrite(locator: String): Map<String, String> {
+        val uri = writableDocument(locator)
+        pendingRecovery(locator)?.let { throw RecoveryRequired("A previous edit was interrupted. Use Restore original before another save. Recovery: ${it.path}") }
+        val entry = document(uri)
+        require(entry.size <= AndroidLibraryPolicy.MAX_AUDIO_BYTES) { "Audio file exceeds the 2 GiB editing limit" }
+        val folder = transaction(UUID.randomUUID().toString())
+        check(folder.mkdirs()) { "Cannot create durable edit staging storage" }
+        try {
+            val original = File(folder, "original.audio")
+            val hash = streamHash(uri, original)
+            if (streamHash(uri) != hash) throw WriteConflict("Source changed while preparing the edit; refresh and retry")
+            val extension = AndroidLibraryPolicy.audioExtension(entry.name, entry.mime)!!
+            val work = File(folder, "edited.$extension")
+            original.copyTo(work)
+            FileOutputStream(work, true).use { it.fd.sync() }
+            saveMarker(folder, JSONObject().put("locator", locator).put("originalHash", hash)
+                .put("work", work.name).put("state", "staged"))
+            return mapOf("token" to folder.name, "path" to work.path)
+        } catch (e: Exception) { folder.deleteRecursively(); throw e }
+    }
+    private fun writeDocument(uri: Uri, file: File) {
+        val descriptor = resolver.openFileDescriptor(uri, "rwt")
+            ?: throw UnsupportedOperationException("The provider cannot open a truncating write transaction")
+        android.os.ParcelFileDescriptor.AutoCloseOutputStream(descriptor).use { output ->
+            file.inputStream().use { it.copyTo(output, 65536) }
+            output.flush()
+            // Pipe-backed cloud providers cannot fsync; successful close plus
+            // complete read-back verification is the provider-level guarantee.
+            if (android.system.OsConstants.S_ISREG(android.system.Os.fstat(output.fd).st_mode)) output.fd.sync()
+        }
+    }
+    private fun commitWrite(token: String) {
+        val folder = transaction(token); val state = marker(folder)
+        check(state.getString("state") == "staged") { "This edit requires explicit recovery" }
+        val locator = state.getString("locator"); val uri = writableDocument(locator)
+        val original = File(folder, "original.audio"); val originalHash = state.getString("originalHash")
+        check(fileHash(original) == originalHash) { "Recovery backup verification failed; source was preserved" }
+        if (streamHash(uri) != originalHash) throw WriteConflict("Source changed since editing began; refresh and retry. The source was preserved.")
+        val work = File(folder, state.getString("work"))
+        require(work.isFile && work.length() <= AndroidLibraryPolicy.MAX_AUDIO_BYTES) { "Edited file is missing or too large" }
+        val editedHash = fileHash(work)
+        saveMarker(folder, state.put("state", "committing").put("editedHash", editedHash))
+        try {
+            writeDocument(uri, work)
+            check(streamHash(uri) == editedHash) { "The provider did not retain the complete edited file" }
+            saveMarker(folder, state.put("state", "complete"))
+            changed.incrementAndGet()
+        } catch (failure: Exception) {
+            try {
+                // This rollback is part of the same explicit save operation.
+                writeDocument(writableDocument(locator), original)
+                check(streamHash(uri) == originalHash) { "The original could not be verified after rollback" }
+                saveMarker(folder, state.put("state", "rolledback"))
+            } catch (rollback: Exception) {
+                try { saveMarker(folder, state.put("state", "recovery")) } catch (_: Exception) { }
+                throw RecoveryRequired("Save failed and the provider could not restore the original. Keep this recovery backup and use Restore original after fixing access: ${original.path}. ${failure.message}; ${rollback.message}")
+            }
+            throw IllegalStateException("Save failed; the original file was restored and verified. ${failure.message}", failure)
+        }
+    }
+    private fun discardWrite(token: String) {
+        val folder = transaction(token)
+        if (!folder.exists()) return
+        val state = marker(folder).optString("state")
+        if (state !in setOf("committing", "recovery")) folder.deleteRecursively()
+    }
+    private fun restoreWrite(locator: String) {
+        val folder = pendingRecovery(locator) ?: throw IllegalStateException("No interrupted edit requires recovery for this document")
+        val state = marker(folder); val uri = writableDocument(locator)
+        val original = File(folder, "original.audio"); val hash = state.getString("originalHash")
+        check(fileHash(original) == hash) { "Recovery backup verification failed" }
+        if (streamHash(uri) != hash) writeDocument(uri, original)
+        check(streamHash(uri) == hash) { "Provider recovery could not be verified; the backup was retained" }
+        saveMarker(folder, state.put("state", "rolledback"))
+        folder.deleteRecursively(); changed.incrementAndGet()
     }
 
     private fun materialize(locator: String): String {

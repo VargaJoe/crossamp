@@ -21,6 +21,27 @@ Future<List<LibraryMetadata>> libraryProbe(
     RustLib.instance.api.crateApiPlayerLibraryProbe(
         paths: paths, artworkDirectory: artworkDirectory);
 
+/// Explicitly edit one local source (or an Android transaction work copy).
+/// Audio ownership and the playback queue are never involved.
+Future<void> libraryWriteTags(
+        {required String path,
+        required String title,
+        required String artist,
+        required String album,
+        required String genre,
+        int? year,
+        String? artworkPath,
+        required bool removeArtwork}) =>
+    RustLib.instance.api.crateApiPlayerLibraryWriteTags(
+        path: path,
+        title: title,
+        artist: artist,
+        album: album,
+        genre: genre,
+        year: year,
+        artworkPath: artworkPath,
+        removeArtwork: removeArtwork);
+
 /// Prepare a local file at position zero; call player_play to start playback.
 Future<PlayerSnapshot> playerLoad({required String path}) =>
     RustLib.instance.api.crateApiPlayerPlayerLoad(path: path);

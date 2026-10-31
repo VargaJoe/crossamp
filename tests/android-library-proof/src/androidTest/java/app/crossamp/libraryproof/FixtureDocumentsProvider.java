@@ -28,7 +28,7 @@ public final class FixtureDocumentsProvider extends DocumentsProvider {
     public static final String AUTHORITY = "app.crossamp.libraryproof.test.documents";
     private static final String[] COLUMNS = { DocumentsContract.Document.COLUMN_DOCUMENT_ID,
         DocumentsContract.Document.COLUMN_DISPLAY_NAME, DocumentsContract.Document.COLUMN_MIME_TYPE,
-        DocumentsContract.Document.COLUMN_SIZE, DocumentsContract.Document.COLUMN_LAST_MODIFIED };
+        DocumentsContract.Document.COLUMN_SIZE, DocumentsContract.Document.COLUMN_LAST_MODIFIED, DocumentsContract.Document.COLUMN_FLAGS };
     private SharedPreferences settings() { return getContext().getSharedPreferences("fixture", 0); }
     private boolean directory(String id) { return Arrays.asList("library", "library/nested", "outside").contains(id); }
 
@@ -60,7 +60,7 @@ public final class FixtureDocumentsProvider extends DocumentsProvider {
         switch (id) {
             case "library": name = "Proof Library"; break;
             case "library/nested": name = "Nested"; break;
-            case "library/tagged": name = "opaque-track"; break;
+            case "library/tagged": name = settings().getString("mode", "complete").startsWith("application/") ? "non-audio-type.mp3" : "opaque-track"; break;
             case "library/nested/tone": name = "fallback.wav"; break;
             case "library/notes": name = "notes.txt"; break;
             default: name = id.substring(id.lastIndexOf('/') + 1);
@@ -69,8 +69,10 @@ public final class FixtureDocumentsProvider extends DocumentsProvider {
         result.put(DocumentsContract.Document.COLUMN_DOCUMENT_ID, id);
         result.put(DocumentsContract.Document.COLUMN_DISPLAY_NAME, name);
         result.put(DocumentsContract.Document.COLUMN_MIME_TYPE, directory(id) ? DocumentsContract.Document.MIME_TYPE_DIR :
-            id.equals("library/notes") ? "text/plain" : id.equals("library/nested/tone") ? "audio/wav" : "audio/mpeg");
+            id.equals("library/notes") ? "text/plain" : id.equals("library/nested/tone") ? "audio/wav" :
+            id.equals("library/tagged") && settings().getString("mode", "complete").startsWith("application/") ? settings().getString("mode", "complete") : "audio/mpeg");
         result.put(DocumentsContract.Document.COLUMN_SIZE, file == null ? 0L : file.length());
+        result.put(DocumentsContract.Document.COLUMN_FLAGS, !directory(id) && !settings().getString("mode", "complete").equals("no-write") ? DocumentsContract.Document.FLAG_SUPPORTS_WRITE : 0);
         result.put(DocumentsContract.Document.COLUMN_LAST_MODIFIED,
             1700000000000L + (id.equals("library/tagged") && settings().getBoolean("changed", false) ? 1000L : 0L));
         return result;
@@ -126,8 +128,17 @@ public final class FixtureDocumentsProvider extends DocumentsProvider {
         return documentId.equals(parentId) || documentId.startsWith(parentId + "/");
     }
     @Override public ParcelFileDescriptor openDocument(String id, String mode, CancellationSignal signal) throws FileNotFoundException {
-        if (!mode.equals("r")) throw new IllegalArgumentException("Fixture is read-only");
-        return ParcelFileDescriptor.open(source(id), ParcelFileDescriptor.MODE_READ_ONLY);
+        if (mode.equals("r")) return ParcelFileDescriptor.open(source(id), ParcelFileDescriptor.MODE_READ_ONLY);
+        if (!mode.equals("rwt")) throw new IllegalArgumentException("Fixture requires truncating writes");
+        String failure = settings().getString("mode", "complete");
+        int writes = settings().getInt("writes", 0);
+        settings().edit().putInt("writes", writes + 1).commit();
+        if (failure.equals("fail-write-always") || (failure.equals("fail-write-once") && writes == 0)) {
+            try (FileOutputStream out = new FileOutputStream(source(id))) { out.getFD().sync(); }
+            catch (IOException error) { throw new IllegalStateException(error); }
+            throw new FileNotFoundException("Fixture failed after truncating the document");
+        }
+        return ParcelFileDescriptor.open(source(id), ParcelFileDescriptor.MODE_READ_WRITE | ParcelFileDescriptor.MODE_TRUNCATE);
     }
     @Override public Bundle call(String method, String arg, Bundle extras) {
         if (!method.startsWith("proof.")) return super.call(method, arg, extras);
@@ -136,11 +147,20 @@ public final class FixtureDocumentsProvider extends DocumentsProvider {
             throw new SecurityException("Fixture control caller denied");
         }
         switch (method) {
-            case "proof.reset": settings().edit().clear().commit(); break;
-            case "proof.mode": settings().edit().putString("mode", arg == null ? "complete" : arg).commit(); break;
+            case "proof.reset":
+                settings().edit().clear().commit();
+                for (String name : Arrays.asList("tagged.mp3", "replacement.mp3", "fallback.wav")) {
+                    try (InputStream input = getContext().getAssets().open(name); FileOutputStream out = new FileOutputStream(new File(getContext().getFilesDir(), name))) {
+                        byte[] bytes = new byte[16384]; int count;
+                        while ((count = input.read(bytes)) != -1) out.write(bytes, 0, count);
+                        out.getFD().sync();
+                    } catch (IOException error) { throw new IllegalStateException(error); }
+                }
+                break;
+            case "proof.mode": settings().edit().putString("mode", arg == null ? "complete" : arg).putInt("writes", 0).commit(); break;
             case "proof.change": settings().edit().putBoolean("changed", true).commit(); break;
             case "proof.revoke": getContext().revokeUriPermission(DocumentsContract.buildTreeDocumentUri(AUTHORITY,
-                arg == null ? "library" : arg), Intent.FLAG_GRANT_READ_URI_PERMISSION); break;
+                arg == null ? "library" : arg), Intent.FLAG_GRANT_READ_URI_PERMISSION | Intent.FLAG_GRANT_WRITE_URI_PERMISSION); break;
             case "proof.info":
                 Bundle result = new Bundle();
                 result.putInt("providerUid", android.os.Process.myUid());

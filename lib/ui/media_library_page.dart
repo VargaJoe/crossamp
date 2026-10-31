@@ -5,6 +5,7 @@ import 'package:flutter/material.dart';
 
 import '../services/media_library.dart';
 import '../services/player_controller.dart';
+import 'collection_dialogs.dart';
 
 class MediaLibraryPage extends StatefulWidget {
   const MediaLibraryPage(
@@ -25,7 +26,7 @@ class _MediaLibraryPageState extends State<MediaLibraryPage> {
   final _selection = <String>{};
   LibraryView _view = LibraryView.tracks;
   LibrarySort _sort = LibrarySort.title;
-  String? _group, _playlist, _error;
+  String? _group, _playlist, _smart, _error;
   String _query = '';
   bool _busy = false;
   Timer? _searchDelay;
@@ -61,11 +62,12 @@ class _MediaLibraryPageState extends State<MediaLibraryPage> {
     }
   }
 
-  void _changeView(LibraryView view, {String? playlist}) {
+  void _changeView(LibraryView view, {String? playlist, String? smart}) {
     setState(() {
       _view = view;
       _group = null;
       _playlist = playlist;
+      _smart = smart;
       _selection.clear();
       _sort = playlist == null ? LibrarySort.title : LibrarySort.recentlyAdded;
     });
@@ -77,7 +79,9 @@ class _MediaLibraryPageState extends State<MediaLibraryPage> {
         LibraryView.albums => 'Albums',
         LibraryView.genres => 'Genres',
         LibraryView.years => 'Years',
-        LibraryView.favorites => 'Favorites'
+        LibraryView.favorites => 'Favorites',
+        LibraryView.unavailable => 'Unavailable',
+        LibraryView.duplicates => 'Possible duplicates'
       };
   String _sortLabel(LibrarySort sort) => switch (sort) {
         LibrarySort.title => 'Title',
@@ -118,6 +122,35 @@ class _MediaLibraryPageState extends State<MediaLibraryPage> {
       control.dispose();
     }
   }
+
+  Future<void> _smartAction(String action) async {
+    final list = library.smartLists.where((l) => l.id == _smart).firstOrNull;
+    if (list == null) return;
+    if (action == 'edit') {
+      await _run(() async {
+        await editSmartPlaylist(context, library, initial: list);
+      });
+    } else {
+      await _run(() async {
+        await library.deleteSmartList(list.id);
+        if (mounted) _changeView(LibraryView.tracks);
+      });
+    }
+  }
+
+  Future<void> _trackAction(String action, LibraryTrack track) =>
+      _run(() async {
+        switch (action) {
+          case 'rating':
+            await rateLibraryTrack(context, library, track);
+          case 'tags':
+            await editLibraryTags(context, library, track);
+          case 'history':
+            await showListeningHistory(context, library, trackId: track.id);
+          case 'relink':
+            await relinkLibraryTrack(context, library, track);
+        }
+      });
 
   Future<void> _saveSelection() async {
     final name = await _name('Save selected tracks');
@@ -202,7 +235,8 @@ class _MediaLibraryPageState extends State<MediaLibraryPage> {
             view: _view,
             sort: _sort,
             group: _group,
-            playlistId: _playlist);
+            playlistId: _playlist,
+            smartListId: _smart);
         final playlistRows =
             library.playlists.where((p) => p.id == _playlist).firstOrNull;
         final positions = <String, List<int>>{};
@@ -220,6 +254,7 @@ class _MediaLibraryPageState extends State<MediaLibraryPage> {
               'playlist:${positions[t.id]![seen.update(t.id, (n) => n + 1, ifAbsent: () => 0)]}'
         ];
         final grouped = _playlist == null &&
+            _smart == null &&
             _group == null &&
             [
               LibraryView.artists,
@@ -241,6 +276,13 @@ class _MediaLibraryPageState extends State<MediaLibraryPage> {
             library.playlists.where((p) => p.id == _playlist).firstOrNull;
         return Scaffold(
             appBar: AppBar(title: const Text('Media library'), actions: [
+              IconButton(
+                  tooltip: 'Listening history',
+                  onPressed: _busy
+                      ? null
+                      : () =>
+                          _run(() => showListeningHistory(context, library)),
+                  icon: const Icon(Icons.history)),
               IconButton(
                   tooltip: 'Rescan all sources',
                   onPressed: _busy || library.scanning
@@ -282,7 +324,9 @@ class _MediaLibraryPageState extends State<MediaLibraryPage> {
                           for (final view in LibraryView.values)
                             ChoiceChip(
                                 label: Text(_label(view)),
-                                selected: _view == view && _playlist == null,
+                                selected: _view == view &&
+                                    _playlist == null &&
+                                    _smart == null,
                                 onSelected: (_) => _changeView(view)),
                           for (final playlist in library.playlists)
                             ChoiceChip(
@@ -290,9 +334,34 @@ class _MediaLibraryPageState extends State<MediaLibraryPage> {
                                 selected: playlist.id == _playlist,
                                 onSelected: (_) => _changeView(
                                     LibraryView.tracks,
-                                    playlist: playlist.id))
+                                    playlist: playlist.id)),
+                          for (final smart in library.smartLists)
+                            ChoiceChip(
+                                avatar: const Icon(Icons.auto_awesome_mosaic,
+                                    size: 16),
+                                label: Text(smart.name),
+                                selected: _smart == smart.id,
+                                onSelected: (_) => _changeView(
+                                    LibraryView.tracks,
+                                    smart: smart.id)),
+                          ActionChip(
+                              avatar: const Icon(Icons.add, size: 16),
+                              label: const Text('New smart list'),
+                              onPressed: _busy
+                                  ? null
+                                  : () => _run(() async {
+                                        final id = await editSmartPlaylist(
+                                            context, library);
+                                        if (id != null && mounted) {
+                                          _changeView(LibraryView.tracks,
+                                              smart: id);
+                                        }
+                                      }))
                         ]),
                         const SizedBox(height: 12),
+                        if (_view == LibraryView.duplicates)
+                          const Text(
+                              'Possible duplicates share title, artist and a duration within two seconds. Compare their locations before making changes; no files are deleted.'),
                         ExpansionTile(
                             key: const PageStorageKey('library-sources'),
                             title: Text(
@@ -360,6 +429,10 @@ class _MediaLibraryPageState extends State<MediaLibraryPage> {
                               Text(
                                   _group?.replaceAll('\n', ' · ') ??
                                       list?.name ??
+                                      library.smartLists
+                                          .where((l) => l.id == _smart)
+                                          .firstOrNull
+                                          ?.name ??
                                       '${rows.length} tracks',
                                   style:
                                       Theme.of(context).textTheme.titleMedium),
@@ -374,11 +447,25 @@ class _MediaLibraryPageState extends State<MediaLibraryPage> {
                                               value: sort,
                                               child: Text(_sortLabel(sort)))
                                       ],
-                                      onChanged: (v) {
-                                        if (v != null) {
-                                          setState(() => _sort = v);
-                                        }
-                                      })),
+                                      onChanged: _smart != null
+                                          ? null
+                                          : (v) {
+                                              if (v != null) {
+                                                setState(() => _sort = v);
+                                              }
+                                            })),
+                              if (_smart != null)
+                                PopupMenuButton<String>(
+                                    tooltip: 'Smart list actions',
+                                    onSelected: _smartAction,
+                                    itemBuilder: (_) => const [
+                                          PopupMenuItem(
+                                              value: 'edit',
+                                              child: Text('Edit smart list')),
+                                          PopupMenuItem(
+                                              value: 'delete',
+                                              child: Text('Delete smart list'))
+                                        ]),
                               if (list != null)
                                 PopupMenuButton<String>(
                                     tooltip: 'Playlist actions',
@@ -501,6 +588,14 @@ class _MediaLibraryPageState extends State<MediaLibraryPage> {
                                     if (t.album.isNotEmpty) t.album,
                                     if (t.genre.isNotEmpty) t.genre,
                                     if (t.year != null) '${t.year}',
+                                    if (library.stats(t.id).rating > 0)
+                                      '${library.stats(t.id).rating} ★',
+                                    if (library.stats(t.id).playCount > 0)
+                                      '${library.stats(t.id).playCount} plays',
+                                    if (library.stats(t.id).skipCount > 0)
+                                      '${library.stats(t.id).skipCount} skips',
+                                    if (_view == LibraryView.duplicates)
+                                      t.locator,
                                     if (!available)
                                       t.error ??
                                           'Unavailable — rescan or restore source access'
@@ -511,17 +606,45 @@ class _MediaLibraryPageState extends State<MediaLibraryPage> {
                                   ? null
                                   : () => _run(() => widget.onQueue(
                                       [t.id], SourceAddMode.replaceAndPlay)),
-                              trailing: IconButton(
-                                  tooltip: library.isFavorite(t.id)
-                                      ? 'Remove from favorites'
-                                      : 'Add to favorites',
-                                  onPressed: _busy
-                                      ? null
-                                      : () => _run(
-                                          () => library.toggleFavorite(t.id)),
-                                  icon: Icon(library.isFavorite(t.id)
-                                      ? Icons.favorite
-                                      : Icons.favorite_border)));
+                              trailing: Row(
+                                  mainAxisSize: MainAxisSize.min,
+                                  children: [
+                                    IconButton(
+                                        tooltip: library.isFavorite(t.id)
+                                            ? 'Remove from favorites'
+                                            : 'Add to favorites',
+                                        onPressed: _busy
+                                            ? null
+                                            : () => _run(() =>
+                                                library.toggleFavorite(t.id)),
+                                        icon: Icon(library.isFavorite(t.id)
+                                            ? Icons.favorite
+                                            : Icons.favorite_border)),
+                                    PopupMenuButton<String>(
+                                        tooltip: 'Track collection actions',
+                                        enabled: !_busy && !library.scanning,
+                                        onSelected: (action) =>
+                                            _trackAction(action, t),
+                                        itemBuilder: (_) => [
+                                              const PopupMenuItem(
+                                                  value: 'rating',
+                                                  child: Text('Rate track')),
+                                              const PopupMenuItem(
+                                                  value: 'history',
+                                                  child: Text(
+                                                      'Track listening history')),
+                                              if (available)
+                                                const PopupMenuItem(
+                                                    value: 'tags',
+                                                    child: Text(
+                                                        'Edit file tags and cover')),
+                                              if (!available)
+                                                const PopupMenuItem(
+                                                    value: 'relink',
+                                                    child: Text(
+                                                        'Relink unavailable track'))
+                                            ])
+                                  ]));
                         }),
                   const SliverToBoxAdapter(child: SizedBox(height: 24)),
                 ])));

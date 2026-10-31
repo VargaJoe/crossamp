@@ -15,6 +15,9 @@ class ProofActivity : Activity() {
     val channel = MethodChannel()
     lateinit var library: AndroidLibraryAccess
     var nextTree = "library"
+    var nextDocument = "library/tagged"
+    var nextWriteGrant = true
+    var lastDocumentPickerIntent: Intent? = null
     var pregrant: CountDownLatch? = null
 
     override fun onCreate(state: Bundle?) {
@@ -26,9 +29,14 @@ class ProofActivity : Activity() {
     override fun onResume() { super.onResume(); library.onResume() }
     override fun onDestroy() { library.detach(this); if (current === this) current = null; super.onDestroy() }
     override fun startActivityForResult(intent: Intent, requestCode: Int) {
+        if (intent.action == Intent.ACTION_OPEN_DOCUMENT) lastDocumentPickerIntent = Intent(intent)
         val actual = if (intent.action == Intent.ACTION_OPEN_DOCUMENT_TREE) Intent(intent).apply {
             component = ComponentName("app.crossamp.libraryproof.test", "app.crossamp.libraryproof.GrantActivity")
             putExtra("tree", nextTree)
+        } else if (intent.action == Intent.ACTION_OPEN_DOCUMENT) Intent(intent).apply {
+            component = ComponentName("app.crossamp.libraryproof.test", "app.crossamp.libraryproof.GrantActivity")
+            putExtra("document", nextDocument)
+            putExtra("write", nextWriteGrant)
         } else intent
         super.startActivityForResult(actual, requestCode)
     }

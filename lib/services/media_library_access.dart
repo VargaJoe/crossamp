@@ -91,6 +91,7 @@ class WindowsMediaLibraryAccess extends MediaLibraryAccess {
         artwork ??= await cover(file);
         results.add(LibraryTrack(
             id: old?.id ?? libraryLocatorId(_key(file)),
+            scanId: libraryLocatorId(_key(file)),
             locator: file,
             title: probe.title.isEmpty
                 ? p.basenameWithoutExtension(file)

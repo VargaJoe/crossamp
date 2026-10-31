@@ -56,4 +56,38 @@ class AndroidLibraryAccess {
 
   Future<int> revision() async =>
       await _channel.invokeMethod<int>('revision') ?? 0;
+
+  /// Explicit exact-document SAF chooser; existing read grants are insufficient.
+  Future<void> authorizeWrite(String locator) async {
+    final granted = await _channel
+        .invokeMethod<bool>('authorizeWrite', {'locator': locator});
+    if (granted != true) {
+      throw PlatformException(
+          code: 'library_write_cancelled',
+          message: 'Write authorization was cancelled.');
+    }
+  }
+
+  Future<Map<String, dynamic>> prepareWrite(String locator) async {
+    final value =
+        await _channel.invokeMethod<Map>('prepareWrite', {'locator': locator});
+    if (value == null) {
+      throw const FormatException('Android omitted the edit transaction');
+    }
+    final transaction = Map<String, dynamic>.from(value);
+    if (transaction['token'] is! String || transaction['path'] is! String) {
+      throw const FormatException(
+          'Android returned an invalid edit transaction');
+    }
+    return transaction;
+  }
+
+  Future<void> commitWrite(String token) =>
+      _channel.invokeMethod<void>('commitWrite', {'token': token});
+  Future<void> discardWrite(String token) =>
+      _channel.invokeMethod<void>('discardWrite', {'token': token});
+
+  /// Explicit recovery after a process interruption/provider rollback failure.
+  Future<void> restoreWrite(String locator) =>
+      _channel.invokeMethod<void>('restoreWrite', {'locator': locator});
 }

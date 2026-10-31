@@ -21,6 +21,7 @@ import 'system_log.dart';
 import 'android_runtime.dart';
 import 'radio_catalog.dart';
 import 'media_library.dart';
+import 'collection_history.dart';
 import 'media_library_access.dart';
 import 'android_library.dart';
 import 'package:path/path.dart' as path;
@@ -45,23 +46,47 @@ class PlayerSession extends ChangeNotifier with WindowListener {
   MediaLibrary? mediaLibrary;
   Future<MediaLibrary>? _mediaLibraryLoading;
   int _libraryQueueIntent = 0;
-  Future<MediaLibrary> ensureMediaLibrary() =>
-      _mediaLibraryLoading ??= (() async {
-        final root = owner!.storage.parent;
-        final library = MediaLibrary(
-            storage: File(path.join(root.path, 'library.json')),
-            access: Platform.isAndroid
-                ? SafMediaLibraryAccess()
-                : WindowsMediaLibraryAccess(
-                    Directory(path.join(root.path, 'library-artwork'))));
-        await library.initialize();
-        if (_disposed) {
-          library.dispose();
-          throw StateError('The player session has closed.');
-        }
-        mediaLibrary = library;
-        return library;
-      })();
+  Future<MediaLibrary> ensureMediaLibrary() {
+    return _mediaLibraryLoading ??= (() async {
+      final root = owner!.storage.parent;
+      final library = MediaLibrary(
+          storage: File(path.join(root.path, 'library.json')),
+          access: Platform.isAndroid
+              ? SafMediaLibraryAccess()
+              : WindowsMediaLibraryAccess(
+                  Directory(path.join(root.path, 'library-artwork'))));
+      await library.initialize();
+      if (_disposed) {
+        library.dispose();
+        throw StateError('The player session has closed.');
+      }
+      mediaLibrary = library;
+      return library;
+    })()
+        .catchError((Object error, StackTrace stack) {
+      // Failed startup must be retryable when the next confirmed playback
+      // record is delivered. The controller retains that record until saved.
+      _mediaLibraryLoading = null;
+      Error.throwWithStackTrace(error, stack);
+    });
+  }
+
+  Future<void> _recordCollectionListening(
+      CollectionListeningRecord record) async {
+    try {
+      final library = await ensureMediaLibrary();
+      await library.recordListening(
+          trackId: record.trackId,
+          occurrenceId: record.occurrenceId,
+          outcome: record.outcome,
+          startedAt: record.startedAt,
+          endedAt: record.endedAt,
+          listenedMs: record.listenedMs);
+    } catch (error) {
+      systemLog.add('library-history', '$error', level: 'error');
+      rethrow;
+    }
+  }
 
   Future<void> addLibrarySource() async {
     final library = await ensureMediaLibrary();
@@ -315,6 +340,9 @@ class PlayerSession extends ChangeNotifier with WindowListener {
       windowManager.addListener(this);
     }
     if (isMain) {
+      // Attach before initialization and user commands. History delivery waits
+      // for collection startup instead of dropping early playback events.
+      owner!.onListeningRecord = _recordCollectionListening;
       await owner!.initialize();
       unawaited(ensureRadioLibrary().then((_) {
         if (!_disposed) _ownerChanged();
@@ -2373,17 +2401,33 @@ class PlayerSession extends ChangeNotifier with WindowListener {
     // must not depend on acknowledgements from auxiliary engines.
     // Stop is queued after startup and pending setting changes. Capture the
     // persisted state only after those commands have committed.
+    Future<void> finishResource(
+        String resource, Future<void> Function() action) async {
+      try {
+        await action();
+      } catch (error) {
+        systemLog.add('shutdown', '$resource: $error', level: 'error');
+        trace?.call('saveOrCloseFailed: $resource: $error');
+      }
+    }
+
     try {
-      await owner!
-          .stop()
-          .then((_) => owner!.save())
-          .timeout(const Duration(seconds: 2), onTimeout: () {});
+      await finishResource(
+          'player',
+          () => owner!
+              .stop(closing: true)
+              .then((_) => owner!.save())
+              .timeout(const Duration(seconds: 2), onTimeout: () {}));
       trace?.call('savedAndStopped');
-      await radioLibrary?.flush();
-      await mediaLibrary?.flush();
-      await visualizations?.close().timeout(const Duration(seconds: 3));
-    } catch (error) {
-      trace?.call('saveOrCloseFailed: $error');
+      // One failed store must not bypass another store or audio teardown.
+      await finishResource('history', () => owner!.flushListeningHistory());
+      await finishResource('radio', () async => await radioLibrary?.flush());
+      await finishResource('library', () async => await mediaLibrary?.flush());
+      await finishResource(
+          'visualizations',
+          () async => await visualizations
+              ?.close()
+              .timeout(const Duration(seconds: 3)));
     } finally {
       if (desktop && Platform.isWindows) {
         await const MethodChannel('crossamp/lifecycle')
@@ -2414,6 +2458,7 @@ class PlayerSession extends ChangeNotifier with WindowListener {
     _resizeTimer?.cancel();
     _skinErrorTimer?.cancel();
     owner?.removeListener(_ownerChanged);
+    if (isMain) owner?.onListeningRecord = null;
     if (desktop) windowManager.removeListener(this);
     super.dispose();
   }
