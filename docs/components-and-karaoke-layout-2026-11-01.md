@@ -80,9 +80,12 @@ Final local artifacts are in `build/karaoke-k1/components-final/`:
 Both normal builds passed. APK signature V2 matches the existing phone key;
 ZIP16KiB and all six ARM64 ELF LOAD alignments passed. This is not an actual16KiB
 device-runtime qualification. Dependencies/native audio sources are unchanged.
-The final ADB list is empty: **v9 is installed; v10 is prepared but not installed**.
-The v10 contains the new modes, toolbar and landscape fixes. Later same-key update:
-`adb install -r build/karaoke-k1/components-final/CrossAmp-components-karaoke-v10-arm64.apk`.
+After reconnecting the phone, **v9→v10 was installed with `adb install -r`**.
+UID/dataDir/firstInstallTime remained unchanged; the pulled installed APK matches
+the final v10 hash. Startup showed no fatal markers and the new More toolbar and
+existing queue were visible. Evidence: `build/karaoke-k1/phone-v10-update-20261101/receipt.json`.
+The v10 contains the new modes, toolbar and landscape fixes. No uninstall or
+clear-data was used. Physical listening/mode acceptance remains with the owner.
 Physical listening, display calibration and actual Android acceptance are not
 inferred from widget tests or package alignment checks.
 
