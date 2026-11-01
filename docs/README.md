@@ -22,6 +22,7 @@ remain untested. The release ledger preserves older rc.1 receipts separately.
 | [Architecture](architecture.md) | Actual modules, ownership and platform adapters |
 | [Implementation roadmap](implementation-tasks.md) | Story status, bounded beta acceptance and remaining work |
 | [October 31 feature integration](merge-handoff-2026-10-31.md) | PR25–31 squash commits, reviewed-tree preservation, known defects and the next seek-fix task |
+| [CA-MAN-001 seek correction](seek-audio-congestion.md) | Single seek commit per drag, native PCM investigation and Hungarian listening smoke |
 | [Release readiness](release-readiness.md) | Public beta scope, signing/build/package instructions and remaining validation |
 | [Five-minute beta check](beta-testing.md) | Optional peer smoke test and useful bug-report fields |
 | [2026-10-28 owner test guide (HU)](manual-acceptance-2026-10-28-hu.md) | Current A0–M6 feature inventory, updated phone and short/extended manual acceptance steps |

@@ -2076,3 +2076,7 @@ mod tests {
 #[cfg(test)]
 #[path = "mix_review_tests.rs"]
 mod mix_review_tests;
+
+#[cfg(test)]
+#[path = "seek_pcm_tests.rs"]
+mod seek_pcm_tests;
