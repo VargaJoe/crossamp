@@ -2,7 +2,8 @@ import 'dart:async';
 
 import 'package:flutter/material.dart';
 
-import '../crossamp_theme.dart';
+import '../crossamp_theme.dart' show CrossAmpPalette;
+import '../feature_chrome.dart';
 
 /// Explicit online discovery and preview. The caller owns requests and storage.
 class LrclibSearchDialog extends StatefulWidget {
@@ -34,6 +35,7 @@ class LrclibSearchDialog extends StatefulWidget {
 enum _Request { search, preview, save }
 
 class _LrclibSearchDialogState extends State<LrclibSearchDialog> {
+  CrossAmpPalette get _palette => CrossAmpFeatureScope.of(context).palette;
   late final TextEditingController _query;
   final _scroll = ScrollController();
   List<Map<String, dynamic>> _results = const [];
@@ -252,25 +254,28 @@ class _LrclibSearchDialogState extends State<LrclibSearchDialog> {
                 result['hasPlainLyrics'] != true)
               'No lyrics',
           ].join(' · ');
-    return Card(
-      color: _id(_selected ?? const {}) == _id(result)
-          ? CrossAmpTheme.selected
-          : CrossAmpTheme.surfaceSoft,
-      child: InkWell(
-        key: ValueKey('lrclib-result-${_id(result)}'),
-        onTap: _request == _Request.save ? null : () => _select(result),
-        child: Padding(
-          padding: const EdgeInsets.all(12),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Text(_text(result['trackName']),
-                  style: const TextStyle(fontWeight: FontWeight.bold)),
-              if (artist.isNotEmpty) Text(artist),
-              if (album.isNotEmpty) Text('Album: $album'),
-              Text(_durationSummary(result)),
-              Text(types, style: const TextStyle(color: CrossAmpTheme.muted)),
-            ],
+    final selected = _id(_selected ?? const {}) == _id(result);
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 8),
+      child: Material(
+        color: selected ? _palette.selected : _palette.surfaceSoft,
+        shape: RoundedRectangleBorder(side: BorderSide(color: _palette.line)),
+        child: InkWell(
+          key: ValueKey('lrclib-result-${_id(result)}'),
+          onTap: _request == _Request.save ? null : () => _select(result),
+          child: Padding(
+            padding: const EdgeInsets.all(12),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(_text(result['trackName']),
+                    style: const TextStyle(fontWeight: FontWeight.bold)),
+                if (artist.isNotEmpty) Text(artist),
+                if (album.isNotEmpty) Text('Album: $album'),
+                Text(_durationSummary(result)),
+                Text(types, style: TextStyle(color: _palette.muted)),
+              ],
+            ),
           ),
         ),
       ),
@@ -291,15 +296,15 @@ class _LrclibSearchDialogState extends State<LrclibSearchDialog> {
           height: 200,
           padding: const EdgeInsets.all(12),
           decoration: BoxDecoration(
-            color: CrossAmpTheme.background,
-            border: Border.all(color: CrossAmpTheme.line),
+            color: _palette.background,
+            border: Border.all(color: _palette.line),
           ),
           child: SingleChildScrollView(
             primary: false,
             child: SelectableText(
               clipped ? text.substring(0, limit) : text,
               key: ValueKey(key),
-              style: const TextStyle(color: CrossAmpTheme.text, height: 1.5),
+              style: TextStyle(color: _palette.text, height: 1.5),
             ),
           ),
         ),
@@ -314,158 +319,148 @@ class _LrclibSearchDialogState extends State<LrclibSearchDialog> {
     final synced = _text(_preview?['syncedLyrics']);
     final plain = _text(_preview?['plainLyrics']);
     final saving = _request == _Request.save;
-    return Dialog(
+    return CrossAmpDialogFrame(
+      title: 'Find lyrics on LRCLIB',
+      maxWidth: 820,
+      maxHeight: 780,
       insetPadding: const EdgeInsets.all(12),
-      child: ConstrainedBox(
-        constraints: const BoxConstraints(maxWidth: 820, maxHeight: 780),
-        child: SizedBox(
-          width: 820,
-          child: Scrollbar(
-            controller: _scroll,
-            child: SingleChildScrollView(
-              controller: _scroll,
-              padding: const EdgeInsets.all(16),
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                crossAxisAlignment: CrossAxisAlignment.start,
+      child: Scrollbar(
+        controller: _scroll,
+        child: SingleChildScrollView(
+          controller: _scroll,
+          padding: const EdgeInsets.all(16),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text('For: ${widget.trackTitle}'),
+              if (widget.trackDurationMs > 0)
+                Text('This recording: '
+                    '${_duration(widget.trackDurationMs / 1000)}'),
+              const SizedBox(height: 12),
+              const Text('Your search text is sent to LRCLIB. '
+                  'Audio files stay on this device.'),
+              const SizedBox(height: 16),
+              TextField(
+                key: const ValueKey('lrclib-query'),
+                controller: _query,
+                enabled: !saving,
+                maxLines: 2,
+                minLines: 1,
+                decoration: const InputDecoration(
+                  labelText: 'Artist and title',
+                  border: OutlineInputBorder(),
+                ),
+              ),
+              const SizedBox(height: 12),
+              Wrap(
+                spacing: 12,
+                runSpacing: 8,
                 children: [
-                  Text('Find lyrics on LRCLIB',
-                      style: Theme.of(context).textTheme.titleLarge),
-                  const SizedBox(height: 8),
-                  Text('For: ${widget.trackTitle}'),
-                  if (widget.trackDurationMs > 0)
-                    Text('This recording: '
-                        '${_duration(widget.trackDurationMs / 1000)}'),
-                  const SizedBox(height: 12),
-                  const Text('Your search text is sent to LRCLIB. '
-                      'Audio files stay on this device.'),
-                  const SizedBox(height: 16),
-                  TextField(
-                    key: const ValueKey('lrclib-query'),
-                    controller: _query,
-                    enabled: !saving,
-                    maxLines: 2,
-                    minLines: 1,
-                    decoration: const InputDecoration(
-                      labelText: 'Artist and title',
-                      border: OutlineInputBorder(),
-                    ),
+                  FilledButton(
+                    key: const ValueKey('lrclib-search'),
+                    onPressed: saving ? null : _search,
+                    child: const Text('Search'),
                   ),
-                  const SizedBox(height: 12),
-                  Wrap(
-                    spacing: 12,
-                    runSpacing: 8,
-                    children: [
-                      FilledButton(
-                        key: const ValueKey('lrclib-search'),
-                        onPressed: saving ? null : _search,
-                        child: const Text('Search'),
-                      ),
-                      if (_request != null)
-                        TextButton(
-                          onPressed: _cancelRequest,
-                          child: const Text('Cancel request'),
-                        ),
-                    ],
-                  ),
-                  if (_request != null) ...[
-                    const SizedBox(height: 12),
-                    const LinearProgressIndicator(),
-                    const SizedBox(height: 8),
-                    Text(switch (_request!) {
-                      _Request.search => 'Searching LRCLIB…',
-                      _Request.preview => 'Loading lyrics preview…',
-                      _Request.save => 'Saving lyrics…',
-                    }),
-                  ],
-                  if (_error != null) ...[
-                    const SizedBox(height: 12),
-                    Semantics(liveRegion: true, child: Text(_error!)),
-                  ],
-                  if (_searched && _results.isEmpty)
-                    const Padding(
-                      padding: EdgeInsets.only(top: 16),
-                      child:
-                          Text('No results. Try a different artist or title.'),
+                  if (_request != null)
+                    TextButton(
+                      onPressed: _cancelRequest,
+                      child: const Text('Cancel request'),
                     ),
-                  if (_results.isNotEmpty) ...[
-                    const SizedBox(height: 16),
-                    const Text('Select a result to preview its lyrics. '
-                        'Check the artist, album and duration before saving.'),
-                    const SizedBox(height: 8),
-                    SizedBox(
-                      height: 240,
-                      child: ListView.builder(
-                        key: const ValueKey('lrclib-results'),
-                        primary: false,
-                        itemCount: _results.length,
-                        itemBuilder: (_, index) => _result(_results[index]),
-                      ),
-                    ),
-                  ],
-                  if (_selected != null) ...[
-                    const SizedBox(height: 16),
-                    Text('Selected: ${_text(_selected!['trackName'])}',
-                        style: const TextStyle(fontWeight: FontWeight.bold)),
-                    Text(_durationSummary(_preview ?? _selected!)),
-                    if (_preview == null && _request == null)
-                      TextButton(
-                        onPressed: () => _select(_selected!),
-                        child: const Text('Retry preview'),
-                      ),
-                  ],
-                  if (_preview != null) ...[
-                    if (_instrumental)
-                      const Text('This result is marked instrumental. '
-                          'There are no lyrics to save.')
-                    else if (synced.trim().isEmpty && plain.trim().isEmpty)
-                      const Text('No lyrics are available for this result.'),
-                    if (synced.trim().isNotEmpty)
-                      _lyricsPreview(
-                          'Timed LRC preview', synced, 'lrclib-timed-preview'),
-                    if (plain.trim().isNotEmpty) ...[
-                      _lyricsPreview('Plain lyrics (untimed fallback)', plain,
-                          'lrclib-plain-preview'),
-                      const Text(
-                          'Plain lyrics have no karaoke synchronization.'),
-                    ],
-                    const SizedBox(height: 16),
-                    if (widget.existingLyrics)
-                      const Padding(
-                        padding: EdgeInsets.only(bottom: 8),
-                        child: Text('Saving replaces the lyrics already saved '
-                            'for this track.'),
-                      ),
-                    Wrap(
-                      spacing: 12,
-                      runSpacing: 8,
-                      children: [
-                        if (_canSave(false))
-                          FilledButton(
-                            key: const ValueKey('lrclib-save-timed'),
-                            onPressed:
-                                _request == null ? () => _save(false) : null,
-                            child: Text(widget.existingLyrics
-                                ? 'Replace saved LRC'
-                                : 'Save LRC for this track'),
-                          ),
-                        if (_canSave(true))
-                          OutlinedButton(
-                            key: const ValueKey('lrclib-save-plain'),
-                            onPressed:
-                                _request == null ? () => _save(true) : null,
-                            child: Text(widget.existingLyrics
-                                ? 'Replace with plain lyrics (untimed)'
-                                : 'Save plain lyrics (untimed)'),
-                          ),
-                      ],
-                    ),
-                  ],
-                  const SizedBox(height: 16),
-                  TextButton(onPressed: _close, child: const Text('Cancel')),
                 ],
               ),
-            ),
+              if (_request != null) ...[
+                const SizedBox(height: 12),
+                const LinearProgressIndicator(),
+                const SizedBox(height: 8),
+                Text(switch (_request!) {
+                  _Request.search => 'Searching LRCLIB…',
+                  _Request.preview => 'Loading lyrics preview…',
+                  _Request.save => 'Saving lyrics…',
+                }),
+              ],
+              if (_error != null) ...[
+                const SizedBox(height: 12),
+                Semantics(liveRegion: true, child: Text(_error!)),
+              ],
+              if (_searched && _results.isEmpty)
+                const Padding(
+                  padding: EdgeInsets.only(top: 16),
+                  child: Text('No results. Try a different artist or title.'),
+                ),
+              if (_results.isNotEmpty) ...[
+                const SizedBox(height: 16),
+                const Text('Select a result to preview its lyrics. '
+                    'Check the artist, album and duration before saving.'),
+                const SizedBox(height: 8),
+                SizedBox(
+                  height: 240,
+                  child: ListView.builder(
+                    key: const ValueKey('lrclib-results'),
+                    primary: false,
+                    itemCount: _results.length,
+                    itemBuilder: (_, index) => _result(_results[index]),
+                  ),
+                ),
+              ],
+              if (_selected != null) ...[
+                const SizedBox(height: 16),
+                Text('Selected: ${_text(_selected!['trackName'])}',
+                    style: const TextStyle(fontWeight: FontWeight.bold)),
+                Text(_durationSummary(_preview ?? _selected!)),
+                if (_preview == null && _request == null)
+                  TextButton(
+                    onPressed: () => _select(_selected!),
+                    child: const Text('Retry preview'),
+                  ),
+              ],
+              if (_preview != null) ...[
+                if (_instrumental)
+                  const Text('This result is marked instrumental. '
+                      'There are no lyrics to save.')
+                else if (synced.trim().isEmpty && plain.trim().isEmpty)
+                  const Text('No lyrics are available for this result.'),
+                if (synced.trim().isNotEmpty)
+                  _lyricsPreview(
+                      'Timed LRC preview', synced, 'lrclib-timed-preview'),
+                if (plain.trim().isNotEmpty) ...[
+                  _lyricsPreview('Plain lyrics (untimed fallback)', plain,
+                      'lrclib-plain-preview'),
+                  const Text('Plain lyrics have no karaoke synchronization.'),
+                ],
+                const SizedBox(height: 16),
+                if (widget.existingLyrics)
+                  const Padding(
+                    padding: EdgeInsets.only(bottom: 8),
+                    child: Text('Saving replaces the lyrics already saved '
+                        'for this track.'),
+                  ),
+                Wrap(
+                  spacing: 12,
+                  runSpacing: 8,
+                  children: [
+                    if (_canSave(false))
+                      FilledButton(
+                        key: const ValueKey('lrclib-save-timed'),
+                        onPressed: _request == null ? () => _save(false) : null,
+                        child: Text(widget.existingLyrics
+                            ? 'Replace saved LRC'
+                            : 'Save LRC for this track'),
+                      ),
+                    if (_canSave(true))
+                      OutlinedButton(
+                        key: const ValueKey('lrclib-save-plain'),
+                        onPressed: _request == null ? () => _save(true) : null,
+                        child: Text(widget.existingLyrics
+                            ? 'Replace with plain lyrics (untimed)'
+                            : 'Save plain lyrics (untimed)'),
+                      ),
+                  ],
+                ),
+              ],
+              const SizedBox(height: 16),
+              TextButton(onPressed: _close, child: const Text('Cancel')),
+            ],
           ),
         ),
       ),

@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import '../services/player_controller.dart';
 import '../services/radio_catalog.dart';
+import 'feature_chrome.dart';
 
 String radioAddModeLabel(SourceAddMode mode) => switch (mode) {
       SourceAddMode.replaceAndPlay => 'Replace queue and play',
@@ -276,13 +277,12 @@ class _RadioCenterPageState extends State<RadioCenterPage> {
   @override
   Widget build(BuildContext context) => AnimatedBuilder(
       animation: Listenable.merge([widget.library, widget.player]),
-      builder: (context, _) => Scaffold(
-          appBar: AppBar(
-              leading: IconButton(
-                  tooltip: 'Back to player',
-                  icon: const Icon(Icons.arrow_back),
-                  onPressed: () => Navigator.pop(context)),
-              title: const Text('Radio center')),
+      builder: (context, _) => CrossAmpPage(
+          title: 'Radio center',
+          leading: IconButton(
+              tooltip: 'Back to player',
+              icon: const Icon(Icons.arrow_back),
+              onPressed: () => Navigator.pop(context)),
           body: SafeArea(
               child: CustomScrollView(slivers: [
             SliverToBoxAdapter(
@@ -324,22 +324,20 @@ class _RadioCenterPageState extends State<RadioCenterPage> {
                         onPressed: () => setState(() => _error = null),
                         icon: const Icon(Icons.close))
                 ]),
-              SizedBox(
-                  height: 40,
-                  child: Row(children: [
-                    for (final (index, label)
-                        in ['Search', 'Favorites', 'History', 'Manual'].indexed)
-                      Expanded(
-                          child: TextButton(
-                              onPressed: () => setState(() => _tab = index),
-                              style: TextButton.styleFrom(
-                                  backgroundColor: _tab == index
-                                      ? Theme.of(context)
-                                          .colorScheme
-                                          .primaryContainer
-                                      : null),
-                              child: Text(label))),
-                  ])),
+              Row(children: [
+                for (final (index, label)
+                    in ['Search', 'Favorites', 'History', 'Manual'].indexed)
+                  Expanded(
+                      child: TextButton(
+                          onPressed: () => setState(() => _tab = index),
+                          style: TextButton.styleFrom(
+                              backgroundColor: _tab == index
+                                  ? Theme.of(context)
+                                      .colorScheme
+                                      .primaryContainer
+                                  : null),
+                          child: Text(label))),
+              ]),
             ])),
             ...switch (_tab) {
               0 => _searchBody(),

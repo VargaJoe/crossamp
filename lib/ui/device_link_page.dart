@@ -5,6 +5,7 @@ import 'package:flutter/services.dart';
 import '../services/device_link.dart';
 import '../services/device_link_player.dart';
 import '../services/player_session.dart';
+import 'feature_chrome.dart';
 
 class DeviceLinkPage extends StatefulWidget {
   const DeviceLinkPage({super.key, required this.session});
@@ -122,8 +123,8 @@ class _DeviceLinkPageState extends State<DeviceLinkPage> {
   @override
   Widget build(BuildContext context) {
     final invitation = link.invitation;
-    return Scaffold(
-      appBar: AppBar(title: const Text('Device link')),
+    return CrossAmpPage(
+      title: 'Device link',
       body: SafeArea(
           child: ListView(padding: const EdgeInsets.all(16), children: [
         const Text(
@@ -134,6 +135,7 @@ class _DeviceLinkPageState extends State<DeviceLinkPage> {
         const SizedBox(height: 12),
         if (!link.isListening) ...[
           DropdownButtonFormField<InternetAddress>(
+              isExpanded: true,
               value: _selected,
               decoration:
                   const InputDecoration(labelText: 'Local network address'),

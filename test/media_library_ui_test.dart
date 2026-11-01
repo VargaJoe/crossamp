@@ -3,18 +3,21 @@ import 'dart:io';
 import 'package:cross_amp/services/media_library.dart';
 import 'package:cross_amp/services/player_controller.dart';
 import 'package:cross_amp/ui/media_library_page.dart';
+import 'package:cross_amp/ui/feature_chrome.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 import 'media_library_test.dart' show FixtureLibraryAccess, song, second;
 
 void main() {
-  for (final size in [
-    const Size(275, 348),
-    const Size(390, 760),
-    const Size(760, 360)
+  for (final (size, textScale) in [
+    (const Size(275, 348), 1.0),
+    (const Size(390, 760), 1.0),
+    (const Size(760, 360), 1.0),
+    (const Size(320, 640), 1.6),
   ]) {
-    testWidgets('library scrolls and queues selected music at $size',
+    testWidgets(
+        'library scrolls and queues selected music at $size, text $textScale',
         (tester) async {
       await tester.binding.setSurfaceSize(size);
       final dir = (await tester.runAsync(
@@ -34,6 +37,12 @@ void main() {
           await library.savePlaylist('Repeat', ['a', 'b', 'a']);
         });
         await tester.pumpWidget(MaterialApp(
+            builder: (context, child) => CrossAmpFeatureScope(
+                mobile: size.width < 400,
+                child: MediaQuery(
+                    data: MediaQuery.of(context)
+                        .copyWith(textScaler: TextScaler.linear(textScale)),
+                    child: child!)),
             home: MediaLibraryPage(
                 library: library,
                 onAddSource: () async {},
@@ -42,7 +51,12 @@ void main() {
                   modes.add(mode);
                 })));
         await tester.pumpAndSettle();
-        expect(find.text('Media library'), findsOneWidget);
+        expect(find.byType(CrossAmpPage), findsOneWidget);
+        expect(
+            size.width < 400
+                ? find.text('Media library')
+                : find.bySemanticsLabel('Move Media library'),
+            findsOneWidget);
         await tester.scrollUntilVisible(
             find.text('Select shown').hitTestable(), 100,
             scrollable: find.byType(Scrollable).first);

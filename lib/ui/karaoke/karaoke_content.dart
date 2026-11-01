@@ -5,6 +5,7 @@ import 'package:flutter/scheduler.dart';
 import 'package:flutter/services.dart';
 
 import '../crossamp_theme.dart';
+import '../feature_chrome.dart';
 
 /// A presentation-only karaoke surface. The session remains the audio owner.
 ///
@@ -72,6 +73,7 @@ class _KaraokeContentState extends State<KaraokeContent>
   int _presentationTicket = 0;
 
   Map<String, dynamic> get _track => _map(widget.snapshot['track']);
+  CrossAmpPalette get _palette => CrossAmpFeatureScope.of(context).palette;
   bool get _active => widget.snapshot['active'] == true;
   bool get _busy => widget.snapshot['busy'] == true || _commandPending;
 
@@ -228,9 +230,11 @@ class _KaraokeContentState extends State<KaraokeContent>
       child: Focus(
         autofocus: true,
         child: ColoredBox(
-          color: CrossAmpTheme.background,
+          color: widget.stageOnly ? Colors.black : _palette.background,
           child: DefaultTextStyle(
-            style: const TextStyle(color: CrossAmpTheme.text, fontSize: 15),
+            style: TextStyle(
+                color: widget.stageOnly ? CrossAmpTheme.text : _palette.text,
+                fontSize: 15),
             child: SafeArea(
               child: widget.stageOnly ? _stagePage() : _operatorPage(),
             ),
@@ -257,12 +261,6 @@ class _KaraokeContentState extends State<KaraokeContent>
     return ListView(
       padding: const EdgeInsets.all(16),
       children: [
-        Semantics(
-          header: true,
-          child: const Text('Karaoke',
-              style: TextStyle(fontSize: 25, fontWeight: FontWeight.bold)),
-        ),
-        const SizedBox(height: 12),
         if (uniqueTracks.isNotEmpty)
           DropdownButtonFormField<String>(
             key: ValueKey(selectedValue),
@@ -305,8 +303,8 @@ class _KaraokeContentState extends State<KaraokeContent>
           ],
         ),
         const SizedBox(height: 8),
-        const Text('Import and preview first. Start karaoke begins playback.',
-            style: TextStyle(color: CrossAmpTheme.muted)),
+        Text('Import and preview first. Start karaoke begins playback.',
+            style: TextStyle(color: _palette.muted)),
         if (song.isNotEmpty) ...[
           const SizedBox(height: 12),
           Text('Lyrics: ${song['lyricName'] ?? 'Imported lyrics'}'),
@@ -342,13 +340,17 @@ class _KaraokeContentState extends State<KaraokeContent>
         _transport(),
         const SizedBox(height: 16),
         DecoratedBox(
+          key: const ValueKey('karaoke-stage-preview'),
           decoration: BoxDecoration(
-            border: Border.all(color: CrossAmpTheme.line),
-            borderRadius: BorderRadius.circular(8),
+            color: Colors.black,
+            border: Border.all(color: _palette.line),
           ),
-          child: Padding(
-            padding: const EdgeInsets.all(16),
-            child: _stageBody(),
+          child: DefaultTextStyle(
+            style: const TextStyle(color: CrossAmpTheme.text, fontSize: 15),
+            child: Padding(
+              padding: const EdgeInsets.all(16),
+              child: _stageBody(),
+            ),
           ),
         ),
       ],
@@ -434,6 +436,8 @@ class _KaraokeContentState extends State<KaraokeContent>
             Wrap(children: [
               IconButton(
                 tooltip: 'Smaller lyrics',
+                color: CrossAmpTheme.text,
+                disabledColor: CrossAmpTheme.muted,
                 onPressed: _fontSize <= 24
                     ? null
                     : () => setState(() => _fontSize -= 4),
@@ -441,6 +445,8 @@ class _KaraokeContentState extends State<KaraokeContent>
               ),
               IconButton(
                 tooltip: 'Larger lyrics',
+                color: CrossAmpTheme.text,
+                disabledColor: CrossAmpTheme.muted,
                 onPressed: _fontSize >= 96
                     ? null
                     : () => setState(() => _fontSize += 4),
@@ -448,6 +454,7 @@ class _KaraokeContentState extends State<KaraokeContent>
               ),
               if (widget.onFullscreen != null)
                 IconButton(
+                  color: CrossAmpTheme.text,
                   tooltip: widget.fullscreen
                       ? 'Exit fullscreen'
                       : 'Enter fullscreen',
@@ -603,8 +610,8 @@ class _KaraokeContentState extends State<KaraokeContent>
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Text('Lyrics delay: ${_signed(_delayDrag ?? _delay)} ms'),
-          const Text('Positive delay shows lyrics later. Range: ±10 seconds.',
-              style: TextStyle(color: CrossAmpTheme.muted)),
+          Text('Positive delay shows lyrics later. Range: ±10 seconds.',
+              style: TextStyle(color: _palette.muted)),
           Slider(
             value: _delayDrag ?? _delay,
             min: -10000,
@@ -635,8 +642,8 @@ class _KaraokeContentState extends State<KaraokeContent>
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Text('Display calibration: ${_signed(_displayDelay)} ms'),
-          const Text('This display/session only; separate from the song delay.',
-              style: TextStyle(color: CrossAmpTheme.muted)),
+          Text('This display/session only; separate from the song delay.',
+              style: TextStyle(color: _palette.muted)),
           Wrap(spacing: 8, runSpacing: 8, children: [
             _button('Display earlier · 50 ms', Icons.keyboard_arrow_left,
                 () => _adjustDelay(-50, display: true)),
@@ -687,14 +694,14 @@ class _KaraokeContentState extends State<KaraokeContent>
 
   Widget _button(String label, IconData icon, VoidCallback? onPressed,
       {bool primary = false}) {
-    final style = ElevatedButton.styleFrom(
-        minimumSize: const Size(48, 48),
-        foregroundColor:
-            primary ? CrossAmpTheme.background : CrossAmpTheme.text,
-        backgroundColor:
-            primary ? CrossAmpTheme.accent : CrossAmpTheme.surface);
+    if (primary) {
+      return FilledButton.icon(
+        onPressed: _busy ? null : onPressed,
+        icon: Icon(icon),
+        label: Text(label),
+      );
+    }
     return ElevatedButton.icon(
-      style: style,
       onPressed: _busy ? null : onPressed,
       icon: Icon(icon),
       label: Text(label),

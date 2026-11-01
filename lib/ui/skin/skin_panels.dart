@@ -5,6 +5,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import '../../services/skin_service.dart';
 import '../crossamp_theme.dart';
+import '../feature_chrome.dart';
 import 'sprite_atlas.dart';
 
 const _silver = CrossAmpTheme.muted;
@@ -610,45 +611,35 @@ class ClassicEqualizerPanel extends StatelessWidget {
         presets.any((name) => name == activePreset) ? activePreset : '';
     final name = await showDialog<String>(
         context: context,
-        builder: (context) => Dialog(
-            insetPadding: const EdgeInsets.all(4),
-            child: Padding(
-                padding: const EdgeInsets.all(4),
-                child: Column(mainAxisSize: MainAxisSize.min, children: [
-                  const Align(
-                      alignment: Alignment.centerLeft,
-                      child: Text('Save EQ preset',
-                          style: TextStyle(
-                              fontSize: 11, fontWeight: FontWeight.bold))),
-                  const SizedBox(height: 2),
-                  SizedBox(
-                      height: 32,
-                      child: TextFormField(
-                          key: const Key('eq-preset-name'),
-                          initialValue: entered,
-                          autofocus: true,
-                          maxLength: 64,
-                          style: const TextStyle(fontSize: 11),
-                          decoration: const InputDecoration(
-                              isDense: true,
-                              counterText: '',
-                              contentPadding: EdgeInsets.symmetric(
-                                  horizontal: 6, vertical: 7),
-                              hintText: 'Preset name'),
-                          onChanged: (value) => entered = value,
-                          onFieldSubmitted: (value) =>
-                              Navigator.pop(context, value.trim()))),
-                  Row(mainAxisAlignment: MainAxisAlignment.end, children: [
-                    TextButton(
-                        style: _compactDialogButtonStyle(),
-                        onPressed: () => Navigator.pop(context),
-                        child: const Text('Cancel')),
-                    FilledButton(
-                        style: _compactDialogButtonStyle(),
-                        onPressed: () => Navigator.pop(context, entered.trim()),
-                        child: const Text('Save'))
-                  ])
-                ]))));
+        builder: (context) => CrossAmpDialog(
+                title: const Text('Save EQ preset'),
+                contentPadding:
+                    const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+                content: SizedBox(
+                    width: 240,
+                    child: TextFormField(
+                        key: const Key('eq-preset-name'),
+                        initialValue: entered,
+                        autofocus: true,
+                        maxLength: 64,
+                        style: const TextStyle(fontSize: 11),
+                        decoration: const InputDecoration(
+                            isDense: true,
+                            counterText: '',
+                            contentPadding: EdgeInsets.symmetric(
+                                horizontal: 6, vertical: 7),
+                            hintText: 'Preset name'),
+                        onChanged: (value) => entered = value,
+                        onFieldSubmitted: (value) =>
+                            Navigator.pop(context, value.trim()))),
+                actions: [
+                  TextButton(
+                      onPressed: () => Navigator.pop(context),
+                      child: const Text('Cancel')),
+                  FilledButton(
+                      onPressed: () => Navigator.pop(context, entered.trim()),
+                      child: const Text('Save'))
+                ]));
     if (name == null || name.isEmpty || !context.mounted) return;
     final existing =
         presets.any((preset) => preset.toLowerCase() == name.toLowerCase());
@@ -731,38 +722,15 @@ class ClassicEqualizerPanel extends StatelessWidget {
                       style:
                           TextStyle(fontSize: 6, color: CrossAmpTheme.text)))));
 
-  ButtonStyle _compactDialogButtonStyle() => TextButton.styleFrom(
-      minimumSize: const Size(0, 24),
-      padding: const EdgeInsets.symmetric(horizontal: 8),
-      visualDensity: VisualDensity.compact,
-      textStyle: const TextStyle(fontSize: 10));
-
   Widget _compactConfirmDialog(
           BuildContext context, String title, String message, String action) =>
-      Dialog(
-          insetPadding: const EdgeInsets.all(4),
-          child: Padding(
-              padding: const EdgeInsets.all(5),
-              child: Column(mainAxisSize: MainAxisSize.min, children: [
-                Align(
-                    alignment: Alignment.centerLeft,
-                    child: Text(title,
-                        style: const TextStyle(
-                            fontSize: 11, fontWeight: FontWeight.bold))),
-                Align(
-                    alignment: Alignment.centerLeft,
-                    child: Text(message, style: const TextStyle(fontSize: 10))),
-                Row(mainAxisAlignment: MainAxisAlignment.end, children: [
-                  TextButton(
-                      style: _compactDialogButtonStyle(),
-                      onPressed: () => Navigator.pop(context, false),
-                      child: const Text('Cancel')),
-                  FilledButton(
-                      style: _compactDialogButtonStyle(),
-                      onPressed: () => Navigator.pop(context, true),
-                      child: Text(action))
-                ])
-              ])));
+      CrossAmpDialog(title: Text(title), content: Text(message), actions: [
+        TextButton(
+            onPressed: () => Navigator.pop(context, false),
+            child: const Text('Cancel')),
+        FilledButton(
+            onPressed: () => Navigator.pop(context, true), child: Text(action))
+      ]);
 
   @override
   Widget build(BuildContext context) {

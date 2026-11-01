@@ -4,8 +4,10 @@ Vizsgált alkalmazáskód: `feature/karaoke-k1`, `e1c5d02`. Joe a korábbi Windo
 K1-build első próbáját sikeresnek jelezte; ez nem a legújabb LRCLIB-felület teljes
 tulajdonosi elfogadása. Mobilon még nem történt próba, a telefon nincs csatlakoztatva.
 
-Ez döntés-előkészítő leltár. A következő vizuális javítások a karaoke munkájához,
-a meglévő PR34-hez csatlakozhatnak, a javítási kör közös kiválasztása után.
+Ez az eredeti, döntés-előkészítő leltár. Joe később a teljes felsorolt javítási
+kört jóváhagyta Windowsra és Androidra, a karaoke mellé PR34-ben. Az alábbi
+eltérések az auditkori állapotot rögzítik; az elkészült javítások és ellenőrzésük
+a [megvalósítási jegyzőkönyvben](ui-style-validation-2026-11-01.md) találhatók.
 
 ## Viszonyítási alap és bizonyíték
 
@@ -63,7 +65,7 @@ Kiegészítő források: [auxiliary_content.dart](../lib/ui/auxiliary_content.da
 [main_window.dart](../lib/ui/main_window.dart),
 [skin_panels.dart](../lib/ui/skin/skin_panels.dart),
 [mobile_player_menu.dart](../lib/ui/mobile/mobile_player_menu.dart).
-`VisualizationDialog` és `MobilePhoneProofDetails` jelenlegi forrásában csak a
+`VisualizationDialog`, `MobilePhoneProofDetails` és `MobileSkinFocusPage` forrásában csak a
 definíció található, aktív alkalmazásbeli hívási hely nem; ezeket nem számoltam
 plusz elérhető hibás funkcióablaknak.
 
@@ -88,5 +90,5 @@ A javasolt közös szerződés:
 5. Az előadói teljes képernyős felületek tartalmi megjelenése és az operációs
    rendszer saját választói a fenti célhoz kötött kivételek.
 
-Ez javaslat, a javítási kör még nem végrehajtott tulajdonosi döntés. A jelen
-audit nem módosította az alkalmazás megjelenését vagy a lejátszó működését.
+Az audit önmagában nem módosította az alkalmazást. A későbbi teljes javítási kör
+Joe kifejezett jóváhagyásával készült el; a merge továbbra is nála marad.

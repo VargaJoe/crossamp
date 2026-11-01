@@ -1,5 +1,11 @@
 # K1 validation — original 2026-10-31 baseline and 2026-11-01 follow-up
 
+The later approved shared-style pass is recorded separately in
+[Windows/Android style validation](ui-style-validation-2026-11-01.md): 772 Flutter
+tests, 24 rendered views, fresh short Windows stage and live LRCLIB AOT probes,
+and normal Windows / same-key Android v9 test builds. Dated measurements below
+retain their original scope.
+
 Original baseline scope: [karaoke K1](karaoke-k1.md), Windows x64 and Android ARM64,
 `feature/karaoke-k1` from develop `b264ee6`. Seek PR33 is separate/unmerged;
 its APK/receipt were preserved and its SHA-256 rechecked. No merge, release,

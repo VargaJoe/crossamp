@@ -4,6 +4,7 @@ import 'package:contextual_menu/contextual_menu.dart' as menus;
 import 'package:cross_amp/ui/mobile/mobile_player_menu.dart';
 import 'package:cross_amp/ui/about_page.dart';
 import 'package:cross_amp/ui/crossamp_theme.dart';
+import 'package:cross_amp/ui/feature_chrome.dart';
 import 'package:cross_amp/ui/mobile/mobile_skin_composition.dart';
 import 'package:cross_amp/ui/mobile/mobile_skin_focus.dart';
 import 'package:cross_amp/services/player_controller.dart';
@@ -957,7 +958,7 @@ void main() {
           .tapAt(skinPoint(tester, find.byType(ClassicMainPanel), point));
       await tester.pump();
       expect(find.byType(MobilePlayerMenu), findsNothing);
-      expect(find.byType(SimpleDialog), findsNothing);
+      expect(find.byType(CrossAmpSimpleDialog), findsNothing);
 
       entered.complete();
       await routeFrame(tester);
@@ -966,7 +967,7 @@ void main() {
           .tapAt(skinPoint(tester, find.byType(ClassicMainPanel).last, point));
       await routeFrame(tester);
       if (source) {
-        expect(find.byType(SimpleDialog), findsOneWidget);
+        expect(find.byType(CrossAmpSimpleDialog), findsOneWidget);
       } else {
         expect(find.byType(MobilePlayerMenu), findsOneWidget);
         // A selected async command must retain the shared lease when the menu
@@ -975,12 +976,12 @@ void main() {
         await routeFrame(tester);
         await routeFrame(tester);
         expect(find.byType(MobilePlayerMenu), findsNothing);
-        expect(find.byType(SimpleDialog), findsOneWidget);
+        expect(find.byType(CrossAmpSimpleDialog), findsOneWidget);
       }
       await tester.binding.handlePopRoute();
       await routeFrame(tester);
       expect(find.byType(MobileFullscreenPlayerPage), findsOneWidget);
-      expect(find.byType(SimpleDialog), findsNothing);
+      expect(find.byType(CrossAmpSimpleDialog), findsNothing);
 
       if (!source) {
         await tester.tapAt(skinPoint(
@@ -1004,13 +1005,16 @@ void main() {
           .tapAt(skinPoint(tester, find.byType(ClassicMainPanel), point));
       await tester.pump();
       expect(find.byType(MobilePlayerMenu), findsNothing);
-      expect(find.byType(SimpleDialog), findsNothing);
+      expect(find.byType(CrossAmpSimpleDialog), findsNothing);
       restored.complete();
       await routeFrame(tester);
       await tester
           .tapAt(skinPoint(tester, find.byType(ClassicMainPanel), point));
       await routeFrame(tester);
-      expect(source ? find.byType(SimpleDialog) : find.byType(MobilePlayerMenu),
+      expect(
+          source
+              ? find.byType(CrossAmpSimpleDialog)
+              : find.byType(MobilePlayerMenu),
           findsOneWidget);
       await tester.binding.handlePopRoute();
       await routeFrame(tester);

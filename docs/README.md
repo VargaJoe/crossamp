@@ -44,7 +44,7 @@ remain untested. The release ledger preserves older rc.1 receipts separately.
 | System controls | [Queue tools, native platform controls, outputs and sleep timers](system-controls.md) |
 | Device link | [Explicit LAN pairing, revocable controls, verified media transfer and playback handoff](device-link.md) |
 | Karaoke K1 | [Offline LRC, optional LRCLIB search/download, correction, source clock and Windows/Android stage](karaoke-k1.md), [validation and physical acceptance boundaries](karaoke-k1-validation.md) |
-| Feature-window appearance audit | [Player/playlist consistency inventory and proposed scope, awaiting owner decision](ui-style-audit-2026-11-01.md) |
+| Feature-window appearance | [Approved full inventory](ui-style-audit-2026-11-01.md), [Windows/Android implementation and manual checks](ui-style-validation-2026-11-01.md) |
 | Playback transitions | [Three transition modes](playback-transitions.md), [technical gapless baseline](gapless-playback.md), [historical design and broader targets](radio-mix-playback-plan.md) |
 | Visualization | [PCM spectrum](spectrum-analyzer.md), [projectM and imports](community-visualizations.md), [dated user-preset library validation](user-preset-library-validation.md) |
 | Android | [Original skin/preset handoff and phone proof](android-phone-proof.md), [Story11 acceptance gates](stories/story11-android-mobile-port.md) |

@@ -1,8 +1,8 @@
 import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
-import 'package:window_manager/window_manager.dart';
 import '../../services/player_session.dart';
+import '../feature_chrome.dart';
 import 'karaoke_content.dart';
 import 'lrclib_search_dialog.dart';
 
@@ -16,6 +16,9 @@ class KaraokePage extends StatefulWidget {
 }
 
 class _KaraokePageState extends State<KaraokePage> with WidgetsBindingObserver {
+  // Reparent the presentation when fullscreen removes the window frame so its
+  // lyric clock, hysteresis and the user's font size survive the transition.
+  final _contentKey = GlobalKey();
   bool _fullscreen = false, _changing = false;
   bool _searchOpen = false;
   List<Map<String, dynamic>> _displays = [];
@@ -140,34 +143,58 @@ class _KaraokePageState extends State<KaraokePage> with WidgetsBindingObserver {
   }
 
   @override
-  Widget build(BuildContext context) => PopScope(
-      canPop: !_fullscreen,
-      onPopInvokedWithResult: (didPop, _) {
-        if (!didPop && _fullscreen) unawaited(_toggleFullscreen());
-      },
-      child: CallbackShortcuts(
-        bindings: {
-          const SingleActivator(LogicalKeyboardKey.escape): () {
-            if (_fullscreen) unawaited(_toggleFullscreen());
-          },
-          const SingleActivator(LogicalKeyboardKey.f11): () =>
-              unawaited(_toggleFullscreen()),
+  Widget build(BuildContext context) {
+    final content = SafeArea(
+      child: AnimatedBuilder(
+        animation: session,
+        builder: (context, child) => KaraokeContent(
+          key: _contentKey,
+          snapshot: session.karaokeSnapshot,
+          onSearchLyrics: () => unawaited(_searchLyrics()),
+          onCommand: (op, args) => op == 'stage' && !session.desktop
+              ? _toggleFullscreen()
+              : session.karaokeAction(op, args),
+          stageOnly: widget.stageOnly || _fullscreen,
+          fullscreen: _fullscreen,
+          onFullscreen: _toggleFullscreen,
+          onPresentation: (widget.stageOnly || _fullscreen) &&
+                  const bool.fromEnvironment('CROSSAMP_TEST')
+              ? (value) => unawaited(session.recordKaraokePresentation(value))
+              : null,
+        ),
+      ),
+    );
+    return PopScope(
+        canPop: !_fullscreen,
+        onPopInvokedWithResult: (didPop, _) {
+          if (!didPop && _fullscreen) unawaited(_toggleFullscreen());
         },
-        child: Focus(
-            autofocus: true,
-            child: Scaffold(
-              backgroundColor: Colors.black,
-              appBar: _fullscreen
-                  ? null
-                  : AppBar(
-                      automaticallyImplyLeading: false,
-                      title: GestureDetector(
-                          onPanStart: session.desktop
-                              ? (_) => windowManager.startDragging()
-                              : null,
-                          child: Text(widget.stageOnly
-                              ? 'CrossAmp · Karaoke stage'
-                              : 'CrossAmp · Karaoke')),
+        child: CallbackShortcuts(
+          bindings: {
+            const SingleActivator(LogicalKeyboardKey.escape): () {
+              if (_fullscreen) unawaited(_toggleFullscreen());
+            },
+            const SingleActivator(LogicalKeyboardKey.f11): () =>
+                unawaited(_toggleFullscreen()),
+          },
+          child: Focus(
+              autofocus: true,
+              child: _fullscreen
+                  ? Scaffold(backgroundColor: Colors.black, body: content)
+                  : CrossAmpPage(
+                      title: widget.stageOnly ? 'Karaoke stage' : 'Karaoke',
+                      automaticallyImplyLeading: !session.desktop,
+                      onClose: session.desktop ? () => session.close() : null,
+                      onResizeStart: session.desktop
+                          ? (position) => session.beginAuxiliaryResize(position)
+                          : null,
+                      onResizeUpdate: session.desktop
+                          ? (position) =>
+                              session.updateAuxiliaryResize(position)
+                          : null,
+                      onResizeEnd: session.desktop
+                          ? () => session.endAuxiliaryResize()
+                          : null,
                       actions: [
                         if (session.desktop && widget.stageOnly)
                           PopupMenuButton<String>(
@@ -183,32 +210,9 @@ class _KaraokePageState extends State<KaraokePage> with WidgetsBindingObserver {
                                         'Display ${i + 1}${_displays[i]['primary'] == true ? ' · primary' : ''}')),
                             ],
                           ),
-                        if (session.desktop)
-                          IconButton(
-                              tooltip: 'Close karaoke window',
-                              onPressed: () => session.close(),
-                              icon: const Icon(Icons.close)),
                       ],
-                    ),
-              body: SafeArea(
-                  child: AnimatedBuilder(
-                animation: session,
-                builder: (context, child) => KaraokeContent(
-                  snapshot: session.karaokeSnapshot,
-                  onSearchLyrics: () => unawaited(_searchLyrics()),
-                  onCommand: (op, args) => op == 'stage' && !session.desktop
-                      ? _toggleFullscreen()
-                      : session.karaokeAction(op, args),
-                  stageOnly: widget.stageOnly || _fullscreen,
-                  fullscreen: _fullscreen,
-                  onFullscreen: _toggleFullscreen,
-                  onPresentation: (widget.stageOnly || _fullscreen) &&
-                          const bool.fromEnvironment('CROSSAMP_TEST')
-                      ? (value) =>
-                          unawaited(session.recordKaraokePresentation(value))
-                      : null,
-                ),
-              )),
-            )),
-      ));
+                      body: content,
+                    )),
+        ));
+  }
 }

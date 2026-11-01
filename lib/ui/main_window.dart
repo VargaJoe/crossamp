@@ -8,6 +8,8 @@ import '../services/player_controller.dart';
 import 'skin/skin_panels.dart';
 import 'skin/spectrum_analyzer.dart';
 import 'skin/classic_auxiliary_panel.dart';
+import 'feature_chrome.dart';
+import 'crossamp_theme.dart';
 import 'auxiliary_content.dart';
 import 'mobile/mobile_player_menu.dart';
 import 'about_page.dart';
@@ -164,8 +166,7 @@ class _MainWindowPageState extends State<MainWindowPage>
     if (!mounted) return;
     await s.withReadableDialog(() async {
       final route = MaterialPageRoute<void>(
-          builder: (_) => CrossAmpAboutPage(
-              android: s.owner?.remoteSourcesSupported == false));
+          builder: (_) => CrossAmpAboutPage(android: !s.desktop));
       await _pushRoute(route);
     });
   }
@@ -206,12 +207,11 @@ class _MainWindowPageState extends State<MainWindowPage>
     await s.withReadableDialog(() async {
       if (!mounted) return;
       await _pushRoute<void>(MaterialPageRoute(
-          builder: (_) => Scaffold(
-              appBar: AppBar(
-                  automaticallyImplyLeading: false,
-                  title: Text(panel == 'systemLogs'
-                      ? 'System logs'
-                      : 'Visualization settings')),
+          builder: (_) => CrossAmpPage(
+              automaticallyImplyLeading: false,
+              title: panel == 'systemLogs'
+                  ? 'System logs'
+                  : 'Visualization settings',
               body: SafeArea(
                   child: AnimatedBuilder(
                       animation: s,
@@ -349,7 +349,7 @@ class _MainWindowPageState extends State<MainWindowPage>
       final route = DialogRoute<int>(
           context: context,
           builder: (context) =>
-              SimpleDialog(title: const Text('Open media'), children: [
+              CrossAmpSimpleDialog(title: const Text('Open media'), children: [
                 for (var i = 0; i < actions.length; i++)
                   SimpleDialogOption(
                       onPressed: () => Navigator.pop(context, i),
@@ -552,7 +552,8 @@ class _MainWindowPageState extends State<MainWindowPage>
           ? TextButtonTheme(
               data: TextButtonThemeData(
                   style: TextButton.styleFrom(
-                      foregroundColor: s.skin?.playlistNormal ?? Colors.green,
+                      foregroundColor:
+                          s.skin?.playlistNormal ?? CrossAmpTheme.accent,
                       textStyle: const TextStyle(fontSize: 11),
                       minimumSize: Size.zero,
                       padding: const EdgeInsets.symmetric(horizontal: 5),
@@ -560,7 +561,7 @@ class _MainWindowPageState extends State<MainWindowPage>
               child: DefaultTextStyle(
                   style: TextStyle(
                       fontSize: 11,
-                      color: s.skin?.playlistNormal ?? Colors.green),
+                      color: s.skin?.playlistNormal ?? CrossAmpTheme.accent),
                   child: Row(children: [
                     TextButton(
                         onPressed: () =>
@@ -772,7 +773,7 @@ class MessageDetailsDialog extends StatelessWidget {
   const MessageDetailsDialog({super.key, required this.message});
   final String message;
   @override
-  Widget build(BuildContext context) => AlertDialog(
+  Widget build(BuildContext context) => CrossAmpDialog(
           title: const Text('Üzenet részletei'),
           insetPadding: const EdgeInsets.all(12),
           content: SizedBox(
@@ -794,67 +795,72 @@ class SourceAddModeDialog extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     if (mobile && MediaQuery.sizeOf(context).height >= 240) {
-      return SimpleDialog(title: const Text('Hozzáadás módja'), children: [
-        for (final mode in SourceAddMode.values)
-          SimpleDialogOption(
-              padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 16),
-              onPressed: () => Navigator.pop(context, mode),
-              child: Text(mode.label)),
-        SimpleDialogOption(
-            padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 16),
-            onPressed: () => Navigator.pop(context),
-            child: const Text('Mégse')),
-      ]);
+      return CrossAmpSimpleDialog(
+          title: const Text('Hozzáadás módja'),
+          children: [
+            for (final mode in SourceAddMode.values)
+              SimpleDialogOption(
+                  padding:
+                      const EdgeInsets.symmetric(horizontal: 24, vertical: 16),
+                  onPressed: () => Navigator.pop(context, mode),
+                  child: Text(mode.label)),
+            SimpleDialogOption(
+                padding:
+                    const EdgeInsets.symmetric(horizontal: 24, vertical: 16),
+                onPressed: () => Navigator.pop(context),
+                child: const Text('Mégse')),
+          ]);
     }
-    return Dialog(
+    return CrossAmpDialogFrame(
+        title: 'Hozzáadás módja',
+        maxWidth: 320,
         insetPadding: const EdgeInsets.all(4),
-        child: SizedBox(
-            width: 267,
-            child: Padding(
-                padding: const EdgeInsets.all(4),
-                child: Column(mainAxisSize: MainAxisSize.min, children: [
-                  const Text('Hozzáadás módja',
-                      style: TextStyle(fontSize: 11, height: 1.1)),
-                  for (var offset = 0;
-                      offset < SourceAddMode.values.length;
-                      offset += 2)
-                    Row(children: [
-                      for (final mode
-                          in SourceAddMode.values.skip(offset).take(2))
-                        Expanded(
-                            child: SizedBox(
-                                height: 22,
-                                width: double.infinity,
-                                child: TextButton(
-                                    style: TextButton.styleFrom(
-                                        padding: const EdgeInsets.symmetric(
-                                            horizontal: 4),
-                                        minimumSize: Size.zero,
-                                        tapTargetSize:
-                                            MaterialTapTargetSize.shrinkWrap,
-                                        textStyle:
-                                            const TextStyle(fontSize: 11)),
-                                    onPressed: () =>
-                                        Navigator.pop(context, mode),
-                                    child: Text(mode.label,
-                                        maxLines: 1,
-                                        overflow: TextOverflow.ellipsis)))),
-                    ]),
-                  SizedBox(
-                      height: 22,
-                      child: Align(
-                          alignment: Alignment.centerRight,
-                          child: TextButton(
-                              style: TextButton.styleFrom(
-                                  padding:
-                                      const EdgeInsets.symmetric(horizontal: 4),
-                                  minimumSize: Size.zero,
-                                  tapTargetSize:
-                                      MaterialTapTargetSize.shrinkWrap,
-                                  textStyle: const TextStyle(fontSize: 11)),
-                              onPressed: () => Navigator.pop(context),
-                              child: const Text('Mégse')))),
-                ]))));
+        child: SingleChildScrollView(
+            child: SizedBox(
+                width: 267,
+                child: Padding(
+                    padding: const EdgeInsets.all(4),
+                    child: Column(mainAxisSize: MainAxisSize.min, children: [
+                      for (var offset = 0;
+                          offset < SourceAddMode.values.length;
+                          offset += 2)
+                        Row(children: [
+                          for (final mode
+                              in SourceAddMode.values.skip(offset).take(2))
+                            Expanded(
+                                child: SizedBox(
+                                    height: 22,
+                                    width: double.infinity,
+                                    child: TextButton(
+                                        style: TextButton.styleFrom(
+                                            padding: const EdgeInsets.symmetric(
+                                                horizontal: 4),
+                                            minimumSize: Size.zero,
+                                            tapTargetSize: MaterialTapTargetSize
+                                                .shrinkWrap,
+                                            textStyle:
+                                                const TextStyle(fontSize: 11)),
+                                        onPressed: () =>
+                                            Navigator.pop(context, mode),
+                                        child: Text(mode.label,
+                                            maxLines: 1,
+                                            overflow: TextOverflow.ellipsis)))),
+                        ]),
+                      SizedBox(
+                          height: 22,
+                          child: Align(
+                              alignment: Alignment.centerRight,
+                              child: TextButton(
+                                  style: TextButton.styleFrom(
+                                      padding: const EdgeInsets.symmetric(
+                                          horizontal: 4),
+                                      minimumSize: Size.zero,
+                                      tapTargetSize:
+                                          MaterialTapTargetSize.shrinkWrap,
+                                      textStyle: const TextStyle(fontSize: 11)),
+                                  onPressed: () => Navigator.pop(context),
+                                  child: const Text('Mégse')))),
+                    ])))));
   }
 }
 
@@ -888,7 +894,7 @@ class _AddStreamDialogState extends State<AddStreamDialog> {
   @override
   Widget build(BuildContext context) {
     if (widget.mobile && MediaQuery.sizeOf(context).height >= 240) {
-      return AlertDialog(
+      return CrossAmpDialog(
           title: const Text('Add stream'),
           scrollable: true,
           content: SizedBox(
@@ -938,103 +944,103 @@ class _AddStreamDialogState extends State<AddStreamDialog> {
             FilledButton(onPressed: _submit, child: const Text('Add stream')),
           ]);
     }
-    return Dialog(
+    return CrossAmpDialogFrame(
+        title: 'Add stream…',
+        maxWidth: 360,
         insetPadding: const EdgeInsets.all(4),
-        child: SizedBox(
-            width: 267,
-            child: Padding(
-                padding: const EdgeInsets.all(4),
-                child: Column(
-                    mainAxisSize: MainAxisSize.min,
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      const Text('Add stream...',
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          style: TextStyle(fontSize: 11, height: 1.1)),
-                      SizedBox(
-                          height: 27,
-                          child: TextField(
-                              controller: _url,
-                              autofocus: true,
-                              style: const TextStyle(fontSize: 11),
-                              decoration: const InputDecoration(
-                                  isDense: true,
-                                  contentPadding: EdgeInsets.symmetric(
-                                      horizontal: 4, vertical: 5),
-                                  hintText: 'HTTP(S) or icy:// URL'),
-                              onSubmitted: (_) => _submit())),
-                      SizedBox(
-                          height: 12,
-                          child: Tooltip(
-                              message: _error ?? '',
-                              child: InkWell(
-                                  onTap: _error == null ||
-                                          widget.onErrorDetails == null
-                                      ? null
-                                      : () => widget.onErrorDetails!(_error!),
-                                  child: Text(
-                                      _error == null
-                                          ? ''
-                                          : widget.onErrorDetails == null
-                                              ? _error!
-                                              : 'Hibás URL · részletek',
-                                      maxLines: 1,
-                                      overflow: TextOverflow.ellipsis,
-                                      style: const TextStyle(
-                                          fontSize: 9,
-                                          height: 1.1,
-                                          color: Colors.red))))),
-                      SizedBox(
-                          height: 24,
-                          width: double.infinity,
-                          child: FittedBox(
-                              fit: BoxFit.scaleDown,
-                              alignment: Alignment.centerLeft,
-                              child: ToggleButtons(
-                                  constraints: const BoxConstraints(
-                                      minHeight: 20, minWidth: 110),
-                                  textStyle: const TextStyle(fontSize: 11),
-                                  isSelected: [
-                                    _kind == SourceKind.liveStream,
-                                    _kind == SourceKind.httpMedia
-                                  ],
-                                  onPressed: (index) => setState(() => _kind =
-                                      index == 0
-                                          ? SourceKind.liveStream
-                                          : SourceKind.httpMedia),
-                                  children: const [
-                                    Text('Live radio / HLS'),
-                                    Text('HTTP media file')
-                                  ]))),
-                      SizedBox(
-                          height: 24,
-                          child: Row(
-                              mainAxisAlignment: MainAxisAlignment.end,
-                              children: [
-                                TextButton(
-                                    style: TextButton.styleFrom(
-                                        minimumSize: const Size(0, 24),
-                                        padding: const EdgeInsets.symmetric(
-                                            horizontal: 6),
-                                        tapTargetSize:
-                                            MaterialTapTargetSize.shrinkWrap,
-                                        textStyle:
-                                            const TextStyle(fontSize: 11)),
-                                    onPressed: () => Navigator.pop(context),
-                                    child: const Text('Cancel')),
-                                TextButton(
-                                    style: TextButton.styleFrom(
-                                        minimumSize: const Size(0, 24),
-                                        padding: const EdgeInsets.symmetric(
-                                            horizontal: 6),
-                                        tapTargetSize:
-                                            MaterialTapTargetSize.shrinkWrap,
-                                        textStyle:
-                                            const TextStyle(fontSize: 11)),
-                                    onPressed: _submit,
-                                    child: const Text('Add stream')),
-                              ])),
-                    ]))));
+        child: SingleChildScrollView(
+            child: SizedBox(
+                width: 267,
+                child: Padding(
+                    padding: const EdgeInsets.all(4),
+                    child: Column(
+                        mainAxisSize: MainAxisSize.min,
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          SizedBox(
+                              height: 27,
+                              child: TextField(
+                                  controller: _url,
+                                  autofocus: true,
+                                  style: const TextStyle(fontSize: 11),
+                                  decoration: const InputDecoration(
+                                      isDense: true,
+                                      contentPadding: EdgeInsets.symmetric(
+                                          horizontal: 4, vertical: 5),
+                                      hintText: 'HTTP(S) or icy:// URL'),
+                                  onSubmitted: (_) => _submit())),
+                          SizedBox(
+                              height: 12,
+                              child: Tooltip(
+                                  message: _error ?? '',
+                                  child: InkWell(
+                                      onTap: _error == null ||
+                                              widget.onErrorDetails == null
+                                          ? null
+                                          : () =>
+                                              widget.onErrorDetails!(_error!),
+                                      child: Text(
+                                          _error == null
+                                              ? ''
+                                              : widget.onErrorDetails == null
+                                                  ? _error!
+                                                  : 'Hibás URL · részletek',
+                                          maxLines: 1,
+                                          overflow: TextOverflow.ellipsis,
+                                          style: const TextStyle(
+                                              fontSize: 9,
+                                              height: 1.1,
+                                              color: Colors.red))))),
+                          SizedBox(
+                              height: 24,
+                              width: double.infinity,
+                              child: FittedBox(
+                                  fit: BoxFit.scaleDown,
+                                  alignment: Alignment.centerLeft,
+                                  child: ToggleButtons(
+                                      constraints: const BoxConstraints(
+                                          minHeight: 20, minWidth: 110),
+                                      textStyle: const TextStyle(fontSize: 11),
+                                      isSelected: [
+                                        _kind == SourceKind.liveStream,
+                                        _kind == SourceKind.httpMedia
+                                      ],
+                                      onPressed: (index) => setState(() =>
+                                          _kind = index == 0
+                                              ? SourceKind.liveStream
+                                              : SourceKind.httpMedia),
+                                      children: const [
+                                        Text('Live radio / HLS'),
+                                        Text('HTTP media file')
+                                      ]))),
+                          SizedBox(
+                              height: 24,
+                              child: Row(
+                                  mainAxisAlignment: MainAxisAlignment.end,
+                                  children: [
+                                    TextButton(
+                                        style: TextButton.styleFrom(
+                                            minimumSize: const Size(0, 24),
+                                            padding: const EdgeInsets.symmetric(
+                                                horizontal: 6),
+                                            tapTargetSize: MaterialTapTargetSize
+                                                .shrinkWrap,
+                                            textStyle:
+                                                const TextStyle(fontSize: 11)),
+                                        onPressed: () => Navigator.pop(context),
+                                        child: const Text('Cancel')),
+                                    TextButton(
+                                        style: TextButton.styleFrom(
+                                            minimumSize: const Size(0, 24),
+                                            padding: const EdgeInsets.symmetric(
+                                                horizontal: 6),
+                                            tapTargetSize: MaterialTapTargetSize
+                                                .shrinkWrap,
+                                            textStyle:
+                                                const TextStyle(fontSize: 11)),
+                                        onPressed: _submit,
+                                        child: const Text('Add stream')),
+                                  ])),
+                        ])))));
   }
 }

@@ -2,6 +2,7 @@ import 'dart:io';
 import 'package:cross_amp/services/player_controller.dart';
 import 'package:cross_amp/services/player_session.dart';
 import 'package:cross_amp/ui/device_link_page.dart';
+import 'package:cross_amp/ui/feature_chrome.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'player_controller_test.dart' show FakeAudioBackend;
@@ -17,15 +18,32 @@ void main() {
         poll: false);
     final session =
         PlayerSession(kind: 'main', rootId: '', window: null, owner: owner);
-    for (final size in [const Size(320, 600), const Size(780, 660)]) {
+    for (final (size, textScale) in [
+      (const Size(320, 600), 1.0),
+      (const Size(780, 660), 1.0),
+      (const Size(320, 640), 1.6),
+    ]) {
       tester.view.physicalSize = size;
       tester.view.devicePixelRatio = 1;
-      await tester
-          .pumpWidget(MaterialApp(home: DeviceLinkPage(session: session)));
+      await tester.pumpWidget(MaterialApp(
+          builder: (context, child) => CrossAmpFeatureScope(
+              mobile: size.width < 400,
+              child: MediaQuery(
+                  data: MediaQuery.of(context)
+                      .copyWith(textScaler: TextScaler.linear(textScale)),
+                  child: child!)),
+          home: DeviceLinkPage(session: session)));
       await tester.runAsync(
           () => Future<void>.delayed(const Duration(milliseconds: 30)));
       await tester.pump();
-      expect(find.text('Device link'), findsOneWidget);
+      expect(find.byType(CrossAmpPage), findsOneWidget);
+      expect(
+          size.width < 400
+              ? find.text('Device link')
+              : find.bySemanticsLabel('Move Device link'),
+          findsOneWidget);
+      await tester.scrollUntilVisible(find.text('Enable on this network'), 120,
+          scrollable: find.byType(Scrollable).first);
       expect(find.text('Enable on this network'), findsOneWidget);
       expect(session.deviceLink!.link.isListening, isFalse);
       expect(tester.takeException(), isNull);

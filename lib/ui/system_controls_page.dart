@@ -1,5 +1,6 @@
 import 'dart:async';
 import 'package:flutter/material.dart';
+import 'feature_chrome.dart';
 import '../services/player_controller.dart';
 import '../services/player_session.dart';
 import '../services/system_controls.dart';
@@ -88,8 +89,8 @@ class _SystemControlsPageState extends State<SystemControlsPage>
         ? 0
         : deadline.difference(DateTime.now()).inSeconds.clamp(0, 86400);
     final selected = widget.session.owner!.outputDeviceId;
-    return Scaffold(
-      appBar: AppBar(title: const Text('System controls')),
+    return CrossAmpPage(
+      title: 'System controls',
       body: ListView(padding: const EdgeInsets.all(16), children: [
         if (_error != null)
           Text(_error!,
