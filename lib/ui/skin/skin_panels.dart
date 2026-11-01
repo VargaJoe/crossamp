@@ -34,6 +34,7 @@ class ClassicMainPanel extends StatelessWidget {
       required this.title,
       required this.position,
       required this.duration,
+      required this.seekIdentity,
       required this.playback,
       required this.volume,
       required this.eqVisible,
@@ -71,6 +72,7 @@ class ClassicMainPanel extends StatelessWidget {
   final String? transitionStatus;
   final bool live;
   final Duration position, duration;
+  final String seekIdentity;
   final double volume;
   final double balance;
   final int? sampleRate, channels, bitrateKbps;
@@ -216,7 +218,12 @@ class ClassicMainPanel extends StatelessWidget {
             17,
             7,
             _PixelSlider(
+                interactionIdentity: (
+                  seekIdentity,
+                  playback == 'stopped' || playback == 'ended'
+                ),
                 label: 'Seek',
+                commitOnRelease: true,
                 semanticValue: live
                     ? 'Live stream; seeking unavailable'
                     : duration <= Duration.zero
@@ -337,7 +344,12 @@ class ClassicMainPanel extends StatelessWidget {
             248,
             10,
             _PixelSlider(
+                interactionIdentity: (
+                  seekIdentity,
+                  playback == 'stopped' || playback == 'ended'
+                ),
                 label: 'Seek',
+                commitOnRelease: true,
                 semanticValue: live
                     ? 'Live stream; seeking unavailable'
                     : duration <= Duration.zero
@@ -1823,6 +1835,8 @@ class _PixelSlider extends StatefulWidget {
       this.activeThumb,
       this.vertical = false,
       this.enabled = true,
+      this.commitOnRelease = false,
+      this.interactionIdentity,
       this.travel,
       this.formatValue,
       this.onDoubleTap,
@@ -1837,6 +1851,10 @@ class _PixelSlider extends StatefulWidget {
   final ui.Image? image;
   final Rect? background, thumb, activeThumb;
   final bool vertical, enabled;
+  // A seek reopens the native decoder. Keep drag positions local so one
+  // gesture sends one command through the serialized audio owner.
+  final bool commitOnRelease;
+  final Object? interactionIdentity;
   final double? travel;
   @override
   State<_PixelSlider> createState() => _PixelSliderState();
@@ -1845,12 +1863,25 @@ class _PixelSlider extends StatefulWidget {
 class _PixelSliderState extends State<_PixelSlider> {
   final _focusNode = FocusNode();
   @override
+  void didUpdateWidget(covariant _PixelSlider oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (_down &&
+        (widget.interactionIdentity != oldWidget.interactionIdentity ||
+            !widget.enabled)) {
+      _down = false;
+      _pointer = null;
+      _preview = null;
+    }
+  }
+
+  @override
   void dispose() {
     _focusNode.dispose();
     super.dispose();
   }
 
   bool _down = false;
+  int? _pointer;
   double? _preview;
   double _grab = 0;
   void _start(Offset position, Size size) {
@@ -1868,7 +1899,7 @@ class _PixelSliderState extends State<_PixelSlider> {
   }
 
   void _move(Offset position, Size size) {
-    if (!_down) return;
+    if (!mounted || !_down || !widget.enabled) return;
     final length =
         widget.vertical ? widget.thumbSize.height : widget.thumbSize.width;
     final travel = widget.travel ??
@@ -1878,14 +1909,21 @@ class _PixelSliderState extends State<_PixelSlider> {
         (((widget.vertical ? position.dy : position.dx) - _grab) / travel)
             .clamp(0.0, 1.0);
     setState(() => _preview = value);
-    widget.onChanged(value);
+    if (!widget.commitOnRelease) widget.onChanged(value);
   }
 
-  void _end() {
+  void _end({bool canceled = false}) {
+    if (!mounted) return;
+    final commit =
+        _down && !canceled && widget.enabled && widget.commitOnRelease
+            ? _preview
+            : null;
     setState(() {
       _down = false;
+      _pointer = null;
       _preview = null;
     });
+    if (commit != null) widget.onChanged(commit);
   }
 
   @override
@@ -1945,12 +1983,22 @@ class _PixelSliderState extends State<_PixelSlider> {
                       onDoubleTap: widget.enabled ? widget.onDoubleTap : null,
                       child: Listener(
                           onPointerDown: (e) {
+                            if (_pointer != null || !widget.enabled) return;
+                            _pointer = e.pointer;
                             _focusNode.requestFocus();
                             _start(e.localPosition, size);
                           },
-                          onPointerMove: (e) => _move(e.localPosition, size),
-                          onPointerUp: (_) => _end(),
-                          onPointerCancel: (_) => _end(),
+                          onPointerMove: (e) {
+                            if (e.pointer == _pointer) {
+                              _move(e.localPosition, size);
+                            }
+                          },
+                          onPointerUp: (e) {
+                            if (e.pointer == _pointer) _end();
+                          },
+                          onPointerCancel: (e) {
+                            if (e.pointer == _pointer) _end(canceled: true);
+                          },
                           child: CustomPaint(
                               painter: _SliderPainter(widget, value, _down)))),
                 )));

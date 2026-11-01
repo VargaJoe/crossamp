@@ -35,6 +35,7 @@ class PhoneFixture extends ChangeNotifier {
   }
 
   Widget player(BuildContext context) => ClassicMainPanel(
+      seekIdentity: 'phone-track',
       title: 'Song',
       position: const Duration(seconds: 15),
       duration: const Duration(minutes: 4),

@@ -13,6 +13,8 @@ void noop() {}
 ClassicMainPanel mainPanel(
         {SkinImageCache? skin,
         String title = 'Track',
+        String seekIdentity = 'track-a',
+        String playback = 'playing',
         VoidCallback? play,
         ValueChanged<Duration>? seek,
         ValueChanged<double>? volume,
@@ -32,8 +34,9 @@ ClassicMainPanel mainPanel(
       transitionStatus: transitionStatus,
       position: const Duration(minutes: 12, seconds: 34),
       duration: duration,
+      seekIdentity: seekIdentity,
       live: live,
-      playback: 'playing',
+      playback: playback,
       volume: .5,
       balance: balanceValue,
       onBalanceChanged: balance,
@@ -249,6 +252,92 @@ void main() {
     expect(tester.takeException(), isNull);
     await tester.pumpWidget(const SizedBox());
   });
+  testWidgets('seek drag previews locally and commits only its final position',
+      (tester) async {
+    final seeks = <Duration>[];
+    await tester.pumpWidget(host(mainPanel(seek: seeks.add)));
+    final gesture = await tester.startGesture(const Offset(50, 77));
+    for (var x = 60.0; x <= 240; x += 10) {
+      await gesture.moveTo(Offset(x, 77));
+      await tester.pump();
+    }
+    expect(seeks, isEmpty,
+        reason:
+            'Dragging must not queue decoder reopens for intermediate positions');
+    await tester.pumpWidget(
+        host(mainPanel(title: 'Updated metadata', seek: seeks.add)));
+    await gesture.up();
+    await tester.pump();
+    expect(seeks, hasLength(1));
+    expect(seeks.single.inSeconds, closeTo(1722, 1));
+    final canceled = await tester.startGesture(const Offset(100, 77));
+    await canceled.moveTo(const Offset(200, 77));
+    await canceled.cancel();
+    await tester.pump();
+    expect(seeks, hasLength(1),
+        reason: 'Canceled seek must not reach the audio owner');
+    await tester.pumpWidget(const SizedBox());
+  });
+
+  testWidgets('shaded seek commits on release and ignores another pointer',
+      (tester) async {
+    final seeks = <Duration>[];
+    await tester.pumpWidget(host(mainPanel(shaded: true, seek: seeks.add),
+        size: const Size(275, 14)));
+    final gesture = await tester.startGesture(const Offset(230, 7), pointer: 1);
+    await gesture.moveTo(const Offset(242, 7));
+    final other = await tester.startGesture(const Offset(228, 7), pointer: 2);
+    await other.cancel();
+    await tester.pump();
+    expect(seeks, isEmpty);
+    await gesture.up();
+    await tester.pump();
+    expect(seeks, [const Duration(minutes: 30)]);
+    // Accessibility/keyboard steps remain immediate discrete commands.
+    await tester.sendKeyEvent(LogicalKeyboardKey.arrowLeft);
+    await tester.pump();
+    expect(seeks, hasLength(2));
+    await tester.pumpWidget(const SizedBox());
+  });
+
+  testWidgets('track change or Stop cancels a pending seek preview',
+      (tester) async {
+    for (final shaded in [false, true]) {
+      for (final replacement in ['track-b', 'stopped', 'ended']) {
+        final seeks = <Duration>[];
+        await tester
+            .pumpWidget(host(mainPanel(shaded: shaded, seek: seeks.add)));
+        final down = shaded ? const Offset(230, 7) : const Offset(50, 77);
+        final gesture = await tester.startGesture(down);
+        await gesture.moveBy(const Offset(5, 0));
+        await tester.pumpWidget(host(mainPanel(
+            shaded: shaded, title: 'Updated metadata', seek: seeks.add)));
+        await tester.pumpWidget(host(mainPanel(
+            shaded: shaded,
+            seekIdentity: replacement == 'track-b' ? replacement : 'track-a',
+            playback: replacement == 'track-b' ? 'playing' : replacement,
+            seek: seeks.add)));
+        await gesture.up();
+        await tester.pump();
+        expect(seeks, isEmpty, reason: '$shaded/$replacement');
+        await tester.pumpWidget(const SizedBox());
+      }
+    }
+  });
+
+  testWidgets('volume drag still updates before pointer release',
+      (tester) async {
+    final values = <double>[];
+    await tester.pumpWidget(host(mainPanel(volume: values.add)));
+    final gesture = await tester.startGesture(const Offset(117, 62));
+    await gesture.moveTo(const Offset(151, 62));
+    await tester.pump();
+    expect(values.length, greaterThan(1));
+    expect(values.last, greaterThan(values.first));
+    await gesture.up();
+    await tester.pumpWidget(const SizedBox());
+  });
+
   testWidgets('balance reaches both sides and double click centers',
       (tester) async {
     double? balance;
