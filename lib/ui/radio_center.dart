@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import '../services/player_controller.dart';
+import '../services/player_session.dart';
 import '../services/radio_catalog.dart';
 import 'feature_chrome.dart';
 
@@ -15,11 +16,14 @@ class RadioCenterPage extends StatefulWidget {
   const RadioCenterPage(
       {super.key,
       required this.library,
-      required this.player,
+      this.player,
+      this.session,
       required this.onAdd,
-      this.catalog});
+      this.catalog})
+      : assert(player != null || session != null);
   final RadioLibrary library;
-  final PlayerController player;
+  final PlayerController? player;
+  final PlayerSession? session;
   final Future<void> Function(RadioStation, SourceAddMode) onAdd;
   final RadioCatalog? catalog;
   @override
@@ -27,6 +31,14 @@ class RadioCenterPage extends StatefulWidget {
 }
 
 class _RadioCenterPageState extends State<RadioCenterPage> {
+  String? get _playerError =>
+      widget.player?.error ?? widget.session?.data['error'] as String?;
+  String? get _connection =>
+      widget.player?.radioConnectionState ??
+      widget.session?.data['radioConnectionState'] as String?;
+  String? get _streamTitle =>
+      widget.player?.playback.streamTitle ??
+      widget.session?.playback.streamTitle;
   late final RadioCatalog _catalog = widget.catalog ?? RadioCatalog();
   final _name = TextEditingController();
   final _country = TextEditingController();
@@ -42,7 +54,21 @@ class _RadioCenterPageState extends State<RadioCenterPage> {
   SourceAddMode _manualMode = SourceAddMode.appendAndPlay;
 
   @override
+  void initState() {
+    super.initState();
+    widget.session?.addListener(_visibilityChanged);
+  }
+
+  void _visibilityChanged() {
+    if (widget.session?.panelVisible('radioCenter') != false || !_busy) return;
+    _ticket++;
+    _catalog.cancel();
+    if (mounted) setState(() => _busy = false);
+  }
+
+  @override
   void dispose() {
+    widget.session?.removeListener(_visibilityChanged);
     _ticket++;
     _catalog.cancel();
     if (widget.catalog == null) _catalog.dispose();
@@ -86,7 +112,7 @@ class _RadioCenterPageState extends State<RadioCenterPage> {
     try {
       await widget.onAdd(station, mode);
       if (!mounted) return;
-      setState(() => _error = widget.player.error);
+      setState(() => _error = _playerError);
       if (_error == null) {
         ScaffoldMessenger.of(context)
             .showSnackBar(SnackBar(content: Text('Added ${station.name}')));
@@ -276,35 +302,37 @@ class _RadioCenterPageState extends State<RadioCenterPage> {
 
   @override
   Widget build(BuildContext context) => AnimatedBuilder(
-      animation: Listenable.merge([widget.library, widget.player]),
+      animation:
+          Listenable.merge([widget.library, widget.player ?? widget.session]),
       builder: (context, _) => CrossAmpPage(
           title: 'Radio center',
-          leading: IconButton(
-              tooltip: 'Back to player',
-              icon: const Icon(Icons.arrow_back),
-              onPressed: () => Navigator.pop(context)),
+          leading: Navigator.canPop(context)
+              ? IconButton(
+                  tooltip: 'Back to player',
+                  icon: const Icon(Icons.arrow_back),
+                  onPressed: () => Navigator.pop(context))
+              : null,
           body: SafeArea(
               child: CustomScrollView(slivers: [
             SliverToBoxAdapter(
                 child: Column(children: [
-              if (widget.player.radioConnectionState != null)
+              if (_connection != null)
                 Padding(
                     padding: const EdgeInsets.symmetric(horizontal: 8),
                     child: Row(children: [
                       Expanded(
                           child: Text(
                               [
-                                widget.player.radioConnectionState!,
-                                if (widget.player.playback.streamTitle
-                                        ?.isNotEmpty ==
-                                    true)
-                                  widget.player.playback.streamTitle!,
+                                _connection!,
+                                if (_streamTitle?.isNotEmpty == true)
+                                  _streamTitle!,
                               ].join(' · '),
                               maxLines: 2,
                               overflow: TextOverflow.ellipsis)),
                       IconButton(
                           tooltip: 'Stop radio and cancel reconnect',
-                          onPressed: widget.player.stop,
+                          onPressed: widget.player?.stop ??
+                              () => widget.session!.command('stop'),
                           icon: const Icon(Icons.stop)),
                     ])),
               if (_error != null || widget.library.storageError != null)

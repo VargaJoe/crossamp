@@ -15,7 +15,11 @@ class CrossAmpFeatureScope extends StatelessWidget {
       this.skin,
       this.mobile = false,
       this.scale = 1,
-      this.onDrag})
+      this.onDrag,
+      this.onClose,
+      this.onResizeStart,
+      this.onResizeUpdate,
+      this.onResizeEnd})
       : assert(scale == 1 || scale == 2);
 
   final Widget child;
@@ -23,6 +27,8 @@ class CrossAmpFeatureScope extends StatelessWidget {
   final bool mobile;
   final double scale;
   final VoidCallback? onDrag;
+  final VoidCallback? onClose, onResizeEnd;
+  final ValueChanged<Offset>? onResizeStart, onResizeUpdate;
 
   static CrossAmpFeatureStyle of(BuildContext context) =>
       context.dependOnInheritedWidgetOfExactType<_FeatureTheme>()?.style ??
@@ -36,7 +42,14 @@ class CrossAmpFeatureScope extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final style = CrossAmpFeatureStyle(
-        skin: skin, mobile: mobile, scale: scale, onDrag: onDrag);
+        skin: skin,
+        mobile: mobile,
+        scale: scale,
+        onDrag: onDrag,
+        onClose: onClose,
+        onResizeStart: onResizeStart,
+        onResizeUpdate: onResizeUpdate,
+        onResizeEnd: onResizeEnd);
     return _FeatureTheme(
         style: style, child: Theme(data: style.theme, child: child));
   }
@@ -48,7 +61,11 @@ class CrossAmpFeatureStyle {
       {required this.skin,
       required this.mobile,
       required this.scale,
-      required this.onDrag})
+      required this.onDrag,
+      this.onClose,
+      this.onResizeStart,
+      this.onResizeUpdate,
+      this.onResizeEnd})
       : palette = CrossAmpPalette.forSkin(skin),
         theme = CrossAmpTheme.forSkin(skin, mobile: mobile);
 
@@ -56,6 +73,8 @@ class CrossAmpFeatureStyle {
   final bool mobile;
   final double scale;
   final VoidCallback? onDrag;
+  final VoidCallback? onClose, onResizeEnd;
+  final ValueChanged<Offset>? onResizeStart, onResizeUpdate;
   final CrossAmpPalette palette;
   final ThemeData theme;
 }
@@ -73,7 +92,11 @@ class _FeatureTheme extends InheritedTheme {
       oldWidget.style.skin != style.skin ||
       oldWidget.style.mobile != style.mobile ||
       oldWidget.style.scale != style.scale ||
-      oldWidget.style.onDrag != style.onDrag;
+      oldWidget.style.onDrag != style.onDrag ||
+      oldWidget.style.onClose != style.onClose ||
+      oldWidget.style.onResizeStart != style.onResizeStart ||
+      oldWidget.style.onResizeUpdate != style.onResizeUpdate ||
+      oldWidget.style.onResizeEnd != style.onResizeEnd;
 }
 
 /// A readable route within the same frame family as the main playlist.
@@ -105,8 +128,8 @@ class CrossAmpPage extends StatelessWidget {
   Widget build(BuildContext context) {
     final style = CrossAmpFeatureScope.of(context);
     final canBack = automaticallyImplyLeading && Navigator.canPop(context);
-    final close =
-        onClose ?? (canBack ? () => Navigator.maybePop(context) : null);
+    final close = onClose ??
+        (canBack ? () => Navigator.maybePop(context) : style.onClose);
     final content = ColoredBox(
         color: backgroundColor ?? style.palette.background, child: body);
     return Scaffold(
@@ -136,9 +159,9 @@ class CrossAmpPage extends StatelessWidget {
               onDrag: style.onDrag,
               onClose: close ?? () {},
               showClose: close != null,
-              onResizeStart: onResizeStart,
-              onResizeUpdate: onResizeUpdate,
-              onResizeEnd: onResizeEnd,
+              onResizeStart: onResizeStart ?? style.onResizeStart,
+              onResizeUpdate: onResizeUpdate ?? style.onResizeUpdate,
+              onResizeEnd: onResizeEnd ?? style.onResizeEnd,
               child: Column(children: [
                 if (leading != null || actions.isNotEmpty)
                   Padding(

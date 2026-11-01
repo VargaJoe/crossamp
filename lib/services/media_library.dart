@@ -7,6 +7,7 @@ import 'package:flutter/foundation.dart';
 
 import 'player_controller.dart';
 import 'collection_models.dart';
+import 'feature_rpc.dart';
 export 'collection_models.dart';
 
 /// Library identities are independent of queue occurrences and file cache paths.
@@ -173,6 +174,7 @@ class MediaLibrary extends ChangeNotifier {
   Future<void> _writeTail = Future.value();
   Timer? _debounce, _poll;
   int _revision = 0;
+  int _snapshotRevision = 0;
   bool _checkingRevision = false;
   final Set<String> _pendingScans = {};
 
@@ -882,7 +884,28 @@ class MediaLibrary extends ChangeNotifier {
   }
 
   Future<void> flush() => _writeTail;
+
+  /// IPC snapshots contain collection data, never a writable storage handle.
+  Map<String, dynamic> featureSnapshot({int? since}) =>
+      since == _snapshotRevision
+          ? {'revision': _snapshotRevision, 'unchanged': true}
+          : {
+              'revision': _snapshotRevision,
+              'tracks': tracks.map((t) => t.toJson()).toList(),
+              'sources': sources.map((s) => s.toJson()).toList(),
+              'playlists': playlists.map((p) => p.toJson()).toList(),
+              'favorites': favorites.toList(),
+              'stats': _stats.map((id, s) => MapEntry(id, s.toJson())),
+              'history': _history.map((r) => r.toJson()).toList(),
+              'smartLists': smartLists.map((s) => s.toJson()).toList(),
+              'scanning': scanning,
+              'scannedCount': scannedCount,
+              'storageError': storageError,
+              'scanError': scanError,
+            };
+
   void _notify() {
+    _snapshotRevision++;
     if (!_disposed) notifyListeners();
   }
 
@@ -896,4 +919,165 @@ class MediaLibrary extends ChangeNotifier {
     }
     super.dispose();
   }
+}
+
+/// Uses the same query/rule/relink presentation models as the owner, with all
+/// changes and source access sent to the owner. It never opens library.json,
+/// starts a watcher, scans media, or resolves source files in the child engine.
+class RemoteMediaLibrary extends MediaLibrary {
+  RemoteMediaLibrary({required this.request, bool Function()? active})
+      : super(storage: File(''), access: _RemoteLibraryAccess(), watch: false) {
+    _poller = FeaturePoller(refresh: refresh, active: active);
+  }
+  final FeatureRequest request;
+  late final FeaturePoller _poller;
+  int _remoteRevision = -1;
+  bool _closed = false;
+
+  @override
+  Future<void> initialize() => _poller.poll();
+  Future<void> refresh() async {
+    if (_closed) return;
+    final snapshot = await request('snapshot', {'revision': _remoteRevision});
+    _applySnapshot(snapshot);
+  }
+
+  void _applySnapshot(Map<String, dynamic> snapshot) {
+    if (_closed || snapshot['unchanged'] == true) return;
+    final revision = (snapshot['revision'] as num).toInt();
+    if (revision < _remoteRevision) return;
+    _remoteRevision = revision;
+    void replace<T>(Map<String, T> target, String key,
+        T Function(Map<String, dynamic>) decode, String Function(T) id) {
+      final rows = (snapshot[key] as List)
+          .map((v) => decode(Map<String, dynamic>.from(v as Map)));
+      target
+        ..clear()
+        ..addEntries(rows.map((v) => MapEntry(id(v), v)));
+    }
+
+    replace(_tracks, 'tracks', LibraryTrack.fromJson, (t) => t.id);
+    replace(_sources, 'sources', LibrarySource.fromJson, (s) => s.id);
+    replace(_playlists, 'playlists', LibraryPlaylist.fromJson, (p) => p.id);
+    replace(_smartLists, 'smartLists', SmartPlaylist.fromJson, (p) => p.id);
+    _favorites
+      ..clear()
+      ..addAll((snapshot['favorites'] as List).cast<String>());
+    _stats
+      ..clear()
+      ..addAll((snapshot['stats'] as Map).map((id, s) => MapEntry(id as String,
+          ListeningStats.fromJson(Map<String, dynamic>.from(s as Map)))));
+    _history
+      ..clear()
+      ..addAll((snapshot['history'] as List).map((v) =>
+          ListeningRecord.fromJson(Map<String, dynamic>.from(v as Map))));
+    scanning = snapshot['scanning'] == true;
+    scannedCount = (snapshot['scannedCount'] as num).toInt();
+    storageError = snapshot['storageError'] as String?;
+    scanError = snapshot['scanError'] as String?;
+    _notify();
+  }
+
+  Future<Map<String, dynamic>> _change(String operation,
+      [Map<String, dynamic> arguments = const {}]) async {
+    if (_closed) throw StateError('The media library component has closed.');
+    final result = await request(operation, arguments);
+    if (_closed) throw StateError('The media library component has closed.');
+    _applySnapshot(result);
+    return result;
+  }
+
+  @override
+  Future<void> addSource(
+      {required String locator,
+      required String name,
+      required bool android}) async {
+    await _change(
+        'addSource', {'locator': locator, 'name': name, 'android': android});
+  }
+
+  @override
+  Future<void> removeSource(String id) async =>
+      await _change('removeSource', {'id': id});
+  @override
+  Future<void> rescan({String? sourceId, bool force = false}) async =>
+      await _change('rescan', {'sourceId': sourceId, 'force': force});
+  @override
+  Future<void> toggleFavorite(String id) async =>
+      await _change('toggleFavorite', {'id': id});
+  @override
+  Future<void> setRating(String id, int rating) async =>
+      await _change('setRating', {'id': id, 'rating': rating});
+  @override
+  Future<void> recordListening(
+          {required String trackId,
+          required String occurrenceId,
+          required String outcome,
+          required DateTime startedAt,
+          required DateTime endedAt,
+          required int listenedMs}) async =>
+      await _change('recordListening', {
+        'trackId': trackId,
+        'occurrenceId': occurrenceId,
+        'outcome': outcome,
+        'startedAt': startedAt.toIso8601String(),
+        'endedAt': endedAt.toIso8601String(),
+        'listenedMs': listenedMs
+      });
+  @override
+  Future<String> saveSmartList(String name, List<SmartRule> rules,
+          {String? id,
+          bool matchAll = true,
+          SmartOrder order = SmartOrder.title,
+          int limit = 1000}) async =>
+      (await _change('saveSmartList', {
+        'name': name,
+        'rules': rules.map((r) => r.toJson()).toList(),
+        'id': id,
+        'matchAll': matchAll,
+        'order': order.name,
+        'limit': limit
+      }))['result'] as String;
+  @override
+  Future<void> deleteSmartList(String id) async =>
+      await _change('deleteSmartList', {'id': id});
+  @override
+  Future<void> relink(String missingId, String replacementId) async =>
+      await _change(
+          'relink', {'missingId': missingId, 'replacementId': replacementId});
+  @override
+  Future<String> savePlaylist(String name, Iterable<String> ids,
+          {String? id}) async =>
+      (await _change('savePlaylist',
+          {'name': name, 'ids': ids.toList(), 'id': id}))['result'] as String;
+  @override
+  Future<void> deletePlaylist(String id) async =>
+      await _change('deletePlaylist', {'id': id});
+  @override
+  Future<List<TrackItem>> prepareTracks(Iterable<String> ids) async =>
+      ((await _change('prepareTracks', {'ids': ids.toList()}))['result']
+              as List)
+          .map((v) => TrackItem.fromJson(Map<String, dynamic>.from(v as Map)))
+          .toList();
+  @override
+  Future<void> refreshOnResume() => refresh();
+  @override
+  Future<void> flush() async {}
+  @override
+  void dispose() {
+    _closed = true;
+    _poller.dispose();
+    super.dispose();
+  }
+}
+
+class _RemoteLibraryAccess extends MediaLibraryAccess {
+  @override
+  Future<List<LibraryTrack>> scan(
+          LibrarySource source, Map<String, LibraryTrack> previous,
+          {required bool force}) =>
+      throw StateError('Source scans belong to the owner.');
+  @override
+  Future<String> resolve(LibraryTrack track) =>
+      throw StateError('Source resolution belongs to the owner.');
 }

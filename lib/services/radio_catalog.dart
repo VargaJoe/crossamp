@@ -7,6 +7,7 @@ import 'dart:typed_data';
 import 'package:flutter/foundation.dart';
 
 import 'player_controller.dart' show MediaSource;
+import 'feature_rpc.dart';
 
 /// Station identities come from stationuuid, never a mirror's numeric ID.
 class RadioStation {
@@ -547,14 +548,92 @@ class RadioLibrary extends ChangeNotifier {
   }
 
   Future<void> flush() => _writeTail;
+  int _snapshotRevision = 0;
+  Map<String, dynamic> featureSnapshot({int? since}) =>
+      since == _snapshotRevision
+          ? {'revision': _snapshotRevision, 'unchanged': true}
+          : {
+              'revision': _snapshotRevision,
+              'favorites': favorites.map((s) => s.toJson()).toList(),
+              'history': history.map((s) => s.toJson()).toList(),
+              'manualStations': manualStations.map((s) => s.toJson()).toList(),
+              'storageError': storageError,
+              'recoveredCorruptPath': recoveredCorruptPath,
+            };
 
   void _notify() {
+    _snapshotRevision++;
     if (!_disposed) notifyListeners();
   }
 
   @override
   void dispose() {
     _disposed = true;
+    super.dispose();
+  }
+}
+
+/// The radio catalog search remains window-local and cancellable; favorites,
+/// manual stations, listening history, and persistence belong to the owner.
+class RemoteRadioLibrary extends RadioLibrary {
+  RemoteRadioLibrary({required this.request, bool Function()? active})
+      : super(File('')) {
+    _poller = FeaturePoller(refresh: refresh, active: active);
+  }
+  final FeatureRequest request;
+  late final FeaturePoller _poller;
+  bool _closed = false;
+  int _remoteRevision = -1;
+
+  @override
+  Future<void> initialize() => _poller.poll();
+  Future<void> refresh() async {
+    if (_closed) return;
+    _applySnapshot(await request('snapshot', {'revision': _remoteRevision}));
+  }
+
+  void _applySnapshot(Map<String, dynamic> snapshot) {
+    if (_closed || snapshot['unchanged'] == true) return;
+    final revision = (snapshot['revision'] as num).toInt();
+    if (revision < _remoteRevision) return;
+    _remoteRevision = revision;
+    void replace(List<RadioStation> target, String key) => target
+      ..clear()
+      ..addAll((snapshot[key] as List).map(
+          (v) => RadioStation.fromJson(Map<String, dynamic>.from(v as Map))));
+    replace(_favorites, 'favorites');
+    replace(_history, 'history');
+    replace(_manual, 'manualStations');
+    storageError = snapshot['storageError'] as String?;
+    recoveredCorruptPath = snapshot['recoveredCorruptPath'] as String?;
+    _notify();
+  }
+
+  Future<void> _change(String operation,
+      [Map<String, dynamic> arguments = const {}]) async {
+    if (_closed) throw StateError('The radio component has closed.');
+    _applySnapshot(await request(operation, arguments));
+  }
+
+  @override
+  Future<void> toggleFavorite(RadioStation station) =>
+      _change('toggleFavorite', {'station': station.toJson()});
+  @override
+  Future<void> recordPlayed(RadioStation station) =>
+      _change('recordPlayed', {'station': station.toJson()});
+  @override
+  Future<void> saveManual(RadioStation station) =>
+      _change('saveManual', {'station': station.toJson()});
+  @override
+  Future<void> removeManual(String id) => _change('removeManual', {'id': id});
+  @override
+  Future<void> clearHistory() => _change('clearHistory');
+  @override
+  Future<void> flush() async {}
+  @override
+  void dispose() {
+    _closed = true;
+    _poller.dispose();
     super.dispose();
   }
 }

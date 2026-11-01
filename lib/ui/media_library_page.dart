@@ -4,6 +4,7 @@ import 'dart:io';
 import 'package:flutter/material.dart';
 
 import '../services/media_library.dart';
+import '../services/collection_file_editor.dart';
 import '../services/player_controller.dart';
 import 'collection_dialogs.dart';
 import 'feature_chrome.dart';
@@ -13,10 +14,12 @@ class MediaLibraryPage extends StatefulWidget {
       {super.key,
       required this.library,
       required this.onAddSource,
-      required this.onQueue});
+      required this.onQueue,
+      this.fileEditor});
   final MediaLibrary library;
   final Future<void> Function() onAddSource;
   final Future<void> Function(List<String>, SourceAddMode) onQueue;
+  final CollectionFileEditor? fileEditor;
   @override
   State<MediaLibraryPage> createState() => _MediaLibraryPageState();
 }
@@ -145,7 +148,8 @@ class _MediaLibraryPageState extends State<MediaLibraryPage> {
           case 'rating':
             await rateLibraryTrack(context, library, track);
           case 'tags':
-            await editLibraryTags(context, library, track);
+            await editLibraryTags(context, library, track,
+                editor: widget.fileEditor);
           case 'history':
             await showListeningHistory(context, library, trackId: track.id);
           case 'relink':

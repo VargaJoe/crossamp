@@ -6,6 +6,7 @@ import 'package:flutter/services.dart';
 import '../../services/skin_service.dart';
 import '../crossamp_theme.dart';
 import '../feature_chrome.dart';
+import 'classic_resize_indicator.dart';
 import 'sprite_atlas.dart';
 
 const _silver = CrossAmpTheme.muted;
@@ -1035,11 +1036,7 @@ class _ClassicPlaylistPanelState extends State<ClassicPlaylistPanel> {
   }
 
   Widget _resizeGrip(SkinImageCache? skin) {
-    final indicator = skin != null
-        ? const SizedBox.expand()
-        : const Align(
-            alignment: Alignment.bottomRight,
-            child: Icon(Icons.south_east, size: 13, color: _silver));
+    final indicator = ClassicResizeIndicator(skin: skin);
     return Tooltip(
         message: 'Resize playlist',
         child: Semantics(

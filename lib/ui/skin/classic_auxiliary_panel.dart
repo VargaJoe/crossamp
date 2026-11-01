@@ -6,6 +6,7 @@ import 'package:flutter/material.dart';
 import '../../services/skin_service.dart';
 import '../crossamp_theme.dart';
 import 'sprite_atlas.dart';
+import 'classic_resize_indicator.dart';
 
 /// Border sizes scale with the skin. Footer height is in actual logical pixels,
 /// and content remains at its normal readable size.
@@ -217,9 +218,7 @@ class _ClassicAuxiliaryPanelState extends State<ClassicAuxiliaryPanel> {
                         if (_resizePointer == event.pointer) _finish();
                       }
                     : null,
-                child: CustomPaint(
-                    painter:
-                        _GripPainter(s, CrossAmpPalette.forSkin(widget.skin))),
+                child: ClassicResizeIndicator(skin: widget.skin, scale: s),
               ),
             ),
           ),
@@ -323,24 +322,4 @@ class _ClosePainter extends CustomPainter {
       oldDelegate.scale != scale ||
       oldDelegate.palette.accent != palette.accent ||
       oldDelegate.palette.surface != palette.surface;
-}
-
-class _GripPainter extends CustomPainter {
-  const _GripPainter(this.scale, this.palette);
-  final double scale;
-  final CrossAmpPalette palette;
-  @override
-  void paint(Canvas canvas, Size size) {
-    final paint = Paint()
-      ..color = palette.muted
-      ..strokeWidth = scale;
-    for (var i = 3.0; i <= 11; i += 4) {
-      canvas.drawLine(Offset(size.width - i * scale, size.height - 3 * scale),
-          Offset(size.width - 3 * scale, size.height - i * scale), paint);
-    }
-  }
-
-  @override
-  bool shouldRepaint(_GripPainter oldDelegate) =>
-      oldDelegate.scale != scale || oldDelegate.palette.muted != palette.muted;
 }

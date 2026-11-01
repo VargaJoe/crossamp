@@ -25,6 +25,8 @@ import 'collection_history.dart';
 import 'media_library_access.dart';
 import 'system_controls.dart';
 import 'device_link_player.dart';
+import 'device_link_feature.dart';
+import 'player_feature_host.dart';
 import 'android_library.dart';
 import 'karaoke/karaoke_repository.dart';
 import 'karaoke/lrclib_client.dart';
@@ -68,6 +70,20 @@ class PlayerSession extends ChangeNotifier with WindowListener {
   int _libraryQueueIntent = 0;
   Future<MediaLibrary> ensureMediaLibrary() {
     return _mediaLibraryLoading ??= (() async {
+      if (!isMain) {
+        final library = RemoteMediaLibrary(
+            request: (op, args) => featureRequest('mediaLibrary', op, args),
+            active: () => !_disposed && panelVisible(kind));
+        mediaLibrary = library;
+        try {
+          await library.initialize();
+        } catch (_) {
+          library.dispose();
+          mediaLibrary = null;
+          rethrow;
+        }
+        return library;
+      }
       final root = owner!.storage.parent;
       final library = MediaLibrary(
           storage: File(path.join(root.path, 'library.json')),
@@ -152,6 +168,20 @@ class PlayerSession extends ChangeNotifier with WindowListener {
 
   Future<RadioLibrary> ensureRadioLibrary() {
     return _radioLibraryLoading ??= (() async {
+      if (!isMain) {
+        final library = RemoteRadioLibrary(
+            request: (op, args) => featureRequest('radioCenter', op, args),
+            active: () => !_disposed && panelVisible(kind));
+        radioLibrary = library;
+        try {
+          await library.initialize();
+        } catch (_) {
+          library.dispose();
+          radioLibrary = null;
+          rethrow;
+        }
+        return library;
+      }
       final library = RadioLibrary(
           File(path.join(owner!.storage.parent.path, 'radio.json')));
       await library.initialize();
@@ -161,7 +191,70 @@ class PlayerSession extends ChangeNotifier with WindowListener {
       }
       radioLibrary = library;
       return library;
-    })();
+    })()
+        .catchError((Object error, StackTrace stack) {
+      _radioLibraryLoading = null;
+      Error.throwWithStackTrace(error, stack);
+    });
+  }
+
+  PlayerFeatureHost? _featureHost;
+  DeviceLinkFeature? _deviceLinkFeature;
+  DeviceLinkFeature get deviceLinkFeature => _deviceLinkFeature ??= isMain
+      ? DeviceLinkFeature.local(ensureDeviceLink())
+      : DeviceLinkFeature(
+          request: (op, args) => featureRequest('deviceLink', op, args),
+          isActive: () => !_disposed && panelVisible(kind));
+
+  bool get started => _started;
+
+  Future<void> initializeSystemFeature() async {
+    if (isMain) return;
+    if (systemControls != null) {
+      await systemControls!.initialize();
+      return;
+    }
+    final controls = RemoteSystemControls(
+        request: (op, args) => featureRequest('systemControls', op, args),
+        active: () => !_disposed && panelVisible(kind));
+    systemControls = controls;
+    await controls.initialize();
+  }
+
+  Future<List<AudioOutput>> outputDevices() async {
+    if (isMain) return owner!.outputDevices();
+    final result = await featureRequest('systemControls', 'outputs', {});
+    return (result['outputs'] as List).map((v) {
+      final o = Map<String, dynamic>.from(v as Map);
+      return AudioOutput(o['id'] as String, o['name'] as String,
+          isDefault: o['isDefault'] == true);
+    }).toList();
+  }
+
+  /// Only feature-local snapshots cross this lane. Device invitations and large
+  /// collections never enter the playback broadcast shared by every window.
+  Future<Map<String, dynamic>> featureRequest(String feature, String operation,
+      [Map<String, dynamic> arguments = const {}]) async {
+    if (_disposed || _closing) {
+      throw StateError('The player session has closed.');
+    }
+    if (isMain) {
+      return (_featureHost ??= PlayerFeatureHost(this))
+          .handle(feature, operation, arguments);
+    }
+    final reply = await WindowController.fromWindowId(rootId)
+        .invokeMethod<Map>('featureRequest', {
+      'kind': kind,
+      'id': window!.windowId,
+      'feature': feature,
+      'operation': operation,
+      'arguments': arguments
+    });
+    if (_disposed || _closing) throw StateError('The component has closed.');
+    if (reply == null) {
+      throw StateError('The owner did not return feature state.');
+    }
+    return Map<String, dynamic>.from(reply);
   }
 
   Future<void> Function(String panel)? onShowMobileAuxiliary;
@@ -297,6 +390,7 @@ class PlayerSession extends ChangeNotifier with WindowListener {
     }
     return {
       'active': player.karaokeActive,
+      'stageDetached': desktop && _auxVisible['karaokeStage'] == true,
       'busy': _karaokeBusy,
       'error': _karaokeError ?? player.error,
       'selectedId': selected?.path,
@@ -610,6 +704,8 @@ class PlayerSession extends ChangeNotifier with WindowListener {
       _publishKaraoke();
     } else if (op == 'stage') {
       await showAuxiliary(desktop ? 'karaokeStage' : 'karaoke');
+    } else if (op == 'attachStage') {
+      await _hideAuxiliary('karaokeStage');
     } else if (const {'playPause', 'stop', 'next', 'previous'}.contains(op)) {
       await command(op);
     } else if (op == 'seek') {
@@ -673,7 +769,13 @@ class PlayerSession extends ChangeNotifier with WindowListener {
     'visualizationSettings',
     'karaoke',
     'karaokeStage',
-    'systemLogs'
+    'systemLogs',
+    'radioCenter',
+    'mediaLibrary',
+    'queueTools',
+    'systemControls',
+    'deviceLink',
+    'about',
   ];
   final Map<String, bool> _auxVisible = {};
   final Map<String, Size> _auxSizes = {};
@@ -1007,6 +1109,7 @@ class PlayerSession extends ChangeNotifier with WindowListener {
       'karaokeSource': _readKaraokeSourceAnchor(),
       'karaokeActive': owner!.karaokeActive,
       'sessionRevision': ++_sessionRevision,
+      'outputDeviceId': owner!.outputDeviceId,
       'auxVisible': Map<String, bool>.from(_auxVisible),
       'auxSizes': {
         for (final k in auxiliaryKinds)
@@ -1109,6 +1212,10 @@ class PlayerSession extends ChangeNotifier with WindowListener {
   }
 
   Future<void> _hideAuxiliary(String panel) async {
+    if (panel == 'mediaLibrary') _libraryQueueIntent++;
+    if (panel == 'deviceLink' && deviceLink != null) {
+      deviceLink!.link.cancelConnect();
+    }
     _auxVisible[panel] = false;
     _raiseRequested.remove(panel);
     if (panel == 'karaoke') _cancelLrclibWork();
@@ -2060,6 +2167,25 @@ class PlayerSession extends ChangeNotifier with WindowListener {
   Future<dynamic> _handleMethod(MethodCall call) async {
     final args = Map<String, dynamic>.from(call.arguments as Map? ?? {});
     switch (call.method) {
+      case 'testFeatureRequest':
+        if (!const bool.fromEnvironment('CROSSAMP_TEST') || isMain) {
+          throw MissingPluginException(call.method);
+        }
+        return featureRequest(kind, args['operation'] as String,
+            Map<String, dynamic>.from(args['arguments'] as Map? ?? {}));
+      case 'featureRequest':
+        final panel = args['kind'] as String?;
+        final feature = args['feature'] as String?;
+        if (!isMain ||
+            panel == null ||
+            feature != panel ||
+            panels[panel]?.windowId != args['id'] ||
+            !panelVisible(panel) ||
+            !_ready.contains(panel)) {
+          throw StateError('This feature component is no longer active.');
+        }
+        return featureRequest(feature!, args['operation'] as String,
+            Map<String, dynamic>.from(args['arguments'] as Map? ?? {}));
       case 'lrclibSearch':
         return searchKaraokeLyrics(
             args['trackId'] as String, args['query'] as String);
@@ -3284,6 +3410,8 @@ class PlayerSession extends ChangeNotifier with WindowListener {
   @override
   void dispose() {
     _disposed = true;
+    _featureHost?.dispose();
+    _deviceLinkFeature?.dispose();
     _remoteKaraokeAnchor?.dispose();
     _cancelKaraokeWork();
     _lrclibClient?.dispose();

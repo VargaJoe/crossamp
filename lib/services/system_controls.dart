@@ -3,6 +3,7 @@ import 'dart:convert';
 import 'dart:io';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
+import 'feature_rpc.dart';
 
 enum SystemPlatform { windows, android, other }
 
@@ -33,9 +34,12 @@ class SystemControls extends ChangeNotifier {
   Timer? _sleepTimer;
   int _timerTicket = 0;
   bool _disposed = false;
+  bool _channelBound = false;
   Future<void> _writes = Future.value();
+  int _snapshotRevision = 0;
 
   void _notify() {
+    _snapshotRevision++;
     if (!_disposed) notifyListeners();
   }
 
@@ -58,6 +62,7 @@ class SystemControls extends ChangeNotifier {
         'system': true
       });
     });
+    _channelBound = true;
     try {
       final state = await channel.invokeMapMethod<String, dynamic>(
           'initialize', {'hotkeys': requestedHotkeys});
@@ -160,12 +165,85 @@ class SystemControls extends ChangeNotifier {
     await _writes;
   }
 
+  Map<String, dynamic> featureSnapshot() => {
+        'revision': _snapshotRevision,
+        'platform': platform.name,
+        'requestedHotkeys': requestedHotkeys,
+        'hotkeys': hotkeys,
+        'available': available,
+        'hotkeyErrors': hotkeyErrors,
+        'sleepDeadline': sleepDeadline?.millisecondsSinceEpoch,
+        'message': message,
+      };
+
   @override
   void dispose() {
     _disposed = true;
     ++_timerTicket;
     _sleepTimer?.cancel();
-    channel.setMethodCallHandler(null);
+    if (_channelBound) channel.setMethodCallHandler(null);
+    super.dispose();
+  }
+}
+
+/// No native callbacks, hotkeys, timers or preference writers are installed in
+/// an auxiliary engine. The single owner's timer continues when this closes.
+class RemoteSystemControls extends SystemControls {
+  RemoteSystemControls({required this.request, bool Function()? active})
+      : super(
+            storage: File(''),
+            command: (_, __) async {},
+            platform: SystemPlatform.windows) {
+    _poller = FeaturePoller(refresh: refresh, active: active);
+  }
+  final FeatureRequest request;
+  late final FeaturePoller _poller;
+  bool _closed = false;
+  int _remoteRevision = -1;
+
+  @override
+  Future<void> initialize() => _poller.poll();
+  Future<void> refresh() => _operation('snapshot');
+  Future<void> _operation(String operation,
+      [Map<String, dynamic> arguments = const {}]) async {
+    if (_closed) return;
+    final snapshot = await request(operation, arguments);
+    final revision = (snapshot['revision'] as num).toInt();
+    if (_closed || revision < _remoteRevision) return;
+    _remoteRevision = revision;
+    requestedHotkeys = snapshot['requestedHotkeys'] == true;
+    hotkeys = snapshot['hotkeys'] == true;
+    available = snapshot['available'] == true;
+    hotkeyErrors = (snapshot['hotkeyErrors'] as List).cast<String>();
+    final deadline = snapshot['sleepDeadline'] as num?;
+    sleepDeadline = deadline == null
+        ? null
+        : DateTime.fromMillisecondsSinceEpoch(deadline.toInt());
+    message = snapshot['message'] as String?;
+    _notify();
+  }
+
+  @override
+  Future<void> configureHotkeys(bool enabled) =>
+      _operation('configureHotkeys', {'enabled': enabled});
+  @override
+  Future<void> hideToTray() => _operation('hideToTray');
+  @override
+  Future<void> show() => _operation('show');
+  @override
+  Future<void> setSleepTimer(Duration duration) =>
+      _operation('setSleepTimer', {'durationMs': duration.inMilliseconds});
+  @override
+  Future<void> cancelSleepTimer() => _operation('cancelSleepTimer');
+  @override
+  Future<void> refreshTimer() => refresh();
+  @override
+  Future<void> close() async => dispose();
+  @override
+  void dispose() {
+    if (_closed) return;
+    _closed = true;
+    _poller.dispose();
     super.dispose();
   }
 }

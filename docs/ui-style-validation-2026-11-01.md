@@ -1,5 +1,11 @@
 # Egységes funkciófelületek — Windows és Android
 
+A későbbi tulajdonosi visszajelzés alapján a Windows-funkcióoldalak külön
+csatolható komponensekké váltak, a stage leválasztható, Androidon új nézetmódok
+és Továbbiak menü készült. Az alábbi első kör dátumozott eredményeit a
+[komponens- és elrendezési folytatás](components-and-karaoke-layout-2026-11-01.md)
+egészíti ki; a v9 telefonteszt és a későbbi build külön bizonyíték.
+
 Joe a [teljes auditlistát](ui-style-audit-2026-11-01.md) jóváhagyta a karaoke
 mellé, PR34-ben. Referencia a főablak és playlist: grafit/jelzöld alapfelület,
 importált WSZ esetén az eredeti grafika és playlistpaletta. A merge Joe-nál marad.

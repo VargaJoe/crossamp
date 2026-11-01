@@ -22,6 +22,10 @@ class KaraokeContent extends StatefulWidget {
     this.fullscreen = false,
     this.onPresentation,
     this.onSearchLyrics,
+    this.settingsAndStage = false,
+    this.playerBuilder,
+    this.playerLogicalSize = const Size(275, 116),
+    this.stageDetachable = false,
   });
 
   final Map<String, dynamic> snapshot;
@@ -30,6 +34,9 @@ class KaraokeContent extends StatefulWidget {
   final Future<void> Function()? onFullscreen;
   final bool fullscreen;
   final VoidCallback? onSearchLyrics;
+  final bool settingsAndStage, stageDetachable;
+  final WidgetBuilder? playerBuilder;
+  final Size playerLogicalSize;
 
   /// Optional test instrumentation after Flutter paints a new timed group.
   /// This observes frame submission, not raster completion, physical display
@@ -71,11 +78,17 @@ class _KaraokeContentState extends State<KaraokeContent>
   String? _pendingPresentation;
   String? _builtPresentationIdentity;
   int _presentationTicket = 0;
+  Object? _shortCueLayout;
+  bool _shortShowNext = false;
+  double _shortFontSize = 44;
+  final Map<Object, double> _lyricMeasurements = {};
 
   Map<String, dynamic> get _track => _map(widget.snapshot['track']);
   CrossAmpPalette get _palette => CrossAmpFeatureScope.of(context).palette;
   bool get _active => widget.snapshot['active'] == true;
   bool get _busy => widget.snapshot['busy'] == true || _commandPending;
+  bool get _stageDetached =>
+      widget.stageDetachable && widget.snapshot['stageDetached'] == true;
 
   Map<String, dynamic> get _song {
     final song = _map(widget.snapshot['song']);
@@ -232,11 +245,17 @@ class _KaraokeContentState extends State<KaraokeContent>
         child: ColoredBox(
           color: widget.stageOnly ? Colors.black : _palette.background,
           child: DefaultTextStyle(
-            style: TextStyle(
+            style: Theme.of(context).textTheme.bodyMedium!.copyWith(
                 color: widget.stageOnly ? CrossAmpTheme.text : _palette.text,
                 fontSize: 15),
             child: SafeArea(
-              child: widget.stageOnly ? _stagePage() : _operatorPage(),
+              child: widget.stageOnly
+                  ? _stagePage()
+                  : widget.playerBuilder != null
+                      ? _playerAndStage()
+                      : widget.settingsAndStage
+                          ? _settingsAndStage()
+                          : _operatorPage(),
             ),
           ),
         ),
@@ -244,7 +263,7 @@ class _KaraokeContentState extends State<KaraokeContent>
     );
   }
 
-  Widget _operatorPage() {
+  Widget _operatorPage({bool preview = true}) {
     final tracks = (widget.snapshot['tracks'] as List? ?? const [])
         .map(_map)
         .where((track) => track['id'] != null)
@@ -259,6 +278,7 @@ class _KaraokeContentState extends State<KaraokeContent>
     final warnings = sheet['warnings'] as List? ?? const [];
     final error = widget.snapshot['error']?.toString() ?? _commandError;
     return ListView(
+      key: const ValueKey('karaoke-settings-scroll'),
       padding: const EdgeInsets.all(16),
       children: [
         if (uniqueTracks.isNotEmpty)
@@ -297,7 +317,13 @@ class _KaraokeContentState extends State<KaraokeContent>
                 _track.isEmpty || song.isEmpty ? null : () => _command('start'),
                 primary: true),
             _button(
-                'Open stage', Icons.desktop_windows, () => _command('stage')),
+                widget.stageDetachable
+                    ? (_stageDetached ? 'Reattach stage' : 'Detach stage')
+                    : 'Open stage',
+                Icons.desktop_windows,
+                () => _command(_stageDetached ? 'attachStage' : 'stage')),
+            if (_stageDetached)
+              _button('Show stage', Icons.open_in_new, () => _command('stage')),
             if (_active)
               _button('Exit karaoke', Icons.close, () => _command('exit')),
           ],
@@ -338,37 +364,123 @@ class _KaraokeContentState extends State<KaraokeContent>
         ],
         const SizedBox(height: 12),
         _transport(),
-        const SizedBox(height: 16),
-        DecoratedBox(
-          key: const ValueKey('karaoke-stage-preview'),
-          decoration: BoxDecoration(
-            color: Colors.black,
-            border: Border.all(color: _palette.line),
-          ),
-          child: DefaultTextStyle(
-            style: const TextStyle(color: CrossAmpTheme.text, fontSize: 15),
-            child: Padding(
-              padding: const EdgeInsets.all(16),
-              child: _stageBody(),
+        if (_stageDetached) ...[
+          const SizedBox(height: 16),
+          const Text(
+              'Stage is detached. Close its window or reattach it here.'),
+        ],
+        if (preview && !_stageDetached) ...[
+          const SizedBox(height: 16),
+          DecoratedBox(
+            key: const ValueKey('karaoke-stage-preview'),
+            decoration: BoxDecoration(
+              color: Colors.black,
+              border: Border.all(color: _palette.line),
+            ),
+            child: DefaultTextStyle(
+              style: Theme.of(context)
+                  .textTheme
+                  .bodyMedium!
+                  .copyWith(color: CrossAmpTheme.text, fontSize: 15),
+              child: Padding(
+                padding: const EdgeInsets.all(16),
+                child: _stageBody(),
+              ),
             ),
           ),
-        ),
+        ],
       ],
     );
   }
 
-  Widget _stagePage() => LayoutBuilder(
-        builder: (context, constraints) => SingleChildScrollView(
-          padding: const EdgeInsets.all(20),
-          child: ConstrainedBox(
-            constraints: BoxConstraints(
-                minHeight: math.max(0, constraints.maxHeight - 40)),
-            child: _stageBody(),
-          ),
-        ),
+  double _lyricHeight(String text, double width, double size,
+      {bool bold = false}) {
+    final style = Theme.of(context).textTheme.bodyMedium!.copyWith(
+        fontSize: size,
+        height: 1.3,
+        fontWeight: bold ? FontWeight.bold : FontWeight.normal);
+    final scaler = MediaQuery.textScalerOf(context);
+    final direction = Directionality.of(context);
+    final key = (text, width, style, scaler, direction);
+    final cached = _lyricMeasurements[key];
+    if (cached != null) return cached;
+    final painter = TextPainter(
+        text: TextSpan(text: text, style: style),
+        textScaler: scaler,
+        textDirection: direction)
+      ..layout(maxWidth: width);
+    final height = painter.height;
+    painter.dispose();
+    if (_lyricMeasurements.length >= 16) {
+      _lyricMeasurements.remove(_lyricMeasurements.keys.first);
+    }
+    _lyricMeasurements[key] = height;
+    return height;
+  }
+
+  Widget _settingsAndStage() => Column(children: [
+        Expanded(flex: 4, child: _operatorPage(preview: false)),
+        const Divider(height: 1),
+        Expanded(flex: 7, child: _embeddedStage()),
+      ]);
+
+  Widget _playerAndStage() => LayoutBuilder(builder: (context, constraints) {
+        final logical = widget.playerLogicalSize;
+        final scale = math.max(
+            0.0,
+            math.min(constraints.maxWidth / logical.width,
+                constraints.maxHeight * .35 / logical.height));
+        return Column(children: [
+          SizedBox(
+              key: const ValueKey('karaoke-main-player'),
+              width: logical.width * scale,
+              height: logical.height * scale,
+              child: FittedBox(
+                  child: MediaQuery.withNoTextScaling(
+                      child: SizedBox.fromSize(
+                          size: logical,
+                          child: Builder(builder: widget.playerBuilder!))))),
+          Expanded(child: _embeddedStage()),
+        ]);
+      });
+
+  Widget _embeddedStage() => DecoratedBox(
+      key: const ValueKey('karaoke-stage-preview'),
+      decoration: BoxDecoration(
+          color: Colors.black, border: Border.all(color: _palette.line)),
+      child: DefaultTextStyle(
+          style: Theme.of(context)
+              .textTheme
+              .bodyMedium!
+              .copyWith(color: CrossAmpTheme.text, fontSize: 15),
+          child: _stagePage(compact: true)));
+
+  Widget _stagePage({bool compact = false}) => LayoutBuilder(
+        builder: (context, constraints) {
+          if (compact ||
+              (widget.fullscreen &&
+                  constraints.maxWidth > constraints.maxHeight &&
+                  constraints.maxHeight <= 480)) {
+            // Embedded mobile stages and short landscape displays reserve their
+            // finite body for the cue instead of scrolling past stage chrome.
+            return Padding(
+                padding: const EdgeInsets.all(8),
+                child: _stageBody(finiteStage: true));
+          }
+          return SingleChildScrollView(
+            key: const ValueKey('karaoke-stage-scroll'),
+            padding: EdgeInsets.all(compact ? 8 : 20),
+            child: ConstrainedBox(
+              constraints: BoxConstraints(
+                  minHeight:
+                      math.max(0, constraints.maxHeight - (compact ? 16 : 40))),
+              child: _stageBody(compact: compact),
+            ),
+          );
+        },
       );
 
-  Widget _stageBody() {
+  Widget _stageBody({bool compact = false, bool finiteStage = false}) {
     final sheet = _map(_song['sheet']);
     final groups = _lyricGroups;
     final originalText = sheet['originalText']?.toString().trim() ?? '';
@@ -420,6 +532,118 @@ class _KaraokeContentState extends State<KaraokeContent>
         _presentationTicket++;
       }
     }
+    if (finiteStage) {
+      final title = _track.isEmpty ? 'Choose a song' : _title(_track);
+      return Column(children: [
+        Row(children: [
+          Expanded(
+              child: Text(title,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: const TextStyle(color: CrossAmpTheme.muted))),
+          if (!_active || status == 'paused' || status == 'stopped')
+            ConstrainedBox(
+                constraints: const BoxConstraints(maxWidth: 100),
+                child: Padding(
+                    padding: const EdgeInsets.symmetric(horizontal: 8),
+                    child: Text(
+                        !_active
+                            ? 'Preview'
+                            : status == 'paused'
+                                ? 'Paused'
+                                : 'Stopped',
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: const TextStyle(
+                            color: CrossAmpTheme.muted, fontSize: 12)))),
+          _stageControls(),
+        ]),
+        Expanded(child: LayoutBuilder(builder: (context, constraints) {
+          final cue = current.isEmpty ? 'Instrumental break' : current;
+
+          final layout = (
+            cue,
+            next,
+            _fontSize,
+            constraints.biggest,
+            MediaQuery.textScalerOf(context),
+            DefaultTextStyle.of(context).style,
+            Directionality.of(context)
+          );
+          if (_shortCueLayout != layout) {
+            _shortCueLayout = layout;
+            _shortFontSize = _fontSize;
+            if (_lyricHeight(cue, constraints.maxWidth, _shortFontSize,
+                    bold: true) >
+                constraints.maxHeight) {
+              // The preference survives a small viewport. Only the rendered
+              // current cue fits this finite body, then grows back with it.
+              var low = .1, high = _fontSize;
+              for (var i = 0; i < 12; i++) {
+                final middle = (low + high) / 2;
+                if (_lyricHeight(cue, constraints.maxWidth, middle,
+                        bold: true) <=
+                    constraints.maxHeight) {
+                  low = middle;
+                } else {
+                  high = middle;
+                }
+              }
+              _shortFontSize = low;
+            }
+            _shortShowNext = next.isNotEmpty &&
+                _lyricHeight(cue, constraints.maxWidth, _shortFontSize,
+                            bold: true) +
+                        _lyricHeight(
+                            next, constraints.maxWidth, _shortFontSize * .64) +
+                        12 <=
+                    constraints.maxHeight;
+          }
+          return SingleChildScrollView(
+              key: ValueKey(widget.fullscreen
+                  ? 'karaoke-fullscreen-lyrics-viewport'
+                  : 'karaoke-embedded-lyrics-viewport'),
+              child: ConstrainedBox(
+                  constraints: BoxConstraints(minHeight: constraints.maxHeight),
+                  child: Column(
+                      mainAxisAlignment: MainAxisAlignment.center,
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [
+                        if (_song.isEmpty)
+                          _stageMessage('Import lyrics to prepare this track.')
+                        else if (groups.isEmpty) ...[
+                          _stageMessage(originalText.isEmpty
+                              ? 'This lyric file has no readable lines.'
+                              : 'Untimed lyric sheet'),
+                          if (originalText.isNotEmpty)
+                            Text(originalText,
+                                key: const ValueKey('karaoke-plain-lyrics'),
+                                textAlign: TextAlign.center,
+                                style: TextStyle(
+                                    fontSize: _fontSize, height: 1.35)),
+                        ] else if (_waiting)
+                          _stageMessage('Waiting for playback timing…')
+                        else ...[
+                          Semantics(
+                              liveRegion: true,
+                              child: _lyricLine(cue, 'karaoke-current',
+                                  current: true,
+                                  fontSize: _shortFontSize,
+                                  instrumental: current.isEmpty)),
+                          if (_shortShowNext) ...[
+                            const SizedBox(height: 12),
+                            _lyricLine(next, 'karaoke-next',
+                                current: false, fontSize: _shortFontSize),
+                          ],
+                        ],
+                        if (error != null && error.isNotEmpty)
+                          Text(error,
+                              textAlign: TextAlign.center,
+                              style: const TextStyle(color: Color(0xffffb3ae))),
+                      ])));
+        })),
+      ]);
+    }
     return Column(
       mainAxisAlignment: MainAxisAlignment.center,
       crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -430,51 +654,24 @@ class _KaraokeContentState extends State<KaraokeContent>
           spacing: 12,
           runSpacing: 8,
           children: [
-            const Text('CROSSAMP · KARAOKE',
-                style:
-                    TextStyle(color: CrossAmpTheme.accent, letterSpacing: 1.5)),
-            Wrap(children: [
-              IconButton(
-                tooltip: 'Smaller lyrics',
-                color: CrossAmpTheme.text,
-                disabledColor: CrossAmpTheme.muted,
-                onPressed: _fontSize <= 24
-                    ? null
-                    : () => setState(() => _fontSize -= 4),
-                icon: const Icon(Icons.text_decrease),
-              ),
-              IconButton(
-                tooltip: 'Larger lyrics',
-                color: CrossAmpTheme.text,
-                disabledColor: CrossAmpTheme.muted,
-                onPressed: _fontSize >= 96
-                    ? null
-                    : () => setState(() => _fontSize += 4),
-                icon: const Icon(Icons.text_increase),
-              ),
-              if (widget.onFullscreen != null)
-                IconButton(
-                  color: CrossAmpTheme.text,
-                  tooltip: widget.fullscreen
-                      ? 'Exit fullscreen'
-                      : 'Enter fullscreen',
-                  onPressed: _fullscreen,
-                  icon: Icon(widget.fullscreen
-                      ? Icons.fullscreen_exit
-                      : Icons.fullscreen),
-                ),
-            ]),
+            if (!compact)
+              const Text('CROSSAMP · KARAOKE',
+                  style: TextStyle(
+                      color: CrossAmpTheme.accent, letterSpacing: 1.5)),
+            _stageControls(),
           ],
         ),
-        const SizedBox(height: 16),
-        Semantics(
-          header: true,
-          child: Text(_track.isEmpty ? 'Choose a song' : _title(_track),
-              textAlign: TextAlign.center,
-              style:
-                  const TextStyle(fontSize: 24, fontWeight: FontWeight.w600)),
-        ),
-        const SizedBox(height: 8),
+        if (!compact) ...[
+          const SizedBox(height: 16),
+          Semantics(
+            header: true,
+            child: Text(_track.isEmpty ? 'Choose a song' : _title(_track),
+                textAlign: TextAlign.center,
+                style:
+                    const TextStyle(fontSize: 24, fontWeight: FontWeight.w600)),
+          ),
+          const SizedBox(height: 8),
+        ],
         Text(
           !_active
               ? 'Preview · Start karaoke when ready'
@@ -486,7 +683,8 @@ class _KaraokeContentState extends State<KaraokeContent>
                           ? 'Stopped'
                           : 'Karaoke active',
           textAlign: TextAlign.center,
-          style: const TextStyle(color: CrossAmpTheme.muted),
+          style: TextStyle(
+              color: CrossAmpTheme.muted, fontSize: compact ? 12 : null),
         ),
         if (widget.stageOnly && error != null && error.isNotEmpty)
           Padding(
@@ -495,7 +693,7 @@ class _KaraokeContentState extends State<KaraokeContent>
                 textAlign: TextAlign.center,
                 style: const TextStyle(color: Color(0xffffb3ae))),
           ),
-        const SizedBox(height: 28),
+        SizedBox(height: compact ? 8 : 28),
         if (_song.isEmpty)
           _stageMessage('Import lyrics to prepare this track.')
         else if (groups.isEmpty) ...[
@@ -512,9 +710,9 @@ class _KaraokeContentState extends State<KaraokeContent>
         ] else if (_waiting)
           _stageMessage('Waiting for playback timing…')
         else ...[
-          if (previous.isNotEmpty)
+          if (!compact && previous.isNotEmpty)
             _lyricLine(previous, 'karaoke-previous', current: false),
-          const SizedBox(height: 16),
+          SizedBox(height: compact ? 0 : 16),
           Semantics(
             liveRegion: true,
             child: _lyricLine(current.isEmpty ? 'Instrumental break' : current,
@@ -540,14 +738,45 @@ class _KaraokeContentState extends State<KaraokeContent>
     );
   }
 
+  Widget _stageControls() => Wrap(children: [
+        IconButton(
+            constraints: const BoxConstraints(minWidth: 48, minHeight: 48),
+            tooltip: 'Smaller lyrics',
+            color: CrossAmpTheme.text,
+            disabledColor: CrossAmpTheme.muted,
+            onPressed:
+                _fontSize <= 24 ? null : () => setState(() => _fontSize -= 4),
+            icon: const Icon(Icons.text_decrease)),
+        IconButton(
+            constraints: const BoxConstraints(minWidth: 48, minHeight: 48),
+            tooltip: 'Larger lyrics',
+            color: CrossAmpTheme.text,
+            disabledColor: CrossAmpTheme.muted,
+            onPressed:
+                _fontSize >= 96 ? null : () => setState(() => _fontSize += 4),
+            icon: const Icon(Icons.text_increase)),
+        if (widget.onFullscreen != null)
+          IconButton(
+              constraints: const BoxConstraints(minWidth: 48, minHeight: 48),
+              color: CrossAmpTheme.text,
+              tooltip:
+                  widget.fullscreen ? 'Exit fullscreen' : 'Enter fullscreen',
+              onPressed: _fullscreen,
+              icon: Icon(widget.fullscreen
+                  ? Icons.fullscreen_exit
+                  : Icons.fullscreen)),
+      ]);
+
   Widget _lyricLine(String text, String key,
-          {required bool current, bool instrumental = false}) =>
+          {required bool current,
+          bool instrumental = false,
+          double? fontSize}) =>
       Text(text,
           key: ValueKey(key),
           textAlign: TextAlign.center,
           softWrap: true,
           style: TextStyle(
-            fontSize: current ? _fontSize : _fontSize * .64,
+            fontSize: (fontSize ?? _fontSize) * (current ? 1 : .64),
             height: 1.3,
             color: current ? CrossAmpTheme.accent : CrossAmpTheme.muted,
             fontWeight: current ? FontWeight.bold : FontWeight.normal,

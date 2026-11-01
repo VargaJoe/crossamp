@@ -18,6 +18,7 @@ import 'media_library_page.dart';
 import 'queue_tools_page.dart';
 import 'system_controls_page.dart';
 import 'device_link_page.dart';
+import 'desktop_feature_page.dart';
 import 'karaoke/karaoke_page.dart';
 import 'mobile/mobile_route_guard.dart';
 import 'mobile/mobile_skin_composition.dart';
@@ -48,9 +49,15 @@ class _MainWindowPageState extends State<MainWindowPage>
     s.onAbout = _about;
     s.onRadioCenter = _radioCenter;
     s.onMediaLibrary = _mediaLibrary;
-    s.onQueueTools = () => _controlsRoute(QueueToolsPage(session: s));
-    s.onSystemControls = () => _controlsRoute(SystemControlsPage(session: s));
-    s.onDeviceLink = () => _controlsRoute(DeviceLinkPage(session: s));
+    s.onQueueTools = () => s.desktop
+        ? s.showAuxiliary('queueTools')
+        : _controlsRoute(QueueToolsPage(session: s));
+    s.onSystemControls = () => s.desktop
+        ? s.showAuxiliary('systemControls')
+        : _controlsRoute(SystemControlsPage(session: s));
+    s.onDeviceLink = () => s.desktop
+        ? s.showAuxiliary('deviceLink')
+        : _controlsRoute(DeviceLinkPage(session: s));
     if (!s.desktop) {
       s.onOpenMenu = _openMobileMenu;
       s.onShowMobileAuxiliary = _showMobileAuxiliary;
@@ -111,6 +118,7 @@ class _MainWindowPageState extends State<MainWindowPage>
   }
 
   Future<void> _mediaLibrary() async {
+    if (s.desktop) return s.showAuxiliary('mediaLibrary');
     await _runMobileRoute(() async {
       final library = await s.ensureMediaLibrary();
       if (!mounted) return;
@@ -159,6 +167,7 @@ class _MainWindowPageState extends State<MainWindowPage>
   }
 
   Future<void> _about() async {
+    if (s.desktop) return s.showAuxiliary('about');
     await _runMobileRoute(_aboutNow);
   }
 
@@ -172,6 +181,7 @@ class _MainWindowPageState extends State<MainWindowPage>
   }
 
   Future<void> _radioCenter() async {
+    if (s.desktop) return s.showAuxiliary('radioCenter');
     await _runMobileRoute(() async {
       final library = await s.ensureRadioLibrary();
       if (!mounted) return;
@@ -198,8 +208,9 @@ class _MainWindowPageState extends State<MainWindowPage>
     if (panel == 'karaoke' || panel == 'karaokeStage') {
       await s.withReadableDialog(() async {
         if (mounted) {
-          await _pushRoute<void>(
-              MaterialPageRoute(builder: (_) => KaraokePage(session: s)));
+          await _pushRoute<void>(MaterialPageRoute(
+              builder: (_) =>
+                  KaraokePage(session: s, playerBuilder: (_) => _main())));
         }
       });
       return;
@@ -310,6 +321,7 @@ class _MainWindowPageState extends State<MainWindowPage>
                 }
               },
               onVisualizationSettings: _visualizations,
+              onOpenKaraoke: () => s.showAuxiliary('karaoke'),
               onVisualizationVisibility: s.setMobileVisualizationVisible,
               onVisualizationFullscreen: (fullscreen) async {
                 if (_mobileVisualizationFullscreen != fullscreen) {
@@ -527,6 +539,18 @@ class _MainWindowPageState extends State<MainWindowPage>
   }
 
   Widget _auxiliary() {
+    if (const {
+      'radioCenter',
+      'mediaLibrary',
+      'queueTools',
+      'systemControls',
+      'deviceLink',
+      'about'
+    }.contains(s.kind)) {
+      // Child ready handshake precedes feature-local RPC initialization.
+      if (!s.started) return const SizedBox.shrink();
+      return DesktopFeaturePage(session: s);
+    }
     if (s.kind == 'karaoke' || s.kind == 'karaokeStage') {
       return KaraokePage(session: s, stageOnly: s.kind == 'karaokeStage');
     }

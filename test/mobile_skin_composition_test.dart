@@ -206,6 +206,19 @@ Future<void> viewport(WidgetTester tester, Size size) async {
   addTearDown(tester.view.resetPhysicalSize);
 }
 
+Future<void> openMore(WidgetTester tester) async {
+  await tester.tap(find.byKey(const Key('mobile-more')));
+  await routeFrame(tester);
+}
+
+Future<void> moreAction(WidgetTester tester, String key) async {
+  await openMore(tester);
+  await tester.ensureVisible(find.byKey(Key(key)));
+  await routeFrame(tester);
+  await tester.tap(find.byKey(Key(key)));
+  await routeFrame(tester);
+}
+
 Future<void> routeFrame(WidgetTester tester) async {
   await tester.pump();
   await tester.pump(const Duration(milliseconds: 350));
@@ -329,13 +342,9 @@ void main() {
       final surface =
           find.byKey(const Key('mobile-landscape-visualization-surface'));
       expect(find.byKey(const Key('fixture-visualization')), findsOneWidget);
-      expect(
-          tester.getRect(surface),
-          Rect.fromLTRB(12, size.width < 404 ? 120 : 72, size.width - 8,
-              size.height - 16));
-      final settings = find.byTooltip('Visualization settings');
-      await tester.ensureVisible(settings);
-      await tester.tap(settings);
+      expect(tester.getRect(surface),
+          Rect.fromLTRB(12, 72, size.width - 8, size.height - 16));
+      await moreAction(tester, 'mobile-visualization-settings');
       await tester.pump();
       expect(fixture.settingsOpened, 1);
       expect(fixture.visibility.last, isTrue);
@@ -489,7 +498,7 @@ void main() {
     await tester.pumpWidget(fixture.host(fontScale: 2));
     await tester.pump();
     expect(tester.takeException(), isNull);
-    await tester.tap(find.byKey(const Key('mobile-focus-player')));
+    await moreAction(tester, 'mobile-focus-player');
     await routeFrame(tester);
     expect(find.byType(MobileFullscreenPlayerPage), findsOneWidget);
     expectEntirePanel(tester, find.byType(ClassicMainPanel),
@@ -512,7 +521,7 @@ void main() {
     addTearDown(fixture.dispose);
     await tester.pumpWidget(fixture.host());
     await tester.pump();
-    await tester.tap(find.byKey(const Key('mobile-focus-player')));
+    await moreAction(tester, 'mobile-focus-player');
     await routeFrame(tester);
     final panel = find.byType(ClassicMainPanel).last;
     final playerViewport =
@@ -560,7 +569,7 @@ void main() {
     await tester.tap(find.byKey(const Key('mobile-visualization-view')));
     await tester.pump();
     expect(fixture.visibility.last, isTrue);
-    await tester.tap(find.byKey(const Key('mobile-focus-player')));
+    await moreAction(tester, 'mobile-focus-player');
     await routeFrame(tester);
     final page = tester.widget<MobileFullscreenPlayerPage>(
         find.byType(MobileFullscreenPlayerPage));
@@ -642,12 +651,10 @@ void main() {
       for (final key in [
         'mobile-menu',
         'mobile-player-view',
-        'mobile-focus-player',
         'mobile-focus-equalizer',
         'mobile-focus-playlist',
         'mobile-visualization-view',
-        'mobile-visualization-fullscreen',
-        'mobile-visualization-settings',
+        'mobile-more',
       ]) {
         final button = find.byKey(Key(key));
         expect(button, findsOneWidget);
@@ -809,10 +816,7 @@ void main() {
         expect(
             find.byKey(const Key('mobile-menu')).hitTestable(), findsOneWidget);
         expect(
-            find
-                .byKey(const Key('mobile-visualization-settings'))
-                .hitTestable(),
-            findsOneWidget);
+            find.byKey(const Key('mobile-more')).hitTestable(), findsOneWidget);
         expect(find.byType(ClassicMainPanel), findsOneWidget);
         final dismiss = find
             .byTooltip(error ? 'Dismiss error' : 'Dismiss transition notice');
@@ -830,7 +834,7 @@ void main() {
     addTearDown(fixture.dispose);
     await tester.pumpWidget(fixture.host());
     await tester.pump();
-    await tester.tap(find.byKey(const Key('mobile-visualization-fullscreen')));
+    await moreAction(tester, 'mobile-visualization-fullscreen');
     await routeFrame(tester);
     expect(fixture.eqVisible, isFalse);
     expect(fixture.playlistVisible, isFalse);
@@ -871,15 +875,22 @@ void main() {
       await tester.pump();
       await tester.tap(find.byKey(const Key('mobile-visualization-view')));
       await tester.pump();
-      final mainButton = find.byKey(const Key('mobile-focus-player'));
-      final visualizationButton =
-          find.byKey(const Key('mobile-visualization-fullscreen'));
-      final chosen = visualizationFullscreen ? visualizationButton : mainButton;
-      final other = visualizationFullscreen ? mainButton : visualizationButton;
-      await tester.tap(chosen);
+      await moreAction(
+          tester,
+          visualizationFullscreen
+              ? 'mobile-visualization-fullscreen'
+              : 'mobile-focus-player');
       await tester.pump();
-      await tester.tap(chosen);
-      await tester.tap(other);
+      await moreAction(
+          tester,
+          visualizationFullscreen
+              ? 'mobile-visualization-fullscreen'
+              : 'mobile-focus-player');
+      await moreAction(
+          tester,
+          visualizationFullscreen
+              ? 'mobile-focus-player'
+              : 'mobile-visualization-fullscreen');
       await tester.tap(find.byKey(const Key('mobile-menu')));
       await tester.pump();
       expect(
@@ -952,7 +963,7 @@ void main() {
           .pumpWidget(MaterialApp(home: MainWindowPage(session: session)));
       await tester.pump();
       final point = source ? const Offset(147, 97) : const Offset(10, 7);
-      await tester.tap(find.byKey(const Key('mobile-focus-player')));
+      await moreAction(tester, 'mobile-focus-player');
       await tester.pump();
       await tester
           .tapAt(skinPoint(tester, find.byType(ClassicMainPanel), point));
@@ -1041,11 +1052,11 @@ void main() {
     await tester.pump();
     // Await the actual button callback so its asynchronous error is observed.
     final dynamic action = tester
-        .widget<IconButton>(find.byKey(const Key('mobile-focus-player')))
-        .onPressed;
-    await expectLater(action(), throwsStateError);
+        .widget<PopupMenuButton<String>>(find.byKey(const Key('mobile-more')))
+        .onSelected;
+    await expectLater(action('player'), throwsStateError);
     expect(find.byType(MobileFullscreenPlayerPage), findsNothing);
-    await tester.tap(find.byKey(const Key('mobile-focus-player')));
+    await moreAction(tester, 'mobile-focus-player');
     await routeFrame(tester);
     expect(find.byType(MobileFullscreenPlayerPage), findsOneWidget);
     await tester.binding.handlePopRoute();
@@ -1078,8 +1089,9 @@ void main() {
     expect(fixture.visibility.last, isTrue);
     expect(find.byKey(const Key('fixture-visualization')), findsOneWidget);
     expect(find.byType(ClassicMainPanel), findsOneWidget);
+    await openMore(tester);
     final fullscreen = find.byKey(const Key('mobile-visualization-fullscreen'));
-    expect(tester.widget<IconButton>(fullscreen).onPressed, isNotNull);
+    expect(tester.widget<PopupMenuItem<String>>(fullscreen).enabled, isTrue);
     await tester.tap(fullscreen);
     await routeFrame(tester);
     expect(fixture.fullscreen, [true]);
@@ -1134,7 +1146,7 @@ void main() {
     addTearDown(fixture.dispose);
     await tester.pumpWidget(fixture.host());
     await tester.pump();
-    await tester.tap(find.byKey(const Key('mobile-focus-player')));
+    await moreAction(tester, 'mobile-focus-player');
     await routeFrame(tester);
     final panel = find.byType(ClassicMainPanel).last;
     expect(tester.getSize(panel), const Size(275, 14));
@@ -1172,9 +1184,12 @@ void main() {
     await tester.pump();
     await tester.tap(find.byKey(const Key('mobile-visualization-view')));
     await tester.pump();
-    final fullscreen = tester.widget<IconButton>(
+    await openMore(tester);
+    final fullscreen = tester.widget<PopupMenuItem<String>>(
         find.byKey(const Key('mobile-visualization-fullscreen')));
-    expect(fullscreen.onPressed, isNull);
+    expect(fullscreen.enabled, isFalse);
+    await tester.binding.handlePopRoute();
+    await tester.pumpAndSettle();
     await tester.pumpWidget(const SizedBox());
   });
 

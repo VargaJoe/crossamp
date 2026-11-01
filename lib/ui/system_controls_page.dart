@@ -49,8 +49,10 @@ class _SystemControlsPageState extends State<SystemControlsPage>
     });
     try {
       await action();
-      if (widget.session.owner!.error != null) {
-        _error = widget.session.owner!.error;
+      final error = widget.session.owner?.error ??
+          widget.session.data['error'] as String?;
+      if (error != null) {
+        _error = error;
       }
     } catch (error) {
       if (mounted) _error = '$error';
@@ -64,7 +66,7 @@ class _SystemControlsPageState extends State<SystemControlsPage>
           _androidOutputs = await controls.androidOutputs();
           await controls.refreshTimer();
         } else {
-          _outputs = await widget.session.owner!.outputDevices();
+          _outputs = await widget.session.outputDevices();
         }
       });
   @override
@@ -88,7 +90,8 @@ class _SystemControlsPageState extends State<SystemControlsPage>
     final seconds = deadline == null
         ? 0
         : deadline.difference(DateTime.now()).inSeconds.clamp(0, 86400);
-    final selected = widget.session.owner!.outputDeviceId;
+    final selected = widget.session.owner?.outputDeviceId ??
+        widget.session.data['outputDeviceId'] as String?;
     return CrossAmpPage(
       title: 'System controls',
       body: ListView(padding: const EdgeInsets.all(16), children: [
@@ -208,7 +211,9 @@ class _SystemControlsPageState extends State<SystemControlsPage>
               onPressed: !controls.available
                   ? null
                   : () async {
-                      Navigator.of(context).pop();
+                      if (Navigator.canPop(context)) {
+                        Navigator.of(context).pop();
+                      }
                       await widget.session.command('hideToTray');
                     },
               child: const Text('Hide to tray')),

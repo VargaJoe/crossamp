@@ -67,6 +67,7 @@ Widget host(Map<String, dynamic> snapshot,
         {bool stageOnly = true,
         double scale = 1,
         bool fullscreen = false,
+        bool stageDetachable = false,
         Future<void> Function()? onFullscreen,
         ValueChanged<Map<String, dynamic>>? onPresentation,
         Future<void> Function(String, Map<String, dynamic>)? onCommand}) =>
@@ -80,6 +81,7 @@ Widget host(Map<String, dynamic> snapshot,
             onCommand: onCommand ?? (_, __) async {},
             stageOnly: stageOnly,
             fullscreen: fullscreen,
+            stageDetachable: stageDetachable,
             onFullscreen: onFullscreen,
             onPresentation: onPresentation,
           ),
@@ -109,6 +111,181 @@ class _SlowSubmissionPaint extends RenderProxyBox {
 }
 
 void main() {
+  testWidgets(
+      'finite stage fits an oversized cue and restores its font preference',
+      (tester) async {
+    tester.view.devicePixelRatio = 1;
+    tester.view.physicalSize = const Size(640, 320);
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    final snapshot = fixture();
+    final cues = ((snapshot['song'] as Map)['sheet'] as Map)['cues'] as List;
+    (cues[1] as Map)['text'] = 'A longer lead section with multiple words';
+    (cues[2] as Map)['text'] = 'A simultaneous harmony that must stay visible';
+    await tester.pumpWidget(
+        host(snapshot, scale: 2, fullscreen: true, onFullscreen: () async {}));
+    for (var i = 0; i < 13; i++) {
+      await tester.tap(find.byTooltip('Larger lyrics'));
+      await tester.pump();
+    }
+    expect(
+        tester
+            .widget<IconButton>(
+                find.widgetWithIcon(IconButton, Icons.text_increase))
+            .onPressed,
+        isNull);
+    final viewport = tester
+        .getRect(
+            find.byKey(const ValueKey('karaoke-fullscreen-lyrics-viewport')))
+        .inflate(.001);
+    final cue = tester.getRect(find.byKey(const ValueKey('karaoke-current')));
+    expect(viewport.contains(cue.topLeft) && viewport.contains(cue.bottomRight),
+        isTrue);
+    expect(
+        tester
+            .widget<Text>(find.byKey(const ValueKey('karaoke-current')))
+            .style!
+            .fontSize,
+        lessThan(96));
+    tester.view.physicalSize = const Size(1200, 1200);
+    await tester.pumpAndSettle();
+    expect(
+        tester
+            .widget<Text>(find.byKey(const ValueKey('karaoke-current')))
+            .style!
+            .fontSize,
+        96,
+        reason: 'The stored user choice was never lowered.');
+    expect(tester.takeException(), isNull);
+  });
+  for (final size in [const Size(640, 320), const Size(801, 360)]) {
+    for (final scale in [1.0, 2.0]) {
+      testWidgets(
+          'actual landscape $size text$scale keeps fullscreen cue visible',
+          (tester) async {
+        tester.view.devicePixelRatio = 1;
+        tester.view.physicalSize = size;
+        addTearDown(tester.view.resetDevicePixelRatio);
+        addTearDown(tester.view.resetPhysicalSize);
+        var toggles = 0;
+        await tester.pumpWidget(host(fixture(status: 'playing'),
+            scale: scale,
+            fullscreen: true,
+            onFullscreen: () async => toggles++));
+        await tester.pumpAndSettle();
+        final cue =
+            tester.getRect(find.byKey(const ValueKey('karaoke-current')));
+        final viewport = tester.getRect(
+            find.byKey(const ValueKey('karaoke-fullscreen-lyrics-viewport')));
+        expect(viewport.inflate(.001).contains(cue.topLeft), isTrue,
+            reason: 'viewport=$viewport current=$cue');
+        expect(viewport.inflate(.001).contains(cue.bottomRight), isTrue,
+            reason: 'viewport=$viewport current=$cue');
+        expect(current(tester), 'Lead\nHarmony');
+        final scroll = tester.state<ScrollableState>(find.descendant(
+            of: find
+                .byKey(const ValueKey('karaoke-fullscreen-lyrics-viewport')),
+            matching: find.byType(Scrollable)));
+        expect(scroll.position.pixels, 0,
+            reason:
+                'The current cue fits without first scrolling past chrome.');
+        for (final label in [
+          'Smaller lyrics',
+          'Larger lyrics',
+          'Exit fullscreen'
+        ]) {
+          final control = find.byTooltip(label);
+          expect(control.hitTestable(), findsOneWidget);
+          expect(
+              tester.getSize(control).shortestSide, greaterThanOrEqualTo(48));
+        }
+        final original = tester
+            .widget<Text>(find.byKey(const ValueKey('karaoke-current')))
+            .style!
+            .fontSize!;
+        await tester.tap(find.byTooltip('Larger lyrics'));
+        await tester.pump();
+        await tester.pumpWidget(host(fixture(), scale: scale));
+        expect(
+            tester
+                .widget<Text>(find.byKey(const ValueKey('karaoke-current')))
+                .style!
+                .fontSize,
+            original + 4,
+            reason:
+                'Changing fullscreen arrangement preserves the chosen font.');
+        await tester.pumpWidget(host(fixture(),
+            scale: scale,
+            fullscreen: true,
+            onFullscreen: () async => toggles++));
+        expect(find.text('Paused'), findsOneWidget);
+        await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+        await tester.pump();
+        expect(toggles, 1);
+        expect(tester.takeException(), isNull);
+      });
+    }
+  }
+  testWidgets('detaching hides the inline stage and retains operator actions',
+      (tester) async {
+    final snapshot = fixture();
+    final commands = <String>[];
+    Future<void> command(String op, Map<String, dynamic> _) async {
+      commands.add(op);
+    }
+
+    await tester.pumpWidget(host(snapshot,
+        stageOnly: false, stageDetachable: true, onCommand: command));
+    await tester.scrollUntilVisible(
+        find.byKey(const ValueKey('karaoke-stage-preview')), 300);
+    expect(find.byKey(const ValueKey('karaoke-stage-preview')), findsOneWidget);
+    await tester.ensureVisible(find.byTooltip('Larger lyrics'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byTooltip('Larger lyrics'));
+    await tester.pump();
+    final lyricSize = tester
+        .widget<Text>(find.byKey(const ValueKey('karaoke-current')))
+        .style!
+        .fontSize;
+    await tester.scrollUntilVisible(find.text('Detach stage'), -300);
+    await tester.ensureVisible(find.text('Detach stage'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Detach stage'));
+    await tester.pumpAndSettle();
+    expect(commands, ['stage']);
+    snapshot['stageDetached'] = true;
+    await tester.pumpWidget(host(snapshot,
+        stageOnly: false, stageDetachable: true, onCommand: command));
+    expect(find.byKey(const ValueKey('karaoke-stage-preview')), findsNothing);
+    expect(find.byKey(const ValueKey('karaoke-current')), findsNothing);
+    expect(find.text('Import lyrics…'), findsOneWidget);
+    await tester.tap(find.text('Show stage'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Reattach stage'));
+    await tester.pumpAndSettle();
+    expect(commands, ['stage', 'stage', 'attachStage']);
+    snapshot['stageDetached'] = false;
+    await tester.pumpWidget(host(snapshot,
+        stageOnly: false, stageDetachable: true, onCommand: command));
+    await tester.scrollUntilVisible(
+        find.byKey(const ValueKey('karaoke-stage-preview')), 300);
+    await tester.pumpAndSettle();
+    expect(find.byKey(const ValueKey('karaoke-stage-preview')), findsOneWidget);
+    expect(current(tester), 'Lead\nHarmony');
+    expect(
+        tester
+            .widget<Text>(find.byKey(const ValueKey('karaoke-current')))
+            .style!
+            .fontSize,
+        lyricSize);
+    // A Windows snapshot flag never detaches the Android presentation.
+    snapshot['stageDetached'] = true;
+    await tester.pumpWidget(host(snapshot, stageOnly: false));
+    await tester.scrollUntilVisible(
+        find.byKey(const ValueKey('karaoke-stage-preview')), 300);
+    await tester.pumpAndSettle();
+    expect(find.byKey(const ValueKey('karaoke-stage-preview')), findsOneWidget);
+  });
   testWidgets('post-frame probe includes slow current build/paint submission',
       (tester) async {
     final events = <Map<String, dynamic>>[];
