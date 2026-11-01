@@ -6,13 +6,47 @@ import 'package:cross_amp/services/player_session.dart';
 import 'package:cross_amp/services/skin_service.dart';
 import 'package:cross_amp/ui/feature_chrome.dart';
 import 'package:cross_amp/ui/karaoke/karaoke_page.dart';
+import 'package:cross_amp/ui/main_window.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 import '../test/karaoke_content_test.dart' show fixture;
-import '../test/skin_panels_test.dart' show mainPanel;
+
+class _GallerySession extends PlayerSession {
+  _GallerySession()
+      : super(kind: 'main', window: null, rootId: 'main', owner: null) {
+    data = {'karaoke': fixture(), 'karaokeStage': fixture()};
+  }
+  @override
+  Future<void> start() async {}
+  @override
+  bool get mobileKaraokeVisible => true;
+  @override
+  Future<void> setMobileKaraokeVisible(bool value) async {}
+  @override
+  Future<void> command(String op,
+      [Map<String, dynamic> args = const {}]) async {}
+  @override
+  Future<void> showAuxiliary(String panel) async =>
+      onShowMobileAuxiliary?.call(panel);
+}
+
+Future<void> _frame(WidgetTester tester) async {
+  await tester.pump();
+  await tester.pump(const Duration(milliseconds: 350));
+  await tester.pump();
+}
+
+Future<void> _more(WidgetTester tester, String key) async {
+  await tester.tap(find.byKey(const Key('mobile-more')));
+  await _frame(tester);
+  await tester.ensureVisible(find.byKey(Key(key)));
+  await _frame(tester);
+  await tester.tap(find.byKey(Key(key)));
+  await _frame(tester);
+}
 
 Future<void> _captureCue(WidgetTester tester, GlobalKey boundary, String path,
     {bool fullscreen = false}) async {
@@ -103,9 +137,7 @@ void main() {
                 playlistBackground: const Color(0xff151d2b),
                 playlistSelectedBackground: const Color(0xff584632))
             : null;
-        final session = PlayerSession(
-            kind: 'main', window: null, rootId: 'main', owner: null)
-          ..data = {'karaoke': fixture()};
+        final session = _GallerySession()..skin = skin;
         final boundary = GlobalKey();
         final navigator = GlobalKey<NavigatorState>();
         TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
@@ -124,13 +156,8 @@ void main() {
                           data: MediaQuery.of(context).copyWith(
                               textScaler: TextScaler.linear(textScale)),
                           child: child!)),
-                  home: const SizedBox.expand())));
-          navigator.currentState!.push(MaterialPageRoute<void>(
-              builder: (_) => KaraokePage(
-                  session: session,
-                  playerBuilder: (_) => mainPanel(
-                      title: 'Owned reference song', playback: 'paused'))));
-          await tester.pumpAndSettle();
+                  home: MainWindowPage(session: session))));
+          await _frame(tester);
           Future<void> capture(String mode) => _captureCue(
               tester,
               boundary,
@@ -138,22 +165,16 @@ void main() {
               '${imported ? 'synthetic' : 'default'}-320x640-'
               'text${textScale.toInt()}-$mode.png');
 
-          await capture('settings-stage');
-          await tester.tap(find.byTooltip('Karaoke view'));
-          await tester.pumpAndSettle();
-          final playerChoice = find.byWidgetPredicate((widget) =>
-              widget is CheckedPopupMenuItem<String> &&
-              widget.value == 'player');
-          await tester.ensureVisible(playerChoice);
-          await tester.pumpAndSettle();
-          await tester.tap(playerChoice);
-          await tester.pumpAndSettle();
-          expect(find.byKey(const ValueKey('karaoke-main-player')),
-              findsOneWidget);
           await capture('player-stage');
+          await _more(tester, 'mobile-karaoke-settings');
+          expect(find.byType(KaraokePage), findsOneWidget);
+          await capture('settings-stage');
+          navigator.currentState!.pop();
+          await _frame(tester);
+          expect(find.byType(KaraokePage), findsNothing);
           if (imported && textScale == 2) {
             await tester.tap(find.byTooltip('Larger lyrics'));
-            await tester.pumpAndSettle();
+            await _frame(tester);
             await capture('player-stage-enlarged');
           }
           await tester.pumpWidget(const SizedBox());
@@ -174,9 +195,7 @@ void main() {
         tester.view.devicePixelRatio = 1;
         addTearDown(tester.view.resetPhysicalSize);
         addTearDown(tester.view.resetDevicePixelRatio);
-        final session = PlayerSession(
-            kind: 'main', window: null, rootId: 'main', owner: null)
-          ..data = {'karaoke': fixture()};
+        final session = _GallerySession();
         final boundary = GlobalKey();
         final messenger = tester.binding.defaultBinaryMessenger;
         messenger.setMockMethodCallHandler(
@@ -192,16 +211,9 @@ void main() {
                           data: MediaQuery.of(context).copyWith(
                               textScaler: TextScaler.linear(textScale)),
                           child: child!)),
-                  home: KaraokePage(session: session))));
-          await tester.pumpAndSettle();
-          await tester.tap(find.byTooltip('Karaoke view'));
-          await tester.pumpAndSettle();
-          final fullscreen = find.byWidgetPredicate((widget) =>
-              widget is PopupMenuItem<String> && widget.value == 'fullscreen');
-          await tester.ensureVisible(fullscreen);
-          await tester.pumpAndSettle();
-          await tester.tap(fullscreen);
-          await tester.pumpAndSettle();
+                  home: MainWindowPage(session: session))));
+          await _frame(tester);
+          await _more(tester, 'mobile-karaoke-fullscreen');
           await _captureCue(
               tester,
               boundary,
@@ -209,8 +221,10 @@ void main() {
               '${size.width.toInt()}x${size.height.toInt()}-text${textScale.toInt()}.png',
               fullscreen: true);
           await tester.tap(find.byTooltip('Exit fullscreen'));
-          await tester.pumpAndSettle();
-          expect(find.byType(CrossAmpPage), findsOneWidget);
+          await _frame(tester);
+          expect(find.byType(KaraokePage), findsNothing);
+          expect(
+              find.byKey(const Key('mobile-karaoke-surface')), findsOneWidget);
           await tester.pumpWidget(const SizedBox());
         } finally {
           messenger.setMockMethodCallHandler(SystemChannels.platform, null);

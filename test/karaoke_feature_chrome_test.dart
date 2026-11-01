@@ -145,15 +145,15 @@ void main() {
       final palette = CrossAmpPalette.forSkin(skin);
       final session = PlayerSession(
           kind: 'main', window: null, rootId: 'main', owner: null);
-      session.data = {'karaoke': fixture()};
+      session.data = {'karaoke': fixture(), 'karaokeStage': fixture()};
       addTearDown(session.dispose);
       await tester.pumpWidget(
           _host(KaraokePage(session: session), skin: skin, textScale: 2));
       expect(find.byType(CrossAmpPage), findsOneWidget);
-      final start = find.text('Start karaoke');
+      final start = find.text('Import lyrics…');
       expect(
           Theme.of(tester.element(start)).colorScheme.primary, palette.accent);
-      final content = find.byType(KaraokeContent);
+      final content = find.byType(KaraokeContent).first;
       expect(
           tester
               .widgetList<ColoredBox>(find.descendant(
@@ -161,9 +161,7 @@ void main() {
               .first
               .color,
           palette.background);
-      await tester.scrollUntilVisible(
-          find.byKey(const ValueKey('karaoke-current')), 300,
-          scrollable: find.byType(Scrollable).first);
+
       expect(
           tester
               .widget<Text>(find.byKey(const ValueKey('karaoke-current')))
@@ -171,10 +169,12 @@ void main() {
               .color,
           CrossAmpTheme.accent);
       expect(
-          (tester
-                  .widget<DecoratedBox>(
-                      find.byKey(const ValueKey('karaoke-stage-preview')))
-                  .decoration as BoxDecoration)
+          tester
+              .widgetList<ColoredBox>(find.descendant(
+                  of: find
+                      .byKey(const ValueKey('mobile-karaoke-stage-content')),
+                  matching: find.byType(ColoredBox)))
+              .first
               .color,
           Colors.black);
       expect(tester.takeException(), isNull);

@@ -564,6 +564,7 @@ class PlayerController extends ChangeNotifier {
   final AudioBackend backend;
   final File storage;
   bool karaokeActive = false;
+  bool _karaokeInPlace = false;
   int _karaokeStartRequests = 0;
   bool get karaokeStarting => _karaokeStartRequests > 0;
   final sourceTimeline = SourceTimeline();
@@ -597,6 +598,10 @@ class PlayerController extends ChangeNotifier {
       }
       // Pause first even if validation or preparation fails.
       _adopt(await backend.pause());
+      if (_karaokeInPlace) {
+        _adopt(await backend.transition(transitionMode, transitionDurationMs));
+        _karaokeInPlace = false;
+      }
       final index = tracks.indexWhere((track) => track.path == occurrence);
       if (index < 0 || tracks[index].source.isRemote) {
         throw StateError('Choose a local recording for karaoke.');
@@ -626,11 +631,48 @@ class PlayerController extends ChangeNotifier {
         .whenComplete(() => _karaokeStartRequests--);
   }
 
-  Future<void> exitKaraoke() => _run(() async {
-        _adopt(await backend.pause());
-        if (backend case final KaraokeAudioBackend engine) {
+  /// Mobile's embedded stage follows the existing audio source. The native
+  /// explicit karaoke entry deliberately reopens a paused source, so use the
+  /// ordinary transition control here without touching transport or position.
+  Future<void> activateKaraokeInPlace(String occurrence,
+          {required int sourceGeneration,
+          required int transportRevision,
+          required bool Function() accepts}) =>
+      _run(() async {
+        bool current() =>
+            accepts() &&
+            this.transportRevision == transportRevision &&
+            playback.path == occurrence &&
+            playback.sourceGeneration == sourceGeneration &&
+            playback.status == 'playing';
+        if (!current() || karaokeActive) return;
+        final track = tracks.where((t) => t.path == occurrence).firstOrNull;
+        if (track == null || track.source.isRemote) return;
+        _adopt(await backend.snapshot());
+        if (!current()) return;
+        _adopt(await backend.transition(
+            TransitionMode.original, transitionDurationMs));
+        // A newer Stop/Next/off may arrive while the native command is in
+        // flight. Restore the preference without ever issuing Play or Pause.
+        if (!current()) {
+          _adopt(
+              await backend.transition(transitionMode, transitionDurationMs));
+          return;
+        }
+        _karaokeInPlace = true;
+        karaokeActive = true;
+        setKaraokeForeground(_karaokeForeground);
+      });
+
+  Future<void> exitKaraoke({bool preservePlayback = false}) => _run(() async {
+        if (!preservePlayback) _adopt(await backend.pause());
+        if (_karaokeInPlace) {
+          _adopt(
+              await backend.transition(transitionMode, transitionDurationMs));
+        } else if (backend case final KaraokeAudioBackend engine) {
           _adopt(await engine.karaoke(false));
         }
+        _karaokeInPlace = false;
         karaokeActive = false;
         sourceTimeline.invalidate();
         _karaokeTimer?.cancel();
@@ -639,7 +681,9 @@ class PlayerController extends ChangeNotifier {
           _timer = Timer.periodic(
               const Duration(milliseconds: 250), (_) => pollNow());
         }
-      }, interruptRadio: true);
+      },
+          interruptRadio: !preservePlayback,
+          transportIntent: preservePlayback && karaokeStarting);
   final bool poll;
   late final CollectionHistoryRecorder listeningHistory;
   Future<void> Function(CollectionListeningRecord record)? onListeningRecord;
@@ -1799,7 +1843,8 @@ class PlayerController extends ChangeNotifier {
           throw ArgumentError(
               'Choose Auto or a transition length of 1, 2, 3, 5, 8 or 10 seconds.');
         }
-        final snapshot = await backend.transition(nextMode, nextDuration);
+        final snapshot = await backend.transition(
+            _karaokeInPlace ? TransitionMode.original : nextMode, nextDuration);
         // Native errors must not commit a preference that was never applied.
         _adopt(snapshot);
         transitionMode = nextMode;

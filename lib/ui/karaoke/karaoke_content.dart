@@ -6,6 +6,7 @@ import 'package:flutter/services.dart';
 
 import '../crossamp_theme.dart';
 import '../feature_chrome.dart';
+import 'karaoke_presentation_controller.dart';
 
 /// A presentation-only karaoke surface. The session remains the audio owner.
 ///
@@ -26,6 +27,12 @@ class KaraokeContent extends StatefulWidget {
     this.playerBuilder,
     this.playerLogicalSize = const Size(275, 116),
     this.stageDetachable = false,
+    this.presentationController,
+    this.settingsOnly = false,
+    this.compactStage = false,
+    this.useMainPlayerTransport = false,
+    this.transportSnapshot,
+    this.onTransportCommand,
   });
 
   final Map<String, dynamic> snapshot;
@@ -37,6 +44,10 @@ class KaraokeContent extends StatefulWidget {
   final bool settingsAndStage, stageDetachable;
   final WidgetBuilder? playerBuilder;
   final Size playerLogicalSize;
+  final KaraokePresentationController? presentationController;
+  final bool settingsOnly, compactStage, useMainPlayerTransport;
+  final Map<String, dynamic>? transportSnapshot;
+  final Future<void> Function(String, Map<String, dynamic>)? onTransportCommand;
 
   /// Optional test instrumentation after Flutter paints a new timed group.
   /// This observes frame submission, not raster completion, physical display
@@ -63,15 +74,16 @@ class _KaraokeContentState extends State<KaraokeContent>
   bool _stale = false;
   double _anchorPosition = 0;
   double _frameIntervalMs = 17;
-  double _fontSize = 44;
+  late KaraokePresentationController _presentation;
+  double get _fontSize => _presentation.fontSize;
   double? _seekDrag;
   double? _delayDrag;
   bool _commandPending = false;
+  bool _transportPending = false;
   String? _commandError;
-  String? _shownCueContext;
-  int _shownCueIndex = -1;
   bool _cueClockInvalid = false;
   List<_LyricGroup> _lyricGroups = const [];
+  List<double> _cueTimes = const [];
   String? _parsedAssetId;
   Object? _parsedSheet;
   String? _lastPresentation;
@@ -110,6 +122,9 @@ class _KaraokeContentState extends State<KaraokeContent>
   @override
   void initState() {
     super.initState();
+    _presentation =
+        widget.presentationController ?? KaraokePresentationController();
+    _presentation.addListener(_presentationChanged);
     _ticker = createTicker(_tick);
     _receiveSnapshot(force: true);
   }
@@ -117,7 +132,18 @@ class _KaraokeContentState extends State<KaraokeContent>
   @override
   void didUpdateWidget(covariant KaraokeContent oldWidget) {
     super.didUpdateWidget(oldWidget);
+    if (oldWidget.presentationController != widget.presentationController) {
+      _presentation.removeListener(_presentationChanged);
+      if (oldWidget.presentationController == null) _presentation.dispose();
+      _presentation =
+          widget.presentationController ?? KaraokePresentationController();
+      _presentation.addListener(_presentationChanged);
+    }
     _receiveSnapshot();
+  }
+
+  void _presentationChanged() {
+    if (mounted) setState(() {});
   }
 
   void _receiveSnapshot({bool force = false}) {
@@ -130,6 +156,7 @@ class _KaraokeContentState extends State<KaraokeContent>
         assetId != _parsedAssetId ||
         (assetId == null && !identical(sheet, _parsedSheet))) {
       _lyricGroups = _groups(_map(sheet));
+      _cueTimes = _lyricGroups.map((group) => group.timeMs).toList();
       _parsedAssetId = assetId;
       _parsedSheet = sheet;
     }
@@ -190,18 +217,32 @@ class _KaraokeContentState extends State<KaraokeContent>
   bool get _waiting => _active && (!_valid || _stale || _cueClockInvalid);
 
   Future<void> _command(String command,
-      [Map<String, dynamic> payload = const {}]) async {
-    if (_busy) return;
+      [Map<String, dynamic> payload = const {}, bool transport = false]) async {
+    if (transport ? _transportPending : _busy) return;
     setState(() {
-      _commandPending = true;
+      if (transport) {
+        _transportPending = true;
+      } else {
+        _commandPending = true;
+      }
       _commandError = null;
     });
     try {
-      await widget.onCommand(command, payload);
+      await (transport && widget.onTransportCommand != null
+          ? widget.onTransportCommand!(command, payload)
+          : widget.onCommand(command, payload));
     } catch (error) {
       if (mounted) setState(() => _commandError = '$error');
     } finally {
-      if (mounted) setState(() => _commandPending = false);
+      if (mounted) {
+        setState(() {
+          if (transport) {
+            _transportPending = false;
+          } else {
+            _commandPending = false;
+          }
+        });
+      }
     }
   }
 
@@ -224,6 +265,8 @@ class _KaraokeContentState extends State<KaraokeContent>
   @override
   void dispose() {
     _ticker.dispose();
+    _presentation.removeListener(_presentationChanged);
+    if (widget.presentationController == null) _presentation.dispose();
     super.dispose();
   }
 
@@ -249,13 +292,15 @@ class _KaraokeContentState extends State<KaraokeContent>
                 color: widget.stageOnly ? CrossAmpTheme.text : _palette.text,
                 fontSize: 15),
             child: SafeArea(
-              child: widget.stageOnly
-                  ? _stagePage()
-                  : widget.playerBuilder != null
-                      ? _playerAndStage()
-                      : widget.settingsAndStage
-                          ? _settingsAndStage()
-                          : _operatorPage(),
+              child: widget.settingsOnly
+                  ? _operatorPage(preview: false)
+                  : widget.stageOnly
+                      ? _stagePage(compact: widget.compactStage)
+                      : widget.playerBuilder != null
+                          ? _playerAndStage()
+                          : widget.settingsAndStage
+                              ? _settingsAndStage()
+                              : _operatorPage(),
             ),
           ),
         ),
@@ -313,23 +358,32 @@ class _KaraokeContentState extends State<KaraokeContent>
                   _track.isEmpty ? null : widget.onSearchLyrics),
             _button('Import lyrics…', Icons.lyrics_outlined,
                 _track.isEmpty ? null : () => _command('import')),
-            _button('Start karaoke', Icons.play_arrow,
-                _track.isEmpty || song.isEmpty ? null : () => _command('start'),
-                primary: true),
-            _button(
-                widget.stageDetachable
-                    ? (_stageDetached ? 'Reattach stage' : 'Detach stage')
-                    : 'Open stage',
-                Icons.desktop_windows,
-                () => _command(_stageDetached ? 'attachStage' : 'stage')),
+            if (!widget.useMainPlayerTransport)
+              _button(
+                  'Start karaoke',
+                  Icons.play_arrow,
+                  _track.isEmpty || song.isEmpty
+                      ? null
+                      : () => _command('start'),
+                  primary: true),
+            if (!widget.useMainPlayerTransport)
+              _button(
+                  widget.stageDetachable
+                      ? (_stageDetached ? 'Reattach stage' : 'Detach stage')
+                      : 'Open stage',
+                  Icons.desktop_windows,
+                  () => _command(_stageDetached ? 'attachStage' : 'stage')),
             if (_stageDetached)
               _button('Show stage', Icons.open_in_new, () => _command('stage')),
-            if (_active)
+            if (_active && !widget.useMainPlayerTransport)
               _button('Exit karaoke', Icons.close, () => _command('exit')),
           ],
         ),
         const SizedBox(height: 8),
-        Text('Import and preview first. Start karaoke begins playback.',
+        Text(
+            widget.useMainPlayerTransport
+                ? 'Import lyrics, then use Play on the main player.'
+                : 'Import and preview first. Start karaoke begins playback.',
             style: TextStyle(color: _palette.muted)),
         if (song.isNotEmpty) ...[
           const SizedBox(height: 12),
@@ -504,18 +558,10 @@ class _KaraokeContentState extends State<KaraokeContent>
     // positions or accumulating drift. Seeks and timing edits reset this gate.
     final cueContext =
         '$_generation|$_anchorTrack|$_anchorAsset|$_delay|$_displayDelay|$_active';
-    if (_shownCueContext != cueContext) {
-      _shownCueContext = cueContext;
-      _shownCueIndex = currentIndex;
-      _cueClockInvalid = false;
-    } else if (_active && _valid && !_stale) {
-      _cueClockInvalid = currentIndex < _shownCueIndex &&
-          groups[_shownCueIndex].timeMs - lyricPosition > 100;
-      if (!_cueClockInvalid) {
-        currentIndex = math.max(currentIndex, _shownCueIndex);
-        _shownCueIndex = currentIndex;
-      }
-    }
+    final retained = _presentation.retainCue(cueContext, currentIndex,
+        lyricPosition, _cueTimes, _active && _valid && !_stale);
+    currentIndex = retained.$1;
+    _cueClockInvalid = retained.$2;
     final previous = currentIndex > 0 ? groups[currentIndex - 1].text : '';
     final current = currentIndex >= 0 ? groups[currentIndex].text : '';
     final nextIndex = currentIndex + 1;
@@ -610,7 +656,9 @@ class _KaraokeContentState extends State<KaraokeContent>
                       crossAxisAlignment: CrossAxisAlignment.stretch,
                       children: [
                         if (_song.isEmpty)
-                          _stageMessage('Import lyrics to prepare this track.')
+                          _stageMessage(
+                              widget.snapshot['fallback']?.toString() ??
+                                  'Import lyrics to prepare this track.')
                         else if (groups.isEmpty) ...[
                           _stageMessage(originalText.isEmpty
                               ? 'This lyric file has no readable lines.'
@@ -674,7 +722,9 @@ class _KaraokeContentState extends State<KaraokeContent>
         ],
         Text(
           !_active
-              ? 'Preview · Start karaoke when ready'
+              ? (widget.useMainPlayerTransport
+                  ? 'Preview · Use Play on the main player'
+                  : 'Preview · Start karaoke when ready')
               : _waiting
                   ? 'Waiting for playback timing…'
                   : status == 'paused'
@@ -695,7 +745,8 @@ class _KaraokeContentState extends State<KaraokeContent>
           ),
         SizedBox(height: compact ? 8 : 28),
         if (_song.isEmpty)
-          _stageMessage('Import lyrics to prepare this track.')
+          _stageMessage(widget.snapshot['fallback']?.toString() ??
+              'Import lyrics to prepare this track.')
         else if (groups.isEmpty) ...[
           _stageMessage(originalText.isEmpty
               ? 'This lyric file has no readable lines.'
@@ -745,7 +796,7 @@ class _KaraokeContentState extends State<KaraokeContent>
             color: CrossAmpTheme.text,
             disabledColor: CrossAmpTheme.muted,
             onPressed:
-                _fontSize <= 24 ? null : () => setState(() => _fontSize -= 4),
+                _fontSize <= 24 ? null : () => _presentation.adjustFont(-4),
             icon: const Icon(Icons.text_decrease)),
         IconButton(
             constraints: const BoxConstraints(minWidth: 48, minHeight: 48),
@@ -753,7 +804,7 @@ class _KaraokeContentState extends State<KaraokeContent>
             color: CrossAmpTheme.text,
             disabledColor: CrossAmpTheme.muted,
             onPressed:
-                _fontSize >= 96 ? null : () => setState(() => _fontSize += 4),
+                _fontSize >= 96 ? null : () => _presentation.adjustFont(4),
             icon: const Icon(Icons.text_increase)),
         if (widget.onFullscreen != null)
           IconButton(
@@ -885,9 +936,21 @@ class _KaraokeContentState extends State<KaraokeContent>
       );
 
   Widget _transport() {
-    final duration = math.max(0.0, _number(_track['durationMs']));
-    final value = (_seekDrag ?? _position).clamp(0, duration).toDouble();
-    final status = _map(widget.snapshot['timeline'])['status'];
+    final ordinary = widget.useMainPlayerTransport;
+    final snapshot = widget.transportSnapshot ?? widget.snapshot;
+    final track = ordinary ? _map(snapshot['track']) : _track;
+    final timeline = _map(snapshot['timeline']);
+    final duration = math.max(0.0, _number(track['durationMs']));
+    final position = ordinary ? _number(timeline['positionMs']) : _position;
+    final value = (_seekDrag ?? position).clamp(0, duration).toDouble();
+    final status = timeline['status'];
+    final enabled =
+        ordinary ? snapshot['canPlay'] == true || track.isNotEmpty : _active;
+    void command(String karaoke, String normal,
+        [Map<String, dynamic> args = const {}]) {
+      _command(ordinary ? normal : karaoke, args, ordinary);
+    }
+
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
@@ -898,40 +961,51 @@ class _KaraokeContentState extends State<KaraokeContent>
           max: duration > 0 ? duration : 1,
           value: value,
           semanticFormatterCallback: (value) => _time(value),
-          onChanged: !_active || _busy || duration <= 0
+          onChanged: !enabled ||
+                  (ordinary ? _transportPending : _busy) ||
+                  duration <= 0
               ? null
               : (value) => setState(() => _seekDrag = value),
           onChangeEnd: (value) {
             setState(() => _seekDrag = null);
-            _command('seek', {'positionMs': value.round()});
+            command('seek', 'seek',
+                {ordinary ? 'ms' : 'positionMs': value.round()});
           },
         ),
         Wrap(spacing: 8, runSpacing: 8, children: [
           _button('Previous', Icons.skip_previous,
-              _active ? () => _command('previous') : null),
+              enabled ? () => command('previous', 'previous') : null,
+              transport: ordinary),
           _button(
               status == 'playing' ? 'Pause' : 'Play',
               status == 'playing' ? Icons.pause : Icons.play_arrow,
-              _active ? () => _command('playPause') : null),
-          _button('Stop', Icons.stop, _active ? () => _command('stop') : null),
-          _button(
-              'Next', Icons.skip_next, _active ? () => _command('next') : null),
+              enabled
+                  ? () => command(
+                      'playPause', status == 'playing' ? 'pause' : 'play')
+                  : null,
+              transport: ordinary),
+          _button('Stop', Icons.stop,
+              enabled ? () => command('stop', 'stop') : null,
+              transport: ordinary),
+          _button('Next', Icons.skip_next,
+              enabled ? () => command('next', 'next') : null,
+              transport: ordinary),
         ]),
       ],
     );
   }
 
   Widget _button(String label, IconData icon, VoidCallback? onPressed,
-      {bool primary = false}) {
+      {bool primary = false, bool transport = false}) {
     if (primary) {
       return FilledButton.icon(
-        onPressed: _busy ? null : onPressed,
+        onPressed: (transport ? _transportPending : _busy) ? null : onPressed,
         icon: Icon(icon),
         label: Text(label),
       );
     }
     return ElevatedButton.icon(
-      onPressed: _busy ? null : onPressed,
+      onPressed: (transport ? _transportPending : _busy) ? null : onPressed,
       icon: Icon(icon),
       label: Text(label),
     );

@@ -16,46 +16,79 @@ import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 import 'karaoke_content_test.dart' show fixture;
-import 'karaoke_session_test.dart' show KaraokeBackend;
+import 'player_controller_test.dart' show FakeAudioBackend;
 import 'karaoke_session_races_test.dart' show waitForSession;
-import 'skin_panels_test.dart' show mainPanel;
 
 class _MobileSession extends PlayerSession {
   _MobileSession()
       : super(kind: 'main', window: null, rootId: 'main', owner: null) {
-    data = {'karaoke': fixture(active: false)};
+    data = {
+      'karaoke': fixture(),
+      'karaokeStage': fixture(),
+      'eqVisible': true,
+      'playlistVisible': true
+    };
   }
-
   final commands = <String>[];
   final karaokeCommands = <String>[];
+  bool _stageVisible = false;
+  @override
+  bool get mobileKaraokeVisible => _stageVisible;
+  @override
+  Future<void> setMobileKaraokeVisible(bool value) async {
+    _stageVisible = value;
+    notifyListeners();
+  }
 
   @override
   Future<void> start() async {}
-
   @override
-  Future<void> showAuxiliary(String panel) async =>
-      onShowMobileAuxiliary?.call(panel);
+  Future<void> showAuxiliary(String panel) async {
+    await onShowMobileAuxiliary?.call(panel);
+  }
 
   @override
   Future<void> command(String op,
       [Map<String, dynamic> args = const {}]) async {
     commands.add(op);
     if (op == 'sources') await openSourceMenu();
+    if (op == 'equalizer') data['eqVisible'] = !flag('eqVisible');
+    if (op == 'playlist') data['playlistVisible'] = !flag('playlistVisible');
+    if (op == 'hide') {
+      if (args['panel'] == 'equalizer') data['eqVisible'] = false;
+      if (args['panel'] == 'playlist') data['playlistVisible'] = false;
+    }
+    notifyListeners();
+  }
+
+  @override
+  Future<void> visualizationAction(String op, Map<String, dynamic> args) async {
+    data['visualizations'] = {
+      'opened': true,
+      'state': {'ready': true, 'running': true, 'textureId': 19}
+    };
+    notifyListeners();
   }
 
   @override
   Future<void> karaokeAction(String op, Map<String, dynamic> args) async {
     karaokeCommands.add(op);
-    final snapshot = data['karaoke'] as Map;
-    if (op == 'delay') (snapshot['song'] as Map)['delayMs'] = args['value'];
-    if (op == 'start') snapshot['active'] = true;
+    if (op == 'delay' || op == 'displayDelay') {
+      for (final key in ['karaoke', 'karaokeStage']) {
+        final value = data[key] as Map;
+        if (op == 'delay') (value['song'] as Map)['delayMs'] = args['value'];
+        if (op == 'displayDelay') value['displayDelayMs'] = args['value'];
+      }
+    }
     notifyListeners();
   }
 
-  void publishPosition(int position) {
-    final timeline = (data['karaoke'] as Map)['timeline'] as Map;
+  void publishPosition(int position, {bool newGeneration = true}) {
+    final timeline = (data['karaokeStage'] as Map)['timeline'] as Map;
     timeline['sequence'] = (timeline['sequence'] as int) + 1;
-    timeline['generation'] = (timeline['generation'] as int) + 1;
+    if (newGeneration) {
+      timeline['generation'] = (timeline['generation'] as int) + 1;
+    }
     timeline['positionMs'] = position;
     notifyListeners();
   }
@@ -110,18 +143,31 @@ Future<void> _frame(WidgetTester tester) async {
   await tester.pump();
 }
 
-Future<void> _view(WidgetTester tester, String label) async {
-  await tester.tap(find.byKey(const ValueKey('karaoke-view-menu')));
+Future<void> _more(WidgetTester tester, String key) async {
+  await tester.tap(find.byKey(const Key('mobile-more')));
   await _frame(tester);
-  await tester.ensureVisible(find.text(label));
+  await tester.ensureVisible(find.byKey(Key(key)));
   await _frame(tester);
-  await tester.tap(find
-      .ancestor(
-          of: find.text(label),
-          matching: find
-              .byWidgetPredicate((widget) => widget is PopupMenuItem<String>))
-      .first);
+  await tester.tap(find.byKey(Key(key)));
   await _frame(tester);
+}
+
+void _visibleCue(WidgetTester tester, {bool fullscreen = false}) {
+  final surface = find.byKey(ValueKey(fullscreen
+      ? 'karaoke-fullscreen-lyrics-viewport'
+      : 'karaoke-embedded-lyrics-viewport'));
+  final bounds = tester.getRect(surface).inflate(.001);
+  final cue = tester.getRect(find.byKey(const ValueKey('karaoke-current')));
+  expect(
+      bounds.contains(cue.topLeft) && bounds.contains(cue.bottomRight), isTrue,
+      reason: 'viewport=$bounds current=$cue');
+  expect(
+      tester
+          .state<ScrollableState>(
+              find.descendant(of: surface, matching: find.byType(Scrollable)))
+          .position
+          .pixels,
+      0);
 }
 
 Future<void> _setting(WidgetTester tester, Finder target) async {
@@ -139,181 +185,112 @@ double _lyricSize(WidgetTester tester) => tester
     .fontSize!;
 
 void main() {
+  setUp(() => TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+      .setMockMethodCallHandler(SystemChannels.platform, (_) async => null));
+  tearDown(() => TestDefaultBinaryMessengerBinding
+      .instance.defaultBinaryMessenger
+      .setMockMethodCallHandler(SystemChannels.platform, null));
+
+  testWidgets('primary and More inventories match the mobile roles exactly',
+      (tester) async {
+    final session = _MobileSession();
+    addTearDown(session.dispose);
+    await tester
+        .pumpWidget(MaterialApp(home: MainWindowPage(session: session)));
+    await _frame(tester);
+    final primary = find.descendant(
+        of: find.byType(IconButtonTheme).first,
+        matching: find.byType(IconButton));
+    expect(
+        tester.widgetList<IconButton>(primary).map((button) => button.tooltip),
+        ['Main player', 'Playlist', 'Visualization', 'Karaoke', 'More']);
+    expect(find.byKey(const Key('mobile-more')), findsOneWidget);
+    expect(find.byKey(const Key('mobile-menu')), findsNothing);
+    expect(find.byTooltip('Player menu'), findsOneWidget,
+        reason: 'The original compact player retains its menu.');
+    await tester.tap(find.byKey(const Key('mobile-more')));
+    await _frame(tester);
+    expect(
+        tester
+            .widgetList<PopupMenuItem<String>>(
+                find.byType(PopupMenuItem<String>))
+            .map((item) => (item.child as Text).data)
+            .toList(),
+        [
+          'Fullscreen player',
+          'Fullscreen visualizer',
+          'Fullscreen karaoke',
+          'Visualization settings',
+          'Karaoke settings'
+        ]);
+    expect(find.widgetWithText(CheckedPopupMenuItem<String>, 'Equalizer'),
+        findsOneWidget);
+    final labels = tester
+        .widgetList<Text>(find.descendant(
+            of: find.byType(SingleChildScrollView).last,
+            matching: find.byType(Text)))
+        .map((text) => text.data)
+        .whereType<String>();
+    expect(labels, [
+      'Fullscreen player',
+      'Fullscreen visualizer',
+      'Fullscreen karaoke',
+      'Equalizer',
+      'Visualization settings',
+      'Karaoke settings'
+    ]);
+    await tester.pumpWidget(const SizedBox());
+  });
+
   for (final scale in [1.0, 2.0]) {
-    testWidgets(
-        '320x640 text$scale combined modes keep the cue inside their viewport',
+    testWidgets('root stage and settings fit 320x640 text$scale',
         (tester) async {
       tester.view.devicePixelRatio = 1;
       tester.view.physicalSize = const Size(320, 640);
       addTearDown(tester.view.resetDevicePixelRatio);
       addTearDown(tester.view.resetPhysicalSize);
-      final snapshot = fixture();
-      final cues = ((snapshot['song'] as Map)['sheet'] as Map)['cues'] as List;
-      // These two short simultaneous lines also fit Flutter's wide Ahem test
-      // glyphs. The opt-in gallery asserts the full host-font reference lyrics.
-      (cues[1] as Map)['text'] = 'Go';
-      (cues[2] as Map)['text'] = 'On';
-      final session = _MobileSession()..data = {'karaoke': snapshot};
+      final session = _MobileSession();
       addTearDown(session.dispose);
       await tester.pumpWidget(MaterialApp(
-          builder: (context, child) => CrossAmpFeatureScope(
-              mobile: true,
-              child: MediaQuery(
-                  data: MediaQuery.of(context)
-                      .copyWith(textScaler: TextScaler.linear(scale)),
-                  child: child!)),
-          home: KaraokePage(
-              session: session,
-              playerBuilder: (_) => mainPanel(playback: 'paused'))));
+          builder: (context, child) => MediaQuery(
+              data: MediaQuery.of(context)
+                  .copyWith(textScaler: TextScaler.linear(scale)),
+              child: child!),
+          home: MainWindowPage(session: session)));
       await _frame(tester);
-      void visibleCue() {
-        final surface =
-            find.byKey(const ValueKey('karaoke-embedded-lyrics-viewport'));
-        final bounds = tester.getRect(surface).inflate(.001);
-        final cue =
-            tester.getRect(find.byKey(const ValueKey('karaoke-current')));
-        expect(bounds.contains(cue.topLeft) && bounds.contains(cue.bottomRight),
-            isTrue,
-            reason: 'viewport=$bounds current=$cue');
-        expect(
-            tester
-                .state<ScrollableState>(find.descendant(
-                    of: surface, matching: find.byType(Scrollable)))
-                .position
-                .pixels,
-            0);
-        expect(find.text('Go\nOn'), findsOneWidget);
-        expect(_lyricSize(tester), 44);
-        expect(find.text('Paused'), findsOneWidget);
-      }
-
-      visibleCue();
-      await _view(tester, 'Player and stage');
-      visibleCue();
-      expect(find.byKey(const ValueKey('karaoke-main-player')), findsOneWidget);
+      await tester.tap(find.byKey(const Key('mobile-karaoke-view')));
+      await _frame(tester);
+      expect(find.byType(KaraokePage), findsNothing);
+      expect(find.byType(ClassicMainPanel), findsOneWidget);
+      expect(find.byKey(const Key('mobile-karaoke-surface')), findsOneWidget);
+      expect(find.text('Import lyrics…'), findsNothing);
+      _visibleCue(tester);
+      await _more(tester, 'mobile-karaoke-settings');
+      expect(find.byType(KaraokePage), findsOneWidget);
+      expect(find.text('Import lyrics…'), findsOneWidget);
+      expect(find.byKey(const Key('karaoke-view-menu')), findsNothing);
+      expect(find.text('Start karaoke'), findsNothing);
+      expect(find.byKey(const Key('karaoke-current'), skipOffstage: false),
+          findsOneWidget,
+          reason: 'Only the visible settings stage exists.');
+      _visibleCue(tester);
+      await tester.binding.handlePopRoute();
+      await _frame(tester);
+      expect(find.byType(KaraokePage), findsNothing);
+      _visibleCue(tester);
       expect(tester.takeException(), isNull);
       await tester.pumpWidget(const SizedBox());
     });
   }
-  testWidgets(
-      'More karaoke uses the real owner lifecycle through entry and close',
-      (tester) async {
-    tester.view.devicePixelRatio = 1;
-    tester.view.physicalSize = const Size(360, 800);
-    addTearDown(tester.view.resetDevicePixelRatio);
-    addTearDown(tester.view.resetPhysicalSize);
-    final messenger = tester.binding.defaultBinaryMessenger;
-    messenger.setMockMethodCallHandler(
-        SystemChannels.platform, (_) async => null);
-    const system = MethodChannel('crossamp/system');
-    messenger.setMockMethodCallHandler(
-        system,
-        (_) async => {
-              'hotkeys': false,
-              'hotkeyErrors': <String>[],
-            });
-    addTearDown(() {
-      messenger.setMockMethodCallHandler(SystemChannels.platform, null);
-      messenger.setMockMethodCallHandler(system, null);
-    });
-    late Directory directory;
-    late KaraokeBackend backend;
-    late _LifecyclePlayer player;
-    late _RealMobileSession session;
-    await tester.runAsync(() async {
-      directory =
-          await Directory.systemTemp.createTemp('crossamp-mobile-owner-');
-      final recording = File('${directory.path}/recording.wav');
-      await recording.writeAsBytes([1, 2, 3, 4]);
-      final repository =
-          KaraokeRepository(Directory('${directory.path}/lyrics'));
-      await repository.importLyrics(recording.path,
-          utf8.encode('[00:00]Owner lifecycle lyrics'), 'fixture.lrc');
-      backend = KaraokeBackend();
-      player = _LifecyclePlayer(backend, File('${directory.path}/player.json'));
-      session = _RealMobileSession(player, repository);
-      await session.start();
-      await player.addFiles([recording.path], autoplay: false);
-      backend.calls.clear();
-    });
-    try {
-      final originalTrack = player.tracks.single;
-      await tester
-          .pumpWidget(MaterialApp(home: MainWindowPage(session: session)));
-      await _frame(tester);
-      await tester.runAsync(
-          () => tester.tap(find.byKey(const ValueKey('mobile-more'))));
-      await _frame(tester);
-      await tester.runAsync(() async {
-        await tester.tap(find.byKey(const ValueKey('mobile-karaoke')));
-        await waitForSession(
-            session,
-            () =>
-                session.panelVisible('karaoke') &&
-                session.karaokeSnapshot['song'] != null);
-      });
-      await _frame(tester);
-      expect(find.byType(KaraokePage), findsOneWidget);
-      expect(session.panelVisible('karaoke'), isTrue);
-      expect(player.karaokeActive, isFalse);
-      expect(backend.calls, isNot(contains('play')));
-      expect(backend.calls, isNot(contains('karaoke:true')));
-      await _setting(tester, find.text('Start karaoke'));
-      await _frame(tester);
-      await tester.runAsync(() async {
-        await tester.tap(find.text('Start karaoke'));
-        await waitForSession(
-            session, () => player.karaokeActive || player.error != null);
-      });
-      await _frame(tester);
-      expect(player.error, isNull);
-      expect(player.karaokeActive, isTrue);
-      expect(player.playback.status, 'playing');
-      expect(backend.calls, contains('karaoke:true'));
-      expect(backend.calls, contains('play'));
-      expect(player.tracks.single.path, originalTrack.path);
-      expect(identical(session.owner, player), isTrue);
-      backend.calls.clear();
-      await tester.binding.handlePopRoute();
-      await _frame(tester);
-      await tester.runAsync(() => waitForSession(session,
-          () => !session.panelVisible('karaoke') && !player.karaokeActive));
-      await _frame(tester);
-      expect(find.byType(KaraokePage), findsNothing);
-      expect(find.byKey(const ValueKey('mobile-menu')), findsOneWidget);
-      expect(session.panelVisible('karaoke'), isFalse);
-      expect(player.karaokeActive, isFalse);
-      expect(player.playback.status, 'paused');
-      expect(backend.calls, contains('pause'));
-      expect(backend.calls, contains('karaoke:false'));
-      expect(player.tracks.single.path, originalTrack.path);
-      expect(tester.takeException(), isNull);
-    } finally {
-      await tester.pumpWidget(const SizedBox());
-      await tester.runAsync(() => session.closeAll());
-      session.dispose();
-      player.dispose();
-      await tester.runAsync(() => directory.delete(recursive: true));
-    }
-  });
+
   for (final imported in [false, true]) {
     testWidgets(
-        '${imported ? 'imported' : 'default'} phone karaoke modes share '
-        'owner actions, timing, font, delay and ordered Back at 320dp/2x',
+        '${imported ? 'imported' : 'default'} roles preserve timing, font, calibration and direct Back',
         (tester) async {
       tester.view.devicePixelRatio = 1;
       tester.view.physicalSize = const Size(320, 720);
       addTearDown(tester.view.resetDevicePixelRatio);
       addTearDown(tester.view.resetPhysicalSize);
-      addTearDown(tester.view.resetViewInsets);
-      final messenger = tester.binding.defaultBinaryMessenger;
-      final platformCalls = <MethodCall>[];
-      messenger.setMockMethodCallHandler(SystemChannels.platform, (call) async {
-        platformCalls.add(call);
-        return null;
-      });
-      addTearDown(() =>
-          messenger.setMockMethodCallHandler(SystemChannels.platform, null));
       final recorder = ui.PictureRecorder();
       Canvas(recorder).drawColor(Colors.purple, BlendMode.src);
       final picture = recorder.endRecording();
@@ -328,110 +305,265 @@ void main() {
               mobile: true,
               child: MediaQuery(
                   data: MediaQuery.of(context)
-                      .copyWith(textScaler: TextScaler.linear(2)),
+                      .copyWith(textScaler: const TextScaler.linear(2)),
                   child: child!)),
           home: MainWindowPage(session: session)));
       await _frame(tester);
-      expect(find.byKey(const ValueKey('mobile-more')), findsOneWidget);
-      expect(find.byKey(const ValueKey('mobile-focus-player')), findsNothing);
-      await tester.tap(find.byKey(const ValueKey('mobile-more')));
+      await tester.tap(find.byKey(const Key('mobile-karaoke-view')));
       await _frame(tester);
-      await tester.ensureVisible(find.byKey(const ValueKey('mobile-karaoke')));
-      await tester.tap(find.byKey(const ValueKey('mobile-karaoke')));
+      expect(find.byType(KaraokePage), findsNothing);
+      expect(session.flag('eqVisible'), false);
+      expect(session.flag('playlistVisible'), false);
+      expect(session.karaokeCommands, isEmpty);
+      expect(session.commands.where((op) => op == 'play'), isEmpty);
+      await tester.tap(find.byTooltip('Larger lyrics'));
       await _frame(tester);
-      expect(find.byType(KaraokePage), findsOneWidget);
-      expect(find.byType(KaraokeContent), findsOneWidget);
-      expect(
-          find.byKey(const ValueKey('karaoke-stage-preview')), findsOneWidget);
-      expect(find.byKey(const ValueKey('karaoke-main-player')), findsNothing);
-      expect(find.text('Import lyrics…'), findsOneWidget);
-      expect(session.commands, isEmpty);
-      expect(session.karaokeCommands, isEmpty,
-          reason: 'Opening karaoke never starts or switches audio.');
-      await _setting(tester, find.text('Import lyrics…'));
-      await tester.tap(find.text('Import lyrics…'));
-      await _frame(tester);
-      await _setting(tester, find.text('Start karaoke'));
-      await tester.tap(find.text('Start karaoke'));
-      await _frame(tester);
+      final rootSize = _lyricSize(tester);
+      await _more(tester, 'mobile-karaoke-settings');
       await _setting(tester, find.text('Lyrics later · 50 ms'));
       await tester.tap(find.text('Lyrics later · 50 ms'));
       await _frame(tester);
-      expect(session.karaokeCommands, ['import', 'start', 'delay']);
-      expect(((session.data['karaoke'] as Map)['song'] as Map)['delayMs'], 50);
-      await tester.ensureVisible(find.byTooltip('Larger lyrics'));
-      final fontControl = tester.getSize(find.byTooltip('Larger lyrics'));
-      expect(fontControl.width, greaterThanOrEqualTo(48));
-      expect(fontControl.height, greaterThanOrEqualTo(48));
-      await tester.tap(find.byTooltip('Larger lyrics'));
-      await _frame(tester);
-      const lyricSize = 48.0; // One increase from the 44px stored preference.
-      expect(_lyricSize(tester), lessThanOrEqualTo(lyricSize));
-      await _view(tester, 'Player and stage');
-      expect(find.byKey(const ValueKey('karaoke-main-player')), findsOneWidget);
-      expect(find.byType(ClassicMainPanel), findsOneWidget);
-      expect(find.text('Import lyrics…'), findsNothing);
-      expect(
-          find.byKey(const ValueKey('karaoke-stage-preview')), findsOneWidget);
-      expect(_lyricSize(tester), lyricSize);
-      final playerSize =
-          tester.getSize(find.byKey(const ValueKey('karaoke-main-player')));
-      final stageBounds =
-          tester.getRect(find.byKey(const ValueKey('karaoke-stage-preview')));
-      final lyricBounds =
-          tester.getRect(find.byKey(const ValueKey('karaoke-current')));
-      expect(stageBounds.contains(lyricBounds.topLeft), isTrue);
-      expect(stageBounds.contains(lyricBounds.bottomRight), isTrue,
-          reason:
-              'At 320dp/2x the main player leaves room for current lyrics.');
-      expect(playerSize.width / playerSize.height, closeTo(275 / 116, .001));
-      await tester.tap(find.byTooltip('Play'));
-      await _frame(tester);
-      expect(session.commands, ['play'],
-          reason: 'The compact main transport still calls the shared session.');
-      tester.view.viewInsets = const FakeViewPadding(bottom: 280);
-      await _frame(tester);
-      expect(tester.takeException(), isNull);
-      await _view(tester, 'Settings and stage');
-      expect(find.byKey(const ValueKey('karaoke-main-player')), findsNothing);
-      expect(find.text('Import lyrics…'), findsOneWidget);
-      expect(
-          find.byKey(const ValueKey('karaoke-stage-preview')), findsOneWidget);
-      expect(_lyricSize(tester), lessThanOrEqualTo(lyricSize));
-      expect(tester.takeException(), isNull);
-      tester.view.resetViewInsets();
-      await _frame(tester);
-      await _view(tester, 'Player and stage');
-      await _view(tester, 'Fullscreen stage');
-      expect(find.byType(CrossAmpPage), findsNothing);
-      expect(find.byType(ClassicMainPanel), findsNothing);
-      expect(find.text('Import lyrics…'), findsNothing);
-      expect(find.byTooltip('Exit fullscreen'), findsOneWidget);
-      expect(_lyricSize(tester), lyricSize);
+      expect(session.karaokeCommands, ['delay']);
+      // Settings selection can change without replacing the playing stage.
+      final settings = session.data['karaoke'] as Map;
+      settings['selectedId'] = 'another-track';
+      settings['track'] = {
+        'id': 'another-track',
+        'title': 'Other prepared song'
+      };
       session.publishPosition(6000);
       await _frame(tester);
-      expect(find.text('Final line'), findsOneWidget,
-          reason: 'The fullscreen stage follows fresh owner timeline anchors.');
-      expect(_lyricSize(tester), lyricSize);
+      expect(find.text('Final line'), findsOneWidget);
+      expect(find.text('Reference song'), findsOneWidget);
+      await tester.tap(find.byTooltip('Enter fullscreen'));
+      await _frame(tester);
+      await _frame(tester);
+      expect(find.text('Import lyrics…'), findsNothing);
+      expect(find.byTooltip('Exit fullscreen'), findsOneWidget);
+      expect(find.byKey(const Key('karaoke-current'), skipOffstage: false),
+          findsOneWidget);
+      expect(find.byType(ClassicMainPanel), findsNothing);
       await tester.binding.handlePopRoute();
       await _frame(tester);
-      expect(find.byType(KaraokePage), findsOneWidget);
-      expect(find.byKey(const ValueKey('karaoke-main-player')), findsOneWidget);
-      expect(_lyricSize(tester), lessThanOrEqualTo(lyricSize));
-      expect(((session.data['karaoke'] as Map)['song'] as Map)['delayMs'], 50);
-      expect(session.karaokeCommands, ['import', 'start', 'delay']);
-      await tester.binding.handlePopRoute();
+      expect(find.byType(KaraokePage), findsNothing,
+          reason: 'Fullscreen Back goes directly to the root embedded stage.');
+      expect(find.byKey(const Key('mobile-karaoke-surface')), findsOneWidget);
+      expect(
+          tester
+              .widget<KaraokeContent>(find.byType(KaraokeContent))
+              .presentationController!
+              .fontSize,
+          48);
+      expect(((session.data['karaokeStage'] as Map)['song'] as Map)['delayMs'],
+          50);
+      await _more(tester, 'mobile-karaoke-fullscreen');
+      expect(find.byTooltip('Exit fullscreen'), findsOneWidget);
+      await tester.tap(find.byTooltip('Larger lyrics'));
+      await _frame(tester);
+      await tester.tap(find.byTooltip('Exit fullscreen'));
       await _frame(tester);
       expect(find.byType(KaraokePage), findsNothing);
-      expect(find.byKey(const ValueKey('mobile-menu')), findsOneWidget);
-      expect(session.commands, ['play']);
+      expect(_lyricSize(tester), greaterThanOrEqualTo(rootSize));
+      // Main, playlist, EQ and visualization cancel the lower stage mode.
+      await tester.tap(find.byKey(const Key('mobile-focus-playlist')));
+      await _frame(tester);
+      expect(session.mobileKaraokeVisible, false);
+      expect(find.byType(ClassicPlaylistPanel), findsOneWidget);
       expect(
-          platformCalls.any((call) =>
-              call.method == 'SystemChrome.setEnabledSystemUIMode' &&
-              call.arguments.toString().contains('edgeToEdge')),
-          isTrue);
+          tester
+              .widget<IconButton>(find.byKey(const Key('mobile-karaoke-view')))
+              .color,
+          Colors.grey);
+      await tester.tap(find.byKey(const Key('mobile-karaoke-view')));
+      await _frame(tester);
+      await _more(tester, 'mobile-focus-equalizer');
+      expect(session.mobileKaraokeVisible, false);
+      expect(find.byType(ClassicEqualizerPanel), findsOneWidget);
+      await tester.tap(find.byKey(const Key('mobile-karaoke-view')));
+      await _frame(tester);
+      await tester.tap(find.byKey(const Key('mobile-visualization-view')));
+      await _frame(tester);
+      expect(session.mobileKaraokeVisible, false);
+      expect(find.byKey(const Key('mobile-karaoke-surface')), findsNothing);
+      await tester.tap(find.byKey(const Key('mobile-karaoke-view')));
+      await _frame(tester);
+      expect(
+          tester
+              .widget<IconButton>(
+                  find.byKey(const Key('mobile-visualization-view')))
+              .color,
+          Colors.grey);
+      await tester.tap(find.byKey(const Key('mobile-player-view')));
+      await _frame(tester);
+      expect(session.mobileKaraokeVisible, false);
+      expect(
+          tester
+              .widget<IconButton>(find.byKey(const Key('mobile-player-view')))
+              .color,
+          Colors.white);
       expect(tester.takeException(), isNull);
       await tester.pumpWidget(const SizedBox());
     });
   }
+
+  testWidgets(
+      'ordinary root Play activates real owner karaoke; route changes never start or pause audio',
+      (tester) async {
+    final messenger = tester.binding.defaultBinaryMessenger;
+    const system = MethodChannel('crossamp/system');
+    messenger.setMockMethodCallHandler(
+        system, (_) async => {'hotkeys': false, 'hotkeyErrors': <String>[]});
+    addTearDown(() => messenger.setMockMethodCallHandler(system, null));
+    late Directory directory;
+    late FakeAudioBackend backend;
+    late _LifecyclePlayer player;
+    late _RealMobileSession session;
+    await tester.runAsync(() async {
+      directory =
+          await Directory.systemTemp.createTemp('crossamp-mobile-owner-');
+      final recording = File('${directory.path}/recording.wav');
+      await recording.writeAsBytes([1, 2, 3, 4]);
+      final repository =
+          KaraokeRepository(Directory('${directory.path}/lyrics'));
+      await repository.importLyrics(recording.path,
+          utf8.encode('[00:00]Owner lifecycle lyrics'), 'fixture.lrc');
+      backend = FakeAudioBackend();
+      player = _LifecyclePlayer(backend, File('${directory.path}/player.json'));
+      session = _RealMobileSession(player, repository);
+      await session.start();
+      await player.addFiles([recording.path], autoplay: false);
+      player.setPanel('equalizer', true);
+      player.setPanel('playlist', true);
+      backend.calls.clear();
+    });
+    try {
+      await tester
+          .pumpWidget(MaterialApp(home: MainWindowPage(session: session)));
+      await _frame(tester);
+      expect(session.flag('eqVisible'), true);
+      expect(session.flag('playlistVisible'), true);
+      // This is the original player menu's session entry point, which bypasses
+      // the toolbar's selection callback and must still synchronize skin flags.
+      late Future<void> originalMenuSettingsClosed;
+      await tester.runAsync(() async {
+        originalMenuSettingsClosed = session.showAuxiliary('karaoke');
+        await waitForSession(
+            session,
+            () =>
+                session.panelVisible('karaoke') &&
+                session.karaokeSnapshot['busy'] == false);
+      });
+      await _frame(tester);
+      for (var attempt = 0; attempt < 30; attempt++) {
+        if (find.byType(KaraokePage).evaluate().isNotEmpty) break;
+        await tester.runAsync(
+            () => Future<void>.delayed(const Duration(milliseconds: 10)));
+        await _frame(tester);
+      }
+      expect(find.byType(KaraokePage), findsOneWidget);
+      expect(session.mobileKaraokeVisible, true);
+      expect(session.flag('eqVisible'), false);
+      expect(session.flag('playlistVisible'), false);
+      await tester.binding.handlePopRoute();
+      await _frame(tester);
+      await tester.runAsync(() => originalMenuSettingsClosed);
+      await _frame(tester);
+      await tester.runAsync(
+          () => tester.tap(find.byKey(const Key('mobile-focus-playlist'))));
+      await _frame(tester);
+      expect(session.mobileKaraokeVisible, false);
+      expect(session.flag('playlistVisible'), true);
+      expect(find.byType(ClassicPlaylistPanel), findsOneWidget,
+          reason:
+              'The first Playlist tap after original-menu karaoke shows it.');
+      await tester.runAsync(
+          () => tester.tap(find.byKey(const Key('mobile-karaoke-view'))));
+      await _frame(tester);
+      expect(session.mobileKaraokeVisible, true);
+      expect(player.karaokeActive, false);
+      expect(backend.calls, isNot(contains('play')));
+      expect(find.byType(KaraokePage), findsNothing);
+      await tester.runAsync(() async {
+        await tester.tap(find.byTooltip('Play'));
+        await waitForSession(
+            session, () => player.karaokeActive || player.error != null);
+      });
+      await _frame(tester);
+      expect(player.error, isNull);
+      expect(player.karaokeActive, true);
+      expect(player.playback.status, 'playing');
+      expect(backend.calls.where((op) => op == 'play'), hasLength(1));
+      expect(backend.calls, isNot(contains('pause')));
+      expect(backend.calls.any((op) => op.startsWith('transition:original:')),
+          true);
+      backend.calls.clear();
+      // Dispatch the rendered popup's actual async callback in the real IO
+      // zone. Popup animation coverage above uses ordinary widget taps.
+      final dynamic more = tester
+          .widget<PopupMenuButton<String>>(find.byKey(const Key('mobile-more')))
+          .onSelected;
+      await tester.runAsync(() async {
+        more('karaokeSettings');
+        await waitForSession(
+            session,
+            () =>
+                session.panelVisible('karaoke') &&
+                session.karaokeSnapshot['busy'] == false &&
+                session.karaokeSnapshot['song'] != null);
+      });
+      await _frame(tester);
+      for (var attempt = 0; attempt < 30; attempt++) {
+        if (find.byType(KaraokePage).evaluate().isNotEmpty) break;
+        await tester.runAsync(
+            () => Future<void>.delayed(const Duration(milliseconds: 10)));
+        await _frame(tester);
+      }
+      expect(find.byType(KaraokePage), findsOneWidget);
+      await tester.binding.handlePopRoute();
+      await _frame(tester);
+      await tester.runAsync(() =>
+          waitForSession(session, () => !session.panelVisible('karaoke')));
+      await _frame(tester);
+      late Future<void> fullscreenClosed;
+      await tester.runAsync(() async {
+        fullscreenClosed = more('karaokeFullscreen') as Future<void>;
+      });
+      // The genuine repository check may still be awaiting file IO after the
+      // callback returns. Advance real IO and route frames until it appears.
+      for (var attempt = 0; attempt < 30; attempt++) {
+        await tester.runAsync(
+            () => Future<void>.delayed(const Duration(milliseconds: 10)));
+        await _frame(tester);
+        if (find.byTooltip('Exit fullscreen').evaluate().isNotEmpty) break;
+      }
+      expect(find.byTooltip('Exit fullscreen'), findsOneWidget);
+      await tester.binding.handlePopRoute();
+      await _frame(tester);
+      await tester.runAsync(() => fullscreenClosed);
+      await _frame(tester);
+      expect(find.byType(KaraokePage), findsNothing);
+      expect(player.playback.status, 'playing');
+      expect(player.karaokeActive, true);
+      expect(
+          backend.calls.where(
+              (op) => op == 'play' || op == 'pause' || op.startsWith('load:')),
+          isEmpty);
+      await tester.runAsync(
+          () => tester.tap(find.byKey(const Key('mobile-player-view'))));
+      await _frame(tester);
+      await tester
+          .runAsync(() => waitForSession(session, () => !player.karaokeActive));
+      await _frame(tester);
+      expect(player.karaokeActive, false);
+      expect(player.playback.status, 'playing');
+      expect(backend.calls, isNot(contains('pause')));
+      expect(tester.takeException(), isNull);
+    } finally {
+      await tester.pumpWidget(const SizedBox());
+      await tester.runAsync(() => session.closeAll());
+      session.dispose();
+      player.dispose();
+      await tester.runAsync(() => directory.delete(recursive: true));
+    }
+  });
 }

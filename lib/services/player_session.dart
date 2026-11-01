@@ -290,7 +290,8 @@ class PlayerSession extends ChangeNotifier with WindowListener {
       _karaokeObservedPath,
       _karaokePlaybackPath;
   final Map<String, KaraokeSong?> _karaokeSongs = {};
-  void _cacheKaraokeSong(String locator, KaraokeSong? song) {
+  void _cacheKaraokeSong(String locator, KaraokeSong? song,
+      {bool activateMobile = false}) {
     _karaokeSongs.remove(locator);
     _karaokeSongs[locator] = song;
     while (_karaokeSongs.length > 16) {
@@ -304,6 +305,13 @@ class PlayerSession extends ChangeNotifier with WindowListener {
           .firstOrNull;
       if (oldest == null) break;
       _karaokeSongs.remove(oldest);
+    }
+    if (activateMobile &&
+        !desktop &&
+        mobileKaraokeVisible &&
+        locator == _playingKaraokeTrack?.locator) {
+      _mobileKaraokeIntent = null;
+      unawaited(_reconcileMobileKaraoke());
     }
   }
 
@@ -335,6 +343,115 @@ class PlayerSession extends ChangeNotifier with WindowListener {
 
   Map<String, dynamic> get karaokeSnapshot => Map<String, dynamic>.from(
       data[kind == 'karaokeStage' ? 'karaokeStage' : 'karaoke'] as Map? ?? {});
+
+  Map<String, dynamic> get karaokeStageSnapshot =>
+      Map<String, dynamic>.from(data['karaokeStage'] as Map? ?? {});
+
+  /// The embedded mobile stage is a mode, independent of the settings route.
+  bool get mobileKaraokeVisible =>
+      !desktop && _auxVisible['karaokeStage'] == true;
+
+  int _mobileKaraokeTicket = 0;
+  String? _mobileKaraokeIntent, _mobileKaraokeError;
+  bool _mobileKaraokeBusy = false, _mobileKaraokeManaged = false;
+  KaraokeCancellationToken? _mobileKaraokeCancellation;
+
+  Future<void> setMobileKaraokeVisible(bool visible) async {
+    if (desktop || !isMain || owner == null || _disposed) return;
+    _mobileKaraokeManaged = true;
+    _auxVisible['karaokeStage'] = visible;
+    await _reconcileMobileKaraoke();
+    _publishKaraoke();
+  }
+
+  TrackItem? get _playingKaraokeTrack => owner?.tracks
+      .where((track) => track.path == owner?.playback.path)
+      .firstOrNull;
+
+  Future<void> _reconcileMobileKaraoke() async {
+    if (desktop || !isMain || owner == null || _disposed || _closing) return;
+    final player = owner!;
+    final playback = player.playback;
+    final revision = player.transportRevision;
+    final intent = '$mobileKaraokeVisible|${playback.path}|'
+        '${playback.sourceGeneration}|${playback.status}|$revision';
+    if (intent == _mobileKaraokeIntent) return;
+    _mobileKaraokeIntent = intent;
+    final ticket = ++_mobileKaraokeTicket;
+    _mobileKaraokeCancellation?.cancel();
+    _mobileKaraokeCancellation = null;
+    _mobileKaraokeBusy = false;
+    _mobileKaraokeError = null;
+    bool current() =>
+        !_disposed &&
+        !_closing &&
+        ticket == _mobileKaraokeTicket &&
+        mobileKaraokeVisible &&
+        player.transportRevision == revision &&
+        player.playback.path == playback.path &&
+        player.playback.sourceGeneration == playback.sourceGeneration &&
+        player.playback.status == 'playing';
+    Future<void> exit() async {
+      if (player.karaokeActive || player.karaokeStarting) {
+        await player.exitKaraoke(preservePlayback: true);
+      }
+    }
+
+    if (!mobileKaraokeVisible ||
+        playback.status == 'stopped' ||
+        playback.path.isEmpty) {
+      await exit();
+      _publishKaraoke();
+      return;
+    }
+    // Pausing freezes lyrics and retains the transition override. Opening or
+    // enabling a stage can never turn a stopped/paused player into Play.
+    if (playback.status != 'playing') {
+      _publishKaraoke();
+      return;
+    }
+    final track = _playingKaraokeTrack;
+    if (track == null || track.source.isRemote) {
+      await exit();
+      _publishKaraoke();
+      return;
+    }
+    final cancellation = KaraokeCancellationToken();
+    _mobileKaraokeCancellation = cancellation;
+    _mobileKaraokeBusy = true;
+    // Never present lyrics cached for older bytes while verification runs.
+    _karaokeSongs.remove(track.locator);
+    _publishKaraoke();
+    try {
+      _karaokeRepository ??= KaraokeRepository(
+          Directory(path.join(player.storage.parent.path, 'karaoke')));
+      final song = await _karaokeRepository!
+          .lookup(track.locator, cancellation: cancellation);
+      if (!current()) return;
+      _cacheKaraokeSong(track.locator, song);
+      if (song == null) {
+        await exit();
+      } else {
+        await player.activateKaraokeInPlace(track.path,
+            sourceGeneration: playback.sourceGeneration,
+            transportRevision: revision,
+            accepts: current);
+      }
+    } on KaraokeCancelledException {
+      // A new transport/toggle owns the stage now.
+    } catch (error) {
+      if (current()) {
+        _mobileKaraokeError = '$error';
+        await exit();
+      }
+    } finally {
+      if (ticket == _mobileKaraokeTicket) {
+        _mobileKaraokeBusy = false;
+        _mobileKaraokeCancellation = null;
+        _publishKaraoke();
+      }
+    }
+  }
 
   Future<List<Map<String, dynamic>>> karaokeDisplays() async {
     final values = isMain
@@ -370,8 +487,9 @@ class PlayerSession extends ChangeNotifier with WindowListener {
 
   Map<String, dynamic> _karaokeState({bool stage = false}) {
     final player = owner!;
-    final selected = stage && player.karaokeActive
-        ? player.tracks.where((t) => t.path == player.playback.path).firstOrNull
+    final mobileStage = stage && !desktop;
+    final selected = stage && (player.karaokeActive || mobileStage)
+        ? _playingKaraokeTrack
         : _selectedKaraokeTrack;
     final song = stage ? _karaokeSongs[selected?.locator] : _karaokeSong;
     Map<String, dynamic> trackData(TrackItem track) => {
@@ -391,8 +509,17 @@ class PlayerSession extends ChangeNotifier with WindowListener {
     return {
       'active': player.karaokeActive,
       'stageDetached': desktop && _auxVisible['karaokeStage'] == true,
-      'busy': _karaokeBusy,
-      'error': _karaokeError ?? player.error,
+      'busy': mobileStage ? _mobileKaraokeBusy : _karaokeBusy,
+      'error':
+          (mobileStage ? _mobileKaraokeError : _karaokeError) ?? player.error,
+      if (mobileStage && song == null)
+        'fallback': selected == null
+            ? 'Play a local song to show its saved lyrics.'
+            : selected.source.isRemote
+                ? 'Karaoke lyrics are available for local recordings.'
+                : _mobileKaraokeBusy
+                    ? 'Checking saved lyrics…'
+                    : 'No saved lyrics for this recording. Music keeps playing.',
       'selectedId': selected?.path,
       'track': selected == null ? null : trackData(selected),
       'tracks': [
@@ -580,7 +707,7 @@ class PlayerSession extends ChangeNotifier with WindowListener {
         throw const KaraokeCancelledException();
       }
       _karaokeSong = song;
-      _cacheKaraokeSong(selected.locator, song);
+      _cacheKaraokeSong(selected.locator, song, activateMobile: true);
       _karaokeSongPath = selected.locator;
     } on KaraokeCancelledException {
       rethrow;
@@ -745,7 +872,7 @@ class PlayerSession extends ChangeNotifier with WindowListener {
           cancellation: cancellation);
       if (ticket != _karaokeTicket || _disposed) return;
       _karaokeSong = song;
-      _cacheKaraokeSong(selected.locator, song);
+      _cacheKaraokeSong(selected.locator, song, activateMobile: true);
       _karaokeSongPath = selected.locator;
     } catch (error) {
       if (ticket == _karaokeTicket) _karaokeError = '$error';
@@ -1177,6 +1304,10 @@ class PlayerSession extends ChangeNotifier with WindowListener {
       return;
     }
     if (!auxiliaryKinds.contains(panel)) return;
+    if (!desktop && panel == 'karaokeStage') {
+      await setMobileKaraokeVisible(true);
+      return;
+    }
     if (panel == 'karaoke' || panel == 'karaokeStage') {
       _karaokeSelection ??= _selectedKaraokeTrack?.path;
       _karaokeObservedPath = _selectedKaraokeTrack?.locator;
@@ -1193,8 +1324,9 @@ class PlayerSession extends ChangeNotifier with WindowListener {
           _auxVisible[panel] = false;
           if (panel == 'karaoke') _cancelKaraokeWork();
           if (panel == 'karaoke' &&
+              !mobileKaraokeVisible &&
               (owner!.karaokeActive || owner!.karaokeStarting)) {
-            await owner!.exitKaraoke();
+            await owner!.exitKaraoke(preservePlayback: true);
           }
           data = _sessionState();
           _notify();
@@ -1212,6 +1344,10 @@ class PlayerSession extends ChangeNotifier with WindowListener {
   }
 
   Future<void> _hideAuxiliary(String panel) async {
+    if (!desktop && panel == 'karaokeStage') {
+      await setMobileKaraokeVisible(false);
+      return;
+    }
     if (panel == 'mediaLibrary') _libraryQueueIntent++;
     if (panel == 'deviceLink' && deviceLink != null) {
       deviceLink!.link.cancelConnect();
@@ -1229,7 +1365,7 @@ class PlayerSession extends ChangeNotifier with WindowListener {
         _auxVisible['karaoke'] != true &&
         _auxVisible['karaokeStage'] != true &&
         (owner!.karaokeActive || owner!.karaokeStarting)) {
-      await owner!.exitKaraoke();
+      await owner!.exitKaraoke(preservePlayback: !desktop);
     }
     data = _sessionState();
     _broadcast();
@@ -1569,7 +1705,8 @@ class PlayerSession extends ChangeNotifier with WindowListener {
   void _ownerChanged() {
     if (_disposed) return;
     final player = owner!;
-    if (player.karaokeActive &&
+    if ((desktop || !_mobileKaraokeManaged) &&
+        player.karaokeActive &&
         player.playback.path.isNotEmpty &&
         player.playback.path != _karaokePlaybackPath) {
       _karaokeSelection = player.playback.path;
@@ -1577,11 +1714,15 @@ class PlayerSession extends ChangeNotifier with WindowListener {
     _karaokePlaybackPath = player.playback.path;
     final lyricPath = _selectedKaraokeTrack?.locator;
     if ((_auxVisible['karaoke'] == true ||
-            _auxVisible['karaokeStage'] == true ||
-            player.karaokeActive) &&
+            ((desktop || !_mobileKaraokeManaged) &&
+                (_auxVisible['karaokeStage'] == true ||
+                    player.karaokeActive))) &&
         lyricPath != _karaokeObservedPath) {
       _karaokeObservedPath = lyricPath;
       unawaited(_refreshKaraokeSong());
+    }
+    if (!desktop && _mobileKaraokeManaged) {
+      unawaited(_reconcileMobileKaraoke());
     }
     final selected =
         player.currentIndex >= 0 && player.currentIndex < player.tracks.length
@@ -3413,6 +3554,8 @@ class PlayerSession extends ChangeNotifier with WindowListener {
     _featureHost?.dispose();
     _deviceLinkFeature?.dispose();
     _remoteKaraokeAnchor?.dispose();
+    _mobileKaraokeTicket++;
+    _mobileKaraokeCancellation?.cancel();
     _cancelKaraokeWork();
     _lrclibClient?.dispose();
     _mobileViewportTimer?.cancel();

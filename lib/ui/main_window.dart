@@ -20,6 +20,8 @@ import 'system_controls_page.dart';
 import 'device_link_page.dart';
 import 'desktop_feature_page.dart';
 import 'karaoke/karaoke_page.dart';
+import 'karaoke/karaoke_content.dart';
+import 'karaoke/karaoke_presentation_controller.dart';
 import 'mobile/mobile_route_guard.dart';
 import 'mobile/mobile_skin_composition.dart';
 import '../src/rust/api/player.dart' as native;
@@ -37,6 +39,7 @@ class _MainWindowPageState extends State<MainWindowPage>
   bool _messageOpen = false;
   bool _mobileVisualizationFullscreen = false;
   final _mobileRoutes = MobileRouteGuard();
+  final _mobileKaraokePresentation = KaraokePresentationController();
   @override
   void initState() {
     super.initState();
@@ -80,6 +83,7 @@ class _MainWindowPageState extends State<MainWindowPage>
   @override
   void dispose() {
     WidgetsBinding.instance.removeObserver(this);
+    _mobileKaraokePresentation.dispose();
     s.onAddStream = null;
     s.onChooseSource = null;
     s.onChooseAddMode = null;
@@ -203,14 +207,59 @@ class _MainWindowPageState extends State<MainWindowPage>
     await _runMobileRoute(() => _showMobileAuxiliaryNow(panel));
   }
 
+  Future<void> _hideMobilePanels() async {
+    if (s.flag('eqVisible')) {
+      await _command('hide', {'panel': 'equalizer'});
+    }
+    if (s.flag('playlistVisible')) {
+      await _command('hide', {'panel': 'playlist'});
+    }
+  }
+
   Future<void> _showMobileAuxiliaryNow(String panel) async {
     if (!mounted) return;
     if (panel == 'karaoke' || panel == 'karaokeStage') {
+      // The original player menu enters here without the toolbar's panel
+      // selection step. Keep the shared skin flags consistent on every entry.
+      await _hideMobilePanels();
+      if (!mounted) return;
+      await s.setMobileKaraokeVisible(true);
       await s.withReadableDialog(() async {
         if (mounted) {
-          await _pushRoute<void>(MaterialPageRoute(
-              builder: (_) =>
-                  KaraokePage(session: s, playerBuilder: (_) => _main())));
+          final fullscreen = panel == 'karaokeStage';
+          bool? requestFullscreen;
+          try {
+            if (fullscreen) {
+              await SystemChrome.setPreferredOrientations([
+                DeviceOrientation.landscapeLeft,
+                DeviceOrientation.landscapeRight
+              ]);
+              await SystemChrome.setEnabledSystemUIMode(
+                  SystemUiMode.immersiveSticky);
+            }
+            if (!mounted) return;
+            requestFullscreen = await _pushRoute<bool>(MaterialPageRoute(
+                builder: (routeContext) => KaraokePage(
+                    session: s,
+                    stageOnly: fullscreen,
+                    initialFullscreen: fullscreen,
+                    manageMobileFullscreenPolicy: !fullscreen,
+                    presentationController: _mobileKaraokePresentation,
+                    onRequestMobileFullscreen: fullscreen
+                        ? null
+                        : () async {
+                            Navigator.of(routeContext).pop(true);
+                          })));
+          } finally {
+            if (fullscreen) {
+              await SystemChrome.setPreferredOrientations([]);
+              await SystemChrome.setEnabledSystemUIMode(
+                  SystemUiMode.edgeToEdge);
+            }
+          }
+          if (mounted && requestFullscreen == true) {
+            await _showMobileAuxiliaryNow('karaokeStage');
+          }
         }
       });
       return;
@@ -297,6 +346,21 @@ class _MainWindowPageState extends State<MainWindowPage>
               equalizerBuilder: (_) => _equalizer(),
               playlistBuilder: (_) => _playlist(),
               visualizationBuilder: _mobileVisualization,
+              karaokeBuilder: (_) => KaraokeContent(
+                  snapshot: s.karaokeStageSnapshot,
+                  onCommand: s.karaokeAction,
+                  stageOnly: true,
+                  compactStage: true,
+                  useMainPlayerTransport: true,
+                  presentationController: _mobileKaraokePresentation,
+                  onPresentation: const bool.fromEnvironment('CROSSAMP_TEST')
+                      ? (value) => unawaited(s.recordKaraokePresentation(value))
+                      : null,
+                  onFullscreen: () => _showMobileAuxiliary('karaokeStage')),
+              karaokeVisible: s.mobileKaraokeVisible,
+              onKaraokeVisibility: s.setMobileKaraokeVisible,
+              onKaraokeSettings: () => s.showAuxiliary('karaoke'),
+              onKaraokeFullscreen: () => _showMobileAuxiliary('karaokeStage'),
               visualizationReady: _mobileVisualizationReady,
               eqVisible: s.flag('eqVisible'),
               playlistVisible: s.flag('playlistVisible'),
@@ -307,21 +371,13 @@ class _MainWindowPageState extends State<MainWindowPage>
               onOpenMenu: s.openMenu,
               onToggleEqualizer: () => _command('equalizer'),
               onTogglePlaylist: () => _command('playlist'),
-              onHidePanels: () async {
-                if (s.flag('eqVisible')) {
-                  await _command('hide', {'panel': 'equalizer'});
-                }
-                if (s.flag('playlistVisible')) {
-                  await _command('hide', {'panel': 'playlist'});
-                }
-              },
+              onHidePanels: _hideMobilePanels,
               onOpenVisualization: () async {
                 if (!_mobileVisualizationReady) {
                   await s.visualizationAction('open', const {});
                 }
               },
               onVisualizationSettings: _visualizations,
-              onOpenKaraoke: () => s.showAuxiliary('karaoke'),
               onVisualizationVisibility: s.setMobileVisualizationVisible,
               onVisualizationFullscreen: (fullscreen) async {
                 if (_mobileVisualizationFullscreen != fullscreen) {
