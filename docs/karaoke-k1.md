@@ -9,9 +9,10 @@ See [the original design](karaoke-plan.md) and [validation receipt](karaoke-k1-v
 
 ## Workflow
 
-Add local music, then **Player menu → Karaoke · offline lyrics and stage…**.
+Add local music, then **Player menu → Karaoke · offline lyrics and stage…**
+on Windows, or **More → Karaoke settings** on Android.
 Choose an occurrence and **Import lyrics…**. Import/preview never start audio.
-**Start karaoke** pauses the owner, cancels overlap/lookahead, preserves the
+On Windows, **Start karaoke** pauses the owner, cancels overlap/lookahead, preserves the
 displayed occurrence's original position and plays under Original transitions.
 A different selected occurrence starts at zero. Failure leaves playback paused.
 Start rechecks the recording identity; changed bytes cannot reuse the old lyric
@@ -21,9 +22,13 @@ Stop/replay/Next/Previous/seek use the shared command lane.
 Windows provides resizable operator and **Open stage** windows. The stage monitor
 button selects a connected screen; fullscreen uses that screen. F/F11 enter and
 Escape leaves fullscreen. Windows returns an off-screen stage to an available
-monitor after disconnection. Android uses one shared page; fullscreen shows the
-landscape stage. System Back leaves fullscreen first, then returns to the player
-and exits karaoke paused. Orientation/system UI are restored on disposal.
+monitor after disconnection. On Android the primary **Karaoke** icon toggles a
+stage below the main player, like **Visualization**. Ordinary music Play starts
+its lyrics; enabling a stopped stage does not play audio, and enabling it during
+playback keeps the existing source and position. **Karaoke settings** opens
+settings and stage together. **More → Fullscreen karaoke** opens the stage
+directly; Back returns to the main composition without pausing music.
+Orientation/system UI are restored on disposal.
 Closing the last surface also cancels pending Start. Closing only the operator
 while a stage remains keeps the session. Android backgrounding reduces clock
 polling; resume reanchors. Existing background audio policy still applies.
@@ -31,8 +36,15 @@ polling; resume reanchors. Existing background audio policy still applies.
 The stage shows grouped simultaneous lines, previous/current/next lines, title
 and next song. A blank timed cue denotes an instrumental break. Before the first
 cue it shows a waiting/break state. Plain text is an untimed sheet; K1 never
-invents word timing. Adjustable 24–96 logical-pixel text respects system text scale
-and remains scrollable. All imported content renders as text.
+invents word timing. Adjustable 24–96 logical-pixel text respects system text
+scale. Combined mobile panes fit the current cue into the available stage while
+retaining the preferred font for larger views. All imported content renders as text.
+
+Android's primary toolbar is **Main player, Playlist, Visualization, Karaoke,
+More**. The More actions are **Fullscreen player, Fullscreen visualizer,
+Fullscreen karaoke, Equalizer, Visualization settings, Karaoke settings**.
+The main player's built-in menu remains inside the panel. See the
+[component and layout contract](components-and-karaoke-layout-2026-11-01.md).
 
 ## LRCLIB search and download
 
@@ -52,7 +64,8 @@ accept the exact previewed bytes into the existing app-private immutable store.
 There is no second file chooser. Plain text is an explicitly labelled untimed
 fallback, and instrumental/empty records cannot save blank assets. A claimed
 timed result must contain valid LRC timestamps. Search, preview and saving never
-start playback. **Start karaoke** remains the explicit audio action.
+start playback. Windows keeps **Start karaoke** as an explicit audio action;
+the enabled Android stage follows ordinary music playback.
 
 Accepted assets are named `LRCLIB-<record-id>.lrc` (or `.txt`), preserving the
 provider ID as provenance. Recording-byte identity and per-recording delay work

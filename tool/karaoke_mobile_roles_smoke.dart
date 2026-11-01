@@ -108,12 +108,36 @@ Future<void> main(List<String> arguments) async {
     if (!value) throw StateError(message);
   }
 
+  Future<void>? moreActionLifetime;
+  String? moreActionName;
+  Object? moreActionError;
+  StackTrace? moreActionStack;
+  void requireMoreActionHealthy() {
+    final error = moreActionError;
+    if (error != null) {
+      Error.throwWithStackTrace(error, moreActionStack!);
+    }
+  }
+
+  Future<void> completeMoreAction() async {
+    final lifetime = moreActionLifetime;
+    if (lifetime == null) return;
+    await lifetime.timeout(const Duration(seconds: 20), onTimeout: () {
+      throw StateError('More $moreActionName lifecycle completion timed out');
+    });
+    requireMoreActionHealthy();
+    moreActionLifetime = null;
+    moreActionName = null;
+  }
+
   Future<void> until(bool Function() done,
-      {String label = 'runtime condition', int seconds = 20}) async {
+      {required String label, int seconds = 20}) async {
     final clock = Stopwatch()..start();
     while (clock.elapsed.inSeconds < seconds) {
+      requireMoreActionHealthy();
       await player.pollNow();
       await WidgetsBinding.instance.endOfFrame;
+      requireMoreActionHealthy();
       if (done()) return;
       await Future<void>.delayed(const Duration(milliseconds: 50));
     }
@@ -224,6 +248,7 @@ Future<void> main(List<String> arguments) async {
     require(route != null && !route.isFirst, 'No actual route to pop');
     Navigator.of(element).pop();
     await route!.completed;
+    await completeMoreAction();
     await until(atRoot, label: 'root after Navigator Back');
     await WidgetsBinding.instance.endOfFrame;
   }
@@ -245,17 +270,30 @@ Future<void> main(List<String> arguments) async {
   }
 
   Future<void> selectMore(String key) async {
+    await completeMoreAction();
+    final more = keyed('mobile-more')?.widget;
+    require(more is PopupMenuButton<String> && more.onSelected != null,
+        'Rendered More selection callback unavailable');
     await openMore();
     final entry = keyed(key);
     require(entry != null && (entry.widget as PopupMenuItem<String>).enabled,
         'Rendered More action unavailable: $key');
-    final ink = descendants(entry!)
-        .map((e) => e.widget)
-        .whereType<InkWell>()
-        .where((w) => w.onTap != null)
-        .firstOrNull;
-    require(ink != null, 'Rendered More action has no tap callback: $key');
-    ink!.onTap!();
+    final value = (entry!.widget as PopupMenuItem<String>).value;
+    require(value != null, 'Rendered More action has no value: $key');
+    // Cancel the inspected real popup without selecting it, then invoke its
+    // actual callback exactly once. Dynamic invocation retains the Future that
+    // Flutter's void callback typedef discards, including orientation/cover
+    // restoration after a fullscreen route completes.
+    await popRoute(entry);
+    final dynamic callback = (more as PopupMenuButton<String>).onSelected;
+    final dynamic result = callback(value);
+    require(result is Future, 'More $value callback has no action lifetime');
+    moreActionName = value;
+    moreActionLifetime = (result as Future).then<void>((_) {},
+        onError: (Object error, StackTrace stack) {
+      moreActionError = error;
+      moreActionStack = stack;
+    });
   }
 
   void assertPlayingIdentity(String occurrence, int generation) {
@@ -279,6 +317,17 @@ Future<void> main(List<String> arguments) async {
             session.onShowMobileAuxiliary != null &&
             atRoot(),
         label: 'normal mobile root startup');
+    // Fresh application defaults can show PL/EQ. Establish the probe's own
+    // hidden baseline explicitly before testing each visible -> hidden toggle.
+    await session.command('hide', {'panel': 'equalizer'});
+    await session.command('hide', {'panel': 'playlist'});
+    await until(
+        () =>
+            !session.flag('eqVisible') &&
+            !session.flag('playlistVisible') &&
+            keyed('mobile-equalizer-surface') == null &&
+            keyed('mobile-playlist-surface') == null,
+        label: 'isolated profile hidden EQ and Playlist baseline');
     await player.setVolume(0);
     await player.addFiles([recording, otherRecording], autoplay: false);
     require(player.tracks.length == 2, 'Generated fixture queue unavailable');
@@ -346,17 +395,31 @@ Future<void> main(List<String> arguments) async {
         {'primaryLabels': primaryLabels, 'moreLabels': actualLabels});
 
     press('mobile-focus-playlist');
-    await until(() => keyed('mobile-playlist-surface') != null,
+    await until(
+        () =>
+            session.flag('playlistVisible') &&
+            keyed('mobile-playlist-surface') != null,
         label: 'root Playlist role');
     require(atRoot(), 'Playlist pushed a route');
     press('mobile-focus-playlist');
-    await until(() => keyed('mobile-playlist-surface') == null);
+    await until(
+        () =>
+            !session.flag('playlistVisible') &&
+            keyed('mobile-playlist-surface') == null,
+        label: 'root Playlist role hidden');
     await selectMore('mobile-focus-equalizer');
-    await until(() => keyed('mobile-equalizer-surface') != null,
+    await until(
+        () =>
+            session.flag('eqVisible') &&
+            keyed('mobile-equalizer-surface') != null,
         label: 'More Equalizer role');
     require(atRoot(), 'Equalizer pushed a route');
     await selectMore('mobile-focus-equalizer');
-    await until(() => keyed('mobile-equalizer-surface') == null);
+    await until(
+        () =>
+            !session.flag('eqVisible') &&
+            keyed('mobile-equalizer-surface') == null,
+        label: 'More Equalizer role hidden');
     await selectMore('mobile-focus-player');
     await until(
         () => elements()
@@ -391,8 +454,11 @@ Future<void> main(List<String> arguments) async {
         label: 'More Fullscreen visualizer');
     await popRoute(keyed('mobile-fullscreen-visualization-surface')!);
     press('mobile-player-view');
-    await until(() =>
-        (keyed('mobile-player-view')!.widget as IconButton).isSelected == true);
+    await until(
+        () =>
+            (keyed('mobile-player-view')!.widget as IconButton).isSelected ==
+            true,
+        label: 'Main player selected after fullscreen visualizer lifecycle');
     require(player.playback.status == 'stopped',
         'Nontransport roles unexpectedly started playback');
     await checkpoint('non-karaoke-roles', {
@@ -526,6 +592,7 @@ Future<void> main(List<String> arguments) async {
         'await-fullscreen-back', {'hostAction': 'Android KEYCODE_BACK'});
     await until(() => atRoot() && karaokePage() == null && stages().length == 1,
         label: 'host Android fullscreen Back to root', seconds: 90);
+    await completeMoreAction();
     assertPlayingIdentity(occurrence, generation);
     require(
         session.mobileKaraokeVisible &&
@@ -600,6 +667,7 @@ Future<void> main(List<String> arguments) async {
         'await-settings-back', {'hostAction': 'Android KEYCODE_BACK'});
     await until(() => atRoot() && karaokePage() == null && stages().length == 1,
         label: 'host Android settings Back to root', seconds: 90);
+    await completeMoreAction();
     assertPlayingIdentity(occurrence, generation);
     require(
         session.mobileKaraokeVisible &&
