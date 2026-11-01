@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- Add user-triggered LRCLIB search, result/recording duration comparison, exact
+  preview acceptance and persistent offline LRC/plain lyrics on Windows/Android.
+  No audio upload, account, autoplay or external file chooser is required.
+
 - Add offline K1 karaoke: bounded LRC/plain lyrics import, persistent recording
   identity/delay, native source-clock anchors and session Original policy.
   Windows operator/stage windows and Android landscape/fullscreen share one

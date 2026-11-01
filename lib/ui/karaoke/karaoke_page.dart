@@ -4,6 +4,7 @@ import 'package:flutter/services.dart';
 import 'package:window_manager/window_manager.dart';
 import '../../services/player_session.dart';
 import 'karaoke_content.dart';
+import 'lrclib_search_dialog.dart';
 
 /// Android keeps the shared owner; Windows stages are independent display engines.
 class KaraokePage extends StatefulWidget {
@@ -16,9 +17,46 @@ class KaraokePage extends StatefulWidget {
 
 class _KaraokePageState extends State<KaraokePage> with WidgetsBindingObserver {
   bool _fullscreen = false, _changing = false;
+  bool _searchOpen = false;
   List<Map<String, dynamic>> _displays = [];
   String? _displayError;
   PlayerSession get session => widget.session;
+
+  Future<void> _searchLyrics() async {
+    if (_searchOpen) return;
+    final snapshot = session.karaokeSnapshot;
+    final track = Map<String, dynamic>.from(snapshot['track'] as Map? ?? {});
+    final id = track['id'] as String?;
+    if (id == null) return;
+    _searchOpen = true;
+    try {
+      await showDialog<bool>(
+        context: context,
+        barrierDismissible: false,
+        builder: (_) => LrclibSearchDialog(
+          trackTitle: track['title'] as String? ?? '',
+          initialQuery: [
+            track['artist'] as String? ?? '',
+            track['searchTitle'] as String? ?? track['title'] as String? ?? ''
+          ].where((value) => value.trim().isNotEmpty).join(' '),
+          trackDurationMs: (track['durationMs'] as num?)?.toInt() ?? 0,
+          existingLyrics: snapshot['song'] != null,
+          onSearch: (query) => session.searchKaraokeLyrics(id, query),
+          onPreview: (resultId) => session.previewKaraokeLyrics(id, resultId),
+          onSave: (resultId, ticket, plain) =>
+              session.saveKaraokeLyrics(id, resultId, ticket, plain: plain),
+          onCancel: () => session.cancelKaraokeLyricsSearch(id),
+        ),
+      );
+    } finally {
+      _searchOpen = false;
+      try {
+        await session.cancelKaraokeLyricsSearch(id);
+      } catch (_) {
+        // The owning native window can already be closed during route disposal.
+      }
+    }
+  }
 
   @override
   void initState() {
@@ -157,6 +195,7 @@ class _KaraokePageState extends State<KaraokePage> with WidgetsBindingObserver {
                 animation: session,
                 builder: (context, child) => KaraokeContent(
                   snapshot: session.karaokeSnapshot,
+                  onSearchLyrics: () => unawaited(_searchLyrics()),
                   onCommand: (op, args) => op == 'stage' && !session.desktop
                       ? _toggleFullscreen()
                       : session.karaokeAction(op, args),

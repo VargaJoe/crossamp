@@ -1,8 +1,9 @@
-# Offline karaoke K1 (unreleased)
+# Karaoke K1 — offline lyrics and optional LRCLIB search (unreleased)
 
 K1 adds imported LRC/plain lyrics, recording-specific correction and a shared
 source-time stage on Windows and Android. It retains the existing queue and Rust
-audio owner. Microphone, recording, cloud lyrics, AI, practice DSP, casting and
+audio owner. Optional LRCLIB discovery downloads user-selected lyrics for local
+offline use. Microphone, recording, AI, practice DSP, casting and
 package transfer belong to later milestones. The public beta is unchanged.
 See [the original design](karaoke-plan.md) and [validation receipt](karaoke-k1-validation.md).
 
@@ -32,6 +33,47 @@ and next song. A blank timed cue denotes an instrumental break. Before the first
 cue it shows a waiting/break state. Plain text is an untimed sheet; K1 never
 invents word timing. Adjustable 24–96 logical-pixel text respects system text scale
 and remains scrollable. All imported content renders as text.
+
+## LRCLIB search and download
+
+On Windows and Android choose **Search LRCLIB…** in the karaoke operator.
+The selected recording's artist/title prefill an editable query. Only **Search**
+sends that text to [LRCLIB](https://lrclib.net/); opening the dialog or typing
+does not send requests. No audio, file paths, library scans or account data are
+uploaded. No key or account is needed. Existing Android INTERNET permission is
+reused; no new platform permissions or dependencies are added.
+
+Results show artist, album, duration and timed/plain/instrumental availability.
+A duration difference greater than two seconds is prominently marked; choose
+the matching studio/live/remix version yourself. Select a result to preview the
+complete text already downloaded by Search, then **Save LRC for this track**
+(or **Replace saved LRC**) to
+accept the exact previewed bytes into the existing app-private immutable store.
+There is no second file chooser. Plain text is an explicitly labelled untimed
+fallback, and instrumental/empty records cannot save blank assets. A claimed
+timed result must contain valid LRC timestamps. Search, preview and saving never
+start playback. **Start karaoke** remains the explicit audio action.
+
+Accepted assets are named `LRCLIB-<record-id>.lrc` (or `.txt`), preserving the
+provider ID as provenance. Recording-byte identity and per-recording delay work
+as for manual import; replacing lyrics retains the correction. They survive
+restart and work offline. Provider licensing/availability does not establish
+blanket permission to redistribute third-party lyric content.
+
+`LrclibClient` uses the [documented API](https://lrclib.net/docs): fixed verified
+HTTPS origin, identifying User-Agent, sequential requests with 250 ms spacing,
+15 s request timeout, 4 MiB response and 1 MiB per-lyric bounds. Redirects are
+rejected. HTTP 429/503 Retry-After is honored, with no automatic retry loop.
+Search downloads the complete bounded result set; previews reuse those exact
+records and do not issue another GET. Errors remain visible/retryable and never
+replace accepted lyrics. A canceled
+request can be followed by another result selection. Selection changes, operator
+close and disposal abort pending work; closing the operator while a stage stays
+open preserves the stage/audio but cancels its discovery/import operations.
+An import already saving cannot be invalidated by a competing preview.
+
+Windows child engines use owner RPC for search, preview and acceptance; only
+the owner writes karaoke storage. Android uses the same methods in-process.
 
 ## LRC and correction contract
 
@@ -125,6 +167,15 @@ Raster completion, physical pixels and sound are excluded.
 compilation alone does not establish runtime behavior.
 
 ## Magyar kézi smoke
+
+Online kiegészítés PC-n és Androidon: Karaoke → Search LRCLIB…; megnyitás és
+gépelés még ne indítson hálózati keresést. Search → megfelelő verzió → előnézet →
+Save LRC for this track. Ne kelljen fájlválasztó, és a mentés ne indítson zenét.
+Próbálj más hosszúságú/remix találatot, sima szöveget és üres találatlistát is.
+Meglévő szövegnél az új elfogadás csere legyen, az időkorrekció maradjon meg.
+Cancel request után lehessen új előnézetet kérni. Indítsd újra az appot offline:
+a már mentett szöveg továbbra is működjön. Telefonon a Vissza először a keresőt
+zárja be; a karaoke oldal maradjon elérhető.
 
 1. Adatmegőrző buildet használj. A debug APK más aláírása miatt nem feltétlenül
    telepíthető a publikus példány fölé. Ne töröld a személyes appot/adatokat.

@@ -1,9 +1,85 @@
-# K1 validation — 2026-10-31
+# K1 validation — original 2026-10-31 baseline and 2026-11-01 follow-up
 
-Scope: [offline karaoke K1](karaoke-k1.md), Windows x64 and Android ARM64,
+Original baseline scope: [karaoke K1](karaoke-k1.md), Windows x64 and Android ARM64,
 `feature/karaoke-k1` from develop `b264ee6`. Seek PR33 is separate/unmerged;
 its APK/receipt were preserved and its SHA-256 rechecked. No merge, release,
 deployment, public beta change or phone installation was performed.
+
+## Develop and LRCLIB follow-up — 2026-11-01
+
+The preceding no-phone/no-PR33 statement describes the original baseline only.
+Joe later merged PR33 to develop (`ac63cb5`); normal merge `6874527` integrates
+that single seek implementation into K1. The earlier same-key phone update to
+versionCode 7 preserved UID/dataDir/firstInstallTime and verified installed bytes;
+it was a local owner test, not publication or complete karaoke acceptance.
+
+The optional LRCLIB feature uses the shared Windows/Android operator, owner-only
+network/storage operations and immutable offline acceptance. Tests cover real
+loopback HTTP through PlayerSession and repository, exact bytes/offline reload,
+untimed/instrumental/malformed results, delay preservation, forged/stale results,
+cancel/reselection and close/import races. Dialog checks include explicit-only
+search, preview/save/replace, actual service errors, cancellation and 360 px/2×
+text. Client checks cover bounds, strict schema/UTF-8, HTTPS/redirect restrictions,
+429/503 cooldown, timeouts, sequential pacing, cancel/dispose and queued work.
+
+`tool/lrclib_live_smoke.dart` requires `CROSSAMP_TEST=true` and a fresh absolute
+profile. It sends a fixed public query, downloads complete timed results and
+verifies exact durable bytes through a fresh repository after client disposal.
+Final live receipt `build/karaoke-k1/lrclib-live-20261101-3/report.json`: 20 results,
+record ID 23288679, 449 lyric bytes, 12 cues, exact offline restart passed.
+It uses one provider request; preview and acceptance reuse that exact search
+snapshot. The earlier `lrclib-live-20261101-2` receipt also passed, before the
+redundant per-record fetch was removed.
+First attempt had a transient provider unavailable response; it is retained in
+`lrclib-live-20261101-1/report.json`, and the client did not retry automatically.
+The generated recording is only an isolated storage-identity fixture and does
+not claim to match that external song or validate its musical synchronization.
+
+`tool/lrclib_windows_smoke.dart` adds real AOT operator-engine IPC through the
+owner's live HTTPS search, preview and local acceptance without autoplay. It
+uses the existing fresh-profile guard and an owned PCM fixture. Neither probe
+substitutes for physical listening/display calibration or Android owner UI tests.
+
+Final AOT receipt `build/karaoke-k1/lrclib-windows/report-5.json` passed: actual
+child engine → owner HTTP → preview of record 23288679 → exact offline repository
+lookup, 20 results, 12 cues, no autoplay. Earlier failed receipts remain alongside
+it. Initial harness readiness was corrected; subsequent diagnostics established
+that search returned 200 while the separate `/api/get/23288679` call returned
+503 `ServerOverloaded` with `Retry-After: 1`, including outside the app. Since
+search already supplies complete validated lyrics, previews now use its bounded
+snapshot and avoid the second request. A session regression asserts one HTTP
+request for search, preview and acceptance together.
+
+Final follow-up checks:
+
+| Check | Result |
+|---|---|
+| Active `flutter analyze --no-pub lib test tool` | Clean |
+| Full sequential Flutter suite | 752 passed |
+| LRCLIB focused coverage | 31 client + 11 real-HTTP session + 14 dialog tests |
+| Native workspace after develop integration | 138 passed, 21 opt-in ignored |
+| Normal Windows Release | Passed; `build/karaoke-k1/windows-lrclib/` |
+| Normal Android ARM64, existing release certificate, versionCode 8 | Passed; local test APK, not a public release |
+
+The final Android package was not installed: ADB no longer listed the phone at
+handoff. Physical Android search/Back/listening acceptance is therefore pending.
+Signature, ZIP/native alignment, exact artifact hashes and source commit are
+recorded in `build/karaoke-k1/lrclib-handoff.json`. The already-running Windows
+owner was left available to Joe; close it before starting the new normal build.
+
+Reproduce the focused/full checks:
+
+```powershell
+flutter analyze --no-pub lib test tool
+flutter test --no-pub --concurrency=1 --timeout 2m
+cargo test --manifest-path native/Cargo.toml --workspace -- --test-threads=1
+$env:CROSSAMP_TEST = 'true'
+dart run tool/lrclib_live_smoke.dart D:/fresh-absolute-test-directory
+```
+
+The live command refuses an existing directory and creates only a generated
+recording/storage fixture. Manual Windows/Android checks are in
+[the Hungarian smoke checklist](karaoke-k1.md#magyar-kézi-smoke).
 
 ## Automated checks
 

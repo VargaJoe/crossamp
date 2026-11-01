@@ -20,6 +20,7 @@ class KaraokeContent extends StatefulWidget {
     this.onFullscreen,
     this.fullscreen = false,
     this.onPresentation,
+    this.onSearchLyrics,
   });
 
   final Map<String, dynamic> snapshot;
@@ -27,6 +28,7 @@ class KaraokeContent extends StatefulWidget {
   final bool stageOnly;
   final Future<void> Function()? onFullscreen;
   final bool fullscreen;
+  final VoidCallback? onSearchLyrics;
 
   /// Optional test instrumentation after Flutter paints a new timed group.
   /// This observes frame submission, not raster completion, physical display
@@ -288,6 +290,9 @@ class _KaraokeContentState extends State<KaraokeContent>
           spacing: 8,
           runSpacing: 8,
           children: [
+            if (widget.onSearchLyrics != null)
+              _button('Search LRCLIB…', Icons.search,
+                  _track.isEmpty ? null : widget.onSearchLyrics),
             _button('Import lyrics…', Icons.lyrics_outlined,
                 _track.isEmpty ? null : () => _command('import')),
             _button('Start karaoke', Icons.play_arrow,

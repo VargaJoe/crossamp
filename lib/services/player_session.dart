@@ -27,6 +27,8 @@ import 'system_controls.dart';
 import 'device_link_player.dart';
 import 'android_library.dart';
 import 'karaoke/karaoke_repository.dart';
+import 'karaoke/lrclib_client.dart';
+import 'karaoke/lyrics.dart';
 import 'karaoke/remote_anchor.dart';
 import 'package:path/path.dart' as path;
 
@@ -37,8 +39,10 @@ class PlayerSession extends ChangeNotifier with WindowListener {
       required this.window,
       required this.rootId,
       required this.owner,
-      KaraokeRepository? karaokeRepository})
-      : _karaokeRepository = karaokeRepository;
+      KaraokeRepository? karaokeRepository,
+      LrclibClient? lrclibClient})
+      : _karaokeRepository = karaokeRepository,
+        _lrclibClient = lrclibClient;
   final String kind, rootId;
   final WindowController? window;
   final PlayerController? owner;
@@ -166,6 +170,12 @@ class PlayerSession extends ChangeNotifier with WindowListener {
   bool get _usesRemoteKaraokeAnchor =>
       desktop && !isMain && (kind == 'karaoke' || kind == 'karaokeStage');
   KaraokeRepository? _karaokeRepository;
+  LrclibClient? _lrclibClient;
+  int _lrclibTicket = 0;
+  String? _lrclibTrackId;
+  final Map<int, LrclibEntry> _lrclibResults = {};
+  LrclibEntry? _lrclibPreview;
+  KaraokeCancellationToken? _lrclibImportCancellation;
   Future<void> Function()? onKaraokeTestFullscreen;
   Map<String, dynamic> _karaokeFullscreenProof = {};
   Future<void> setKaraokeFullscreen(bool active) async {
@@ -274,6 +284,9 @@ class PlayerSession extends ChangeNotifier with WindowListener {
     Map<String, dynamic> trackData(TrackItem track) => {
           'id': track.path,
           'title': track.displayTitle,
+          'searchTitle': track.title,
+          'artist': track.artist,
+          'album': track.album,
           'locator': track.locator,
           'durationMs': track.durationMs,
         };
@@ -312,10 +325,183 @@ class PlayerSession extends ChangeNotifier with WindowListener {
   }
 
   void _cancelKaraokeWork() {
+    _cancelLrclibWork();
     _karaokeTicket++;
     _karaokeCancellation?.cancel();
     _karaokeCancellation = null;
     _karaokeBusy = false;
+  }
+
+  void _cancelLrclibWork({bool clearResults = true}) {
+    _lrclibTicket++;
+    _lrclibClient?.cancel();
+    _lrclibImportCancellation?.cancel();
+    _lrclibImportCancellation = null;
+    if (clearResults) {
+      _lrclibTrackId = null;
+      _lrclibResults.clear();
+    }
+    _lrclibPreview = null;
+  }
+
+  TrackItem _requireLrclibTrack(String trackId) {
+    final track = _selectedKaraokeTrack;
+    if (_disposed ||
+        _closing ||
+        track == null ||
+        track.source.isRemote ||
+        track.path != trackId ||
+        _auxVisible['karaoke'] != true) {
+      throw StateError(
+          'The selected recording changed. Open lyrics search again.');
+    }
+    return track;
+  }
+
+  Map<String, dynamic> _lrclibMetadata(LrclibEntry entry) => {
+        'id': entry.id,
+        'trackName': entry.trackName,
+        'artistName': entry.artistName,
+        'albumName': entry.albumName,
+        'duration': entry.duration,
+        'instrumental': entry.instrumental,
+        'hasSyncedLyrics': entry.hasSyncedLyrics,
+        'hasPlainLyrics': entry.hasPlainLyrics,
+      };
+
+  /// Only a user-submitted query is sent; recording bytes and locators remain local.
+  Future<List<Map<String, dynamic>>> searchKaraokeLyrics(
+      String trackId, String query) async {
+    if (!isMain) {
+      final values = await WindowController.fromWindowId(rootId)
+          .invokeMethod<List>(
+              'lrclibSearch', {'trackId': trackId, 'query': query});
+      return [
+        for (final value in values ?? [])
+          Map<String, dynamic>.from(value as Map)
+      ];
+    }
+    _requireLrclibTrack(trackId);
+    _cancelLrclibWork();
+    _lrclibTrackId = trackId;
+    final ticket = _lrclibTicket;
+    final results = await (_lrclibClient ??= LrclibClient()).search(query);
+    _requireLrclibTrack(trackId);
+    if (ticket != _lrclibTicket) {
+      throw StateError('Lyrics search was cancelled.');
+    }
+    _lrclibResults
+        .addEntries(results.map((entry) => MapEntry(entry.id, entry)));
+    return results.map(_lrclibMetadata).toList();
+  }
+
+  Future<Map<String, dynamic>> previewKaraokeLyrics(
+      String trackId, int id) async {
+    if (!isMain) {
+      final value = await WindowController.fromWindowId(rootId)
+          .invokeMethod<Map>('lrclibPreview', {'trackId': trackId, 'id': id});
+      return Map<String, dynamic>.from(value ?? {});
+    }
+    _requireLrclibTrack(trackId);
+    if (_karaokeBusy) {
+      throw StateError(
+          'Wait for lyrics to finish saving before choosing another preview.');
+    }
+    final entry = _lrclibResults[id];
+    if (_lrclibTrackId != trackId || entry == null) {
+      throw StateError('Search for this recording before choosing lyrics.');
+    }
+    final ticket = ++_lrclibTicket;
+    _lrclibClient!.cancel();
+    // Search already downloads complete validated lyric records. Preview that
+    // exact bounded snapshot, without adding a second provider request.
+    _lrclibPreview = entry;
+    return {
+      ..._lrclibMetadata(entry),
+      'syncedLyrics': entry.syncedLyrics,
+      'plainLyrics': entry.plainLyrics,
+      'ticket': ticket
+    };
+  }
+
+  Future<void> cancelKaraokeLyricsSearch(String trackId) async {
+    if (!isMain) {
+      await WindowController.fromWindowId(rootId)
+          .invokeMethod('lrclibCancel', {'trackId': trackId});
+    } else if (_lrclibTrackId == trackId) {
+      // Keep bounded result IDs so Cancel can be followed by selecting again.
+      // Closing/changing the recording or a new Search clears them entirely.
+      _cancelLrclibWork(clearResults: false);
+    }
+  }
+
+  /// Accepts the exact previewed content into the existing immutable local store.
+  /// This never issues a playback command or overwrites the user's music file.
+  Future<void> saveKaraokeLyrics(String trackId, int id, int previewTicket,
+      {bool plain = false}) async {
+    if (!isMain) {
+      await WindowController.fromWindowId(rootId).invokeMethod('lrclibSave', {
+        'trackId': trackId,
+        'id': id,
+        'ticket': previewTicket,
+        'plain': plain,
+      });
+      return;
+    }
+    final selected = _requireLrclibTrack(trackId);
+    final entry = _lrclibPreview;
+    if (_karaokeBusy ||
+        _lrclibTrackId != trackId ||
+        previewTicket != _lrclibTicket ||
+        entry == null ||
+        entry.id != id) {
+      throw StateError('Lyrics preview changed. Select the result again.');
+    }
+    final text = plain ? entry.plainLyrics : entry.syncedLyrics;
+    if (entry.instrumental || text == null || text.trim().isEmpty) {
+      throw const FormatException(
+          'This result has no lyrics in the selected format.');
+    }
+    final bytes = utf8.encode(text);
+    if (!plain && !LyricSheet.parse(bytes).timed) {
+      throw const FormatException(
+          'This result has no valid LRC timestamps. Choose untimed lyrics or another result.');
+    }
+    final cancellation = KaraokeCancellationToken();
+    final ticket = _karaokeTicket;
+    _lrclibImportCancellation = cancellation;
+    _karaokeCancellation = cancellation;
+    _karaokeBusy = true;
+    _karaokeError = null;
+    _publishKaraoke();
+    try {
+      _karaokeRepository ??= KaraokeRepository(
+          Directory(path.join(owner!.storage.parent.path, 'karaoke')));
+      final song = await _karaokeRepository!.importLyrics(
+          selected.locator, bytes, 'LRCLIB-$id.${plain ? 'txt' : 'lrc'}',
+          cancellation: cancellation);
+      if (_disposed ||
+          ticket != _karaokeTicket ||
+          previewTicket != _lrclibTicket) {
+        throw const KaraokeCancelledException();
+      }
+      _karaokeSong = song;
+      _cacheKaraokeSong(selected.locator, song);
+      _karaokeSongPath = selected.locator;
+    } on KaraokeCancelledException {
+      rethrow;
+    } catch (error) {
+      if (ticket == _karaokeTicket) _karaokeError = '$error';
+      rethrow;
+    } finally {
+      if (identical(_lrclibImportCancellation, cancellation)) {
+        _lrclibImportCancellation = null;
+      }
+      if (ticket == _karaokeTicket) {
+        _karaokeBusy = false;
+        _publishKaraoke();
+      }
+    }
   }
 
   Future<void> _refreshKaraokeSong() async {
@@ -925,6 +1111,7 @@ class PlayerSession extends ChangeNotifier with WindowListener {
   Future<void> _hideAuxiliary(String panel) async {
     _auxVisible[panel] = false;
     _raiseRequested.remove(panel);
+    if (panel == 'karaoke') _cancelLrclibWork();
     if ((panel == 'karaoke' || panel == 'karaokeStage') &&
         _auxVisible['karaoke'] != true &&
         _auxVisible['karaokeStage'] != true) {
@@ -1873,6 +2060,20 @@ class PlayerSession extends ChangeNotifier with WindowListener {
   Future<dynamic> _handleMethod(MethodCall call) async {
     final args = Map<String, dynamic>.from(call.arguments as Map? ?? {});
     switch (call.method) {
+      case 'lrclibSearch':
+        return searchKaraokeLyrics(
+            args['trackId'] as String, args['query'] as String);
+      case 'lrclibPreview':
+        return previewKaraokeLyrics(
+            args['trackId'] as String, (args['id'] as num).toInt());
+      case 'lrclibSave':
+        await saveKaraokeLyrics(args['trackId'] as String,
+            (args['id'] as num).toInt(), (args['ticket'] as num).toInt(),
+            plain: args['plain'] == true);
+        return true;
+      case 'lrclibCancel':
+        await cancelKaraokeLyricsSearch(args['trackId'] as String);
+        return true;
       case 'karaokeDisplays':
         return karaokeDisplays();
       case 'karaokeFullscreen':
@@ -3085,6 +3286,7 @@ class PlayerSession extends ChangeNotifier with WindowListener {
     _disposed = true;
     _remoteKaraokeAnchor?.dispose();
     _cancelKaraokeWork();
+    _lrclibClient?.dispose();
     _mobileViewportTimer?.cancel();
     _cancelAuxiliaryResize();
     visualizations?.dispose();

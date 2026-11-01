@@ -4,6 +4,11 @@ Status: **K1 implementation commissioned; K2–K4 remain proposed**. See
 [the K1 implementation and acceptance](karaoke-k1.md). The original plan was
 prepared on 2026-10-31 against `3e252cdba59a5dbb28cb7054a7d9cdc366854dbf` for planning.
 Joe later authorized K1 Windows/Android execution independently of seek PR33 acceptance.
+
+Owner update 2026-11-01: PR33 was merged to develop and integrated into the K1
+branch. Joe explicitly authorized the optional LRCLIB adapter described below;
+its search, preview and local LRC acceptance now belong to this K1 follow-up.
+See [current behavior](karaoke-k1.md#lrclib-search-and-download).
 The order below is a proposal, not a change to the accepted product roadmap.
 
 ## Product goal and first usable release
