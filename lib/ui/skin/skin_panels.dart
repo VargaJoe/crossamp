@@ -190,7 +190,8 @@ class ClassicMainPanel extends StatelessWidget {
     ];
     if (shaded) {
       children.addAll([
-        _at(18, 4, 105, 6, _trackTitle(s, title)),
+        _at(18, s == null ? 1 : 4, 105, s == null ? 12 : 6,
+            _trackTitle(s, title)),
         _at(127, 4, 38, 6,
             _TextPixels(image: s?.text, text: live ? 'LIVE' : _time(time))),
         for (var i = 0; i < 5; i++)
@@ -244,7 +245,9 @@ class ClassicMainPanel extends StatelessWidget {
     } else {
       children.addAll([
         if (visualizer != null) _at(24, 43, 75, 16, visualizer!),
-        _at(111, 27, 154, 6,
+        // Proportional fonts need their full ascent/descent. TEXT.BMP keeps
+        // its original six-pixel slot and coordinates.
+        _at(111, s == null ? 24 : 27, 154, s == null ? 12 : 6,
             _trackTitle(s, title.isEmpty ? 'CROSSAMP' : title)),
         if (live)
           _at(
@@ -1337,9 +1340,9 @@ class _ClassicPlaylistPanelState extends State<ClassicPlaylistPanel> {
               if (widget.shaded)
                 _at(
                     5,
-                    4,
+                    s == null ? 1 : 4,
                     w - 36,
-                    6,
+                    s == null ? 12 : 6,
                     _Marquee(
                         image: s?.text, text: current?.title ?? 'PLAYLIST')),
               if (!widget.shaded) ...[
@@ -2062,7 +2065,7 @@ class _MarqueeState extends State<_Marquee>
       LayoutBuilder(builder: (context, constraints) {
         final double width;
         if (widget.image == null) {
-          final text = _labelPainter(widget.text, _green, 7);
+          final text = _marqueeLabelPainter(widget.text);
           width = text.width;
           text.dispose();
         } else {
@@ -2084,7 +2087,8 @@ class _MarqueeState extends State<_Marquee>
                           : 0.0;
                       return CustomPaint(
                           painter: _PixelTextPainter(widget.image, widget.text,
-                              offset, width > constraints.maxWidth));
+                              offset, width > constraints.maxWidth,
+                              centerFallbackText: true));
                     })));
       });
 }
@@ -2099,20 +2103,33 @@ class _TextPixels extends StatelessWidget {
 }
 
 class _PixelTextPainter extends CustomPainter {
-  const _PixelTextPainter(this.image, this.text, this.offset, this.repeat);
+  const _PixelTextPainter(this.image, this.text, this.offset, this.repeat,
+      {this.centerFallbackText = false});
   final ui.Image? image;
   final String text;
   final double offset;
   final bool repeat;
+  final bool centerFallbackText;
   @override
   void paint(Canvas canvas, Size size) {
     canvas.save();
     canvas.clipRect(Offset.zero & size);
     if (image == null) {
-      final painter = _labelPainter(text, _green, 7);
-      painter.paint(canvas, Offset(-offset, 0));
+      final painter = centerFallbackText
+          ? _marqueeLabelPainter(text)
+          : _labelPainter(text, _green, 7);
+      var y = 0.0;
+      if (centerFallbackText && text.isNotEmpty) {
+        // Paragraph height/baseline can round independently. Center the full
+        // font ascent and descent, not the rounded paragraph line box.
+        final line = painter.computeLineMetrics().first;
+        y = (size.height - line.ascent - line.descent) / 2 +
+            line.ascent -
+            line.baseline;
+      }
+      painter.paint(canvas, Offset(-offset, y));
       if (repeat) {
-        painter.paint(canvas, Offset(painter.width + 25 - offset, 0));
+        painter.paint(canvas, Offset(painter.width + 25 - offset, y));
       }
       painter.dispose();
       canvas.restore();
@@ -2156,8 +2173,20 @@ class _PixelTextPainter extends CustomPainter {
       old.image != image ||
       old.text != text ||
       old.offset != offset ||
-      old.repeat != repeat;
+      old.repeat != repeat ||
+      old.centerFallbackText != centerFallbackText;
 }
+
+TextPainter _marqueeLabelPainter(String text) => TextPainter(
+    text: TextSpan(
+        text: text,
+        // Use the platform font's natural metrics instead of forcing a
+        // seven-pixel line box, which can crop accents and descenders.
+        style: const TextStyle(
+            fontSize: 7, fontFamily: 'Segoe UI', color: _green)),
+    textDirection: TextDirection.ltr,
+    maxLines: 1)
+  ..layout();
 
 TextPainter _labelPainter(
         String text, Color color, double fontSize) =>

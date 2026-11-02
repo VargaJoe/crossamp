@@ -386,7 +386,11 @@ Future<void> main(List<String> arguments) async {
       'Karaoke settings'
     ];
     final actualLabels = entries
-        .map((e) => ((e.widget as PopupMenuItem<String>).child as Text).data)
+        .map((e) => descendants(e)
+            .map((element) => element.widget)
+            .whereType<Text>()
+            .single
+            .data)
         .toList();
     require(jsonEncode(actualLabels) == jsonEncode(moreLabels),
         'More menu is not the exact ordered six roles: $actualLabels');

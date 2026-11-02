@@ -1,12 +1,29 @@
+import 'dart:async';
 import 'dart:io';
 import 'package:flutter/services.dart';
 import 'player_controller.dart';
+
+final _focusPauseTicket = Object();
+final _focusResumeTicket = Object();
+
+class _FocusAction {
+  _FocusAction(this.ticket);
+  final int ticket;
+  bool active = true, _used = false;
+  int? take() {
+    if (!active || _used) return null;
+    _used = true;
+    return ticket;
+  }
+}
 
 /// One platform session delegates commands to the same persisted Dart queue.
 class AndroidRuntime {
   static const channel = MethodChannel('crossamp/android');
   static final List<Map<String, dynamic>> assetReceipts = [];
   static Future<void> initialize() => channel.invokeMethod<void>('initialize');
+  static Future<void> cancelFocusRecovery() =>
+      channel.invokeMethod<void>('cancelFocusRecovery');
   static Future<Map<String, dynamic>?> pick(String kind) async {
     final value = await channel.invokeMethod<Map>('pick', {'kind': kind});
     if (value == null) return null;
@@ -53,10 +70,32 @@ class AndroidRuntime {
     channel.setMethodCallHandler((call) async {
       if (call.method != 'mediaCommand') return;
       final values = Map<String, dynamic>.from(call.arguments as Map);
-      await command(values['op'] as String, {
-        ...Map<String, dynamic>.from(values['args'] as Map? ?? {}),
-        'system': true
-      });
+      final op = values['op'] as String;
+      final args = Map<String, dynamic>.from(values['args'] as Map? ?? {});
+      final ticket = (args['ticket'] as num?)?.toInt();
+      if ((op == 'focusPause' || op == 'focusResume') && ticket != null) {
+        // Zone-scoped origin follows only this queued owner action. A user
+        // Pause/Stop in another async action cannot inherit a recovery ticket.
+        final action = _FocusAction(ticket);
+        try {
+          await runZoned(
+              () => command(op == 'focusPause' ? 'pause' : 'play', {
+                    'system': true,
+                    if (op == 'focusPause') '_focusInterruption': true,
+                    if (op == 'focusResume') '_focusResume': true,
+                  }),
+              zoneValues: {
+                op == 'focusPause' ? _focusPauseTicket : _focusResumeTicket:
+                    action
+              });
+        } finally {
+          // Descendant timers retain their Zone beyond this command; they
+          // must not retain expired focus authority for a later transport.
+          action.active = false;
+        }
+        return;
+      }
+      await command(op, {...args, 'system': true});
     });
   }
 }
@@ -102,8 +141,12 @@ class AndroidAudioBackend
   }
 
   Future<Playback> _withFocus(Future<Playback> Function() action) async {
-    final permit = await _channel.invokeMethod<int>('preparePlayback');
+    final resumeTicket =
+        (Zone.current[_focusResumeTicket] as _FocusAction?)?.take();
+    final permit = await _channel.invokeMethod<int>('preparePlayback',
+        resumeTicket == null ? null : {'focusResumeTicket': resumeTicket});
     if (permit == null) {
+      if (resumeTicket != null) return _native.snapshot();
       throw PlatformException(
           code: 'audio_focus', message: 'Android did not grant audio focus');
     }
@@ -128,8 +171,12 @@ class AndroidAudioBackend
   }
 
   Future<Playback> _idle(Future<Playback> Function() action) async {
+    final ticket = (Zone.current[_focusPauseTicket] as _FocusAction?)?.take();
     final actual = await action();
-    await _channel.invokeMethod<void>('cancelPlayback', actual.toJson());
+    await _channel.invokeMethod<void>('cancelPlayback', {
+      ...actual.toJson(),
+      if (ticket != null) 'focusPauseTicket': ticket,
+    });
     return actual;
   }
 

@@ -378,12 +378,20 @@ class _MobileSkinCompositionState extends State<MobileSkinComposition> {
                                 'mobile-karaoke-fullscreen',
                                 'Fullscreen karaoke',
                                 enabled: widget.onKaraokeFullscreen != null),
-                            CheckedPopupMenuItem<String>(
+                            PopupMenuItem<String>(
                                 key: const Key('mobile-focus-equalizer'),
                                 value: 'equalizer',
-                                checked: widget.eqVisible,
                                 height: 48,
-                                child: const Text('Equalizer')),
+                                child: Semantics(
+                                    checked: widget.eqVisible,
+                                    child: Row(children: [
+                                      const Expanded(child: Text('Equalizer')),
+                                      if (widget.eqVisible) ...[
+                                        const SizedBox(width: 8),
+                                        const ExcludeSemantics(
+                                            child: Icon(Icons.check, size: 18)),
+                                      ],
+                                    ]))),
                             _moreItem(
                                 'settings',
                                 'mobile-visualization-settings',

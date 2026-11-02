@@ -16,7 +16,7 @@ New-Item -ItemType Directory -Path $run -Force | Out-Null
 $ownedEmulator = $null
 $oldSdk = $env:ANDROID_HOME
 $oldAvdHome = $env:ANDROID_AVD_HOME
-$files = @('CrossAmpMediaService.kt', 'AndroidSystemControls.kt', 'SleepDeadline.kt', 'SystemPlayback.kt')
+$files = @('CrossAmpMediaService.kt', 'AudioFocusRecovery.kt', 'AndroidSystemControls.kt', 'SleepDeadline.kt', 'SystemPlayback.kt')
 function Source-Hashes {
     $hashes = @{}
     foreach ($file in $files) { $hashes[$file] = (Get-FileHash -LiteralPath "$repo/android/app/src/main/kotlin/app/crossamp/player/$file").Hash.ToLowerInvariant() }
@@ -67,7 +67,7 @@ try {
     $instrumentExit = $LASTEXITCODE
     & $adb -s $serial logcat -d -v threadtime | Set-Content "$run/logcat.txt"
     $text = Get-Content -LiteralPath "$run/instrumentation.log" -Raw
-    $passed = $instrumentExit -eq 0 -and $text -match 'OK \(9 tests\)' -and $text -notmatch 'FAILURES!!!|INSTRUMENTATION_FAILED|Process crashed'
+    $passed = $instrumentExit -eq 0 -and $text -match 'OK \(13 tests\)' -and $text -notmatch 'FAILURES!!!|INSTRUMENTATION_FAILED|Process crashed'
     $hashes = Source-Hashes
     foreach ($file in $files) { if ($hashes[$file] -ne $compiledHashes[$file]) { $passed = $false } }
     $jvmTests = 0
@@ -76,14 +76,14 @@ try {
         $jvmTests += [int]$xml.testsuite.tests
         if ([int]$xml.testsuite.failures -ne 0 -or [int]$xml.testsuite.errors -ne 0) { $passed = $false }
     }
-    if ($jvmTests -ne 12) { $passed = $false }
-    @{ passed=$passed; instrumentationTests=9; jvmTests=$jvmTests; serial=$serial; avd=$Avd;
+    if ($jvmTests -ne 18) { $passed = $false }
+    @{ passed=$passed; instrumentationTests=13; jvmTests=$jvmTests; serial=$serial; avd=$Avd;
        durationSeconds=([DateTime]::UtcNow-$began).TotalSeconds; sourceSha256=$hashes;
        scope='Actual Android MediaSession, foreground service, focus, timer, output system UI. Flutter channel and native pause use disclosed stand-ins; no Rust/JNI audio or physical device claim.';
        evidence=@('gradle.log','instrumentation.log','logcat.txt','device.txt') } |
         ConvertTo-Json -Depth 6 | Set-Content "$run/result.json"
     if (-not $passed) { throw "Android system proof failed; see $run/instrumentation.log" }
-    Write-Output "Android system proof passed: 12 JVM and 9 emulator tests. Evidence: $run"
+    Write-Output "Android system proof passed: 18 JVM and 13 emulator tests. Evidence: $run"
 } finally {
     if ($ownedEmulator -and -not $ownedEmulator.HasExited) {
         & $adb -s $serial emu kill 2>$null | Out-Null

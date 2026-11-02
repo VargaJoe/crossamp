@@ -2763,7 +2763,7 @@ class PlayerSession extends ChangeNotifier with WindowListener {
     }.contains(op)) {
       _cancelKaraokeWork();
     }
-    if (const {
+    final transportIntent = const {
       'stop',
       'pause',
       'next',
@@ -2784,7 +2784,8 @@ class PlayerSession extends ChangeNotifier with WindowListener {
       'addStream',
       'devicePrepare',
       'deviceDepart'
-    }.contains(op)) {
+    }.contains(op);
+    if (transportIntent) {
       _libraryQueueIntent++;
     }
     final intent = _libraryQueueIntent;
@@ -2798,6 +2799,14 @@ class PlayerSession extends ChangeNotifier with WindowListener {
         intent == _libraryQueueIntent &&
         remoteGuard?.call() != false;
     try {
+      if (Platform.isAndroid &&
+          transportIntent &&
+          args['_focusInterruption'] != true &&
+          args['_focusResume'] != true) {
+        // Invalidate a queued focus recovery before this user transport waits
+        // behind an import/native operation in the owner lane.
+        await AndroidRuntime.cancelFocusRecovery();
+      }
       if ((op == 'stream' || op == 'addStream') &&
           owner?.remoteSourcesSupported == false) {
         await showSystemMessage(owner!.remoteSourceUnavailableReason ??
@@ -2937,7 +2946,8 @@ class PlayerSession extends ChangeNotifier with WindowListener {
           if (owner!.tracks.isEmpty && args['system'] != true) {
             await openSourceMenu();
           } else {
-            await owner!.play(accepts: remoteGuard);
+            await owner!.play(
+                accepts: args['_focusResume'] == true ? accepts : remoteGuard);
           }
           break;
         case 'playPause':

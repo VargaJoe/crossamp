@@ -214,17 +214,16 @@ void main() {
         tester
             .widgetList<PopupMenuItem<String>>(
                 find.byType(PopupMenuItem<String>))
-            .map((item) => (item.child as Text).data)
+            .map((item) => item.value)
             .toList(),
         [
-          'Fullscreen player',
-          'Fullscreen visualizer',
-          'Fullscreen karaoke',
-          'Visualization settings',
-          'Karaoke settings'
+          'player',
+          'visualization',
+          'karaokeFullscreen',
+          'equalizer',
+          'settings',
+          'karaokeSettings'
         ]);
-    expect(find.widgetWithText(CheckedPopupMenuItem<String>, 'Equalizer'),
-        findsOneWidget);
     final labels = tester
         .widgetList<Text>(find.descendant(
             of: find.byType(SingleChildScrollView).last,

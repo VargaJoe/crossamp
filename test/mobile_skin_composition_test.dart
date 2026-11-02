@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:ui' show SemanticsFlag;
 
 import 'package:contextual_menu/contextual_menu.dart' as menus;
 import 'package:cross_amp/ui/mobile/mobile_player_menu.dart';
@@ -247,6 +248,46 @@ void expectEntirePanel(WidgetTester tester, Finder panel, Finder viewport) {
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
+  for (final scale in [1.0, 2.0]) {
+    for (final selected in [false, true]) {
+      testWidgets('More labels align at text$scale equalizer=$selected',
+          (tester) async {
+        await viewport(tester, const Size(430, 800));
+        final semantics = tester.ensureSemantics();
+        final fixture = PhoneFixture()..eqVisible = selected;
+        addTearDown(fixture.dispose);
+        await tester.pumpWidget(fixture.host(fontScale: scale));
+        await tester.tap(find.byKey(const Key('mobile-more')));
+        await routeFrame(tester);
+        const labels = [
+          'Fullscreen player',
+          'Fullscreen visualizer',
+          'Fullscreen karaoke',
+          'Equalizer',
+          'Visualization settings',
+          'Karaoke settings'
+        ];
+        final left = tester.getTopLeft(find.text(labels.first)).dx;
+        for (final label in labels) {
+          expect(tester.getTopLeft(find.text(label)).dx, closeTo(left, .001),
+              reason: '$label must share the menu label inset.');
+          final item = find.ancestor(
+              of: find.text(label),
+              matching: find.byType(PopupMenuItem<String>));
+          expect(tester.getSize(item).height, greaterThanOrEqualTo(48));
+        }
+        expect(find.byType(PopupMenuItem<String>), findsNWidgets(6));
+        final equalizer = tester.getSemantics(find.text('Equalizer'));
+        expect(equalizer.hasFlag(SemanticsFlag.hasCheckedState), isTrue);
+        expect(equalizer.hasFlag(SemanticsFlag.isChecked), selected);
+        expect(
+            find.byIcon(Icons.check), selected ? findsOneWidget : findsNothing);
+        expect(tester.takeException(), isNull);
+        await tester.pumpWidget(const SizedBox());
+        semantics.dispose();
+      });
+    }
+  }
   final messenger =
       TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
   setUp(() => messenger.setMockMethodCallHandler(

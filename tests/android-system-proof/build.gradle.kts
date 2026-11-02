@@ -20,6 +20,7 @@ android {
 kotlin.sourceSets.getByName("main").kotlin.apply {
     setSrcDirs(listOf("../../android/app/src/main/kotlin", "src/main/kotlin", "../android-library-proof/src/main/kotlin"))
     include("app/crossamp/player/CrossAmpMediaService.kt", "app/crossamp/player/AndroidSystemControls.kt",
+        "app/crossamp/player/AudioFocusRecovery.kt",
         "app/crossamp/player/SleepDeadline.kt", "app/crossamp/player/SystemPlayback.kt",
         "app/crossamp/player/ProofHost.kt", "io/flutter/plugin/common/MethodChannel.kt")
 }
@@ -27,5 +28,6 @@ kotlin.sourceSets.getByName("test").kotlin.apply {
     setSrcDirs(listOf("../../android/app/src/test/kotlin"))
     include("app/crossamp/player/SleepDeadlineTest.kt", "app/crossamp/player/SystemPlaybackTest.kt",
         "app/crossamp/player/PlaybackStartGateTest.kt")
+    include("app/crossamp/player/AudioFocusRecoveryTest.kt")
 }
 dependencies { testImplementation("junit:junit:4.13.2") }
