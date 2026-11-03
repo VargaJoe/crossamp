@@ -177,6 +177,105 @@ void main() {
             session.karaokeStageSnapshot['busy'] != true);
   }
 
+  test(
+      'settings preview alone follows main playback and survives missing lyrics',
+      () async {
+    await session.showAuxiliary('karaoke');
+    expect(session.mobileKaraokeVisible, false);
+    await playFirst();
+    final prepared = session.karaokeSnapshot['selectedId'];
+    backend.calls.clear();
+    await session.command('playIndex', {'index': 2});
+    await waitForSession(
+        session, () => session.karaokeStageSnapshot['busy'] == false);
+    expect(session.karaokeStageSnapshot['selectedId'], player.tracks[2].path);
+    expect(session.karaokeStageSnapshot['song'], null);
+    expect(session.karaokeStageSnapshot['error'], null);
+    expect(session.karaokeStageSnapshot['fallback'], 'No lyrics for this song');
+    expect(session.karaokeSnapshot['selectedId'], prepared);
+    expect(player.playback.status, 'playing');
+    await session.command('playIndex', {'index': 1});
+    await waitForSession(
+        session,
+        () =>
+            player.karaokeActive &&
+            session.karaokeStageSnapshot['busy'] == false);
+    expect(session.karaokeStageSnapshot['selectedId'], player.tracks[1].path);
+    expect(session.karaokeStageSnapshot['song'], isNotNull);
+    expect(session.karaokeSnapshot['selectedId'], prepared);
+    expect(backend.calls.where((call) => call == 'pause'), isEmpty);
+    backend.calls.clear();
+    await session.command('hide', {'panel': 'karaoke'});
+    expect(player.karaokeActive, false);
+    expect(player.playback.status, 'playing');
+    expectNoTransport();
+  });
+
+  test(
+      'shared stage API activates an already-playing song without reopening it',
+      () async {
+    await session.command('play');
+    await player.seek(const Duration(milliseconds: 4242));
+    backend.calls.clear();
+    await session.setKaraokeStageVisible(true);
+    expect(player.karaokeActive, true);
+    expect(
+        session.karaokeStageSnapshot['selectedId'], player.tracks.first.path);
+    expect(player.playback.positionMs, 4242);
+    expectNoTransport();
+    await session.setKaraokeStageVisible(false);
+    expect(player.karaokeActive, false);
+    expect(player.playback.status, 'playing');
+    expectNoTransport();
+  });
+
+  for (final action in ['switch', 'close']) {
+    test('cancelled prep lookup by $action cannot blank the live stage',
+        () async {
+      await session.setMobileKaraokeVisible(true);
+      await playFirst();
+      await session.showAuxiliary('karaoke');
+      await waitForSession(
+          session, () => session.karaokeStageSnapshot['busy'] == false);
+      repository.hold(player.tracks.first.locator);
+      final preparing = session
+          .karaokeAction('chooseTrack', {'id': player.tracks.first.path});
+      await repository.entered!.future;
+      expect(session.karaokeStageSnapshot['song'], isNotNull);
+      if (action == 'switch') {
+        await session
+            .karaokeAction('chooseTrack', {'id': player.tracks[1].path});
+      } else {
+        await session.command('hide', {'panel': 'karaoke'});
+      }
+      repository.release!.complete();
+      await preparing;
+      expect(
+          session.karaokeStageSnapshot['selectedId'], player.tracks.first.path);
+      expect(session.karaokeStageSnapshot['song'], isNotNull);
+      expect(player.playback.status, 'playing');
+      expect(player.karaokeActive, true);
+    });
+  }
+
+  test('Pause retains the verified cue while late lookup is cancelled',
+      () async {
+    await session.setMobileKaraokeVisible(true);
+    await playFirst();
+    final asset = (session.karaokeStageSnapshot['song'] as Map)['assetId'];
+    repository.hold(player.tracks.first.locator);
+    final pausing = session.command('pause');
+    await repository.entered!.future;
+    await pausing;
+    expect(player.playback.status, 'paused');
+    expect((session.karaokeStageSnapshot['song'] as Map)['assetId'], asset);
+    repository.release!.complete();
+    await Future<void>.delayed(Duration.zero);
+    expect((session.karaokeStageSnapshot['song'] as Map)['assetId'], asset);
+    expect(player.karaokeActive, true);
+    expect(player.playback.status, 'paused');
+  });
+
   test('enabling/opening while stopped never starts audio or pushes settings',
       () async {
     var routes = 0;
@@ -334,17 +433,15 @@ void main() {
     expect(player.playback.status, 'playing');
     expect(player.karaokeActive, false);
     expect(session.karaokeStageSnapshot['song'], null);
-    expect(
-        session.karaokeStageSnapshot['fallback'], contains('No saved lyrics'));
+    expect(session.karaokeStageSnapshot['fallback'], 'No lyrics for this song');
     await player.addSource(
         MediaSource.remote('https://example.invalid/music.mp3'),
         mode: SourceAddMode.appendAndPlay);
     await waitForSession(
         session,
         () =>
-            (session.karaokeStageSnapshot['fallback'] as String?)
-                ?.contains('local') ==
-            true);
+            session.karaokeStageSnapshot['fallback'] ==
+            'No lyrics for this song');
     expect(player.playback.status, 'playing');
     expect(player.karaokeActive, false);
     expect(session.karaokeStageSnapshot['song'], null);
@@ -398,14 +495,15 @@ void main() {
       backend.calls.clear();
       final saving =
           session.saveKaraokeLyrics(trackId, 42, preview['ticket'] as int);
-      final result = interrupt == 'stop'
-          ? expectLater(saving, throwsA(isA<KaraokeCancelledException>()))
-          : saving;
+      final result =
+          expectLater(saving, throwsA(isA<KaraokeCancelledException>()));
       await repository.importEntered!.future;
       if (interrupt == 'stop') {
         await session.command('stop');
       } else {
         await session.setMobileKaraokeVisible(false);
+        // Settings itself contains a stage. Close its last remaining consumer.
+        await session.command('hide', {'panel': 'karaoke'});
       }
       repository.importRelease!.complete();
       await result;

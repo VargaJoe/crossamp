@@ -97,6 +97,7 @@ class _KaraokeContentState extends State<KaraokeContent>
 
   Map<String, dynamic> get _track => _map(widget.snapshot['track']);
   CrossAmpPalette get _palette => CrossAmpFeatureScope.of(context).palette;
+  bool get _mobile => CrossAmpFeatureScope.of(context).mobile;
   bool get _active => widget.snapshot['active'] == true;
   bool get _busy => widget.snapshot['busy'] == true || _commandPending;
   bool get _stageDetached =>
@@ -290,7 +291,7 @@ class _KaraokeContentState extends State<KaraokeContent>
           child: DefaultTextStyle(
             style: Theme.of(context).textTheme.bodyMedium!.copyWith(
                 color: widget.stageOnly ? CrossAmpTheme.text : _palette.text,
-                fontSize: 15),
+                fontSize: widget.stageOnly ? 15 : (_mobile ? 14 : 12)),
             child: SafeArea(
               child: widget.settingsOnly
                   ? _operatorPage(preview: false)
@@ -324,107 +325,130 @@ class _KaraokeContentState extends State<KaraokeContent>
     final error = widget.snapshot['error']?.toString() ?? _commandError;
     return ListView(
       key: const ValueKey('karaoke-settings-scroll'),
-      padding: const EdgeInsets.all(16),
+      padding: EdgeInsets.all(_mobile ? 8 : 6),
       children: [
-        if (uniqueTracks.isNotEmpty)
-          DropdownButtonFormField<String>(
-            key: ValueKey(selectedValue),
-            value: selectedValue,
-            isExpanded: true,
-            decoration: const InputDecoration(
-                labelText: 'Local track', border: OutlineInputBorder()),
-            items: uniqueTracks.entries
-                .map((entry) => DropdownMenuItem(
-                      value: entry.key,
-                      child: Text(_title(entry.value),
-                          maxLines: 1, overflow: TextOverflow.ellipsis),
-                    ))
-                .toList(),
-            onChanged: _busy
-                ? null
-                : (id) {
-                    if (id != null) _command('chooseTrack', {'id': id});
-                  },
-          )
-        else
-          const Text('Add a local track to the playlist to prepare karaoke.'),
-        const SizedBox(height: 12),
-        Wrap(
-          spacing: 8,
-          runSpacing: 8,
-          children: [
-            if (widget.onSearchLyrics != null)
-              _button('Search LRCLIB…', Icons.search,
-                  _track.isEmpty ? null : widget.onSearchLyrics),
-            _button('Import lyrics…', Icons.lyrics_outlined,
-                _track.isEmpty ? null : () => _command('import')),
-            if (!widget.useMainPlayerTransport)
-              _button(
-                  'Start karaoke',
-                  Icons.play_arrow,
-                  _track.isEmpty || song.isEmpty
+        _operatorSection(
+            'PREPARE A SONG',
+            Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+              if (uniqueTracks.isNotEmpty)
+                DropdownButtonFormField<String>(
+                  key: ValueKey('karaoke-track-$selectedValue'),
+                  value: selectedValue,
+                  isExpanded: true,
+                  isDense: true,
+                  iconSize: 18,
+                  dropdownColor: _palette.surface,
+                  style: DefaultTextStyle.of(context).style,
+                  decoration: InputDecoration(
+                      semanticCounterText: 'Selected local track',
+                      isDense: true,
+                      contentPadding: EdgeInsets.symmetric(
+                          horizontal: 8, vertical: _mobile ? 14 : 8),
+                      border: const OutlineInputBorder(
+                          borderRadius: BorderRadius.zero)),
+                  items: uniqueTracks.entries
+                      .map((entry) => DropdownMenuItem(
+                            value: entry.key,
+                            child: Text(_title(entry.value),
+                                maxLines: 1, overflow: TextOverflow.ellipsis),
+                          ))
+                      .toList(),
+                  onChanged: _busy
                       ? null
-                      : () => _command('start'),
-                  primary: true),
-            if (!widget.useMainPlayerTransport)
-              _button(
-                  widget.stageDetachable
-                      ? (_stageDetached ? 'Reattach stage' : 'Detach stage')
-                      : 'Open stage',
-                  Icons.desktop_windows,
-                  () => _command(_stageDetached ? 'attachStage' : 'stage')),
-            if (_stageDetached)
-              _button('Show stage', Icons.open_in_new, () => _command('stage')),
-            if (_active && !widget.useMainPlayerTransport)
-              _button('Exit karaoke', Icons.close, () => _command('exit')),
-          ],
-        ),
-        const SizedBox(height: 8),
-        Text(
-            widget.useMainPlayerTransport
-                ? 'Import lyrics, then use Play on the main player.'
-                : 'Import and preview first. Start karaoke begins playback.',
-            style: TextStyle(color: _palette.muted)),
-        if (song.isNotEmpty) ...[
-          const SizedBox(height: 12),
-          Text('Lyrics: ${song['lyricName'] ?? 'Imported lyrics'}'),
-          Text(_lyricGroups.isEmpty
-              ? (sheet['originalText']?.toString().trim().isNotEmpty == true
-                  ? 'Untimed lyric sheet'
-                  : 'Empty lyric sheet')
-              : '${_lyricGroups.length} timed lyric groups'),
-        ],
-        for (final warning in warnings)
-          Padding(
-            padding: const EdgeInsets.only(top: 8),
-            child: Text('Lyrics warning: $warning',
-                style: const TextStyle(color: Color(0xffffdc8a))),
-          ),
-        if (error != null && error.isNotEmpty)
-          Padding(
-            padding: const EdgeInsets.symmetric(vertical: 12),
-            child: Semantics(
-              liveRegion: true,
-              child:
-                  Text(error, style: const TextStyle(color: Color(0xffffb3ae))),
-            ),
-          ),
-        if (_busy) const LinearProgressIndicator(),
-        const SizedBox(height: 16),
-        if (song.isNotEmpty) _delayControls(),
-        if (widget.snapshot.containsKey('displayDelayMs')) ...[
-          const SizedBox(height: 12),
-          _displayDelayControls(),
-        ],
-        const SizedBox(height: 12),
-        _transport(),
-        if (_stageDetached) ...[
-          const SizedBox(height: 16),
-          const Text(
-              'Stage is detached. Close its window or reattach it here.'),
-        ],
+                      : (id) {
+                          if (id != null) _command('chooseTrack', {'id': id});
+                        },
+                )
+              else
+                const Text(
+                    'Add a local track to the playlist to prepare karaoke.'),
+              const SizedBox(height: 6),
+              Wrap(
+                spacing: 5,
+                runSpacing: 5,
+                children: [
+                  if (widget.onSearchLyrics != null)
+                    _button('Search LRCLIB…', Icons.search,
+                        _track.isEmpty ? null : widget.onSearchLyrics),
+                  _button('Import lyrics…', Icons.lyrics_outlined,
+                      _track.isEmpty ? null : () => _command('import')),
+                  _button('Play selected', Icons.play_arrow,
+                      _track.isEmpty ? null : () => _command('start'),
+                      primary: true),
+                ],
+              ),
+              const SizedBox(height: 6),
+              Text(
+                  'Prepare this selection while the stage follows the main player.',
+                  style: TextStyle(color: _palette.muted)),
+            ])),
+        _operatorSection('MAIN PLAYER', _transport()),
+        _operatorSection(
+            'LYRICS & TIMING',
+            Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+              if (song.isNotEmpty) ...[
+                Text('Lyrics: ${song['lyricName'] ?? 'Imported lyrics'}'),
+                Text(_lyricGroups.isEmpty
+                    ? (sheet['originalText']?.toString().trim().isNotEmpty ==
+                            true
+                        ? 'Untimed lyric sheet'
+                        : 'Empty lyric sheet')
+                    : '${_lyricGroups.length} timed lyric groups'),
+              ] else
+                Text('No lyrics saved for this selection.',
+                    style: TextStyle(color: _palette.muted)),
+              for (final warning in warnings)
+                Padding(
+                  padding: const EdgeInsets.only(top: 8),
+                  child: Text('Lyrics warning: $warning',
+                      style: TextStyle(color: _palette.accent)),
+                ),
+              if (error != null && error.isNotEmpty)
+                Padding(
+                  padding: const EdgeInsets.symmetric(vertical: 12),
+                  child: Semantics(
+                    liveRegion: true,
+                    child: Text(error, style: TextStyle(color: _palette.text)),
+                  ),
+                ),
+              if (_busy) const LinearProgressIndicator(minHeight: 2),
+              const SizedBox(height: 6),
+              if (song.isNotEmpty) _delayControls(),
+            ])),
+        _operatorSection(
+            'STAGE',
+            Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+              Text(
+                  _stageDetached
+                      ? 'Stage is in its own window.'
+                      : 'Live preview follows the current music automatically.',
+                  style: TextStyle(color: _palette.muted)),
+              if (widget.stageDetachable || !widget.useMainPlayerTransport) ...[
+                const SizedBox(height: 6),
+                Wrap(spacing: 5, runSpacing: 5, children: [
+                  _button(
+                      widget.stageDetachable
+                          ? (_stageDetached ? 'Reattach stage' : 'Detach stage')
+                          : 'Open stage',
+                      Icons.desktop_windows,
+                      () => _command(_stageDetached ? 'attachStage' : 'stage')),
+                  if (_stageDetached)
+                    _button('Show stage', Icons.open_in_new,
+                        () => _command('stage')),
+                ]),
+              ],
+              if (widget.snapshot.containsKey('displayDelayMs')) ...[
+                const SizedBox(height: 8),
+                _displayDelayControls(),
+              ],
+              if (_stageDetached) ...[
+                const SizedBox(height: 6),
+                const Text(
+                    'Close its window or reattach it here to restore the preview.'),
+              ],
+            ])),
         if (preview && !_stageDetached) ...[
-          const SizedBox(height: 16),
+          const SizedBox(height: 6),
           DecoratedBox(
             key: const ValueKey('karaoke-stage-preview'),
             decoration: BoxDecoration(
@@ -446,6 +470,26 @@ class _KaraokeContentState extends State<KaraokeContent>
       ],
     );
   }
+
+  Widget _operatorSection(String title, Widget child) => Container(
+      margin: const EdgeInsets.only(bottom: 6),
+      decoration: BoxDecoration(
+          color: _palette.surfaceSoft,
+          border: Border.all(color: _palette.line)),
+      child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+        Container(
+            padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 5),
+            decoration: BoxDecoration(
+                color: _palette.surface,
+                border: Border(bottom: BorderSide(color: _palette.line))),
+            child: Text(title,
+                style: TextStyle(
+                    color: _palette.accent,
+                    fontSize: _mobile ? 12 : 11,
+                    fontWeight: FontWeight.w600,
+                    letterSpacing: .8))),
+        Padding(padding: const EdgeInsets.all(8), child: child),
+      ]));
 
   double _lyricHeight(String text, double width, double size,
       {bool bold = false}) {
@@ -568,7 +612,6 @@ class _KaraokeContentState extends State<KaraokeContent>
     final next = nextIndex < groups.length ? groups[nextIndex].text : '';
     final timeline = _map(widget.snapshot['timeline']);
     final status = timeline['status']?.toString() ?? 'stopped';
-    final error = widget.snapshot['error']?.toString() ?? _commandError;
     if (widget.onPresentation != null) {
       if (_active && !_waiting && currentIndex >= 0) {
         _reportPresentation(groups[currentIndex]);
@@ -579,7 +622,7 @@ class _KaraokeContentState extends State<KaraokeContent>
       }
     }
     if (finiteStage) {
-      final title = _track.isEmpty ? 'Choose a song' : _title(_track);
+      final title = _track.isEmpty ? 'CrossAmp' : _title(_track);
       return Column(children: [
         Row(children: [
           Expanded(
@@ -587,17 +630,12 @@ class _KaraokeContentState extends State<KaraokeContent>
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
                   style: const TextStyle(color: CrossAmpTheme.muted))),
-          if (!_active || status == 'paused' || status == 'stopped')
+          if (status != 'playing')
             ConstrainedBox(
                 constraints: const BoxConstraints(maxWidth: 100),
                 child: Padding(
                     padding: const EdgeInsets.symmetric(horizontal: 8),
-                    child: Text(
-                        !_active
-                            ? 'Preview'
-                            : status == 'paused'
-                                ? 'Paused'
-                                : 'Stopped',
+                    child: Text(status == 'paused' ? 'Paused' : 'Ready',
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
                         style: const TextStyle(
@@ -658,11 +696,11 @@ class _KaraokeContentState extends State<KaraokeContent>
                         if (_song.isEmpty)
                           _stageMessage(
                               widget.snapshot['fallback']?.toString() ??
-                                  'Import lyrics to prepare this track.')
+                                  'Enjoy the music')
                         else if (groups.isEmpty) ...[
                           _stageMessage(originalText.isEmpty
-                              ? 'This lyric file has no readable lines.'
-                              : 'Untimed lyric sheet'),
+                              ? 'Enjoy the music'
+                              : 'Lyrics'),
                           if (originalText.isNotEmpty)
                             Text(originalText,
                                 key: const ValueKey('karaoke-plain-lyrics'),
@@ -670,7 +708,7 @@ class _KaraokeContentState extends State<KaraokeContent>
                                 style: TextStyle(
                                     fontSize: _fontSize, height: 1.35)),
                         ] else if (_waiting)
-                          _stageMessage('Waiting for playback timing…')
+                          _stageMessage('Lyrics will appear with the music')
                         else ...[
                           Semantics(
                               liveRegion: true,
@@ -684,10 +722,6 @@ class _KaraokeContentState extends State<KaraokeContent>
                                 current: false, fontSize: _shortFontSize),
                           ],
                         ],
-                        if (error != null && error.isNotEmpty)
-                          Text(error,
-                              textAlign: TextAlign.center,
-                              style: const TextStyle(color: Color(0xffffb3ae))),
                       ])));
         })),
       ]);
@@ -713,7 +747,7 @@ class _KaraokeContentState extends State<KaraokeContent>
           const SizedBox(height: 16),
           Semantics(
             header: true,
-            child: Text(_track.isEmpty ? 'Choose a song' : _title(_track),
+            child: Text(_track.isEmpty ? 'CrossAmp' : _title(_track),
                 textAlign: TextAlign.center,
                 style:
                     const TextStyle(fontSize: 24, fontWeight: FontWeight.w600)),
@@ -721,36 +755,21 @@ class _KaraokeContentState extends State<KaraokeContent>
           const SizedBox(height: 8),
         ],
         Text(
-          !_active
-              ? (widget.useMainPlayerTransport
-                  ? 'Preview · Use Play on the main player'
-                  : 'Preview · Start karaoke when ready')
-              : _waiting
-                  ? 'Waiting for playback timing…'
-                  : status == 'paused'
-                      ? 'Paused'
-                      : status == 'stopped'
-                          ? 'Stopped'
-                          : 'Karaoke active',
+          status == 'playing'
+              ? 'Now playing'
+              : status == 'paused'
+                  ? 'Paused'
+                  : 'Ready for the music',
           textAlign: TextAlign.center,
           style: TextStyle(
               color: CrossAmpTheme.muted, fontSize: compact ? 12 : null),
         ),
-        if (widget.stageOnly && error != null && error.isNotEmpty)
-          Padding(
-            padding: const EdgeInsets.only(top: 12),
-            child: Text(error,
-                textAlign: TextAlign.center,
-                style: const TextStyle(color: Color(0xffffb3ae))),
-          ),
         SizedBox(height: compact ? 8 : 28),
         if (_song.isEmpty)
-          _stageMessage(widget.snapshot['fallback']?.toString() ??
-              'Import lyrics to prepare this track.')
+          _stageMessage(
+              widget.snapshot['fallback']?.toString() ?? 'Enjoy the music')
         else if (groups.isEmpty) ...[
-          _stageMessage(originalText.isEmpty
-              ? 'This lyric file has no readable lines.'
-              : 'Untimed lyric sheet'),
+          _stageMessage(originalText.isEmpty ? 'Enjoy the music' : 'Lyrics'),
           if (originalText.isNotEmpty) ...[
             const SizedBox(height: 20),
             Text(originalText,
@@ -759,7 +778,7 @@ class _KaraokeContentState extends State<KaraokeContent>
                 style: TextStyle(fontSize: _fontSize, height: 1.35)),
           ],
         ] else if (_waiting)
-          _stageMessage('Waiting for playback timing…')
+          _stageMessage('Lyrics will appear with the music')
         else ...[
           if (!compact && previous.isNotEmpty)
             _lyricLine(previous, 'karaoke-previous', current: false),
@@ -778,13 +797,6 @@ class _KaraokeContentState extends State<KaraokeContent>
           Text('Next song: $nextTitle',
               textAlign: TextAlign.center,
               style: const TextStyle(color: CrossAmpTheme.muted, fontSize: 18)),
-        if (_active && _number(timeline['uncertaintyMs']) > 100)
-          const Padding(
-            padding: EdgeInsets.only(top: 8),
-            child: Text('Playback timing is approximate',
-                textAlign: TextAlign.center,
-                style: TextStyle(color: CrossAmpTheme.muted)),
-          ),
       ],
     );
   }
@@ -892,7 +904,7 @@ class _KaraokeContentState extends State<KaraokeContent>
           Text('Lyrics delay: ${_signed(_delayDrag ?? _delay)} ms'),
           Text('Positive delay shows lyrics later. Range: ±10 seconds.',
               style: TextStyle(color: _palette.muted)),
-          Slider(
+          _operatorSlider(Slider(
             value: _delayDrag ?? _delay,
             min: -10000,
             max: 10000,
@@ -906,8 +918,8 @@ class _KaraokeContentState extends State<KaraokeContent>
               setState(() => _delayDrag = null);
               _command('delay', {'value': (value / 50).round() * 50});
             },
-          ),
-          Wrap(spacing: 8, runSpacing: 8, children: [
+          )),
+          Wrap(spacing: 5, runSpacing: 5, children: [
             _button('Lyrics earlier · 50 ms', Icons.keyboard_arrow_left,
                 () => _adjustDelay(-50)),
             _button('Lyrics later · 50 ms', Icons.keyboard_arrow_right,
@@ -924,7 +936,7 @@ class _KaraokeContentState extends State<KaraokeContent>
           Text('Display calibration: ${_signed(_displayDelay)} ms'),
           Text('This display/session only; separate from the song delay.',
               style: TextStyle(color: _palette.muted)),
-          Wrap(spacing: 8, runSpacing: 8, children: [
+          Wrap(spacing: 5, runSpacing: 5, children: [
             _button('Display earlier · 50 ms', Icons.keyboard_arrow_left,
                 () => _adjustDelay(-50, display: true)),
             _button('Display later · 50 ms', Icons.keyboard_arrow_right,
@@ -954,8 +966,16 @@ class _KaraokeContentState extends State<KaraokeContent>
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        Text('${_time(value)} / ${_time(duration)}'),
-        Slider(
+        if (track['title'] != null)
+          Padding(
+              padding: const EdgeInsets.only(bottom: 4),
+              child: Text(_title(track),
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(color: _palette.accent))),
+        Text('${_time(value)} / ${_time(duration)}',
+            style: TextStyle(color: _palette.muted)),
+        _operatorSlider(Slider(
           key: const ValueKey('karaoke-seek'),
           min: 0,
           max: duration > 0 ? duration : 1,
@@ -971,8 +991,8 @@ class _KaraokeContentState extends State<KaraokeContent>
             command('seek', 'seek',
                 {ordinary ? 'ms' : 'positionMs': value.round()});
           },
-        ),
-        Wrap(spacing: 8, runSpacing: 8, children: [
+        )),
+        Wrap(spacing: 5, runSpacing: 5, children: [
           _button('Previous', Icons.skip_previous,
               enabled ? () => command('previous', 'previous') : null,
               transport: ordinary),
@@ -997,19 +1017,35 @@ class _KaraokeContentState extends State<KaraokeContent>
 
   Widget _button(String label, IconData icon, VoidCallback? onPressed,
       {bool primary = false, bool transport = false}) {
-    if (primary) {
-      return FilledButton.icon(
-        onPressed: (transport ? _transportPending : _busy) ? null : onPressed,
-        icon: Icon(icon),
-        label: Text(label),
-      );
-    }
-    return ElevatedButton.icon(
+    return OutlinedButton.icon(
       onPressed: (transport ? _transportPending : _busy) ? null : onPressed,
-      icon: Icon(icon),
+      style: OutlinedButton.styleFrom(
+          minimumSize: Size(_mobile ? 48 : 0, _mobile ? 48 : 28),
+          padding: EdgeInsets.symmetric(
+              horizontal: _mobile ? 10 : 7, vertical: _mobile ? 8 : 4),
+          foregroundColor: primary ? _palette.accent : _palette.text,
+          backgroundColor: primary ? _palette.selected : _palette.surface,
+          side: BorderSide(color: primary ? _palette.accent : _palette.line),
+          shape: const RoundedRectangleBorder(),
+          elevation: 0,
+          textStyle: DefaultTextStyle.of(context).style),
+      icon: Icon(icon, size: _mobile ? 19 : 16),
       label: Text(label),
     );
   }
+
+  Widget _operatorSlider(Slider child) => SizedBox(
+      height: _mobile ? 48 : 28,
+      child: SliderTheme(
+          data: SliderTheme.of(context).copyWith(
+              trackHeight: 2,
+              activeTrackColor: _palette.accent,
+              inactiveTrackColor: _palette.line,
+              thumbColor: _palette.text,
+              overlayColor: _palette.accent.withValues(alpha: .14),
+              thumbShape: const RoundSliderThumbShape(enabledThumbRadius: 5),
+              overlayShape: const RoundSliderOverlayShape(overlayRadius: 12)),
+          child: child));
 }
 
 Map<String, dynamic> _map(Object? value) =>

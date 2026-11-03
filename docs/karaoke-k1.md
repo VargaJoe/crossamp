@@ -12,14 +12,18 @@ See [the original design](karaoke-plan.md) and [validation receipt](karaoke-k1-v
 Add local music, then **Player menu → Karaoke · offline lyrics and stage…**
 on Windows, or **More → Karaoke settings** on Android.
 Choose an occurrence and **Import lyrics…**. Import/preview never start audio.
-On Windows, **Start karaoke** pauses the owner, cancels overlap/lookahead, preserves the
-displayed occurrence's original position and plays under Original transitions.
-A different selected occurrence starts at zero. Failure leaves playback paused.
-Start rechecks the recording identity; changed bytes cannot reuse the old lyric
-association. A stage stays empty while a newly selected recording is verified.
-Stop/replay/Next/Previous/seek use the shared command lane.
+An open stage, including the settings preview, follows the main player on both
+Windows and Android. Ordinary Play/Next/Previous and automatic queue advance
+select the current song's saved lyrics. Opening a stopped/paused stage never
+starts audio; opening it during music keeps the source and position. **Play
+selected** in settings is an ordinary playback action, including for songs that
+have no lyrics. The preparation selection remains independent of the live song.
+Each playback identity is reverified before showing saved lyrics; changed bytes
+cannot reuse the old association. Missing lyrics show a calm **No lyrics for this
+song** while music continues. Technical diagnostics stay in settings.
 
-Windows provides resizable operator and **Open stage** windows. The stage monitor
+Windows provides resizable operator and **Detach stage** windows. Detached
+presentation hides the settings preview; closing/reattaching restores it. The stage monitor
 button selects a connected screen; fullscreen uses that screen. F/F11 enter and
 Escape leaves fullscreen. Windows returns an off-screen stage to an available
 monitor after disconnection. On Android the primary **Karaoke** icon toggles a
@@ -29,7 +33,8 @@ playback keeps the existing source and position. **Karaoke settings** opens
 settings and stage together. **More → Fullscreen karaoke** opens the stage
 directly; Back returns to the main composition without pausing music.
 Orientation/system UI are restored on disposal.
-Closing the last surface also cancels pending Start. Closing only the operator
+Closing the last surface cancels lyric verification and restores the ordinary
+transition preference while music keeps playing. Closing only the operator
 while a stage remains keeps the session. Android backgrounding reduces clock
 polling; resume reanchors. Existing background audio policy still applies.
 
@@ -64,8 +69,8 @@ accept the exact previewed bytes into the existing app-private immutable store.
 There is no second file chooser. Plain text is an explicitly labelled untimed
 fallback, and instrumental/empty records cannot save blank assets. A claimed
 timed result must contain valid LRC timestamps. Search, preview and saving never
-start playback. Windows keeps **Start karaoke** as an explicit audio action;
-the enabled Android stage follows ordinary music playback.
+start playback. Saving lyrics for the current song updates an already-open stage
+automatically. Saving another song does not change the live stage.
 
 Accepted assets are named `LRCLIB-<record-id>.lrc` (or `.txt`), preserving the
 provider ID as provenance. Recording-byte identity and per-recording delay work
@@ -196,7 +201,8 @@ zárja be; a karaoke oldal maradjon elérhető.
 2. Adj hozzá eldobható helyi zenét. Player menu → Karaoke. Importálj UTF-8 LRC-t,
    majd sima `.txt`-t. Import ne indítsa el a zenét. Nézd meg a hibás timestamp
    figyelmeztetését, az egyidejű sorokat és az üres instrumental cue-t.
-3. Start karaoke; hallgasd/figyeld a szinkront. Lyrics later +50 ms késleltessen,
+3. Nyisd meg a stage-et, majd a főlejátszó Play gombját használd; a dalszöveg
+   automatikusan kövesse az aktuális dalt. Hallgasd/figyeld a szinkront. Lyrics later +50 ms késleltessen,
    earlier −50 ms előre hozzon; Reset nullázzon. Offline újraindítás után a dal
    korrekciója maradjon, autoplay ne legyen.
 4. Pause, seek mindkét irányba, Stop/Play, Next/Previous, repeat, aktív dal törlése:
@@ -209,7 +215,8 @@ zárja be; a karaoke oldal maradjon elérhető.
    playerre. Háttér/előtér, recreation, audio-focus vesztés/visszatérés ne indítson
    második ownert vagy váratlan hangot.
 7. Karaoke alatt változtasd a normál transition preference-t: effektív Original
-   maradjon. Exit a legfrissebb mentett választást állítsa vissza paused állapotban.
+   maradjon. Az utolsó stage bezárása a legfrissebb mentett választást állítsa
+   vissza a zene megállítása nélkül.
 
 Fizikai második kijelző/leválasztás, telefonos SAF/Back/recreation és hallgatási
 kalibráció csak tényleges eszközpróbával fogadható el.

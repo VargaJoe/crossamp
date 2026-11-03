@@ -67,6 +67,7 @@ Widget host(Map<String, dynamic> snapshot,
         {bool stageOnly = true,
         double scale = 1,
         bool fullscreen = false,
+        bool compactStage = false,
         bool stageDetachable = false,
         Future<void> Function()? onFullscreen,
         ValueChanged<Map<String, dynamic>>? onPresentation,
@@ -81,6 +82,7 @@ Widget host(Map<String, dynamic> snapshot,
             onCommand: onCommand ?? (_, __) async {},
             stageOnly: stageOnly,
             fullscreen: fullscreen,
+            compactStage: compactStage,
             stageDetachable: stageDetachable,
             onFullscreen: onFullscreen,
             onPresentation: onPresentation,
@@ -111,6 +113,46 @@ class _SlowSubmissionPaint extends RenderProxyBox {
 }
 
 void main() {
+  for (final compact in [false, true]) {
+    testWidgets(
+        'audience stage hides diagnostics with missing lyrics compact=$compact',
+        (tester) async {
+      final snapshot = fixture(active: false)
+        ..['song'] = null
+        ..['error'] = 'Exception: private provider timing and file details';
+      (snapshot['timeline'] as Map)['uncertaintyMs'] = 900;
+      await tester.pumpWidget(host(snapshot, compactStage: compact));
+      expect(find.text('Enjoy the music'), findsOneWidget);
+      expect(find.textContaining('Exception:'), findsNothing);
+      expect(find.textContaining('timing'), findsNothing);
+      expect(find.text('Import lyrics…'), findsNothing);
+      expect(find.text('Ready'), findsNothing,
+          reason: 'Missing lyrics does not mean the main player is stopped.');
+      (snapshot['timeline'] as Map)['status'] = 'paused';
+      (snapshot['timeline'] as Map)['sequence'] = 2;
+      await tester.pumpWidget(host(snapshot, compactStage: compact));
+      expect(find.text('Paused'), findsOneWidget);
+      expect(tester.takeException(), isNull);
+    });
+  }
+
+  testWidgets(
+      'settings retain diagnostics and play selected without saved lyrics',
+      (tester) async {
+    final commands = <String>[];
+    final snapshot = fixture(active: false)
+      ..['song'] = null
+      ..['error'] = 'Lyrics provider unavailable';
+    await tester.pumpWidget(host(snapshot,
+        stageOnly: false, onCommand: (op, args) async => commands.add(op)));
+    await tester.tap(find.text('Play selected'));
+    await tester.pumpAndSettle();
+    expect(commands, ['start']);
+    await tester.ensureVisible(find.text('Lyrics provider unavailable'));
+    expect(find.text('Lyrics provider unavailable'), findsOneWidget);
+    expect(find.text('Exit karaoke'), findsNothing);
+  });
+
   testWidgets(
       'finite stage fits an oversized cue and restores its font preference',
       (tester) async {
@@ -316,7 +358,7 @@ void main() {
     await tester.pumpWidget(host(fixture(
         sequence: 4, position: 1500, advancing: true, status: 'playing')));
     expect(find.byKey(const ValueKey('karaoke-current')), findsNothing);
-    expect(find.text('Waiting for playback timing…'), findsWidgets);
+    expect(find.text('Lyrics will appear with the music'), findsWidgets);
     // A real source discontinuity always resets the forward-only line gate.
     await tester.pumpWidget(host(fixture(
         sequence: 4,
@@ -349,7 +391,7 @@ void main() {
   });
 
   testWidgets(
-      'fresh anchors interpolate locally then stale timing hides lyrics',
+      'fresh anchors interpolate locally then stale timing shows a calm status',
       (tester) async {
     await tester.pumpWidget(
         host(fixture(position: 1950, advancing: true, status: 'playing')));
@@ -358,7 +400,7 @@ void main() {
     expect(current(tester), 'Lead\nHarmony');
     await tester.pump(const Duration(milliseconds: 151));
     expect(find.byKey(const ValueKey('karaoke-current')), findsNothing);
-    expect(find.text('Waiting for playback timing…'), findsWidgets);
+    expect(find.text('Lyrics will appear with the music'), findsWidgets);
 
     // Sequence receipt, rather than a timestamp from another process, restores
     // a trustworthy source position and an independent local interpolation.
@@ -397,7 +439,7 @@ void main() {
     snapshot['selectedId'] = 'another-track';
     await tester.pumpWidget(host(snapshot));
     expect(find.text('Lead\nHarmony'), findsNothing);
-    expect(find.text('Import lyrics to prepare this track.'), findsOneWidget);
+    expect(find.text('Enjoy the music'), findsOneWidget);
 
     snapshot['selectedId'] = 'local-1';
     (snapshot['song'] as Map)['trackId'] = 'another-track';
@@ -412,13 +454,13 @@ void main() {
     sheet['cues'] = [];
     sheet['originalText'] = 'A plain lyric line\nAnother plain line';
     await tester.pumpWidget(host(snapshot));
-    expect(find.text('Untimed lyric sheet'), findsOneWidget);
+    expect(find.text('Lyrics'), findsOneWidget);
     expect(find.text('A plain lyric line\nAnother plain line'), findsOneWidget);
     expect(find.byKey(const ValueKey('karaoke-current')), findsNothing);
 
     sheet['originalText'] = '  ';
     await tester.pumpWidget(host(snapshot));
-    expect(find.text('This lyric file has no readable lines.'), findsOneWidget);
+    expect(find.text('Enjoy the music'), findsOneWidget);
     expect(find.byKey(const ValueKey('karaoke-current')), findsNothing);
   });
 
@@ -437,7 +479,7 @@ void main() {
     expect(commands.map((command) => command.$1), ['import']);
     expect(find.text('Lyrics warning: Line 7 has a malformed timestamp.'),
         findsOneWidget);
-    await tester.tap(find.text('Start karaoke'));
+    await tester.tap(find.text('Play selected'));
     await tester.pumpAndSettle();
     expect(commands.map((command) => command.$1), ['import', 'start']);
   });

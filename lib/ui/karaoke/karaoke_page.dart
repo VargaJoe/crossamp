@@ -119,6 +119,14 @@ class _KaraokePageState extends State<KaraokePage> with WidgetsBindingObserver {
 
   Future<void> _toggleFullscreen() async {
     if (_changing) return;
+    if (session.desktop &&
+        !widget.stageOnly &&
+        session.karaokeSnapshot['stageDetached'] == true) {
+      // The detached window owns the sole audience surface. F11 from settings
+      // raises that window instead of creating a second local presentation.
+      await session.karaokeAction('stage', const {});
+      return;
+    }
     if (!session.desktop && widget.initialFullscreen) {
       Navigator.of(context).pop();
       return;
@@ -181,26 +189,7 @@ class _KaraokePageState extends State<KaraokePage> with WidgetsBindingObserver {
     final content = SafeArea(
       child: AnimatedBuilder(
         animation: session,
-        builder: (context, child) => !session.desktop
-            ? _mobileContent()
-            : KaraokeContent(
-                key: _contentKey,
-                snapshot: session.karaokeSnapshot,
-                onSearchLyrics: () => unawaited(_searchLyrics()),
-                onCommand: (op, args) => op == 'stage' && !session.desktop
-                    ? _toggleFullscreen()
-                    : session.karaokeAction(op, args),
-                stageOnly: widget.stageOnly || _fullscreen,
-                fullscreen: _fullscreen,
-                onFullscreen: _toggleFullscreen,
-                onPresentation: (widget.stageOnly || _fullscreen) &&
-                        const bool.fromEnvironment('CROSSAMP_TEST')
-                    ? (value) =>
-                        unawaited(session.recordKaraokePresentation(value))
-                    : null,
-                stageDetachable: session.desktop,
-                playerLogicalSize: Size(275, session.shaded ? 14 : 116),
-              ),
+        builder: (context, child) => _composedContent(),
       ),
     );
     return PopScope(
@@ -255,13 +244,13 @@ class _KaraokePageState extends State<KaraokePage> with WidgetsBindingObserver {
         ));
   }
 
-  Widget _mobileContent() {
+  Widget _composedContent() {
     final stage = KaraokeContent(
-        key: const ValueKey('mobile-karaoke-stage-content'),
+        key: _contentKey,
         snapshot: session.karaokeStageSnapshot,
         onCommand: session.karaokeAction,
         stageOnly: true,
-        compactStage: !_fullscreen,
+        compactStage: !_fullscreen && !widget.stageOnly,
         fullscreen: _fullscreen,
         useMainPlayerTransport: true,
         onFullscreen: _toggleFullscreen,
@@ -271,31 +260,56 @@ class _KaraokePageState extends State<KaraokePage> with WidgetsBindingObserver {
             ? (value) => unawaited(session.recordKaraokePresentation(value))
             : null);
     if (_fullscreen || widget.stageOnly) return stage;
-    return Column(children: [
-      Expanded(
-          flex: 4,
-          child: KaraokeContent(
-              snapshot: session.karaokeSnapshot,
-              settingsOnly: true,
-              useMainPlayerTransport: true,
-              transportSnapshot: {
-                'canPlay': session.tracks.isNotEmpty,
-                'track': session.playback.path.isEmpty
-                    ? null
-                    : {
-                        'id': session.playback.path,
-                        'durationMs': session.playback.durationMs,
-                      },
-                'timeline': {
-                  'positionMs': session.playback.positionMs,
-                  'status': session.playback.status,
+    final settings = KaraokeContent(
+        key: const ValueKey('karaoke-operator-content'),
+        snapshot: session.karaokeSnapshot,
+        settingsOnly: true,
+        useMainPlayerTransport: true,
+        stageDetachable: session.desktop,
+        transportSnapshot: {
+          'canPlay': session.tracks.isNotEmpty,
+          'track': session.playback.path.isEmpty
+              ? null
+              : {
+                  'id': session.playback.path,
+                  'title':
+                      (session.karaokeStageSnapshot['track'] as Map?)?['title'],
+                  'durationMs': session.playback.durationMs,
                 },
-              },
-              onTransportCommand: session.command,
-              onSearchLyrics: () => unawaited(_searchLyrics()),
-              onCommand: session.karaokeAction)),
-      const Divider(height: 1),
-      Expanded(flex: 7, child: stage),
-    ]);
+          'timeline': {
+            'positionMs': session.playback.positionMs,
+            'status': session.playback.status,
+          },
+        },
+        onTransportCommand: session.command,
+        onSearchLyrics: () => unawaited(_searchLyrics()),
+        onCommand: session.karaokeAction);
+    if (session.desktop && session.karaokeSnapshot['stageDetached'] == true) {
+      return settings;
+    }
+    final preview = DecoratedBox(
+        key: const ValueKey('karaoke-stage-preview'),
+        decoration: BoxDecoration(
+            color: Colors.black,
+            border: Border.all(
+                color: CrossAmpFeatureScope.of(context).palette.line)),
+        child: KeyedSubtree(
+            key: ValueKey(session.desktop
+                ? 'desktop-karaoke-stage-content'
+                : 'mobile-karaoke-stage-content'),
+            child: stage));
+    return LayoutBuilder(builder: (context, constraints) {
+      if (session.desktop && constraints.maxWidth >= 700) {
+        return Row(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+          SizedBox(width: 320, child: settings),
+          Expanded(child: preview),
+        ]);
+      }
+      return Column(children: [
+        Expanded(flex: 4, child: settings),
+        const Divider(height: 1),
+        Expanded(flex: 7, child: preview),
+      ]);
+    });
   }
 }

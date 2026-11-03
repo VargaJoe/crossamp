@@ -42,7 +42,7 @@ void main() {
         'Opening',
         reason: 'Calibration deliberately resets cue hysteresis.');
     await host(4, fixture(sequence: 4, valid: false));
-    expect(find.text('Waiting for playback timing…'), findsOneWidget);
+    expect(find.text('Lyrics will appear with the music'), findsOneWidget);
     expect(controller.fontSize, 48);
   });
 
@@ -87,7 +87,7 @@ void main() {
       }
       expect(commands,
           ['previous', status == 'playing' ? 'pause' : 'play', 'stop', 'next']);
-      expect(find.text('Start karaoke'), findsNothing);
+      expect(find.text('Play selected'), findsOneWidget);
       expect(tester.takeException(), isNull);
     });
   }

@@ -285,13 +285,10 @@ class PlayerSession extends ChangeNotifier with WindowListener {
   }
 
   KaraokeSong? _karaokeSong;
-  String? _karaokeSelection,
-      _karaokeSongPath,
-      _karaokeObservedPath,
-      _karaokePlaybackPath;
+  String? _karaokeSelection, _karaokeSongPath, _karaokeObservedPath;
   final Map<String, KaraokeSong?> _karaokeSongs = {};
   void _cacheKaraokeSong(String locator, KaraokeSong? song,
-      {bool activateMobile = false}) {
+      {bool refreshStage = false}) {
     _karaokeSongs.remove(locator);
     _karaokeSongs[locator] = song;
     while (_karaokeSongs.length > 16) {
@@ -306,12 +303,11 @@ class PlayerSession extends ChangeNotifier with WindowListener {
       if (oldest == null) break;
       _karaokeSongs.remove(oldest);
     }
-    if (activateMobile &&
-        !desktop &&
-        mobileKaraokeVisible &&
+    if (refreshStage &&
+        _karaokeSurfaceVisible &&
         locator == _playingKaraokeTrack?.locator) {
-      _mobileKaraokeIntent = null;
-      unawaited(_reconcileMobileKaraoke());
+      _stageKaraokeIntent = null;
+      unawaited(_reconcileKaraokeStage());
     }
   }
 
@@ -351,16 +347,30 @@ class PlayerSession extends ChangeNotifier with WindowListener {
   bool get mobileKaraokeVisible =>
       !desktop && _auxVisible['karaokeStage'] == true;
 
-  int _mobileKaraokeTicket = 0;
-  String? _mobileKaraokeIntent, _mobileKaraokeError;
-  bool _mobileKaraokeBusy = false, _mobileKaraokeManaged = false;
-  KaraokeCancellationToken? _mobileKaraokeCancellation;
+  // Settings contains a live preview unless the independent stage is detached.
+  // Both presentations are consumers of the main player's current recording.
+  bool get _karaokeSurfaceVisible =>
+      _auxVisible['karaokeStage'] == true || _auxVisible['karaoke'] == true;
+
+  int _stageKaraokeTicket = 0;
+  String? _stageKaraokeIntent,
+      _stageKaraokeError,
+      _stageKaraokeVerifiedIdentity;
+  bool _stageKaraokeBusy = false, _stageKaraokeManaged = false;
+  KaraokeCancellationToken? _stageKaraokeCancellation;
 
   Future<void> setMobileKaraokeVisible(bool visible) async {
-    if (desktop || !isMain || owner == null || _disposed) return;
-    _mobileKaraokeManaged = true;
+    if (desktop) return;
+    await setKaraokeStageVisible(visible);
+  }
+
+  /// Sets the live stage's consumer visibility; desktop window creation and
+  /// mobile route composition remain the caller's responsibility.
+  Future<void> setKaraokeStageVisible(bool visible) async {
+    if (!isMain || owner == null || _disposed) return;
+    _stageKaraokeManaged = true;
     _auxVisible['karaokeStage'] = visible;
-    await _reconcileMobileKaraoke();
+    await _reconcileKaraokeStage();
     _publishKaraoke();
   }
 
@@ -368,25 +378,25 @@ class PlayerSession extends ChangeNotifier with WindowListener {
       .where((track) => track.path == owner?.playback.path)
       .firstOrNull;
 
-  Future<void> _reconcileMobileKaraoke() async {
-    if (desktop || !isMain || owner == null || _disposed || _closing) return;
+  Future<void> _reconcileKaraokeStage() async {
+    if (!isMain || owner == null || _disposed || _closing) return;
     final player = owner!;
     final playback = player.playback;
     final revision = player.transportRevision;
-    final intent = '$mobileKaraokeVisible|${playback.path}|'
+    final intent = '$_karaokeSurfaceVisible|${playback.path}|'
         '${playback.sourceGeneration}|${playback.status}|$revision';
-    if (intent == _mobileKaraokeIntent) return;
-    _mobileKaraokeIntent = intent;
-    final ticket = ++_mobileKaraokeTicket;
-    _mobileKaraokeCancellation?.cancel();
-    _mobileKaraokeCancellation = null;
-    _mobileKaraokeBusy = false;
-    _mobileKaraokeError = null;
+    if (intent == _stageKaraokeIntent) return;
+    _stageKaraokeIntent = intent;
+    final ticket = ++_stageKaraokeTicket;
+    _stageKaraokeCancellation?.cancel();
+    _stageKaraokeCancellation = null;
+    _stageKaraokeBusy = false;
+    _stageKaraokeError = null;
     bool current() =>
         !_disposed &&
         !_closing &&
-        ticket == _mobileKaraokeTicket &&
-        mobileKaraokeVisible &&
+        ticket == _stageKaraokeTicket &&
+        _karaokeSurfaceVisible &&
         player.transportRevision == revision &&
         player.playback.path == playback.path &&
         player.playback.sourceGeneration == playback.sourceGeneration &&
@@ -397,7 +407,7 @@ class PlayerSession extends ChangeNotifier with WindowListener {
       }
     }
 
-    if (!mobileKaraokeVisible ||
+    if (!_karaokeSurfaceVisible ||
         playback.status == 'stopped' ||
         playback.path.isEmpty) {
       await exit();
@@ -417,10 +427,15 @@ class PlayerSession extends ChangeNotifier with WindowListener {
       return;
     }
     final cancellation = KaraokeCancellationToken();
-    _mobileKaraokeCancellation = cancellation;
-    _mobileKaraokeBusy = true;
-    // Never present lyrics cached for older bytes while verification runs.
-    _karaokeSongs.remove(track.locator);
+    _stageKaraokeCancellation = cancellation;
+    _stageKaraokeBusy = true;
+    final identity = '${playback.path}|${playback.sourceGeneration}';
+    // Clear old recording/source identities before verification, but retain a
+    // verified cue during a same-source Pause. The owner announces transport
+    // intent before the native pause, which can cancel this lookup immediately.
+    if (_stageKaraokeVerifiedIdentity != identity || !player.karaokeActive) {
+      _karaokeSongs.remove(track.locator);
+    }
     _publishKaraoke();
     try {
       _karaokeRepository ??= KaraokeRepository(
@@ -428,7 +443,12 @@ class PlayerSession extends ChangeNotifier with WindowListener {
       final song = await _karaokeRepository!
           .lookup(track.locator, cancellation: cancellation);
       if (!current()) return;
+      _stageKaraokeVerifiedIdentity = identity;
       _cacheKaraokeSong(track.locator, song);
+      if (!_karaokeBusy && _selectedKaraokeTrack?.locator == track.locator) {
+        _karaokeSong = song;
+        _karaokeSongPath = track.locator;
+      }
       if (song == null) {
         await exit();
       } else {
@@ -441,13 +461,13 @@ class PlayerSession extends ChangeNotifier with WindowListener {
       // A new transport/toggle owns the stage now.
     } catch (error) {
       if (current()) {
-        _mobileKaraokeError = '$error';
+        _stageKaraokeError = '$error';
         await exit();
       }
     } finally {
-      if (ticket == _mobileKaraokeTicket) {
-        _mobileKaraokeBusy = false;
-        _mobileKaraokeCancellation = null;
+      if (ticket == _stageKaraokeTicket) {
+        _stageKaraokeBusy = false;
+        _stageKaraokeCancellation = null;
         _publishKaraoke();
       }
     }
@@ -487,10 +507,7 @@ class PlayerSession extends ChangeNotifier with WindowListener {
 
   Map<String, dynamic> _karaokeState({bool stage = false}) {
     final player = owner!;
-    final mobileStage = stage && !desktop;
-    final selected = stage && (player.karaokeActive || mobileStage)
-        ? _playingKaraokeTrack
-        : _selectedKaraokeTrack;
+    final selected = stage ? _playingKaraokeTrack : _selectedKaraokeTrack;
     final song = stage ? _karaokeSongs[selected?.locator] : _karaokeSong;
     Map<String, dynamic> trackData(TrackItem track) => {
           'id': track.path,
@@ -502,6 +519,7 @@ class PlayerSession extends ChangeNotifier with WindowListener {
           'durationMs': track.durationMs,
         };
     final timeline = player.sourceTimeline.toJson();
+    timeline['status'] = player.playback.status;
     if (selected?.path != player.playback.path || !player.karaokeActive) {
       timeline['valid'] = false;
       timeline['advancing'] = false;
@@ -509,17 +527,16 @@ class PlayerSession extends ChangeNotifier with WindowListener {
     return {
       'active': player.karaokeActive,
       'stageDetached': desktop && _auxVisible['karaokeStage'] == true,
-      'busy': mobileStage ? _mobileKaraokeBusy : _karaokeBusy,
+      'busy': stage ? _stageKaraokeBusy : _karaokeBusy,
+      // Diagnostics belong to the operator. The stage can be projected publicly.
       'error':
-          (mobileStage ? _mobileKaraokeError : _karaokeError) ?? player.error,
-      if (mobileStage && song == null)
-        'fallback': selected == null
-            ? 'Play a local song to show its saved lyrics.'
-            : selected.source.isRemote
-                ? 'Karaoke lyrics are available for local recordings.'
-                : _mobileKaraokeBusy
-                    ? 'Checking saved lyrics…'
-                    : 'No saved lyrics for this recording. Music keeps playing.',
+          stage ? null : (_karaokeError ?? _stageKaraokeError ?? player.error),
+      if (stage && song == null)
+        'fallback': selected == null || player.playback.status != 'playing'
+            ? 'Ready when you are'
+            : _stageKaraokeBusy
+                ? 'Enjoy the music'
+                : 'No lyrics for this song',
       'selectedId': selected?.path,
       'track': selected == null ? null : trackData(selected),
       'tracks': [
@@ -707,7 +724,7 @@ class PlayerSession extends ChangeNotifier with WindowListener {
         throw const KaraokeCancelledException();
       }
       _karaokeSong = song;
-      _cacheKaraokeSong(selected.locator, song, activateMobile: true);
+      _cacheKaraokeSong(selected.locator, song, refreshStage: true);
       _karaokeSongPath = selected.locator;
     } on KaraokeCancelledException {
       rethrow;
@@ -736,9 +753,9 @@ class PlayerSession extends ChangeNotifier with WindowListener {
       _publishKaraoke();
       return;
     }
-    // A path may now refer to different recording bytes. Keep the stage empty
-    // until this lookup has checked the recording fingerprint again.
-    _karaokeSongs.remove(selected.locator);
+    // Preparation owns its own cancellable lookup. It must not erase the live
+    // stage cache: another selection/close can cancel this result permanently.
+    // The stage independently verifies each playback identity before display.
     final ticket = _karaokeTicket;
     final cancellation = KaraokeCancellationToken();
     _karaokeCancellation = cancellation;
@@ -751,7 +768,7 @@ class PlayerSession extends ChangeNotifier with WindowListener {
           .lookup(selected.locator, cancellation: cancellation);
       if (_disposed || ticket != _karaokeTicket) return;
       _karaokeSong = song;
-      _cacheKaraokeSong(selected.locator, song);
+      _cacheKaraokeSong(selected.locator, song, refreshStage: true);
       _karaokeSongPath = selected.locator;
     } catch (error) {
       if (ticket == _karaokeTicket) _karaokeError = '$error';
@@ -775,40 +792,23 @@ class PlayerSession extends ChangeNotifier with WindowListener {
       await _importKaraokeLyrics();
     } else if (op == 'start') {
       final selected = _selectedKaraokeTrack;
-      if (selected == null || _karaokeBusy) return;
-      final ticket = _karaokeTicket;
-      final transportRevision = owner!.transportRevision + 1;
-      await owner!.pause();
-      if (_disposed ||
-          _closing ||
-          ticket != _karaokeTicket ||
-          owner!.transportRevision != transportRevision ||
-          (_auxVisible['karaoke'] != true &&
-              _auxVisible['karaokeStage'] != true)) {
-        return;
+      if (selected == null || selected.source.isRemote) return;
+      // This is an ordinary transport action. A lyric association is optional;
+      // it never pauses the song to enter a separate karaoke playback mode.
+      if (!_karaokeSurfaceVisible) await showAuxiliary('karaokeStage');
+      if (_disposed || _closing) return;
+      _stageKaraokeManaged = true;
+      if (owner!.playback.path == selected.path) {
+        if (owner!.playback.status != 'playing') await command('play');
+      } else {
+        await command('playIndex', {'index': owner!.tracks.indexOf(selected)});
       }
-      await _refreshKaraokeSong();
-      if (_disposed ||
-          _closing ||
-          _karaokeTicket != ticket + 1 ||
-          owner!.transportRevision != transportRevision ||
-          _selectedKaraokeTrack?.path != selected.path ||
-          (_auxVisible['karaoke'] != true &&
-              _auxVisible['karaokeStage'] != true)) {
-        return;
-      }
-      if (_karaokeSong == null || _karaokeSongPath != selected.locator) {
-        _karaokeError ??=
-            'Import lyrics for this recording before starting karaoke.';
-        _publishKaraoke();
-        return;
-      }
-      await owner!.startKaraoke(selected.path);
+      await _reconcileKaraokeStage();
       _publishKaraoke();
     } else if (op == 'exit') {
-      _cancelKaraokeWork();
-      await owner!.exitKaraoke();
-      _publishKaraoke();
+      // Older auxiliary engines may still send Exit; closing the stage is now
+      // the enable/disable action and must preserve the main player's transport.
+      await _hideAuxiliary('karaokeStage');
     } else if (op == 'delay') {
       final song = _karaokeSong;
       if (song == null || _karaokeBusy) return;
@@ -872,7 +872,7 @@ class PlayerSession extends ChangeNotifier with WindowListener {
           cancellation: cancellation);
       if (ticket != _karaokeTicket || _disposed) return;
       _karaokeSong = song;
-      _cacheKaraokeSong(selected.locator, song, activateMobile: true);
+      _cacheKaraokeSong(selected.locator, song, refreshStage: true);
       _karaokeSongPath = selected.locator;
     } catch (error) {
       if (ticket == _karaokeTicket) _karaokeError = '$error';
@@ -1308,13 +1308,17 @@ class PlayerSession extends ChangeNotifier with WindowListener {
       await setMobileKaraokeVisible(true);
       return;
     }
-    if (panel == 'karaoke' || panel == 'karaokeStage') {
+    if (panel == 'karaoke') {
       _karaokeSelection ??= _selectedKaraokeTrack?.path;
       _karaokeObservedPath = _selectedKaraokeTrack?.locator;
       await _refreshKaraokeSong();
     }
     if (!desktop) {
       _auxVisible[panel] = true;
+      if (panel == 'karaoke') {
+        _stageKaraokeManaged = true;
+        unawaited(_reconcileKaraokeStage());
+      }
       data = _sessionState();
       _notify();
       if (panel != 'visualization' && onShowMobileAuxiliary != null) {
@@ -1323,11 +1327,7 @@ class PlayerSession extends ChangeNotifier with WindowListener {
         } finally {
           _auxVisible[panel] = false;
           if (panel == 'karaoke') _cancelKaraokeWork();
-          if (panel == 'karaoke' &&
-              !mobileKaraokeVisible &&
-              (owner!.karaokeActive || owner!.karaokeStarting)) {
-            await owner!.exitKaraoke(preservePlayback: true);
-          }
+          if (panel == 'karaoke') await _reconcileKaraokeStage();
           data = _sessionState();
           _notify();
         }
@@ -1335,6 +1335,10 @@ class PlayerSession extends ChangeNotifier with WindowListener {
       return;
     }
     _auxVisible[panel] = true;
+    if (panel == 'karaoke' || panel == 'karaokeStage') {
+      _stageKaraokeManaged = true;
+      unawaited(_reconcileKaraokeStage());
+    }
     _raiseRequested.add(panel);
     data = _sessionState();
     _broadcast();
@@ -1361,11 +1365,9 @@ class PlayerSession extends ChangeNotifier with WindowListener {
       _cancelKaraokeWork();
     }
     if (panel == 'visualization') await visualizations?.close();
-    if ((panel == 'karaoke' || panel == 'karaokeStage') &&
-        _auxVisible['karaoke'] != true &&
-        _auxVisible['karaokeStage'] != true &&
-        (owner!.karaokeActive || owner!.karaokeStarting)) {
-      await owner!.exitKaraoke(preservePlayback: !desktop);
+    if (panel == 'karaoke' || panel == 'karaokeStage') {
+      _stageKaraokeManaged = true;
+      await _reconcileKaraokeStage();
     }
     data = _sessionState();
     _broadcast();
@@ -1705,24 +1707,13 @@ class PlayerSession extends ChangeNotifier with WindowListener {
   void _ownerChanged() {
     if (_disposed) return;
     final player = owner!;
-    if ((desktop || !_mobileKaraokeManaged) &&
-        player.karaokeActive &&
-        player.playback.path.isNotEmpty &&
-        player.playback.path != _karaokePlaybackPath) {
-      _karaokeSelection = player.playback.path;
-    }
-    _karaokePlaybackPath = player.playback.path;
     final lyricPath = _selectedKaraokeTrack?.locator;
-    if ((_auxVisible['karaoke'] == true ||
-            ((desktop || !_mobileKaraokeManaged) &&
-                (_auxVisible['karaokeStage'] == true ||
-                    player.karaokeActive))) &&
-        lyricPath != _karaokeObservedPath) {
+    if (_auxVisible['karaoke'] == true && lyricPath != _karaokeObservedPath) {
       _karaokeObservedPath = lyricPath;
       unawaited(_refreshKaraokeSong());
     }
-    if (!desktop && _mobileKaraokeManaged) {
-      unawaited(_reconcileMobileKaraoke());
+    if (_stageKaraokeManaged) {
+      unawaited(_reconcileKaraokeStage());
     }
     final selected =
         player.currentIndex >= 0 && player.currentIndex < player.tracks.length
@@ -2221,7 +2212,11 @@ class PlayerSession extends ChangeNotifier with WindowListener {
       if (!_ready.contains(entry.key)) continue;
       final state = Map<String, dynamic>.from(data);
       if (entry.key != 'karaoke') state.remove('karaoke');
-      if (entry.key != 'karaokeStage') state.remove('karaokeStage');
+      // The settings window also contains the live stage, independent of its
+      // preparation selection. Both snapshots must cross that engine boundary.
+      if (entry.key != 'karaokeStage' && entry.key != 'karaoke') {
+        state.remove('karaokeStage');
+      }
       unawaited(entry.value.invokeMethod('state', state).catchError((Object e) {
         // An auxiliary engine may be closing; the main player remains usable.
         _ready.remove(entry.key);
@@ -2253,6 +2248,7 @@ class PlayerSession extends ChangeNotifier with WindowListener {
       'active': player.karaokeActive,
       'timeline': {
         ...player.sourceTimeline.toJson(),
+        'status': player.playback.status,
         if (!usable) 'valid': false,
         if (!usable) 'advancing': false,
       },
@@ -2270,7 +2266,7 @@ class PlayerSession extends ChangeNotifier with WindowListener {
       },
       onChanged: (anchor) => _applyRemoteKaraokeAnchor(anchor),
     );
-    final state = Map<String, dynamic>.from(data[kind] as Map? ?? {});
+    final state = Map<String, dynamic>.from(data['karaokeStage'] as Map? ?? {});
     final track = state['track'] as Map?;
     remote.updateState(
         Map<String, dynamic>.from(data['karaokeSource'] as Map? ?? {}),
@@ -2286,9 +2282,9 @@ class PlayerSession extends ChangeNotifier with WindowListener {
   void _applyRemoteKaraokeAnchor(Map<String, dynamic> anchor,
       {bool notify = true}) {
     if (_disposed) return;
-    final state = Map<String, dynamic>.from(data[kind] as Map? ?? {});
+    final state = Map<String, dynamic>.from(data['karaokeStage'] as Map? ?? {});
     state['timeline'] = anchor;
-    data[kind] = state;
+    data['karaokeStage'] = state;
     if (notify) _notify();
   }
 
@@ -3564,8 +3560,8 @@ class PlayerSession extends ChangeNotifier with WindowListener {
     _featureHost?.dispose();
     _deviceLinkFeature?.dispose();
     _remoteKaraokeAnchor?.dispose();
-    _mobileKaraokeTicket++;
-    _mobileKaraokeCancellation?.cancel();
+    _stageKaraokeTicket++;
+    _stageKaraokeCancellation?.cancel();
     _cancelKaraokeWork();
     _lrclibClient?.dispose();
     _mobileViewportTimer?.cancel();

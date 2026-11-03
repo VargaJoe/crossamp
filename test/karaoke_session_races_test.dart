@@ -76,7 +76,7 @@ Future<void> adoptSnapshot(PlayerController player, String path) async {
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
-  test('Pause during recording verification cancels the pending Start intent',
+  test('Pause during automatic lyric verification prevents late activation',
       () async {
     final directory =
         await Directory.systemTemp.createTemp('crossamp-karaoke-verify-pause-');
@@ -111,7 +111,8 @@ void main() {
       await starting;
       expect(player.playback.status, 'paused');
       expect(player.karaokeActive, false);
-      expect(backend.calls.contains('play'), false);
+      expect(backend.calls.where((call) => call == 'play'), hasLength(1),
+          reason: 'Only the requested main transport Play may start music.');
       expect(backend.calls.contains('karaoke:true'), false);
     } finally {
       if (repository.lookupRelease?.isCompleted == false) {
@@ -123,7 +124,7 @@ void main() {
       await directory.delete(recursive: true);
     }
   });
-  test('Start revalidates changed recording bytes and leaves playback paused',
+  test('changed recording bytes suppress old lyrics while music keeps playing',
       () async {
     final directory =
         await Directory.systemTemp.createTemp('crossamp-karaoke-changed-');
@@ -152,12 +153,16 @@ void main() {
       await recording.writeAsBytes([9, 8, 7, 6]);
       backend.calls.clear();
       await session.karaokeAction('start', {});
-      expect(player.playback.status, 'paused');
+      await waitForSession(
+          session, () => session.karaokeStageSnapshot['busy'] == false);
+      expect(player.playback.status, 'playing');
       expect(player.karaokeActive, false);
-      expect(backend.calls.contains('play'), false);
+      expect(backend.calls.where((call) => call == 'play'), hasLength(1));
       expect(backend.calls.contains('karaoke:true'), false);
       expect(session.karaokeSnapshot['song'], isNull);
-      expect(session.karaokeSnapshot['error'], contains('Import lyrics'));
+      expect(session.karaokeStageSnapshot['error'], isNull);
+      expect(
+          session.karaokeStageSnapshot['fallback'], 'No lyrics for this song');
     } finally {
       await session.closeAll();
       session.dispose();
@@ -226,18 +231,20 @@ void main() {
       await waitForSession(
           session,
           () =>
-              session.karaokeSnapshot['selectedId'] == next.path &&
-              session.karaokeSnapshot['busy'] == false &&
-              session.karaokeSnapshot['song'] != null);
-      expect((session.karaokeSnapshot['song'] as Map)['recordingId'],
+              session.karaokeStageSnapshot['selectedId'] == next.path &&
+              session.karaokeStageSnapshot['busy'] == false &&
+              session.karaokeStageSnapshot['song'] != null);
+      expect((session.karaokeStageSnapshot['song'] as Map)['recordingId'],
           nextSong.recordingId);
 
       repository.delayRelease.complete();
       await saving;
       expect(player.error, isNull);
       expect(session.karaokeSnapshot['error'], isNull);
-      expect(session.karaokeSnapshot['selectedId'], next.path);
-      final selectedSong = session.karaokeSnapshot['song'] as Map;
+      expect(session.karaokeSnapshot['selectedId'], first.path,
+          reason:
+              'Preparation remains independent of automatic queue advance.');
+      final selectedSong = session.karaokeStageSnapshot['song'] as Map;
       expect(selectedSong['recordingId'], nextSong.recordingId);
       expect(selectedSong['assetId'], nextSong.assetId);
       expect(selectedSong['delayMs'], 0);
@@ -256,14 +263,14 @@ void main() {
       final stage = session.data['karaokeStage'] as Map;
       expect(stage['selectedId'], alias.path);
       expect(stage['song'], isNull);
-      expect(session.karaokeSnapshot['busy'], isTrue);
+      expect(stage['busy'], isTrue);
       repository.lookupRelease!.complete();
       await waitForSession(
           session,
           () =>
-              session.karaokeSnapshot['busy'] == false &&
-              session.karaokeSnapshot['song'] != null);
-      expect((session.karaokeSnapshot['song'] as Map)['delayMs'], 750);
+              session.karaokeStageSnapshot['busy'] == false &&
+              session.karaokeStageSnapshot['song'] != null);
+      expect((session.karaokeStageSnapshot['song'] as Map)['delayMs'], 750);
       expect(session.karaokeSnapshot['error'], isNull);
     } finally {
       if (!repository.delayRelease.isCompleted) {

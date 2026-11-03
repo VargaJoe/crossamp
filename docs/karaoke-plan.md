@@ -9,6 +9,9 @@ Owner update 2026-11-01: PR33 was merged to develop and integrated into the K1
 branch. Joe explicitly authorized the optional LRCLIB adapter described below;
 its search, preview and local LRC acceptance now belong to this K1 follow-up.
 See [current behavior](karaoke-k1.md#lrclib-search-and-download).
+Owner update 2026-11-03 supersedes the original per-track **Start karaoke**
+workflow below: an open stage follows ordinary main playback automatically on
+both platforms. See [the automatic-stage contract](karaoke-stage-follow-2026-11-03.md).
 The order below is a proposal, not a change to the accepted product roadmap.
 
 ## Product goal and first usable release

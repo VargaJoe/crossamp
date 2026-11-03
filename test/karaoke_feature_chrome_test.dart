@@ -9,6 +9,7 @@ import 'package:cross_amp/ui/karaoke/karaoke_page.dart';
 import 'package:cross_amp/ui/karaoke/lrclib_search_dialog.dart';
 import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 import 'karaoke_content_test.dart' show fixture;
@@ -53,17 +54,30 @@ Widget _host(Widget child,
     );
 
 class _DesktopStageSession extends PlayerSession {
-  _DesktopStageSession()
-      : super(kind: 'karaokeStage', window: null, rootId: 'main', owner: null) {
-    data = {'karaoke': fixture()};
+  _DesktopStageSession({bool operator = false})
+      : super(
+            kind: operator ? 'karaoke' : 'karaokeStage',
+            window: null,
+            rootId: 'main',
+            owner: null) {
+    data = {'karaoke': fixture(), 'karaokeStage': fixture()};
   }
 
   final fullscreenCalls = <bool>[];
   final movedDisplays = <String>[];
+  final karaokeCommands = <String>[], playerCommands = <String>[];
   int closes = 0, resizeStarts = 0, resizeUpdates = 0, resizeEnds = 0;
 
   @override
   bool get desktop => true;
+  @override
+  Future<void> karaokeAction(String op,
+          [Map<String, dynamic> args = const {}]) async =>
+      karaokeCommands.add(op);
+  @override
+  Future<void> command(String op,
+          [Map<String, dynamic> args = const {}]) async =>
+      playerCommands.add(op);
   @override
   Future<List<Map<String, dynamic>>> karaokeDisplays() async => [
         {'id': 'first', 'primary': true},
@@ -85,6 +99,83 @@ class _DesktopStageSession extends PlayerSession {
 }
 
 void main() {
+  testWidgets(
+      'desktop preparation stays separate from live stage and transport',
+      (tester) async {
+    tester.view.physicalSize = const Size(1000, 720);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    final session = _DesktopStageSession(operator: true);
+    addTearDown(session.dispose);
+    final prep = fixture(active: false)..['song'] = null;
+    (prep['track'] as Map)['title'] = 'Prepared song A';
+    ((prep['tracks'] as List).single as Map)['title'] = 'Prepared song A';
+    final live = fixture();
+    (live['track'] as Map)['title'] = 'Audible song B';
+    session.data = {
+      'karaoke': prep,
+      'karaokeStage': live,
+      'playback': {
+        'path': '/music/live.wav',
+        'status': 'playing',
+        'positionMs': 2000,
+        'durationMs': 10000
+      },
+    };
+    await tester
+        .pumpWidget(_host(KaraokePage(session: session), mobile: false));
+    await tester.pumpAndSettle();
+    final settings = find.byKey(const ValueKey('karaoke-operator-content'));
+    final stage = find.byKey(const ValueKey('desktop-karaoke-stage-content'));
+    expect(
+        find.descendant(of: settings, matching: find.text('Prepared song A')),
+        findsOneWidget);
+    expect(find.descendant(of: stage, matching: find.text('Audible song B')),
+        findsOneWidget);
+    expect(find.descendant(of: stage, matching: find.text('Lead\nHarmony')),
+        findsOneWidget);
+    expect(find.descendant(of: stage, matching: find.text('Prepared song A')),
+        findsNothing);
+    final seek =
+        tester.widget<Slider>(find.byKey(const ValueKey('karaoke-seek')));
+    expect(seek.value, 2000);
+    await tester.tap(find.text('Pause'));
+    await tester.pumpAndSettle();
+    expect(session.playerCommands, ['pause']);
+    await tester.ensureVisible(find.text('Play selected'));
+    await tester.tap(find.text('Play selected'));
+    await tester.pumpAndSettle();
+    expect(session.karaokeCommands, ['start'],
+        reason: 'A selected local track plays even without saved lyrics.');
+    await tester.tap(find.byTooltip('Enter fullscreen'));
+    await tester.pumpAndSettle();
+    expect(find.text('Audible song B'), findsOneWidget);
+    expect(find.text('Prepared song A'), findsNothing);
+    expect(find.text('Lead\nHarmony'), findsOneWidget);
+    await tester.tap(find.byTooltip('Exit fullscreen'));
+    await tester.pumpAndSettle();
+    prep['stageDetached'] = true;
+    session.notifyListeners();
+    await tester.pumpAndSettle();
+    expect(find.byKey(const ValueKey('karaoke-stage-preview')), findsNothing);
+    await tester.sendKeyEvent(LogicalKeyboardKey.f11);
+    await tester.pumpAndSettle();
+    expect(session.karaokeCommands.last, 'stage');
+    expect(find.byType(CrossAmpPage), findsOneWidget);
+    expect(find.byKey(const ValueKey('karaoke-stage-preview')), findsNothing);
+    await tester.ensureVisible(find.text('Reattach stage'));
+    await tester.tap(find.text('Reattach stage'));
+    await tester.pumpAndSettle();
+    expect(session.karaokeCommands.last, 'attachStage');
+    prep['stageDetached'] = false;
+    session.notifyListeners();
+    await tester.pumpAndSettle();
+    expect(find.byKey(const ValueKey('karaoke-stage-preview')), findsOneWidget);
+    expect(find.text('Lead\nHarmony'), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
+
   testWidgets('desktop stage keeps display, drag, resize and close controls',
       (tester) async {
     final session = _DesktopStageSession();
