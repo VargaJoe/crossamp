@@ -113,6 +113,54 @@ class _SlowSubmissionPaint extends RenderProxyBox {
 }
 
 void main() {
+  for (final size in [
+    const Size(1920, 1080),
+    const Size(2560, 1440),
+    const Size(1080, 1920),
+    const Size(640, 320),
+  ]) {
+    for (final scale in [1.0, 2.0]) {
+      testWidgets(
+          'fullscreen $size text$scale pins chrome and fills the canvas',
+          (tester) async {
+        tester.view.devicePixelRatio = 1;
+        tester.view.physicalSize = size;
+        addTearDown(tester.view.resetPhysicalSize);
+        addTearDown(tester.view.resetDevicePixelRatio);
+        await tester.pumpWidget(host(fixture(status: 'playing'),
+            scale: scale, fullscreen: true, onFullscreen: () async {}));
+        final brand = tester
+            .getRect(find.byKey(const ValueKey('karaoke-fullscreen-brand')));
+        final exit = tester.getRect(find.byTooltip('Exit fullscreen'));
+        final canvas = tester
+            .getRect(find.byKey(const ValueKey('karaoke-fullscreen-stage')));
+        final viewport = tester.getRect(
+            find.byKey(const ValueKey('karaoke-fullscreen-lyrics-viewport')));
+        expect(canvas, Offset.zero & size);
+        expect(brand.left, 8);
+        expect(brand.top, lessThan(32));
+        expect(exit.top, lessThan(32));
+        expect(exit.right, size.width - 8);
+        expect(viewport.left, 8);
+        expect(viewport.right, size.width - 8);
+        expect(viewport.bottom, size.height - 8);
+        expect(viewport.top, lessThan(120));
+        expect(find.byKey(const ValueKey('karaoke-stage-scroll')), findsNothing,
+            reason: 'Fullscreen chrome cannot scroll with the lyric block.');
+        final cue =
+            tester.getRect(find.byKey(const ValueKey('karaoke-current')));
+        expect(viewport.inflate(.001).contains(cue.topLeft), true);
+        expect(viewport.inflate(.001).contains(cue.bottomRight), true);
+        if (size.height >= 1080) {
+          expect(
+              find.byKey(const ValueKey('karaoke-previous')), findsOneWidget);
+          expect(find.byKey(const ValueKey('karaoke-next')), findsOneWidget);
+        }
+        expect(tester.takeException(), isNull);
+      });
+    }
+  }
+
   for (final compact in [false, true]) {
     testWidgets(
         'audience stage hides diagnostics with missing lyrics compact=$compact',
@@ -189,7 +237,9 @@ void main() {
             .style!
             .fontSize,
         lessThan(96));
-    tester.view.physicalSize = const Size(1200, 1200);
+    // At 2x text the deliberately huge simultaneous group still needs fitting
+    // at 1200px. A genuinely roomy viewport restores the unmodified preference.
+    tester.view.physicalSize = const Size(3200, 3200);
     await tester.pumpAndSettle();
     expect(
         tester

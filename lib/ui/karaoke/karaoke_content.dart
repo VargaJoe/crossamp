@@ -91,7 +91,7 @@ class _KaraokeContentState extends State<KaraokeContent>
   String? _builtPresentationIdentity;
   int _presentationTicket = 0;
   Object? _shortCueLayout;
-  bool _shortShowNext = false;
+  bool _shortShowNext = false, _shortShowPrevious = false;
   double _shortFontSize = 44;
   final Map<Object, double> _lyricMeasurements = {};
 
@@ -555,13 +555,13 @@ class _KaraokeContentState extends State<KaraokeContent>
 
   Widget _stagePage({bool compact = false}) => LayoutBuilder(
         builder: (context, constraints) {
-          if (compact ||
-              (widget.fullscreen &&
-                  constraints.maxWidth > constraints.maxHeight &&
-                  constraints.maxHeight <= 480)) {
-            // Embedded mobile stages and short landscape displays reserve their
-            // finite body for the cue instead of scrolling past stage chrome.
+          if (compact || widget.fullscreen) {
+            // Every fullscreen aspect ratio owns a bounded canvas. Chrome stays
+            // at its edges, independent of the lyric block's intrinsic height.
             return Padding(
+                key: widget.fullscreen
+                    ? const ValueKey('karaoke-fullscreen-stage')
+                    : null,
                 padding: const EdgeInsets.all(8),
                 child: _stageBody(finiteStage: true));
           }
@@ -626,10 +626,24 @@ class _KaraokeContentState extends State<KaraokeContent>
       return Column(children: [
         Row(children: [
           Expanded(
-              child: Text(title,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: const TextStyle(color: CrossAmpTheme.muted))),
+              child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                if (widget.fullscreen)
+                  const Text('CROSSAMP · KARAOKE',
+                      key: ValueKey('karaoke-fullscreen-brand'),
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(
+                          color: CrossAmpTheme.accent,
+                          fontSize: 14,
+                          letterSpacing: 1.5)),
+                Text(title,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: const TextStyle(color: CrossAmpTheme.muted)),
+              ])),
           if (status != 'playing')
             ConstrainedBox(
                 constraints: const BoxConstraints(maxWidth: 100),
@@ -647,6 +661,7 @@ class _KaraokeContentState extends State<KaraokeContent>
 
           final layout = (
             cue,
+            widget.fullscreen ? previous : '',
             next,
             _fontSize,
             constraints.biggest,
@@ -682,6 +697,19 @@ class _KaraokeContentState extends State<KaraokeContent>
                             next, constraints.maxWidth, _shortFontSize * .64) +
                         12 <=
                     constraints.maxHeight;
+            _shortShowPrevious = widget.fullscreen &&
+                previous.isNotEmpty &&
+                _lyricHeight(cue, constraints.maxWidth, _shortFontSize,
+                            bold: true) +
+                        _lyricHeight(previous, constraints.maxWidth,
+                            _shortFontSize * .64) +
+                        12 +
+                        (_shortShowNext
+                            ? _lyricHeight(next, constraints.maxWidth,
+                                    _shortFontSize * .64) +
+                                12
+                            : 0) <=
+                    constraints.maxHeight;
           }
           return SingleChildScrollView(
               key: ValueKey(widget.fullscreen
@@ -710,6 +738,11 @@ class _KaraokeContentState extends State<KaraokeContent>
                         ] else if (_waiting)
                           _stageMessage('Lyrics will appear with the music')
                         else ...[
+                          if (_shortShowPrevious) ...[
+                            _lyricLine(previous, 'karaoke-previous',
+                                current: false, fontSize: _shortFontSize),
+                            const SizedBox(height: 12),
+                          ],
                           Semantics(
                               liveRegion: true,
                               child: _lyricLine(cue, 'karaoke-current',

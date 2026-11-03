@@ -166,6 +166,8 @@ Future<void> main(List<String> arguments) async {
     final stage = session.panels['karaokeStage']!;
     final fullscreen = await stage.invokeMethod<Map>('testKaraokeFullscreen');
     require(fullscreen?['fullscreen'] == true, 'Stage fullscreen failed');
+    await Future<void>.delayed(const Duration(milliseconds: 350));
+    await capture('karaokeStage', 'stage-fullscreen');
     final windowed = await stage.invokeMethod<Map>('testKaraokeFullscreen');
     require(windowed?['fullscreen'] == false, 'Fullscreen exit failed');
     report['fullscreenEnterExit'] = true;

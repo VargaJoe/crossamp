@@ -105,3 +105,32 @@ also exposes `hasWordSync` and a Lyricsfile YAML document with `lines[].words`;
 the existing CrossAmp integration currently imports only line-timed `syncedLyrics`
 or plain text. Word timestamps can support word highlighting; true syllable
 highlighting additionally requires syllable boundaries and timing in the input.
+
+## Fullscreen canvas — 2026-11-03
+
+Fullscreen uses the bounded presentation layout at every aspect ratio, including
+large/tall desktop monitors. CROSSAMP/title stays at the safe top-left and font/
+fullscreen controls at top-right, with an eight-logical-pixel margin. Chrome does
+not scroll or center with the lyrics. The lyric viewport fills all remaining
+width and height; the current cue fits that viewport without lowering the user's
+stored font preference. Previous/next groups appear when space permits. Device
+safe-area insets remain respected; the black stage backdrop fills the display.
+This supplies a stable canvas for later multi-line/fade/effect work without
+implementing those new effects or changing playback/timing behavior.
+
+This follow-up passed **112 focused karaoke tests + 12 actual-font render
+cases** and complete analysis. New geometry cases cover 1920x1080, 2560x1440,
+1080x1920 and 640x320 at text scales1/2. They assert edge chrome positions, full
+viewport bounds, readable current cue, visible surrounding groups on roomy
+screens, and retained font preferences after resizing. The gallery also covers
+801x360 and the existing mobile root/settings/imported palette. Final receipts
+and normal Windows / same-key ARM64 v14 candidates are under ignored
+`build/karaoke-fullscreen-20261103/`. The earlier837 full-suite pass belongs to
+the preceding659d11f source; this presentation-only follow-up uses proportionate
+targeted regression and fresh real Windows/fullscreen capture.
+
+Manual check: main Play → stage → F11; brand/title and controls must remain at
+the top edges while lyrics use the remaining full canvas. Enlarge lyrics, rotate
+Android and exit/re-enter fullscreen: current cue stays visible and playback
+keeps its position. Later fades/effects and physical projector latency remain
+separate work/acceptance.

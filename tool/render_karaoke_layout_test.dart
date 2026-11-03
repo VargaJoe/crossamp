@@ -187,7 +187,12 @@ void main() {
       });
     }
   }
-  for (final size in [const Size(640, 320), const Size(801, 360)]) {
+  for (final size in [
+    const Size(640, 320),
+    const Size(801, 360),
+    const Size(1920, 1080),
+    const Size(1080, 1920),
+  ]) {
     for (final textScale in [1.0, 2.0]) {
       testWidgets('render actual fullscreen $size text$textScale',
           (tester) async {
