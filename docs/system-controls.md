@@ -59,6 +59,13 @@ removed, and unsupported seek callbacks are rejected. Next/Previous availability
 comes from the queue where supplied. Notification Previous/Play-or-Pause/Next/
 Stop actions and focus/noisy-route handling remain on the existing service.
 
+Short notification focus now uses Android's automatic music ducking and keeps
+playback/position running. Transient exclusive focus loss pauses and may resume
+once both Android Gain and the owner Pause are confirmed. User transport,
+permanent focus loss, a noisy route, timer expiry or teardown cancels recovery;
+late automatic starts are rejected. The service retains its focus request during
+the interruption. See [the Android follow-up and validation](android-playback-polish-2026-11-03.md).
+
 Output labels describe Android system routing and connected devices. They are
 informational, not a measured or forced CrossAmp endpoint. API34+ with an active
 session opens `MediaRouter2.showSystemOutputSwitcher()` from the foreground

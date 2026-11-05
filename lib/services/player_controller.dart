@@ -7,6 +7,7 @@ import 'package:path/path.dart' as p;
 import '../src/rust/api/player.dart' as native;
 import 'window_layout.dart';
 import 'collection_history.dart';
+import 'karaoke/source_timeline.dart';
 
 enum TransitionMode {
   original('original', 'Original',
@@ -57,6 +58,9 @@ class Playback {
       this.transitionOutgoingPath = '',
       this.transitionIncomingPath = '',
       this.transitionNotice,
+      this.sourceGeneration = 0,
+      this.sourceAdvancing = false,
+      this.sourceUncertaintyMs = 0,
       this.error});
   final String path, title, status;
   final String? streamTitle;
@@ -69,6 +73,8 @@ class Playback {
   final double transitionProgress;
   final String transitionOutgoingPath, transitionIncomingPath;
   final String? transitionNotice;
+  final int sourceGeneration, sourceUncertaintyMs;
+  final bool sourceAdvancing;
   Playback copyWith({String? title, int? durationMs, double? balance}) =>
       Playback(
           path: path,
@@ -88,6 +94,9 @@ class Playback {
           transitionOutgoingPath: transitionOutgoingPath,
           transitionIncomingPath: transitionIncomingPath,
           transitionNotice: transitionNotice,
+          sourceGeneration: sourceGeneration,
+          sourceAdvancing: sourceAdvancing,
+          sourceUncertaintyMs: sourceUncertaintyMs,
           error: error);
   Map<String, dynamic> toJson() => {
         'path': path,
@@ -108,6 +117,9 @@ class Playback {
         'transitionOutgoingPath': transitionOutgoingPath,
         'transitionIncomingPath': transitionIncomingPath,
         'transitionNotice': transitionNotice,
+        'sourceGeneration': sourceGeneration,
+        'sourceAdvancing': sourceAdvancing,
+        'sourceUncertaintyMs': sourceUncertaintyMs,
       };
   factory Playback.fromJson(Map<String, dynamic> data) => Playback(
       path: data['path'] as String? ?? '',
@@ -121,6 +133,9 @@ class Playback {
       sampleRate: (data['sampleRate'] as num?)?.toInt(),
       channels: (data['channels'] as num?)?.toInt(),
       bitrateKbps: (data['bitrateKbps'] as num?)?.toInt(),
+      sourceGeneration: (data['sourceGeneration'] as num?)?.toInt() ?? 0,
+      sourceAdvancing: data['sourceAdvancing'] == true,
+      sourceUncertaintyMs: (data['sourceUncertaintyMs'] as num?)?.toInt() ?? 0,
       error: data['error'] as String?,
       transitionMode: data['transitionMode'] as String? ?? 'original',
       transitionPhase: data['transitionPhase'] as String? ?? 'idle',
@@ -174,6 +189,11 @@ abstract interface class BalanceAudioBackend {
   Future<Playback> balance(double value);
 }
 
+abstract interface class KaraokeAudioBackend {
+  /// Native entry pauses/reopens the visible occurrence at original source time.
+  Future<Playback> karaoke(bool active);
+}
+
 /// Platforms can retain shared playlists without offering unsupported playback.
 abstract interface class RemoteSourceAudioBackend {
   bool get supportsRemoteSources;
@@ -181,7 +201,14 @@ abstract interface class RemoteSourceAudioBackend {
 }
 
 class NativeAudioBackend
-    implements AudioBackend, BalanceAudioBackend, OutputAudioBackend {
+    implements
+        AudioBackend,
+        BalanceAudioBackend,
+        OutputAudioBackend,
+        KaraokeAudioBackend {
+  @override
+  Future<Playback> karaoke(bool active) async =>
+      _convert(await native.playerSetKaraoke(active: active));
   @override
   Future<List<AudioOutput>> outputDevices() async =>
       (await native.playerOutputDevices())
@@ -204,6 +231,9 @@ class NativeAudioBackend
         sampleRate: s.sampleRate,
         channels: s.channels,
         bitrateKbps: s.bitrateKbps,
+        sourceGeneration: s.sourceGeneration.toInt(),
+        sourceAdvancing: s.sourceAdvancing,
+        sourceUncertaintyMs: s.sourceUncertaintyMs,
         error: s.error,
         transitionMode: s.transitionMode,
         transitionPhase: s.transitionPhase,
@@ -533,6 +563,127 @@ class PlayerController extends ChangeNotifier {
   }
   final AudioBackend backend;
   final File storage;
+  bool karaokeActive = false;
+  bool _karaokeInPlace = false;
+  int _karaokeStartRequests = 0;
+  bool get karaokeStarting => _karaokeStartRequests > 0;
+  final sourceTimeline = SourceTimeline();
+  VoidCallback? onKaraokeAnchor;
+  int _lastKaraokeStateMs = 0;
+  Timer? _karaokeTimer;
+  bool _karaokeForeground = true;
+  void setKaraokeForeground(bool foreground) {
+    _karaokeForeground = foreground;
+    if (!karaokeActive || !poll) return;
+    sourceTimeline.invalidate();
+    _karaokeTimer?.cancel();
+    _karaokeTimer = null;
+    _timer?.cancel();
+    if (foreground) {
+      _karaokeTimer =
+          Timer.periodic(const Duration(milliseconds: 50), (_) => pollNow());
+      unawaited(pollNow());
+    } else {
+      _timer =
+          Timer.periodic(const Duration(milliseconds: 250), (_) => pollNow());
+    }
+  }
+
+  Future<void> startKaraoke(String occurrence) {
+    _karaokeStartRequests++;
+    return _run(() async {
+      final engine = backend;
+      if (engine is! KaraokeAudioBackend) {
+        throw StateError('This audio backend does not support karaoke.');
+      }
+      // Pause first even if validation or preparation fails.
+      _adopt(await backend.pause());
+      if (_karaokeInPlace) {
+        _adopt(await backend.transition(transitionMode, transitionDurationMs));
+        _karaokeInPlace = false;
+      }
+      final index = tracks.indexWhere((track) => track.path == occurrence);
+      if (index < 0 || tracks[index].source.isRemote) {
+        throw StateError('Choose a local recording for karaoke.');
+      }
+      karaokeActive = true;
+      _timer?.cancel();
+      if (poll && _karaokeForeground) {
+        _karaokeTimer ??=
+            Timer.periodic(const Duration(milliseconds: 50), (_) => pollNow());
+      } else if (poll) {
+        _timer =
+            Timer.periodic(const Duration(milliseconds: 250), (_) => pollNow());
+      }
+      try {
+        _adopt(await (engine as KaraokeAudioBackend).karaoke(true));
+        if (_activeAcceptance?.call() == false) return;
+        if (playback.path != occurrence) {
+          _adopt(await backend.load(occurrence));
+        }
+        if (_activeAcceptance?.call() == false) return;
+        _adopt(await backend.play());
+      } catch (_) {
+        _adopt(await backend.pause());
+        rethrow;
+      }
+    }, interruptRadio: true)
+        .whenComplete(() => _karaokeStartRequests--);
+  }
+
+  /// Mobile's embedded stage follows the existing audio source. The native
+  /// explicit karaoke entry deliberately reopens a paused source, so use the
+  /// ordinary transition control here without touching transport or position.
+  Future<void> activateKaraokeInPlace(String occurrence,
+          {required int sourceGeneration,
+          required int transportRevision,
+          required bool Function() accepts}) =>
+      _run(() async {
+        bool current() =>
+            accepts() &&
+            this.transportRevision == transportRevision &&
+            playback.path == occurrence &&
+            playback.sourceGeneration == sourceGeneration &&
+            playback.status == 'playing';
+        if (!current() || karaokeActive) return;
+        final track = tracks.where((t) => t.path == occurrence).firstOrNull;
+        if (track == null || track.source.isRemote) return;
+        _adopt(await backend.snapshot());
+        if (!current()) return;
+        _adopt(await backend.transition(
+            TransitionMode.original, transitionDurationMs));
+        // A newer Stop/Next/off may arrive while the native command is in
+        // flight. Restore the preference without ever issuing Play or Pause.
+        if (!current()) {
+          _adopt(
+              await backend.transition(transitionMode, transitionDurationMs));
+          return;
+        }
+        _karaokeInPlace = true;
+        karaokeActive = true;
+        setKaraokeForeground(_karaokeForeground);
+      });
+
+  Future<void> exitKaraoke({bool preservePlayback = false}) => _run(() async {
+        if (!preservePlayback) _adopt(await backend.pause());
+        if (_karaokeInPlace) {
+          _adopt(
+              await backend.transition(transitionMode, transitionDurationMs));
+        } else if (backend case final KaraokeAudioBackend engine) {
+          _adopt(await engine.karaoke(false));
+        }
+        _karaokeInPlace = false;
+        karaokeActive = false;
+        sourceTimeline.invalidate();
+        _karaokeTimer?.cancel();
+        _karaokeTimer = null;
+        if (poll) {
+          _timer = Timer.periodic(
+              const Duration(milliseconds: 250), (_) => pollNow());
+        }
+      },
+          interruptRadio: !preservePlayback,
+          transportIntent: preservePlayback && karaokeStarting);
   final bool poll;
   late final CollectionHistoryRecorder listeningHistory;
   Future<void> Function(CollectionListeningRecord record)? onListeningRecord;
@@ -760,6 +911,10 @@ class PlayerController extends ChangeNotifier {
   Future<void> _commands = Future.value(), _writes = Future.value();
   int _pending = 0;
   int _commandRevision = 0;
+  int _karaokeTransportRevision = 0;
+
+  /// Captured by cancellable preparation before it enters this command lane.
+  int get transportRevision => _karaokeTransportRevision;
   int _stateRevision = 0;
   bool _polling = false, _disposed = false;
   bool Function()? _activeAcceptance;
@@ -873,20 +1028,31 @@ class PlayerController extends ChangeNotifier {
   }
 
   Future<void> _run(Future<void> Function() operation,
-      {bool interruptRadio = false, bool Function()? accepts}) {
+      {bool interruptRadio = false,
+      bool transportIntent = false,
+      bool Function()? accepts}) {
     if (interruptRadio) _cancelRadioRetry();
     _pending++;
     _commandRevision++;
+    final changesTransport = interruptRadio || transportIntent;
+    if (changesTransport) _karaokeTransportRevision++;
+    final transportRevision = _karaokeTransportRevision;
+    sourceTimeline.invalidate();
+    if (karaokeActive) _notify();
     return _commands = _commands.then((_) async {
       try {
         if (accepts?.call() == false || _disposed) return;
-        _activeAcceptance = accepts;
+        _activeAcceptance = () =>
+            accepts?.call() != false &&
+            (!karaokeActive ||
+                !changesTransport ||
+                transportRevision == _karaokeTransportRevision);
         error = null;
         await operation();
         // A native prepare/start can complete after a peer is revoked. This
         // lane still owns that completion, so settle it paused before the next
         // local command can run.
-        if (accepts?.call() == false) {
+        if (_activeAcceptance?.call() == false) {
           _cancelRadioRetry();
           _adopt(await backend.pause());
         }
@@ -898,6 +1064,7 @@ class PlayerController extends ChangeNotifier {
         _pending--;
         _notify();
         scheduleSave();
+        if (karaokeActive) unawaited(pollNow());
       }
     });
   }
@@ -906,20 +1073,44 @@ class PlayerController extends ChangeNotifier {
     if (_pending > 0 || _polling || _disposed) return;
     _polling = true;
     final revision = _commandRevision;
+    final sent = sourceTimeline.now;
     try {
       final snapshot = await backend.snapshot();
       if (_pending > 0 || _disposed || revision != _commandRevision) return;
       final previous = playback;
       _adopt(snapshot);
+      if (karaokeActive) {
+        sourceTimeline.accept(
+            sentMs: sent,
+            receivedMs: sourceTimeline.now,
+            generation: snapshot.sourceGeneration,
+            positionMs: snapshot.positionMs,
+            durationMs: snapshot.durationMs,
+            status: snapshot.status,
+            advancing: snapshot.sourceAdvancing,
+            nativeUncertaintyMs: snapshot.sourceUncertaintyMs,
+            hasError: snapshot.error != null);
+      }
       final changedTrack = playback.path != previous.path ||
           playback.title != previous.title ||
           playback.durationMs != previous.durationMs;
-      _notify();
+      if (!karaokeActive ||
+          changedTrack ||
+          previous.status != playback.status ||
+          previous.sourceGeneration != playback.sourceGeneration ||
+          previous.error != playback.error ||
+          sourceTimeline.now - _lastKaraokeStateMs >= 250) {
+        _lastKaraokeStateMs = sourceTimeline.now;
+        _notify();
+      } else {
+        onKaraokeAnchor?.call();
+      }
       if (changedTrack) scheduleSave();
       await _tryFlushListeningHistory();
       if (error != null) _notify();
     } catch (e) {
       if (_disposed || revision != _commandRevision) return;
+      if (karaokeActive) sourceTimeline.invalidate();
       error = e.toString();
       _notify();
     } finally {
@@ -1102,12 +1293,13 @@ class PlayerController extends ChangeNotifier {
 
   Future<void> playIndex(int index) {
     _cancelRadioRetry();
-    return _run(() => _loadIndex(index, historyOutcome: 'skipped'));
+    return _run(() => _loadIndex(index, historyOutcome: 'skipped'),
+        transportIntent: true);
   }
 
   Future<void> play({bool Function()? accepts}) {
     _cancelRadioRetry();
-    return _run(_play, accepts: accepts);
+    return _run(_play, accepts: accepts, transportIntent: true);
   }
 
   Future<void> playPause({bool Function()? accepts}) {
@@ -1120,7 +1312,7 @@ class PlayerController extends ChangeNotifier {
       } else {
         await _play();
       }
-    }, accepts: accepts);
+    }, accepts: accepts, transportIntent: true);
   }
 
   Future<void> _play() async {
@@ -1155,7 +1347,7 @@ class PlayerController extends ChangeNotifier {
     return _run(() async {
       _cancelRadioRetry();
       _adopt(await backend.pause());
-    }, accepts: accepts);
+    }, accepts: accepts, transportIntent: true);
   }
 
   Future<void> stop({bool closing = false, bool Function()? accepts}) {
@@ -1164,7 +1356,7 @@ class PlayerController extends ChangeNotifier {
       _cancelRadioRetry();
       _adopt(await backend.stop(),
           historyOutcome: closing ? 'closed' : 'stopped');
-    }, accepts: accepts);
+    }, accepts: accepts, transportIntent: true);
   }
 
   Future<void> seek(Duration value, {bool Function()? accepts}) =>
@@ -1192,7 +1384,7 @@ class PlayerController extends ChangeNotifier {
           _adopt(await backend.snapshot(), historySeek: true);
           rethrow;
         }
-      }, accepts: accepts);
+      }, accepts: accepts, transportIntent: true);
   Future<void> setVolume(double value, {bool Function()? accepts}) =>
       _run(() async {
         _adopt(await backend.volume(value.clamp(0.0, 1.0)));
@@ -1219,7 +1411,7 @@ class PlayerController extends ChangeNotifier {
         } else {
           throw StateError('Output selection is unavailable on this platform.');
         }
-      });
+      }, transportIntent: true);
   Future<void> setBalance(double value) => _run(() async {
         if (!value.isFinite || value < -1 || value > 1) {
           throw ArgumentError(
@@ -1249,7 +1441,7 @@ class PlayerController extends ChangeNotifier {
       } else if (tracks.isNotEmpty) {
         _requirePlayable(tracks.first);
       }
-    }, accepts: accepts);
+    }, accepts: accepts, transportIntent: true);
   }
 
   Future<void> previous({bool Function()? accepts}) {
@@ -1267,7 +1459,7 @@ class PlayerController extends ChangeNotifier {
       } else if (tracks.isNotEmpty) {
         _requirePlayable(tracks.first);
       }
-    }, accepts: accepts);
+    }, accepts: accepts, transportIntent: true);
   }
 
   Future<void> addFiles(List<String> paths,
@@ -1450,7 +1642,7 @@ class PlayerController extends ChangeNotifier {
             if (!selected.contains(i)) tracks[i]
         ];
         await _publishQueue(updated);
-      });
+      }, transportIntent: true);
 
   Future<void> importTracks(List<TrackItem> imported,
           {required SourceAddMode mode, bool Function()? accepts}) =>
@@ -1511,7 +1703,7 @@ class PlayerController extends ChangeNotifier {
     return _run(() async {
       final index = tracks.indexWhere((item) => item.path == expectedPath);
       if (index >= 0) await _loadIndex(index, historyOutcome: 'skipped');
-    }, accepts: accepts);
+    }, accepts: accepts, transportIntent: true);
   }
 
   /// Capture the actual paused owner position only if the offered queue is
@@ -1543,7 +1735,7 @@ class PlayerController extends ChangeNotifier {
       listeningHistory.deviceDeparture();
       captured =
           Playback.fromJson({...playback.toJson(), 'status': originalStatus});
-    }, accepts: accepts);
+    }, accepts: accepts, transportIntent: true);
     return captured;
   }
 
@@ -1651,7 +1843,8 @@ class PlayerController extends ChangeNotifier {
           throw ArgumentError(
               'Choose Auto or a transition length of 1, 2, 3, 5, 8 or 10 seconds.');
         }
-        final snapshot = await backend.transition(nextMode, nextDuration);
+        final snapshot = await backend.transition(
+            _karaokeInPlace ? TransitionMode.original : nextMode, nextDuration);
         // Native errors must not commit a preference that was never applied.
         _adopt(snapshot);
         transitionMode = nextMode;
@@ -1879,6 +2072,7 @@ class PlayerController extends ChangeNotifier {
     _disposed = true;
     _cancelRadioRetry();
     _timer?.cancel();
+    _karaokeTimer?.cancel();
     _saveTimer?.cancel();
     _errorTimer?.cancel();
     _transitionNoticeTimer?.cancel();

@@ -25,6 +25,10 @@ visibility and historical cleanup are separate from the public beta downloads.
 - Shared Windows/Android [Radio center](docs/radio-center.md): open catalog search, manual stations, local favorites/history, logos, ICY now-playing and bounded cancellable reconnect.
 - [System controls](docs/system-controls.md): queue play-next/append/search/jump, Windows global/media keys, tray and output selection; shared sleep timer and Android media-session/system output controls.
 - [Device link](docs/device-link.md): explicitly enabled private-LAN pairing on Windows/Android, revocable remote controls, verified queue/track copies and playback handoff.
+- Unreleased [karaoke K1](docs/karaoke-k1.md): imported LRC/plain lyrics and optional
+  LRCLIB search/preview/download directly on Windows and Android,
+  per-recording correction and source-time stage; Windows operator/stage windows
+  and Android fullscreen share the existing owner. Physical acceptance is pending.
 - Separate Windows/Android [Media library](docs/media-library.md): folder/SAF indexing and change tracking, tag views, search/sort, covers, favorites and saved playlists.
 - Real PCM spectrum: 20 bars with peak hold, skin `viscolor.txt` colors, click to toggle, clearing on pause/stop.
 - Windows MilkDrop through projectM 4.1.8 in a skinned, resizable panel: licensed starter presets, bounded `.milk`/folder and texture import, fullscreen, favorites, lock and timed random switching. Separate skinned preset settings and System Logs join EQ/playlist in snapping and Attach. See [architecture, compatibility and validation](docs/community-visualizations.md).

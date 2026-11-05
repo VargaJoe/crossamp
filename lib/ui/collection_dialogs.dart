@@ -5,6 +5,7 @@ import 'package:flutter/material.dart';
 
 import '../services/collection_file_editor.dart';
 import '../services/media_library.dart';
+import 'feature_chrome.dart';
 
 String smartFieldLabel(SmartField f) => switch (f) {
       SmartField.playCount => 'Play count',
@@ -75,7 +76,7 @@ class _SmartEditorState extends State<_SmartEditor> {
   }
 
   @override
-  Widget build(BuildContext context) => AlertDialog(
+  Widget build(BuildContext context) => CrossAmpDialog(
           title: Text(
               widget.initial == null ? 'New smart list' : 'Edit smart list'),
           content: SizedBox(
@@ -250,7 +251,7 @@ Future<void> showListeningHistory(BuildContext context, MediaLibrary library,
         {String? trackId}) =>
     showDialog<void>(
         context: context,
-        builder: (_) => AlertDialog(
+        builder: (_) => CrossAmpDialog(
                 title: const Text('Listening history'),
                 content: SizedBox(
                     width: 600,
@@ -310,35 +311,38 @@ class _RelinkPickerState extends State<_RelinkPicker> {
         .query(search: _query)
         .where(widget.library.available)
         .toList();
-    return AlertDialog(
+    return CrossAmpDialog(
         title: const Text('Relink unavailable track'),
         content: SizedBox(
             width: 600,
             height: 420,
-            child:
-                Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-              Text(
-                  'Replace the location for “${widget.track.title}”. Its rating, history and playlist references are retained. Existing queued audio stays as imported.'),
-              const Text(
-                  'Add and scan the new folder first if the replacement is not listed.'),
-              TextField(
-                  decoration:
-                      const InputDecoration(labelText: 'Search replacement'),
-                  onChanged: (v) => setState(() => _query = v)),
-              Expanded(
-                  child: ListView.builder(
-                      itemCount: rows.length,
-                      itemBuilder: (_, i) {
-                        final t = rows[i];
-                        return ListTile(
-                            selected: _selected == t.id,
-                            title: Text(t.title),
-                            subtitle: Text(t.locator),
-                            leading: Icon(_selected == t.id
-                                ? Icons.radio_button_checked
-                                : Icons.radio_button_unchecked),
-                            onTap: () => setState(() => _selected = t.id));
-                      }))
+            child: CustomScrollView(slivers: [
+              SliverToBoxAdapter(
+                  child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                    Text(
+                        'Replace the location for “${widget.track.title}”. Its rating, history and playlist references are retained. Existing queued audio stays as imported.'),
+                    const Text(
+                        'Add and scan the new folder first if the replacement is not listed.'),
+                    TextField(
+                        decoration: const InputDecoration(
+                            labelText: 'Search replacement'),
+                        onChanged: (v) => setState(() => _query = v)),
+                  ])),
+              SliverList.builder(
+                  itemCount: rows.length,
+                  itemBuilder: (_, i) {
+                    final t = rows[i];
+                    return ListTile(
+                        selected: _selected == t.id,
+                        title: Text(t.title),
+                        subtitle: Text(t.locator),
+                        leading: Icon(_selected == t.id
+                            ? Icons.radio_button_checked
+                            : Icons.radio_button_unchecked),
+                        onTap: () => setState(() => _selected = t.id));
+                  })
             ])),
         actions: [
           TextButton(
@@ -429,7 +433,7 @@ class _TagEditorState extends State<_TagEditor> {
   Future<void> _recover() async {
     final confirmed = await showDialog<bool>(
         context: context,
-        builder: (context) => AlertDialog(
+        builder: (context) => CrossAmpDialog(
                 title: const Text('Recover interrupted file save?'),
                 content: const Text(
                     'Restore the original backup retained by an interrupted tag save. This overwrites the current document with that backup. Use this only to recover the failed save.'),
@@ -452,7 +456,7 @@ class _TagEditorState extends State<_TagEditor> {
   @override
   Widget build(BuildContext context) => PopScope(
       canPop: !_busy,
-      child: AlertDialog(
+      child: CrossAmpDialog(
           title: const Text('Edit file tags and cover'),
           content: SizedBox(
               width: 520,
@@ -555,7 +559,7 @@ Future<void> rateLibraryTrack(
   final rating = await showDialog<int>(
       context: context,
       builder: (_) =>
-          SimpleDialog(title: Text('Rate “${track.title}”'), children: [
+          CrossAmpSimpleDialog(title: Text('Rate “${track.title}”'), children: [
             for (var i = 0; i <= 5; i++)
               SimpleDialogOption(
                   onPressed: () => Navigator.pop(context, i),

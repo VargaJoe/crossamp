@@ -4,18 +4,22 @@ import 'dart:io';
 import 'package:flutter/material.dart';
 
 import '../services/media_library.dart';
+import '../services/collection_file_editor.dart';
 import '../services/player_controller.dart';
 import 'collection_dialogs.dart';
+import 'feature_chrome.dart';
 
 class MediaLibraryPage extends StatefulWidget {
   const MediaLibraryPage(
       {super.key,
       required this.library,
       required this.onAddSource,
-      required this.onQueue});
+      required this.onQueue,
+      this.fileEditor});
   final MediaLibrary library;
   final Future<void> Function() onAddSource;
   final Future<void> Function(List<String>, SourceAddMode) onQueue;
+  final CollectionFileEditor? fileEditor;
   @override
   State<MediaLibraryPage> createState() => _MediaLibraryPageState();
 }
@@ -96,7 +100,7 @@ class _MediaLibraryPageState extends State<MediaLibraryPage> {
     try {
       final route = DialogRoute<String>(
           context: context,
-          builder: (context) => AlertDialog(
+          builder: (context) => CrossAmpDialog(
                   title: Text(title),
                   content: TextField(
                       controller: control,
@@ -144,7 +148,8 @@ class _MediaLibraryPageState extends State<MediaLibraryPage> {
           case 'rating':
             await rateLibraryTrack(context, library, track);
           case 'tags':
-            await editLibraryTags(context, library, track);
+            await editLibraryTags(context, library, track,
+                editor: widget.fileEditor);
           case 'history':
             await showListeningHistory(context, library, trackId: track.id);
           case 'relink':
@@ -192,7 +197,7 @@ class _MediaLibraryPageState extends State<MediaLibraryPage> {
   Future<void> _addToPlaylist() async {
     final selected = await showDialog<String>(
         context: context,
-        builder: (context) => SimpleDialog(
+        builder: (context) => CrossAmpSimpleDialog(
                 title: const Text('Add selected tracks to playlist'),
                 children: [
                   for (final list in library.playlists)
@@ -274,8 +279,9 @@ class _MediaLibraryPageState extends State<MediaLibraryPage> {
           ..sort((a, b) => a.toLowerCase().compareTo(b.toLowerCase()));
         final list =
             library.playlists.where((p) => p.id == _playlist).firstOrNull;
-        return Scaffold(
-            appBar: AppBar(title: const Text('Media library'), actions: [
+        return CrossAmpPage(
+            title: 'Media library',
+            actions: [
               IconButton(
                   tooltip: 'Listening history',
                   onPressed: _busy
@@ -289,7 +295,7 @@ class _MediaLibraryPageState extends State<MediaLibraryPage> {
                       ? null
                       : () => _run(() => library.rescan(force: true)),
                   icon: const Icon(Icons.refresh))
-            ]),
+            ],
             body: SafeArea(
                 child: CustomScrollView(
                     key: const PageStorageKey('media-library-scroll'),

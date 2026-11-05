@@ -5,14 +5,10 @@ import 'package:flutter/rendering.dart' show ScrollDirection;
 import 'package:flutter/services.dart';
 
 import '../services/skin_service.dart';
+import 'crossamp_theme.dart';
 
 typedef AuxiliaryCommand = Future<void> Function(
     String op, Map<String, dynamic> args);
-
-const _silver = Color(0xffb5b5bc);
-const _surface = Color(0xff292938);
-const _background = Color(0xff080b08);
-const _accent = Color(0xff00e600);
 
 String _bounded(Object? value, [int limit = 2000]) {
   final text = value?.toString() ?? '';
@@ -20,45 +16,14 @@ String _bounded(Object? value, [int limit = 2000]) {
 }
 
 Widget _contentTheme(BuildContext context, SkinImageCache? skin, Widget child) {
-  final foreground = skin?.playlistCurrent ?? _silver;
-  final accent = skin?.playlistNormal ?? _accent;
-  final background = skin?.playlistBackground ?? _background;
-  final theme = Theme.of(context).copyWith(
-    brightness: Brightness.dark,
-    colorScheme: ColorScheme.dark(
-        primary: accent,
-        onPrimary: background,
-        surface: _surface,
-        onSurface: foreground),
-    canvasColor: _surface,
-    disabledColor: foreground.withValues(alpha: 0.45),
-    textTheme: Theme.of(context)
-        .textTheme
-        .apply(bodyColor: foreground, displayColor: foreground),
-    textButtonTheme: TextButtonThemeData(
-      style: TextButton.styleFrom(
-        foregroundColor: foreground,
-        backgroundColor: _surface,
-        minimumSize: const Size(0, 28),
-        padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
-        tapTargetSize: MaterialTapTargetSize.shrinkWrap,
-        textStyle: const TextStyle(fontSize: 12, height: 1.2),
-        side: BorderSide(color: foreground.withValues(alpha: 0.25)),
-        shape: const RoundedRectangleBorder(),
-      ),
-    ),
-    checkboxTheme: CheckboxThemeData(
-      materialTapTargetSize: MaterialTapTargetSize.shrinkWrap,
-      visualDensity: VisualDensity.compact,
-      side: BorderSide(color: foreground),
-    ),
-  );
+  final palette = CrossAmpPalette.forSkin(skin);
+  final theme = CrossAmpTheme.forSkin(skin);
   return Theme(
     data: theme,
     child: Material(
-      color: background,
+      color: palette.background,
       child: DefaultTextStyle(
-        style: TextStyle(color: foreground, fontSize: 12, height: 1.3),
+        style: TextStyle(color: palette.text, fontSize: 12, height: 1.3),
         child: child,
       ),
     ),
@@ -182,7 +147,8 @@ class _VisualizationSettingsContentState
   Widget build(BuildContext context) {
     final data = widget.snapshot;
     final theme = Theme.of(context);
-    final foreground = widget.skin?.playlistCurrent ?? _silver;
+    final palette = CrossAmpPalette.forSkin(widget.skin);
+    final foreground = palette.text;
     final bodyStyle = widget.mobile
         ? theme.textTheme.titleMedium!
             .copyWith(color: theme.colorScheme.onSurface)
@@ -322,8 +288,8 @@ class _VisualizationSettingsContentState
                             ? theme.colorScheme.primary
                             : theme.colorScheme.onSurface)
                         : opened
-                            ? widget.skin?.playlistNormal ?? _accent
-                            : widget.skin?.playlistCurrent ?? _silver)),
+                            ? palette.accent
+                            : palette.text)),
             Text(query.isEmpty
                 ? '${choices.length} preset'
                 : '${filtered.length} / ${choices.length} preset'),
@@ -796,8 +762,9 @@ class _SystemLogsContentState extends State<SystemLogsContent> {
           Expanded(
             child: DecoratedBox(
               decoration: BoxDecoration(
-                color: widget.skin?.playlistBackground ?? _background,
-                border: Border.all(color: _silver.withValues(alpha: 0.3)),
+                color: CrossAmpPalette.forSkin(widget.skin).background,
+                border: Border.all(
+                    color: CrossAmpPalette.forSkin(widget.skin).line),
               ),
               child: NotificationListener<ScrollNotification>(
                 onNotification: _onScroll,
@@ -810,7 +777,7 @@ class _SystemLogsContentState extends State<SystemLogsContent> {
                     child: SelectableText(
                       entries.isEmpty ? 'Nincs naplóbejegyzés.' : text,
                       style: TextStyle(
-                          color: widget.skin?.playlistCurrent ?? _silver,
+                          color: CrossAmpPalette.forSkin(widget.skin).text,
                           fontFamily: 'monospace',
                           fontSize: 12,
                           height: 1.4),

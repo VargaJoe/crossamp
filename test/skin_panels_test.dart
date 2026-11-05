@@ -5,6 +5,7 @@ import 'package:cross_amp/services/skin_service.dart';
 import 'package:cross_amp/ui/skin/skin_panels.dart';
 import 'package:cross_amp/ui/skin/sprite_atlas.dart';
 import 'package:flutter/material.dart';
+import 'package:cross_amp/ui/feature_chrome.dart';
 import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -66,6 +67,8 @@ ClassicMainPanel mainPanel(
     );
 Widget host(Widget panel, {Size size = const Size(275, 116), Key? boundary}) =>
     MaterialApp(
+        builder: (_, child) =>
+            CrossAmpFeatureScope(mobile: false, child: child!),
         home: Scaffold(
             body: Align(
                 alignment: Alignment.topLeft,
@@ -1288,6 +1291,8 @@ void main() {
       final sizes = <Size>[];
       var legacyResizeCalls = 0;
       await tester.pumpWidget(MaterialApp(
+          builder: (_, child) =>
+              CrossAmpFeatureScope(mobile: false, child: child!),
           home: Scaffold(
               body: Padding(
                   padding: const EdgeInsets.only(left: 37, top: 29),

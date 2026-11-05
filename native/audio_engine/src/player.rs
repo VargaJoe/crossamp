@@ -27,6 +27,7 @@ pub(crate) enum Command {
     OutputDevice(Option<String>),
     Queue(crate::gapless::Queue),
     Transition(crate::gapless::TransitionConfig),
+    Karaoke(bool),
     Next,
     Previous,
     Snapshot,
@@ -88,6 +89,9 @@ impl Default for PlayerSnapshot {
             stream_title: None,
             duration_ms: 0,
             position_ms: 0,
+            source_generation: 0,
+            source_advancing: false,
+            source_uncertainty_ms: 1,
             volume: 0.75,
             balance: 0.,
             sample_rate: None,
@@ -119,6 +123,9 @@ struct Engine {
     visualizer: crate::visualizer::Analyzer,
     queue: crate::gapless::Queue,
     transition: crate::gapless::TransitionConfig,
+    // Some means karaoke is active; transition is the effective Original
+    // policy, while this slot always contains the latest normal preference.
+    karaoke_transition: Option<crate::gapless::TransitionConfig>,
     gapless: Option<crate::gapless::Control>,
 }
 
@@ -167,6 +174,7 @@ impl Engine {
             let player = Player::connect_new(self.output.as_ref().unwrap().mixer());
             self.install_source(player, source, control);
         } else {
+            self.invalidate_source_clock();
             self.clear_transition();
             self.visualizer.capture.reset();
         }
@@ -243,6 +251,7 @@ impl Engine {
                 return Ok(self.snapshot.clone());
             }
             Command::OutputDevice(id) => self.set_output_device(id)?,
+            Command::Karaoke(active) => self.set_karaoke(active)?,
             Command::Visualizer(reply) => {
                 let bands = if self.snapshot.status == "playing" {
                     self.visualizer.bands()
@@ -297,6 +306,7 @@ impl Engine {
                 self.gapless.take();
                 self.snapshot.position_ms = 0;
                 self.snapshot.status = "stopped".into();
+                self.invalidate_source_clock();
                 self.clear_transition();
             }
             Command::Seek(position_ms) => {
@@ -318,6 +328,9 @@ impl Engine {
                     player.pause();
                     self.snapshot.status = "ended".into();
                 } else if resume {
+                    if let Some(control) = &self.gapless {
+                        control.set_paused(false);
+                    }
                     player.play();
                     self.snapshot.status = "playing".into();
                 } else {
@@ -359,10 +372,10 @@ impl Engine {
                 self.snapshot.balance = balance;
             }
             Command::Transition(config) => {
-                self.transition = config.clone();
-                self.snapshot.transition_mode = config.mode.clone();
-                if let Some(control) = &self.gapless {
-                    control.set_transition(config);
+                if let Some(saved) = &mut self.karaoke_transition {
+                    *saved = config;
+                } else {
+                    self.apply_transition(config);
                 }
             }
             Command::Queue(queue) => {
@@ -390,6 +403,9 @@ impl Engine {
                     self.snapshot.path = path.clone();
                     self.snapshot.title = track_title(&path);
                     self.snapshot.position_ms = 0;
+                    if let Some(control) = &self.gapless {
+                        control.set_paused(false);
+                    }
                     self.player.as_ref().unwrap().play();
                     self.snapshot.status = "playing".into();
                 }
@@ -408,6 +424,83 @@ impl Engine {
             bail!("Open a local audio file first");
         }
         Ok(())
+    }
+
+    fn apply_transition(&mut self, config: crate::gapless::TransitionConfig) {
+        self.transition = config.clone();
+        self.snapshot.transition_mode = config.mode.clone();
+        if let Some(control) = &self.gapless {
+            control.set_transition(config);
+        }
+    }
+
+    fn invalidate_source_clock(&mut self) {
+        self.snapshot.source_generation = crate::gapless::next_source_generation();
+        self.snapshot.source_advancing = false;
+        self.snapshot.source_uncertainty_ms = 1;
+    }
+
+    fn set_karaoke(&mut self, active: bool) -> Result<()> {
+        if active == self.karaoke_transition.is_some() {
+            return Ok(());
+        }
+        if !active {
+            let saved = self.karaoke_transition.take().unwrap();
+            self.apply_transition(saved);
+            return Ok(());
+        }
+
+        let prepared = self.prepare_karaoke_source().and_then(|prepared| {
+            if prepared.is_some() {
+                self.ensure_output()?;
+            }
+            Ok(prepared)
+        });
+        match prepared {
+            Ok(Some((source, control))) => {
+                let player = Player::connect_new(self.output.as_ref().unwrap().mixer());
+                self.install_source(player, source, control);
+                Ok(())
+            }
+            Ok(None) => Ok(()),
+            Err(error) => {
+                self.snapshot.error = Some(format!("Cannot enter karaoke: {error:#}"));
+                Err(error.context("Cannot enter karaoke; playback remains paused"))
+            }
+        }
+    }
+
+    fn prepare_karaoke_source(
+        &mut self,
+    ) -> Result<Option<(crate::gapless::Stream, crate::gapless::Control)>> {
+        // Gate the source before capturing its currently visible occurrence.
+        // Reopening then removes both halves of an overlap and all lookahead;
+        // a failed reopen must never resume the old, mixed source.
+        self.freeze_for_output_switch();
+        self.karaoke_transition = Some(self.transition.clone());
+        self.transition = crate::gapless::TransitionConfig::default();
+        self.snapshot.transition_mode = "original".into();
+        self.player.take();
+        self.gapless.take();
+        self.invalidate_source_clock();
+        self.clear_transition();
+        self.visualizer.capture.reset();
+        if self.snapshot.path.is_empty() {
+            return Ok(None);
+        }
+        self.snapshot.status = "paused".into();
+        let path = self.snapshot.path.clone();
+        let position = bounded_position(self.snapshot.position_ms, self.snapshot.duration_ms);
+        let prepared = crate::gapless::Stream::prepare_with_transition(
+            &path,
+            open_decoder(&path)?,
+            self.queue.clone(),
+            position,
+            self.transition.clone(),
+            true,
+        )?;
+        prepared.1.set_paused(true);
+        Ok(Some(prepared))
     }
 
     fn replace_source(
@@ -446,6 +539,7 @@ impl Engine {
         control: crate::gapless::Control,
     ) {
         player.pause();
+        control.set_paused(true);
         player.set_volume(self.snapshot.volume as f32);
         self.visualizer.capture = Arc::default();
         let synthetic_samples = source.synthetic_samples();
@@ -508,6 +602,7 @@ impl Engine {
             self.output.take();
             self.snapshot.status = "stopped".into();
             self.snapshot.position_ms = 0;
+            self.invalidate_source_clock();
             self.clear_transition();
             self.snapshot.error = Some(error);
             return;
@@ -518,6 +613,8 @@ impl Engine {
             // captured paused view; a final in-flight half-frame is inaudible
             // UI progress. Queue removal must still be observed while paused.
             if self.snapshot.status == "paused" && !view.stopped && !source_replaced {
+                self.snapshot.source_advancing = false;
+                self.snapshot.source_uncertainty_ms = 1;
                 // Remote input telemetry can arrive while paused. Keep it tied
                 // to the frozen snapshot's source even if a final callback
                 // half-frame crossed the overlap midpoint after Pause.
@@ -543,11 +640,20 @@ impl Engine {
             self.snapshot.title = track_title(&self.snapshot.path);
             self.snapshot.duration_ms = view.duration_ms;
             self.snapshot.position_ms = bounded_position(view.position_ms, view.duration_ms);
+            self.snapshot.source_generation = view.source_generation;
+            self.snapshot.source_advancing =
+                self.snapshot.status == "playing" && view.source_advancing;
+            self.snapshot.source_uncertainty_ms = if self.snapshot.source_advancing {
+                view.source_uncertainty_ms
+            } else {
+                1
+            };
             if view.stopped {
                 self.player.take();
                 self.gapless.take();
                 self.snapshot.status = "stopped".into();
                 self.snapshot.position_ms = 0;
+                self.invalidate_source_clock();
                 self.clear_transition();
             } else if view.ended {
                 self.snapshot.status = "ended".into();
@@ -990,6 +1096,7 @@ mod tests {
         *engine.stream_error.lock().unwrap() = Some("synthetic device failure during seek".into());
 
         engine.adopt_prepared_control(control);
+        let generation = engine.snapshot.source_generation;
         assert!(
             engine.player.is_some(),
             "the surrounding seek still needs its prepared player"
@@ -1001,6 +1108,8 @@ mod tests {
         engine.player.as_ref().unwrap().pause();
         let failed = engine.execute(Command::Snapshot).unwrap();
         assert_eq!(failed.status, "stopped");
+        assert_ne!(failed.source_generation, generation);
+        assert!(!failed.source_advancing);
         assert_eq!(
             failed.error.as_deref(),
             Some("synthetic device failure during seek")
@@ -1979,6 +2088,117 @@ mod output_switch_tests {
         assert!(after.transition_incoming_path.is_empty());
         assert!(after.transition_outgoing_path.is_empty());
         assert_eq!(engine.queue.paths.len(), 2);
+    }
+
+    #[test]
+    fn karaoke_entry_reopens_the_visible_occurrence_paused_without_overlap() {
+        let (mut engine, _) = fixture_engine("paused");
+        let configured =
+            crate::gapless::TransitionConfig::validated("crossfade".into(), 1000).unwrap();
+        engine.transition = configured.clone();
+        let (source, control) = crate::gapless::Stream::prepare_with_transition(
+            &engine.snapshot.path,
+            open_decoder(&engine.snapshot.path).unwrap(),
+            engine.queue.clone(),
+            0,
+            configured.clone(),
+            false,
+        )
+        .unwrap();
+        let (player, mut old_samples) = Player::new();
+        engine.install_source(player, source, control);
+        engine.restore_output_transport("playing");
+        for _ in 0..48_000 {
+            old_samples.next();
+            if engine.gapless.as_ref().unwrap().view().transition_progress > 0.6 {
+                break;
+            }
+        }
+        old_samples.next();
+        engine.refresh();
+        assert!(engine.snapshot.transition_progress > 0.5);
+        let before = engine.snapshot.clone();
+        let (source, control) = engine.prepare_karaoke_source().unwrap().unwrap();
+        let prepared = control.view();
+        assert_eq!(prepared.path, before.path);
+        assert_eq!(prepared.position_ms, before.position_ms);
+        assert_eq!(prepared.transition_mode, "original");
+        assert_ne!(prepared.transition_phase, "overlapping");
+        assert!(!prepared.source_advancing);
+        assert_ne!(prepared.source_generation, before.source_generation);
+        assert_eq!(engine.karaoke_transition, Some(configured));
+        assert!(engine.player.is_none());
+        assert!(engine.gapless.is_none());
+        assert!(old_samples.by_ref().take(2048).all(|sample| sample == 0.));
+        let (player, mut new_samples) = Player::new();
+        engine.install_source(player, source, control);
+        let paused = engine.execute(Command::Snapshot).unwrap();
+        assert_eq!(paused.status, "paused");
+        assert_eq!(paused.position_ms, before.position_ms);
+        assert!(new_samples.by_ref().take(2048).all(|sample| sample == 0.));
+        assert_eq!(engine.execute(Command::Snapshot).unwrap(), paused);
+        engine.execute(Command::Play).unwrap();
+        assert!(new_samples
+            .by_ref()
+            .take(2048)
+            .any(|sample| sample.abs() > 0.001));
+        assert!(engine.execute(Command::Snapshot).unwrap().source_advancing);
+    }
+
+    #[test]
+    fn karaoke_restores_the_latest_normal_preference_without_resuming() {
+        let mut engine = Engine::default();
+        let first = crate::gapless::TransitionConfig::validated("crossfade".into(), 1000).unwrap();
+        let latest = crate::gapless::TransitionConfig::validated("beatSync".into(), 2000).unwrap();
+        engine.execute(Command::Transition(first)).unwrap();
+        assert_eq!(
+            engine
+                .execute(Command::Karaoke(true))
+                .unwrap()
+                .transition_mode,
+            "original"
+        );
+        engine.execute(Command::Transition(latest.clone())).unwrap();
+        assert_eq!(engine.snapshot.transition_mode, "original");
+        assert!(engine.transition.original());
+        assert_eq!(engine.karaoke_transition, Some(latest.clone()));
+        // Idempotent entry cannot overwrite the saved preference.
+        engine.execute(Command::Karaoke(true)).unwrap();
+        let restored = engine.execute(Command::Karaoke(false)).unwrap();
+        assert_eq!(restored.transition_mode, "beatSync");
+        assert_eq!(restored.status, "stopped");
+        assert_eq!(engine.transition, latest);
+        assert!(engine.karaoke_transition.is_none());
+    }
+
+    #[test]
+    fn failed_karaoke_reopen_discards_old_audio_and_stays_paused_under_original() {
+        let (mut engine, mut old_samples) = fixture_engine("playing");
+        engine.snapshot.path =
+            format!("{}/missing-karaoke-fixture.wav", env!("CARGO_MANIFEST_DIR"));
+        // Freeze before changing the locator so refresh cannot restore it from
+        // the still-valid old source; then exercise the same API error path.
+        engine.execute(Command::Pause).unwrap();
+        engine.snapshot.path =
+            format!("{}/missing-karaoke-fixture.wav", env!("CARGO_MANIFEST_DIR"));
+        let before = engine.snapshot.source_generation;
+        assert!(engine.set_karaoke(true).is_err());
+        let failed = engine.execute(Command::Snapshot).unwrap();
+        assert_eq!(failed.status, "paused");
+        assert_eq!(failed.transition_mode, "original");
+        assert!(failed
+            .error
+            .as_deref()
+            .unwrap()
+            .contains("Cannot enter karaoke"));
+        assert!(!failed.source_advancing);
+        assert_ne!(failed.source_generation, before);
+        assert!(engine.player.is_none());
+        assert!(engine.gapless.is_none());
+        assert!(old_samples.by_ref().take(2048).all(|sample| sample == 0.));
+        assert!(engine.karaoke_transition.is_some());
+        engine.execute(Command::Karaoke(false)).unwrap();
+        assert_eq!(engine.snapshot.status, "paused");
     }
 
     #[test]

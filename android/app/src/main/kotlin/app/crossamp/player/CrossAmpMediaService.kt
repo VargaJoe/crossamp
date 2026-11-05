@@ -54,13 +54,14 @@ class CrossAmpMediaService : Service() {
                 app.mediaCommand("stop")
             }
         }
-        fun prepare(context: Context, complete: (Long?) -> Unit) {
+        fun prepare(context: Context, resumeTicket: Long? = null, complete: (Long?) -> Unit) {
             instance?.let {
                 // System/headset Play can arrive while the paused Activity is
                 // hidden. API35 focus requires foreground promotion first.
-                it.preparePlayback(complete)
+                it.preparePlayback(complete, resumeTicket)
                 return
             }
+            if (resumeTicket != null) { complete(null); return }
             waiting.add(complete)
             try { context.startForegroundService(Intent(context, CrossAmpMediaService::class.java)) }
             catch (e: Exception) { waiting.remove(complete); throw e }
@@ -74,6 +75,8 @@ class CrossAmpMediaService : Service() {
     private lateinit var wake: PowerManager.WakeLock
     private val main = Handler(Looper.getMainLooper())
     private val gate = PlaybackStartGate()
+    private val focusRecovery = AudioFocusRecovery()
+    private var focusRequested = false
     private var playing = false
     private var title = "CrossAmp"
     private var subtitle: String? = null
@@ -99,10 +102,19 @@ class CrossAmpMediaService : Service() {
         focus = AudioFocusRequest.Builder(AudioManager.AUDIOFOCUS_GAIN)
             .setAudioAttributes(AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_MEDIA)
                 .setContentType(AudioAttributes.CONTENT_TYPE_MUSIC).build())
-            .setWillPauseWhenDucked(true)
+            // Music keeps its source clock while Android ducks notifications.
+            .setWillPauseWhenDucked(false)
             .setOnAudioFocusChangeListener({ change ->
-                if (change != AudioManager.AUDIOFOCUS_GAIN) {
-                    interrupt()
+                if (instance === this && focusRequested) {
+                    when (change) {
+                        AudioManager.AUDIOFOCUS_GAIN -> {
+                            gate.focusResult(true)
+                            resumeAfterFocus(focusRecovery.gain())
+                        }
+                        AudioManager.AUDIOFOCUS_LOSS_TRANSIENT_CAN_DUCK -> Unit
+                        AudioManager.AUDIOFOCUS_LOSS_TRANSIENT -> pauseForFocus()
+                        AudioManager.AUDIOFOCUS_LOSS -> interrupt()
+                    }
                 }
             }, main).build()
         session = MediaSession(this, "CrossAmp")
@@ -135,17 +147,26 @@ class CrossAmpMediaService : Service() {
     }
     fun acquireFocus(): Boolean {
         main.removeCallbacks(retire)
-        if (!gate.hasFocus) gate.focusResult(audio.requestAudioFocus(focus) == AudioManager.AUDIOFOCUS_REQUEST_GRANTED)
+        if (!gate.hasFocus) {
+            focusRequested = audio.requestAudioFocus(focus) == AudioManager.AUDIOFOCUS_REQUEST_GRANTED
+            gate.focusResult(focusRequested)
+        }
         return gate.hasFocus
     }
     fun releaseFocus() {
+        focusRecovery.cancel()
+        focusRequested = false
         audio.abandonAudioFocusRequest(focus)
         gate.invalidate()
     }
-    private fun preparePlayback(complete: (Long?) -> Unit) {
+    private fun preparePlayback(complete: (Long?) -> Unit, resumeTicket: Long? = null) {
         if (app.system.expireIfDue()) { complete(null); return }
+        if (resumeTicket != null) {
+            if (!focusRecovery.claim(resumeTicket)) { complete(null); return }
+        } else focusRecovery.cancel() // An explicit start supersedes recovery.
         startForeground(NOTIFICATION, notification())
         if (!acquireFocus()) {
+            releaseFocus()
             stopForeground(STOP_FOREGROUND_REMOVE)
             stopSelf()
             complete(null)
@@ -167,7 +188,23 @@ class CrossAmpMediaService : Service() {
     fun cancelPlayback(data: Map<*, *>) {
         // Called only after the serialized owner confirms Pause/Stop succeeded.
         gate.cancel()
-        updateState(data)
+        val ticket = (data["focusPauseTicket"] as? Number)?.toLong()
+        if (ticket == null) focusRecovery.cancel()
+        updateState(data.filterKeys { it != "focusPauseTicket" })
+        if (ticket != null) resumeAfterFocus(focusRecovery.confirmPause(ticket))
+    }
+    fun cancelFocusRecovery() { focusRecovery.cancel() }
+    private fun resumeAfterFocus(ticket: Long?) {
+        if (ticket != null) app.mediaCommand("focusResume", mapOf("ticket" to ticket))
+    }
+    private fun pauseForFocus() {
+        if (!gate.needsPause(playing) && !focusRecovery.waiting) { interrupt(); return }
+        val ticket = focusRecovery.transientLoss()
+        // Keep the request registered: abandoning it loses the eventual Gain.
+        gate.invalidate()
+        updateState(playbackData + mapOf("status" to "paused"))
+        worker.execute { try { NativeAudio.pause() } catch (_: Exception) {} }
+        app.mediaCommand("focusPause", mapOf("ticket" to ticket))
     }
     private fun interrupt(op: String = "pause", force: Boolean = false) {
         val mustPause = gate.needsPause(playing)
@@ -188,6 +225,7 @@ class CrossAmpMediaService : Service() {
         // A controller notification/poll can still carry a pre-interrupt snapshot.
         // Only prepare/finish may authorize a new playing state.
         if (!gate.acceptsSnapshot(status)) return
+        if (status == "playing" && focusRecovery.waiting) return
         val snapshot = SystemPlayback.from(data)
         title = snapshot.title
         subtitle = snapshot.subtitle
@@ -225,6 +263,12 @@ class CrossAmpMediaService : Service() {
             // A stopped/paused snapshot predating the pending start cannot revoke
             // its focus or demote its foreground service before finishPlayback.
             if (!gate.canReleaseForIdle()) return
+            if (status == "paused" && focusRecovery.waiting) {
+                // Retain the foreground service while a call owns focus. API35
+                // can then authorize recovery even with the Activity hidden.
+                getSystemService(NotificationManager::class.java).notify(NOTIFICATION, notification())
+                return
+            }
             releaseFocus()
             if (status == "paused") {
                 getSystemService(NotificationManager::class.java).notify(NOTIFICATION, notification())

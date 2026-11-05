@@ -2,6 +2,7 @@ import 'dart:io';
 import 'package:cross_amp/services/player_controller.dart';
 import 'package:cross_amp/services/radio_catalog.dart';
 import 'package:cross_amp/ui/radio_center.dart';
+import 'package:cross_amp/ui/feature_chrome.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'player_controller_test.dart' show FakeAudioBackend;
@@ -53,17 +54,25 @@ void main() {
     await dir.delete(recursive: true);
   });
 
-  for (final size in [
-    const Size(360, 640),
-    const Size(560, 360),
-    const Size(640, 360)
+  for (final (size, textScale) in [
+    (const Size(360, 640), 1.0),
+    (const Size(560, 360), 1.0),
+    (const Size(640, 360), 1.0),
+    (const Size(320, 640), 1.6),
   ]) {
-    testWidgets('catalog filters and queue modes work at $size',
+    testWidgets(
+        'catalog filters and queue modes work at $size, text $textScale',
         (tester) async {
       await tester.binding.setSurfaceSize(size);
       addTearDown(() => tester.binding.setSurfaceSize(null));
       final added = <(String, SourceAddMode)>[];
       await tester.pumpWidget(MaterialApp(
+          builder: (context, child) => CrossAmpFeatureScope(
+              mobile: size.width < 400,
+              child: MediaQuery(
+                  data: MediaQuery.of(context)
+                      .copyWith(textScaler: TextScaler.linear(textScale)),
+                  child: child!)),
           home: RadioCenterPage(
               library: library,
               player: player,
@@ -96,6 +105,11 @@ void main() {
       }
       await tester.tap(find.text('Favorites'));
       await tester.pumpAndSettle();
+      if (textScale > 1) {
+        expect(
+            tester.getSize(find.widgetWithText(TextButton, 'Favorites')).height,
+            greaterThanOrEqualTo(48));
+      }
       expect(find.text('Star a station to keep it here.'), findsOneWidget);
       await tester.tap(find.text('History'));
       await tester.pumpAndSettle();
@@ -125,8 +139,9 @@ void main() {
             player: player,
             catalog: catalog,
             onAdd: (_, __) async {})));
-    await tester
-        .ensureVisible(find.byTooltip('Country, language and genre filters'));
+    await tester.scrollUntilVisible(
+        find.byTooltip('Country, language and genre filters'), 80,
+        scrollable: find.byType(Scrollable).first);
     await tester.pumpAndSettle();
     await tester.tap(find.byTooltip('Country, language and genre filters'));
     await tester.pumpAndSettle();

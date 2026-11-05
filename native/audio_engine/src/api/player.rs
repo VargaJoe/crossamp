@@ -21,6 +21,15 @@ pub struct PlayerSnapshot {
     /// Zero when the decoder cannot determine a duration.
     pub duration_ms: u64,
     pub position_ms: u64,
+    /// Identity of this original-source playback occurrence. Changes on source
+    /// replacement, seek, repeat, Stop and terminal playback failure.
+    pub source_generation: u64,
+    /// True only while recent real PCM is being consumed, excluding inserted
+    /// pause/buffering silence. Clients must also require status == playing.
+    pub source_advancing: bool,
+    /// Conservative source-clock sampling uncertainty; excludes bridge transit
+    /// and device output latency. Frozen source clocks report one millisecond.
+    pub source_uncertainty_ms: u32,
     /// Linear gain from 0 (mute) to 1 (full volume).
     pub volume: f64,
     /// Stereo attenuation: -1 is left, 0 preserves both channels, 1 is right.
@@ -91,6 +100,14 @@ pub fn player_play() -> Result<PlayerSnapshot> {
 
 pub fn player_pause() -> Result<PlayerSnapshot> {
     engine::request(engine::Command::Pause)
+}
+
+/// Atomically enter/leave karaoke's Original playback policy. Entry freezes the
+/// visible occurrence, discards overlap/lookahead, and reopens at its original
+/// position paused. Play is a separate explicit action. Transition preferences
+/// edited while active are saved and restored on exit.
+pub fn player_set_karaoke(active: bool) -> Result<PlayerSnapshot> {
+    engine::request(engine::Command::Karaoke(active))
 }
 
 /// Stop playback and reset the loaded track to position zero.

@@ -3,6 +3,7 @@ import 'dart:ui' as ui;
 
 import 'package:cross_amp/services/skin_service.dart';
 import 'package:cross_amp/ui/auxiliary_content.dart';
+import 'package:cross_amp/ui/crossamp_theme.dart';
 import 'package:cross_amp/ui/skin/classic_auxiliary_panel.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
@@ -585,6 +586,32 @@ void main() {
         classicAuxiliaryInsets(1), const EdgeInsets.fromLTRB(12, 20, 20, 18));
     expect(classicAuxiliaryInsets(2, footerHeight: 20),
         const EdgeInsets.fromLTRB(24, 40, 40, 56));
+  });
+
+  testWidgets('default frame paints the graphite palette and readable title',
+      (tester) async {
+    final boundary = GlobalKey();
+    await tester.pumpWidget(_host(
+        ClassicAuxiliaryPanel(
+            title: 'System logs', onClose: () {}, child: const SizedBox()),
+        const Size(420, 260),
+        boundary: boundary));
+    final rendered =
+        (boundary.currentContext!.findRenderObject()! as RenderRepaintBoundary)
+            .toImageSync();
+    final bytes = (await tester.runAsync(
+        () => rendered.toByteData(format: ui.ImageByteFormat.rawRgba)))!;
+    rendered.dispose();
+    Color at(int x, int y) {
+      final offset = (y * 420 + x) * 4;
+      return Color.fromARGB(bytes.getUint8(offset + 3), bytes.getUint8(offset),
+          bytes.getUint8(offset + 1), bytes.getUint8(offset + 2));
+    }
+
+    expect(at(6, 6), CrossAmpTheme.surface);
+    expect(at(30, 100), CrossAmpTheme.background);
+    expect(find.text('System logs'), findsOneWidget);
+    expect(tester.takeException(), isNull);
   });
 
   for (final scale in [1.0, 2.0]) {

@@ -52,6 +52,13 @@ Future<PlayerSnapshot> playerPlay() =>
 Future<PlayerSnapshot> playerPause() =>
     RustLib.instance.api.crateApiPlayerPlayerPause();
 
+/// Atomically enter/leave karaoke's Original playback policy. Entry freezes the
+/// visible occurrence, discards overlap/lookahead, and reopens at its original
+/// position paused. Play is a separate explicit action. Transition preferences
+/// edited while active are saved and restored on exit.
+Future<PlayerSnapshot> playerSetKaraoke({required bool active}) =>
+    RustLib.instance.api.crateApiPlayerPlayerSetKaraoke(active: active);
+
 /// Stop playback and reset the loaded track to position zero.
 Future<PlayerSnapshot> playerStop() =>
     RustLib.instance.api.crateApiPlayerPlayerStop();
@@ -153,6 +160,18 @@ class PlayerSnapshot {
   final BigInt durationMs;
   final BigInt positionMs;
 
+  /// Identity of this original-source playback occurrence. Changes on source
+  /// replacement, seek, repeat, Stop and terminal playback failure.
+  final BigInt sourceGeneration;
+
+  /// True only while recent real PCM is being consumed, excluding inserted
+  /// pause/buffering silence. Clients must also require status == playing.
+  final bool sourceAdvancing;
+
+  /// Conservative source-clock sampling uncertainty; excludes bridge transit
+  /// and device output latency. Frozen source clocks report one millisecond.
+  final int sourceUncertaintyMs;
+
   /// Linear gain from 0 (mute) to 1 (full volume).
   final double volume;
 
@@ -182,6 +201,9 @@ class PlayerSnapshot {
     this.streamTitle,
     required this.durationMs,
     required this.positionMs,
+    required this.sourceGeneration,
+    required this.sourceAdvancing,
+    required this.sourceUncertaintyMs,
     required this.volume,
     required this.balance,
     this.sampleRate,
@@ -204,6 +226,9 @@ class PlayerSnapshot {
       streamTitle.hashCode ^
       durationMs.hashCode ^
       positionMs.hashCode ^
+      sourceGeneration.hashCode ^
+      sourceAdvancing.hashCode ^
+      sourceUncertaintyMs.hashCode ^
       volume.hashCode ^
       balance.hashCode ^
       sampleRate.hashCode ^
@@ -228,6 +253,9 @@ class PlayerSnapshot {
           streamTitle == other.streamTitle &&
           durationMs == other.durationMs &&
           positionMs == other.positionMs &&
+          sourceGeneration == other.sourceGeneration &&
+          sourceAdvancing == other.sourceAdvancing &&
+          sourceUncertaintyMs == other.sourceUncertaintyMs &&
           volume == other.volume &&
           balance == other.balance &&
           sampleRate == other.sampleRate &&

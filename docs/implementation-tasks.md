@@ -1,5 +1,19 @@
 # CrossAmp — Implementation Roadmap
 
+## Karaoke K1 — 2026-10-31 (unreleased)
+
+2026-11-01: Joe merged seek PR33; its develop commit `ac63cb5` was merged normally
+into `feature/karaoke-k1` as `6874527`. Joe also commissioned optional LRCLIB
+search/preview/download directly in the shared Windows/Android karaoke operator.
+Accepted lyrics stay offline; K2–K4 remain later milestones.
+
+Joe authorized the next K1 implementation on Windows and Android in a separate
+branch, independently of the unperformed seek PR33 physical retest. It adds
+offline LRC/plain lyrics, per-recording correction and source-time stage with
+one native owner. See [behavior and Hungarian owner smoke](karaoke-k1.md) and
+[exact validation boundaries](karaoke-k1-validation.md). K2–K4 remain later work;
+merge/release/deploy are not authorized by this implementation commission.
+
 ## Feature sequence — 2026-10-28 (unreleased)
 
 A0 Android streaming is followed by **1 — Radio center**, implemented for Windows

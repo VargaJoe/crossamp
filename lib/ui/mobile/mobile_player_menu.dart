@@ -1,5 +1,6 @@
 import 'package:contextual_menu/contextual_menu.dart' as menus;
 import 'package:flutter/material.dart';
+import '../feature_chrome.dart';
 
 /// The same command tree used by the native player menu, with phone-sized
 /// navigation and scrollable submenus. Commands are selected after the route
@@ -31,10 +32,9 @@ class _MobilePlayerMenuState extends State<MobilePlayerMenu> {
         onPopInvokedWithResult: (didPop, _) {
           if (!didPop) _back();
         },
-        child: Scaffold(
-            appBar: AppBar(
-                automaticallyImplyLeading: false,
-                title: Text(_path.isEmpty ? 'Player menu' : _path.last.label!)),
+        child: CrossAmpPage(
+            automaticallyImplyLeading: false,
+            title: _path.isEmpty ? 'Player menu' : _path.last.label!,
             body: SafeArea(
                 child: ListView(children: [
               for (final item in menu.items ?? <menus.MenuItem>[])

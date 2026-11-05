@@ -3,39 +3,34 @@ import 'dart:io';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import '../services/device_link.dart';
-import '../services/device_link_player.dart';
+import '../services/device_link_feature.dart';
 import '../services/player_session.dart';
+import 'feature_chrome.dart';
 
 class DeviceLinkPage extends StatefulWidget {
-  const DeviceLinkPage({super.key, required this.session});
-  final PlayerSession session;
+  const DeviceLinkPage({super.key, this.session, this.feature})
+      : assert(session != null || feature != null);
+  final PlayerSession? session;
+  final DeviceLinkFeature? feature;
   @override
   State<DeviceLinkPage> createState() => _DeviceLinkPageState();
 }
 
 class _DeviceLinkPageState extends State<DeviceLinkPage> {
-  late final DeviceLinkPlayer bridge = widget.session.ensureDeviceLink();
-  DeviceLink get link => bridge.link;
+  late final DeviceLinkFeature bridge = widget.feature ??
+      DeviceLinkFeature.local(widget.session!.ensureDeviceLink());
   final _code = TextEditingController();
   final _permissions = DeviceLinkPermission.values.toSet();
   List<InternetAddress> _addresses = [];
   InternetAddress? _selected;
-  final Map<String, Map<String, dynamic>> _remote = {};
   String? _error;
   bool _busy = false;
-  Timer? _refreshTimer;
 
   @override
   void initState() {
     super.initState();
     bridge.addListener(_changed);
     _run(_networks);
-    _refreshTimer = Timer.periodic(const Duration(seconds: 2), (_) {
-      for (final peer in link.peers
-          .where((p) => p.permissions.contains(DeviceLinkPermission.control))) {
-        unawaited(_refresh(peer));
-      }
-    });
   }
 
   void _changed() {
@@ -59,8 +54,10 @@ class _DeviceLinkPageState extends State<DeviceLinkPage> {
     try {
       await action();
     } catch (_) {
-      _error =
-          'The action could not complete. Check both devices and their permissions.';
+      if (mounted) {
+        _error =
+            'The action could not complete. Check both devices and their permissions.';
+      }
     }
     if (mounted) setState(() => _busy = false);
   }
@@ -68,6 +65,7 @@ class _DeviceLinkPageState extends State<DeviceLinkPage> {
   Future<void> _networks() async {
     final networks =
         await NetworkInterface.list(type: InternetAddressType.IPv4);
+    if (!mounted) return;
     _addresses = networks
         .expand((n) => n.addresses)
         .where(DeviceLink.isAllowedAddress)
@@ -75,30 +73,14 @@ class _DeviceLinkPageState extends State<DeviceLinkPage> {
     _selected = _addresses.firstOrNull;
   }
 
-  final Set<String> _refreshing = {};
-  Future<void> _refresh(DevicePeer peer) async {
-    if (!_refreshing.add(peer.id)) return;
-    try {
-      final state = validateDeviceState(await link.call(peer.id, 'state', {}));
-      if (mounted) setState(() => _remote[peer.id] = state);
-    } catch (_) {
-      if (mounted) setState(() => _remote.remove(peer.id));
-    } finally {
-      _refreshing.remove(peer.id);
-    }
-  }
-
-  Future<void> _control(DevicePeer peer, String op,
+  Future<void> _control(DeviceLinkFeaturePeer peer, String op,
           [Map<String, dynamic> args = const {}]) =>
-      _run(() async {
-        _remote[peer.id] = validateDeviceState(
-            await link.call(peer.id, 'command', {'op': op, ...args}));
-      });
+      _run(() => bridge.control(peer, op, args));
 
   @override
   void dispose() {
-    _refreshTimer?.cancel();
     bridge.removeListener(_changed);
+    if (widget.feature == null) bridge.dispose();
     _code.dispose();
     super.dispose();
   }
@@ -121,9 +103,9 @@ class _DeviceLinkPageState extends State<DeviceLinkPage> {
       );
   @override
   Widget build(BuildContext context) {
-    final invitation = link.invitation;
-    return Scaffold(
-      appBar: AppBar(title: const Text('Device link')),
+    final invitation = bridge.invitation;
+    return CrossAmpPage(
+      title: 'Device link',
       body: SafeArea(
           child: ListView(padding: const EdgeInsets.all(16), children: [
         const Text(
@@ -132,8 +114,9 @@ class _DeviceLinkPageState extends State<DeviceLinkPage> {
         const Text(
             'Off by default. Pairings last until either app closes or linking is turned off. Keep both apps open during transfer; Android may suspend an idle background app.'),
         const SizedBox(height: 12),
-        if (!link.isListening) ...[
+        if (!bridge.isListening) ...[
           DropdownButtonFormField<InternetAddress>(
+              isExpanded: true,
               value: _selected,
               decoration:
                   const InputDecoration(labelText: 'Local network address'),
@@ -146,7 +129,7 @@ class _DeviceLinkPageState extends State<DeviceLinkPage> {
             FilledButton(
                 onPressed: _busy || _selected == null
                     ? null
-                    : () => _run(() => link.start(_selected!)),
+                    : () => _run(() => bridge.start(_selected!)),
                 child: const Text('Enable on this network')),
             TextButton(
                 onPressed: _busy ? null : () => _run(_networks),
@@ -154,7 +137,7 @@ class _DeviceLinkPageState extends State<DeviceLinkPage> {
           ]),
         ] else ...[
           Text(
-              'Enabled on ${link.listeningAddress!.address}:${link.listeningPort}'),
+              'Enabled on ${bridge.listeningAddress!.address}:${bridge.listeningPort}'),
           TextButton(
               onPressed: () => _urgent(bridge.close),
               child: const Text('Turn off and revoke all devices')),
@@ -162,11 +145,9 @@ class _DeviceLinkPageState extends State<DeviceLinkPage> {
           const Text(
               '1. Create an invitation on one device and paste it into the other. 2. Approve the named device on the host. Compare the session fingerprint on both devices.'),
           FilledButton(
-              onPressed: _busy || link.isConnecting
+              onPressed: _busy || bridge.isConnecting
                   ? null
-                  : () => _run(() async {
-                        link.createInvitation();
-                      }),
+                  : () => _run(bridge.createInvitation),
               child: const Text('Create invitation (2 minutes)')),
           if (invitation != null) ...[
             Text(
@@ -193,22 +174,23 @@ class _DeviceLinkPageState extends State<DeviceLinkPage> {
                     : () => _run(() async {
                           final code = _code.text.trim();
                           _code.clear();
-                          await link.connect(code,
+                          await bridge.connect(code,
                               permissions: Set.of(_permissions));
                         }),
                 child: const Text('Connect and wait for approval')),
-            if (link.isConnecting)
+            if (bridge.isConnecting)
               TextButton(
-                  onPressed: link.cancelConnect,
+                  onPressed: () => _urgent(bridge.cancelConnect),
                   child: const Text('Cancel pairing')),
           ]),
         ],
-        Text(link.message),
+        Text(bridge.linkMessage),
         if (bridge.message != null) Text(bridge.message!),
+        if (bridge.connectionError != null) Text(bridge.connectionError!),
         if (_error != null)
           Text(_error!,
               style: TextStyle(color: Theme.of(context).colorScheme.error)),
-        for (final request in link.pending)
+        for (final request in bridge.pending)
           Card(
               child: Padding(
                   padding: const EdgeInsets.all(12),
@@ -224,16 +206,15 @@ class _DeviceLinkPageState extends State<DeviceLinkPage> {
                         Wrap(spacing: 8, children: [
                           FilledButton(
                               onPressed: () => _run(() async {
-                                    await link.approve(request.id,
+                                    await bridge.approve(request.id,
                                         permissions: request
                                             .requestedPermissions
                                             .intersection(_permissions));
                                   }),
                               child: const Text('Approve device')),
                           TextButton(
-                              onPressed: () {
-                                link.deny(request.id);
-                              },
+                              onPressed: () =>
+                                  _urgent(() => bridge.deny(request.id)),
                               child: const Text('Deny')),
                         ]),
                       ]))),
@@ -256,22 +237,23 @@ class _DeviceLinkPageState extends State<DeviceLinkPage> {
                               ? 'Accepting replaces this queue when the source pauses. Live/unknown-duration streams reconnect without a seek.'
                               : 'Accepting appends files without changing current playback.'),
                           FilledButton(
-                              onPressed: () => bridge.accept(offer),
+                              onPressed: () => _run(() => bridge.accept(offer)),
                               child: const Text('Accept transfer')),
                         ],
-                        if (['approval', 'receiving', 'ready']
+                        if (['approval', 'preparing', 'receiving', 'ready']
                             .contains(offer.state))
                           TextButton(
-                              onPressed: () => bridge.reject(offer),
+                              onPressed: () =>
+                                  _urgent(() => bridge.reject(offer)),
                               child: const Text('Decline / cancel')),
                       ]))),
-        for (final peer in link.peers) _peer(peer),
+        for (final peer in bridge.peers) _peer(peer),
       ])),
     );
   }
 
-  Widget _peer(DevicePeer peer) {
-    final state = _remote[peer.id];
+  Widget _peer(DeviceLinkFeaturePeer peer) {
+    final state = bridge.remoteState(peer.id);
     final queue = state?['queue'] as List? ?? [];
     final control = peer.permissions.contains(DeviceLinkPermission.control);
     final transfer = peer.permissions.contains(DeviceLinkPermission.receive) &&
@@ -287,7 +269,7 @@ class _DeviceLinkPageState extends State<DeviceLinkPage> {
               Text(
                   'Allowed in both directions: ${peer.permissions.map((p) => p.name).join(', ')}'),
               TextButton(
-                  onPressed: () => _urgent(() => link.revoke(peer.id)),
+                  onPressed: () => _urgent(() => bridge.revoke(peer.id)),
                   child: const Text('Revoke device')),
               if (control) ...[
                 Text(state == null
@@ -331,26 +313,17 @@ class _DeviceLinkPageState extends State<DeviceLinkPage> {
                   TextButton(
                       onPressed: bridge.sending
                           ? null
-                          : () => _run(() => bridge.send(
-                              peer,
-                              List.generate(widget.session.owner!.tracks.length,
-                                  (i) => i))),
+                          : () => _run(() => bridge.send(peer)),
                       child: const Text('Send queue')),
                   TextButton(
-                      onPressed: bridge.sending ||
-                              widget.session.owner!.currentIndex < 0
+                      onPressed: bridge.sending || bridge.currentIndex < 0
                           ? null
-                          : () => _run(() => bridge.send(
-                              peer, [widget.session.owner!.currentIndex])),
+                          : () => _run(() => bridge.send(peer, current: true)),
                       child: const Text('Send current track')),
                   FilledButton(
                       onPressed: bridge.sending
                           ? null
-                          : () => _run(() => bridge.send(
-                              peer,
-                              List.generate(widget.session.owner!.tracks.length,
-                                  (i) => i),
-                              handoff: true)),
+                          : () => _run(() => bridge.send(peer, handoff: true)),
                       child: const Text('Hand off playback')),
                 ]),
             ])));

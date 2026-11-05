@@ -1,12 +1,18 @@
 package app.crossamp.systemproof
 
+import android.content.BroadcastReceiver
 import android.content.Intent
+import android.media.AudioAttributes
+import android.media.AudioFocusRequest
+import android.media.AudioManager
 import android.media.MediaMetadata
 import android.media.session.MediaController
 import android.media.session.MediaSession
 import android.media.session.PlaybackState
 import android.os.SystemClock
 import android.os.Build
+import android.os.Handler
+import android.os.Looper
 import android.test.ActivityInstrumentationTestCase2
 import android.util.Log
 import android.view.KeyEvent
@@ -22,6 +28,8 @@ import java.util.concurrent.TimeUnit
 @Suppress("DEPRECATION")
 class SystemControlsProofTest : ActivityInstrumentationTestCase2<MainActivity>("app.crossamp.systemproof", MainActivity::class.java) {
     private lateinit var app: CrossAmpApplication
+    private val competingRequests = mutableListOf<AudioFocusRequest>()
+    private val audio get() = app.getSystemService(AudioManager::class.java)
     private val finite get() = mapOf("title" to "Fixture song", "path" to "fixture.wav", "status" to "playing",
         "positionMs" to 1200L, "durationMs" to 20000L, "canSeek" to true)
     override fun setUp() {
@@ -35,6 +43,7 @@ class SystemControlsProofTest : ActivityInstrumentationTestCase2<MainActivity>("
         NativeAudio.pauses.set(0)
     }
     override fun tearDown() {
+        competingRequests.toList().forEach { abandonFocus(it) }
         ui { app.system.cancelSleepTimer(); app.stopService(Intent(app, CrossAmpMediaService::class.java)) }
         super.tearDown()
     }
@@ -60,6 +69,45 @@ class SystemControlsProofTest : ActivityInstrumentationTestCase2<MainActivity>("
     private fun controller(service: CrossAmpMediaService): MediaController {
         val field = CrossAmpMediaService::class.java.getDeclaredField("session").apply { isAccessible = true }
         return MediaController(app, (field.get(service) as MediaSession).sessionToken)
+    }
+    /** Distinct Android AudioManager client, rather than injecting service callbacks. */
+    private fun competingFocus(gain: Int): AudioFocusRequest {
+        val request = AudioFocusRequest.Builder(gain)
+            .setAudioAttributes(AudioAttributes.Builder()
+                .setUsage(if (gain == AudioManager.AUDIOFOCUS_GAIN_TRANSIENT_MAY_DUCK)
+                    AudioAttributes.USAGE_NOTIFICATION else AudioAttributes.USAGE_MEDIA)
+                .setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION).build())
+            .setOnAudioFocusChangeListener({}, Handler(Looper.getMainLooper())).build()
+        ui { assertEquals("competing Android focus granted", AudioManager.AUDIOFOCUS_REQUEST_GRANTED,
+            audio.requestAudioFocus(request)) }
+        competingRequests.add(request)
+        return request
+    }
+    private fun abandonFocus(request: AudioFocusRequest) {
+        ui { audio.abandonAudioFocusRequest(request) }
+        competingRequests.remove(request)
+    }
+    private fun hasFocus(service: CrossAmpMediaService): Boolean {
+        var focused = false
+        ui {
+            val gateField = CrossAmpMediaService::class.java.getDeclaredField("gate").apply { isAccessible = true }
+            val gate = gateField.get(service)
+            focused = gate.javaClass.getDeclaredField("hasFocus").apply { isAccessible = true }.getBoolean(gate)
+        }
+        return focused
+    }
+    private fun focusPauseTicket(service: CrossAmpMediaService): Long {
+        await("real transient focus loss pauses owner") { app.commands.any { it.first == "focusPause" } }
+        await("transient native pause") { NativeAudio.pauses.get() > 0 }
+        assertEquals(PlaybackState.STATE_PAUSED, controller(service).playbackState!!.state)
+        return (app.commands.last { it.first == "focusPause" }.second["ticket"] as Number).toLong()
+    }
+    private fun resumePermit(ticket: Long): Long? {
+        var permit: Long? = null
+        val done = CountDownLatch(1)
+        ui { CrossAmpMediaService.prepare(app, ticket) { permit = it; done.countDown() } }
+        assertTrue("resume prepare callback", done.await(5, TimeUnit.SECONDS))
+        return permit
     }
     private fun call(method: String, arguments: Any? = null): Any? {
         var value: Any? = null
@@ -160,7 +208,7 @@ class SystemControlsProofTest : ActivityInstrumentationTestCase2<MainActivity>("
 
     // Launch external system UI last; navigation within Settings differs by OS.
     // The runner stops its owned emulator after this proof, dismissing that UI.
-    fun test10ActualSystemOutputUiAndInformationalInventory() {
+    fun test99ActualSystemOutputUiAndInformationalInventory() {
         playing()
         val outputs = call("outputs") as Map<*, *>
         val devices = outputs["devices"] as List<*>
@@ -199,5 +247,91 @@ class SystemControlsProofTest : ActivityInstrumentationTestCase2<MainActivity>("
         assertEquals(true, (call("initialize") as Map<*, *>)["supportsSleepTimer"])
         call("setSleepTimer", mapOf("durationMs" to 100L))
         await("reopened timer expires") { app.commands.any { it.first == "stop" } }
+    }
+
+    fun test07NotificationMayDuckKeepsPlaying() {
+        val controls = controller(playing())
+        val notification = competingFocus(AudioManager.AUDIOFOCUS_GAIN_TRANSIENT_MAY_DUCK)
+        SystemClock.sleep(250)
+        assertEquals("notification must not pause the owner", 0, NativeAudio.pauses.get())
+        assertTrue("notification must not enqueue transport", app.commands.isEmpty())
+        assertEquals(PlaybackState.STATE_PLAYING, controls.playbackState!!.state)
+        abandonFocus(notification)
+        SystemClock.sleep(150)
+        assertTrue("notification ends without restart", app.commands.isEmpty())
+        assertEquals(PlaybackState.STATE_PLAYING, controls.playbackState!!.state)
+        Log.i("CrossAmpSystemProof", "notificationFocus=actualMayDuck,ownerPause=false,ownerTransport=unchanged")
+    }
+
+    fun test10TransientGainWaitsForOwnerPauseThenResumesOnce() {
+        val service = playing()
+        val interruption = competingFocus(AudioManager.AUDIOFOCUS_GAIN_TRANSIENT)
+        val ticket = focusPauseTicket(service)
+        assertEquals("one pause command", 1, app.commands.count { it.first == "focusPause" })
+        ui { CrossAmpMediaService.update(app, finite) }
+        assertEquals("stale playing snapshot rejected", PlaybackState.STATE_PAUSED, controller(service).playbackState!!.state)
+        abandonFocus(interruption)
+        await("actual Android GAIN reached service") { hasFocus(service) }
+        assertFalse("GAIN waits for serialized owner pause acknowledgement", app.commands.any { it.first == "focusResume" })
+        ui { service.cancelPlayback(finite + mapOf("status" to "paused", "focusPauseTicket" to ticket)) }
+        await("gain plus owner acknowledgement resumes") { app.commands.any { it.first == "focusResume" } }
+        assertEquals(ticket, (app.commands.single { it.first == "focusResume" }.second["ticket"] as Number).toLong())
+        ui { service.cancelPlayback(finite + mapOf("status" to "paused", "focusPauseTicket" to ticket)) }
+        assertEquals("duplicate owner acknowledgement cannot dispatch twice", 1, app.commands.count { it.first == "focusResume" })
+        val permit = resumePermit(ticket)
+        assertNotNull("valid focus recovery permit", permit)
+        ui { assertTrue(service.finishPlayback(permit!!, finite)) }
+        assertEquals(PlaybackState.STATE_PLAYING, controller(service).playbackState!!.state)
+        assertNull("recovery ticket is single use", resumePermit(ticket))
+        Log.i("CrossAmpSystemProof", "transientFocus=actualLossAndGain,pauseAck=required,resume=once,ticket=singleUse")
+    }
+
+    fun test11StopNoisyAndTimerRevokeTransientRecovery() {
+        for (reason in listOf("stop", "noisy", "timer")) {
+            app.commands.clear()
+            NativeAudio.pauses.set(0)
+            val service = playing()
+            val interruption = competingFocus(AudioManager.AUDIOFOCUS_GAIN_TRANSIENT)
+            val ticket = focusPauseTicket(service)
+            when (reason) {
+                "stop" -> {
+                    controller(service).transportControls.stop()
+                    await("manual stop delivered") { app.commands.any { it.first == "stop" } }
+                    // Model the existing serialized Dart owner's explicit Stop boundary.
+                    ui { service.cancelFocusRecovery(); service.cancelPlayback(finite + mapOf("status" to "stopped")) }
+                }
+                "noisy" -> ui {
+                    // Physical unplug is outside an emulator: exercise the production receiver.
+                    val field = CrossAmpMediaService::class.java.getDeclaredField("noisy").apply { isAccessible = true }
+                    (field.get(service) as BroadcastReceiver).onReceive(app, Intent(AudioManager.ACTION_AUDIO_BECOMING_NOISY))
+                }
+                "timer" -> {
+                    call("setSleepTimer", mapOf("durationMs" to 100L))
+                    await("timer stop delivered") { app.commands.any { it.first == "stop" } }
+                }
+            }
+            ui { service.cancelPlayback(finite + mapOf("status" to "paused", "focusPauseTicket" to ticket)) }
+            abandonFocus(interruption)
+            SystemClock.sleep(250)
+            assertFalse("$reason must suppress focus recovery", app.commands.any { it.first == "focusResume" })
+            assertNull("$reason rejects a late recovery claim", resumePermit(ticket))
+            assertEquals("$reason leaves playback paused", PlaybackState.STATE_PAUSED, controller(service).playbackState!!.state)
+        }
+        Log.i("CrossAmpSystemProof", "transientRecoveryCancelled=manualStop,simulatedNoisyReceiver,actualTimer")
+    }
+
+    fun test12PermanentFocusLossDoesNotResume() {
+        val service = playing()
+        val replacement = competingFocus(AudioManager.AUDIOFOCUS_GAIN)
+        await("permanent loss native pause") { NativeAudio.pauses.get() > 0 }
+        await("permanent loss normal pause command") { app.commands.any { it.first == "pause" } }
+        assertFalse("permanent loss offers no recovery ticket", app.commands.any { it.first == "focusPause" })
+        assertEquals(PlaybackState.STATE_PAUSED, controller(service).playbackState!!.state)
+        abandonFocus(replacement)
+        SystemClock.sleep(250)
+        assertFalse("permanent loss cannot auto resume", app.commands.any { it.first == "focusResume" })
+        ui { CrossAmpMediaService.update(app, finite) }
+        assertEquals("permanent loss rejects stale playing snapshot", PlaybackState.STATE_PAUSED, controller(service).playbackState!!.state)
+        Log.i("CrossAmpSystemProof", "permanentFocus=actualLoss,automaticResume=false")
     }
 }
