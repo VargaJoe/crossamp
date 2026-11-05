@@ -30,8 +30,9 @@ of `karaokeStageSnapshot`. Windows settings receives both snapshots over IPC;
 its pull-based remote clock uses the live track, even while preparing another
 recording. No new Rust audio owner, schema, network request or permission.
 
-The operator uses compact square palette-colored PREPARE A SONG, MAIN PLAYER,
-LYRICS & TIMING and STAGE sections. The shared classic window frame, selected
+The operator uses compact square palette-colored PREPARE A SONG,
+LYRICS & TIMING and STAGE sections. Ordinary transport belongs to the app's main
+window. The shared classic window frame, selected
 skin/scale/resize indicator remain. Desktop controls are denser; Android retains
 48px touch targets and large-text layout. Audience lyrics remain large/readable.
 
@@ -134,3 +135,61 @@ the top edges while lyrics use the remaining full canvas. Enlarge lyrics, rotate
 Android and exit/re-enter fullscreen: current cue stays visible and playback
 keeps its position. Later fades/effects and physical projector latency remain
 separate work/acceptance.
+
+## Optional stage playback controls — 2026-11-03
+
+Karaoke settings no longer duplicates the main player's seek bar, time display
+or Previous/Play/Stop/Next block. It retains song preparation, search/import,
+`Play selected`, lyric correction and the live stage.
+
+The stage's **Show playback controls** icon enables a small
+Previous / Play-Pause / Next row, including in fullscreen. It starts hidden for
+audience presentation and can be hidden again. The shared presentation controller
+retains this choice across root/settings/fullscreen changes. The controls call
+the ordinary main owner, work while lyrics are missing/loading, disable for an
+empty queue, and reject repeated activation while a command is pending. No new
+playback session or source is created. In a very short preview they share one
+compact row with the visibility/fullscreen controls, preserving 48px targets
+and a bounded lyric area rather than overflowing the minimum desktop window.
+
+Manual check: settings has no MAIN PLAYER block; stage → Show playback controls
+→ Pause/Play and Next; enter/leave fullscreen and check visibility preference.
+Use a no-lyrics song and try the smallest window at 2x skin scale. Normal player
+controls remain in the actual main window.
+
+### Follow-up verification — 2026-11-05
+
+This change is based on develop after PR34's merge (`46d10da`), on
+`feature/karaoke-stage-controls`. **114 focused karaoke tests + 12 actual-font
+render cases passed**, with complete `dart analyze lib test tool` clean.
+The independent read-only review found no actionable regressions. Coverage
+includes the shared Android owner, missing/loading lyrics, empty queues,
+repeated commands, fullscreen continuity and the minimum 400x220 desktop frame
+at 2x skin scale. This is targeted validation; the earlier 837-test full-suite
+result remains attributed to `659d11f`.
+
+The muted Windows probe also passed with the actual Rust owner and independent
+native stage window. **Real clicks on fullscreen stage Show controls,
+Pause, Play, Next and Previous succeeded.** Pause/resume retained the same audio
+source generation; Next/Previous selected the corresponding main queue tracks
+and their saved lyrics. Ordinary Play, natural EOF, independent preparation,
+no-lyrics playback, close/reattach/reopen and fullscreen enter/exit passed.
+Decoded PCM was present and 42 lyric-group presentations were reported. Owned
+generated WAV/LRC fixtures and an isolated profile were used. Speaker/projector
+latency and physical phone listening remain manual acceptance.
+
+Reproduce the targeted checks and normal candidates from the repository root:
+
+```powershell
+$cases = @(Get-ChildItem test -Filter 'karaoke*_test.dart' | ForEach-Object FullName)
+flutter test --no-pub --concurrency=1 @cases tool/render_karaoke_layout_test.dart
+dart analyze lib test tool
+flutter build windows --release --no-pub
+./tools/build-android-release.ps1 -BuildNumber 15
+```
+
+Normal Windows and same-key ARM64 v15 artifacts, package/certificate/16KiB
+checks, native proof and exact source hashes are recorded under ignored
+`build/karaoke-stage-controls-20261105/`; the final receipt is
+`final/handoff.json`. Phone connection is requested only after the verified APK
+and data-preserving installer are ready. No merge/release/deploy is performed.

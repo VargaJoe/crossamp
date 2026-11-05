@@ -32,9 +32,9 @@ Future<void> main(List<String> arguments) async {
     if (!value) throw StateError(message);
   }
 
-  Future<void> until(bool Function() done) async {
+  Future<void> until(bool Function() done, {int seconds = 20}) async {
     final watch = Stopwatch()..start();
-    while (watch.elapsed < const Duration(seconds: 20)) {
+    while (watch.elapsed < Duration(seconds: seconds)) {
       if (done()) return;
       await Future<void>.delayed(const Duration(milliseconds: 50));
     }
@@ -108,7 +108,7 @@ Future<void> main(List<String> arguments) async {
     await capture('karaokeStage', 'stage-song-one');
     report['independentPreparation'] = true;
 
-    await session.command('seek', {'ms': 29200});
+    await session.command('seek', {'ms': player.playback.durationMs - 800});
     await until(() =>
         player.playback.path == player.tracks[1].path &&
         session.karaokeStageSnapshot['song'] != null &&
@@ -168,6 +168,42 @@ Future<void> main(List<String> arguments) async {
     require(fullscreen?['fullscreen'] == true, 'Stage fullscreen failed');
     await Future<void>.delayed(const Duration(milliseconds: 350));
     await capture('karaokeStage', 'stage-fullscreen');
+    if (const bool.fromEnvironment('CROSSAMP_STAGE_UI_PROOF')) {
+      // The external Windows UI driver operates the actual stage buttons.
+      // No synthetic transport callback or additional production RPC is used.
+      final sourceGeneration = player.playback.sourceGeneration;
+      report['phase'] = 'waiting-for-stage-pause';
+      await File(output).writeAsString(jsonEncode(report), flush: true);
+      await until(() => player.playback.status == 'paused', seconds: 60);
+      report['phase'] = 'waiting-for-stage-resume';
+      await File(output).writeAsString(jsonEncode(report), flush: true);
+      await until(() => player.playback.status == 'playing', seconds: 60);
+      require(player.playback.sourceGeneration == sourceGeneration,
+          'Stage UI controls replaced the native audio source');
+      report['stageUiPauseResume'] = true;
+      await capture('karaokeStage', 'stage-fullscreen-controls');
+      report['phase'] = 'waiting-for-stage-next';
+      await File(output).writeAsString(jsonEncode(report), flush: true);
+      await until(
+          () =>
+              player.playback.path == player.tracks[1].path &&
+              player.playback.status == 'playing' &&
+              session.karaokeStageSnapshot['song'] != null &&
+              session.karaokeStageSnapshot['busy'] == false,
+          seconds: 60);
+      report['stageUiNext'] = true;
+      report['phase'] = 'waiting-for-stage-previous';
+      await File(output).writeAsString(jsonEncode(report), flush: true);
+      await until(
+          () =>
+              player.playback.path == player.tracks[0].path &&
+              player.playback.status == 'playing' &&
+              session.karaokeStageSnapshot['song'] != null &&
+              session.karaokeStageSnapshot['busy'] == false,
+          seconds: 60);
+      report['stageUiPrevious'] = true;
+      report.remove('phase');
+    }
     final windowed = await stage.invokeMethod<Map>('testKaraokeFullscreen');
     require(windowed?['fullscreen'] == false, 'Fullscreen exit failed');
     report['fullscreenEnterExit'] = true;
@@ -183,7 +219,7 @@ Future<void> main(List<String> arguments) async {
 }
 
 Uint8List _wave(int frequency) {
-  const rate = 8000, frames = rate * 30;
+  const rate = 8000, frames = rate * 120;
   final data = ByteData(44 + frames * 2);
   void tag(int offset, String value) {
     for (var i = 0; i < value.length; i++) {
