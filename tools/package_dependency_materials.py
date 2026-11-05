@@ -11,6 +11,7 @@ import hashlib
 import io
 import json
 from pathlib import Path, PurePosixPath
+import re
 import stat
 import tarfile
 import zipfile
@@ -329,9 +330,15 @@ passing source preparation alone do not establish every distribution obligation.
 """
 
 
-def assemble(input_path: Path, output_path: Path) -> dict:
+def assemble(input_path: Path, output_path: Path, *,
+             expected_input_sha256: str = INPUT_SHA256,
+             release_version: str = "0.1.0-rc.2") -> dict:
+    if not re.fullmatch(r"[0-9a-f]{64}", expected_input_sha256):
+        raise ValueError("An exact lowercase SHA256 input pin is required")
+    if not re.fullmatch(r"\d+\.\d+\.\d+(?:-[A-Za-z0-9.-]+)?", release_version):
+        raise ValueError("Invalid release version")
     input_data = input_path.read_bytes()
-    if sha256(input_data) != INPUT_SHA256:
+    if sha256(input_data) != expected_input_sha256:
         raise ValueError("Qualified input SHA256 differs; no output written")
     if output_path.exists() or input_path.resolve() == output_path.resolve():
         raise ValueError("Choose a new output path; existing files are preserved")
@@ -339,6 +346,12 @@ def assemble(input_path: Path, output_path: Path) -> dict:
     transformations = []
     excluded = []
     with zipfile.ZipFile(io.BytesIO(input_data)) as archive:
+        if expected_input_sha256 != INPUT_SHA256 or release_version != "0.1.0-rc.2":
+            assessment = json.loads(archive.read("SOURCE_ASSESSMENT.json"))
+            if (assessment.get("qualification") != "qualified" or
+                    assessment.get("sourceCompleteness") != "complete-audited-scope" or
+                    assessment.get("blockers")):
+                raise ValueError("New source companion is not qualified in the audited scope")
         seen = set()
         for info in archive.infolist():
             name = checked_name(info.filename)
@@ -378,11 +391,11 @@ def assemble(input_path: Path, output_path: Path) -> dict:
     for name, data in payload.items():
         nested.extend(scan_archive(data, name))
     payload["build_dependencies.py"] = ENTRYPOINT.encode()
-    payload["README.md"] = README.encode()
+    payload["README.md"] = README.replace("0.1.0-rc.2", release_version).encode()
     manifest = {
         "schema_version": 1,
         "kind": "dependency-sources-and-replacement-materials",
-        "qualified_input": {"filename": input_path.name, "sha256": INPUT_SHA256},
+        "qualified_input": {"filename": input_path.name, "sha256": expected_input_sha256},
         "application_source": "private and excluded",
         "legal_certification": False,
         "selected_qualified_inputs": sorted(name for name in payload
@@ -413,8 +426,13 @@ def main():
     root = Path(__file__).resolve().parent.parent
     parser.add_argument("--input", type=Path, default=root / INPUT_RELATIVE)
     parser.add_argument("--output", type=Path, default=root / OUTPUT_RELATIVE)
+    parser.add_argument("--input-sha256", default=INPUT_SHA256,
+                        help="Exact reviewed source-companion hash; defaults to frozen RC.2")
+    parser.add_argument("--release-version", default="0.1.0-rc.2")
     args = parser.parse_args()
-    print(json.dumps(assemble(args.input, args.output), indent=2))
+    print(json.dumps(assemble(args.input, args.output,
+                             expected_input_sha256=args.input_sha256,
+                             release_version=args.release_version), indent=2))
 
 
 if __name__ == "__main__":

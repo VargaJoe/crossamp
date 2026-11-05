@@ -9,21 +9,23 @@ future collaborative source publication requires a separate owner decision.
 environment URLs, copying files or generating the public release manifest. Old
 source/notices/checksum environment settings cannot put those links back.
 
-The legal page links a **dependency-only** LGPL/MPL source/notice archive. This is
+The legal page links a **dependency-only** source/notice archive. This is
 not the CrossAmp source tree. Its reviewed filename, size and hash are pinned in
 `website/dependency-materials.json`; see [the dependency kit](../docs/dependency-materials.md).
-For the current manual deploy, the builder verifies/copies the frozen archive
-from the versioned `website/compliance/` source input into `compliance/`. It checks
-all inputs before replacing output. The normal Git-hosted Netlify build uses that same checked-in third-party source
-input, with no new environment variable. Optionally set
-`CROSSAMP_DEPENDENCY_MATERIALS_URL` to a separately reviewed public archive
-(including a file-key fragment where required). It never reuses the old
-`CROSSAMP_DOWNLOAD_SOURCE_URL`. Missing materials fail the build.
+For rc.3, use the newly frozen dependency kit matching the selected release.
+Set `CROSSAMP_DEPENDENCY_MATERIALS_URL` to that separately reviewed public archive
+(including a file-key fragment where required) when the matching kit is not
+bundled in `website/compliance/`. This is a fourth, separate build setting; it
+never reuses the old `CROSSAMP_DOWNLOAD_SOURCE_URL` or adds an application card.
+The older checked-in archive is not a substitute for a matching rc.3 kit. In
+bundled mode the builder verifies/copies the matching frozen archive into
+`compliance/`; missing or mismatched materials fail before replacing output.
 
 The website no longer exports the repository's `LICENSE` as `LICENSE.txt` or
 presents a general MIT grant for the application. This website change does not
 rewrite the private repository licence, existing downloaded beta licences, or
-third-party/artwork terms. Native binaries/hashes remain unchanged. Do not claim
+third-party/artwork terms. That historical website policy correction did not
+change the then-frozen native binaries/hashes. Do not claim
 that changing a web page revokes rights already granted with earlier copies.
 
 The following older release-tooling/manifest-format descriptions describe the
@@ -50,20 +52,34 @@ names and internal brand records remain in `assets/branding/`; they are excluded
 from both website build modes and from the website archive. See
 `assets/branding/brand-guide.md` for accepted colors, provenance and export recipes.
 
-## Published beta and hosting
+## rc.3 beta handoff and hosting
 
-The first public beta is **0.1.0-rc.2+4**, available at
-[crossamp.vargajoe.eu](https://crossamp.vargajoe.eu/). Netlify hosts the static website; the six MEGA
-links cover only the Windows portable, installer and Android APK. Local original
-file hashes are verified; anonymous downloads from MEGA still need byte/hash
-confirmation. The repository remains private.
+This handoff prepares **0.1.0-rc.3+16** for the public site at
+[crossamp.vargajoe.eu](https://crossamp.vargajoe.eu/), following the first public
+beta **0.1.0-rc.2+4**. Preparation does not establish that rc.3 is already live.
+Netlify hosts only the generated static website. Its three application download
+links lead to the Windows portable ZIP, Windows installer and Android APK on
+MEGA. The separate legal-page archive contains dependency-only material; the
+application repository remains private. Anonymous MEGA downloads require fresh
+byte/hash checks against the exact rc.3 manifest before publication.
+
+The bilingual rc.3 copy covers the branded player and Windows component windows,
+Android HTTP/HTTPS/ICY/HLS audio, Radio center, media library, ratings/history and
+smart lists, system controls and private-LAN Device link, seek/focus/text fixes,
+and offline karaoke with optional LRCLIB search, automatic stage following and
+optional stage controls. Feature descriptions do not replace artifact evidence.
+The retained build 2→4 phone update result and Windows visualization image are
+historical proofs, not fresh rc.3 physical acceptance.
 
 `main` is the publication branch; `develop` holds continuing development. Hosting
 configuration is kept in the provider, with build command
-`node website/build.mjs --external-downloads --manifest website/releases/0.1.0-rc.2.json`
+`node website/build.mjs --external-downloads --manifest website/releases/0.1.0-rc.3.json`
 and publish directory `website/dist-external`. Builds are normally stopped and
 publishing locked; perform only a deliberate build/deploy for an approved update.
 Do not enable continuous builds or change the free plan as part of a link update.
+The owner handles MEGA upload, the approved branch promotion and actual Netlify
+publication. Upload only `website/dist-external`, never the repository or private
+application source. Local packaging and verification do not publish anything.
 
 `crossamp.vargajoe.eu` opens English; unprefixed pages on
 `crossamp.vargajoe.hu` redirect to their Hungarian `/hu/` counterpart. Explicit
@@ -150,15 +166,16 @@ preserved; account credentials, local/IP targets and non-HTTPS URLs are rejected
 For a small website build with externally hosted packages:
 
 ```powershell
-node website/build.mjs --external-downloads --manifest website/releases/0.1.0-rc.2.json
+node website/build.mjs --external-downloads --manifest website/releases/0.1.0-rc.3.json
 node website/verify.mjs --external-downloads
 node website/test-release-ui.mjs --manifest website/dist-external/release-manifest.json
 node website/preview.mjs 4175 --external-downloads
 ```
 
-The reviewed `website/releases/0.1.0-rc.2.json` contains filenames, sizes and
-expected local file hashes, including SHA256SUMS.txt. Its current release URLs
-come from these build environment variables:
+Use `website/releases/0.1.0-rc.3.json` for the exact rc.3 filenames, sizes and
+expected local file hashes. The public manifest contains only the three
+application choices. Their external download URLs can come from these build
+environment variables:
 
 | Release file | Environment variable |
 |---|---|
@@ -166,15 +183,22 @@ come from these build environment variables:
 | Windows installer | `CROSSAMP_DOWNLOAD_WINDOWS_SETUP_URL` |
 | Android APK | `CROSSAMP_DOWNLOAD_ANDROID_APK_URL` |
 
+The separate legal-page archive uses `CROSSAMP_DEPENDENCY_MATERIALS_URL`.
+For the rc.3 external handoff, set it to the exact reviewed rc.3 dependency kit
+unless that matching archive is bundled. This setting does not create a fourth
+application download. Verify the kit's public downloaded bytes against
+`website/dependency-materials.json` as well as the three application files.
+
 Set the complete public page URLs, including file-key fragments, in the build
 environment. These values become public links in the generated manifest; account
 credentials do not belong here. If importing dotenv text, quote URLs containing
 `#` so the fragment is retained. The builder reads process environment variables;
 it does not load dotenv files automatically.
 
-Environment values override an explicit manifest `downloadPage`. The checked-in
-rc.2 manifest has no URLs, so all three application variables are required. Blank, malformed or
-unknown `CROSSAMP_DOWNLOAD_*` settings fail before replacing existing output;
+Environment values override an explicit manifest `downloadPage`. Supply all three
+application variables unless an approved URL is already recorded in each entry.
+Blank, malformed or unknown `CROSSAMP_DOWNLOAD_*` settings fail before replacing
+existing output;
 errors name the setting without printing its value. Other environment values
 are not included in the public output. Local bundled and presentation-only
 builds ignore download-link environment settings.
@@ -205,7 +229,7 @@ limits, availability and privacy behavior belong to that external provider.
 To create a small local handoff ZIP, with no native payloads:
 
 ```powershell
-python -B tools/package_website.py --external-downloads --manifest website/releases/0.1.0-rc.2.json
+python -B tools/package_website.py --external-downloads --manifest website/releases/0.1.0-rc.3.json
 ```
 
 Each website archive and its receipt go into a fresh
@@ -245,8 +269,10 @@ separate loopback preview process is always stopped; it is not browser visual QA
 
 The home page includes a direct Windows-installer shortcut, separate installer
 and portable guidance, Android file-picker/local-copy behavior, data-preserving
-update instructions and a bilingual candidate changelog. The guide records the successful same-key Android build 2→4 retained-data trial
-on the tested moto g72, without claiming broader device coverage.
+update instructions and the bilingual rc.3 changelog. The guide preserves the
+successful historical same-key Android build 2→4 retained-data trial on the
+tested moto g72 without presenting it as an rc.3 update trial or broader device
+coverage.
 Preset-folder import includes PNG/JPEG textures; Android's `.milk` file picker
 does not collect accompanying textures. The source companion covers the bundled native components and replacement
 materials; the application repository remains private.
@@ -348,7 +374,9 @@ The mobile header exposes its native navigation when JavaScript is unavailable.
 - Missing/invalid manifest and missing artifact visibly disable affected downloads.
 - Generated candidate files show correct filename, size, hash and bounded evidence.
 - The installer keeps its own checksum; dependency-only legal materials are separate from the application download cards.
-- No universal device/skin/preset claims; Android remote audio is unsupported.
+- No universal device/skin/preset claims; Android HTTP/HTTPS/ICY/HLS availability
+  depends on the source and device decoders. Historical phone results and the
+  gallery image are not fresh rc.3 physical acceptance.
 - `.wsz` and `.milk`/textures stay original; `.wal` is unsupported. Community links
   are external sources, not a redistribution license; packs are not mirrored.
 - Legal/privacy pages, original MIT attribution, publisher/contact gaps and no

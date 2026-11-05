@@ -68,6 +68,28 @@ class DependencyMaterialsTests(unittest.TestCase):
                 kit.assemble(source, output)
             self.assertFalse(output.exists())
 
+    def test_new_input_pin_requires_qualified_source_assessment(self):
+        with tempfile.TemporaryDirectory() as directory:
+            source, output = Path(directory) / "partial.zip", Path(directory) / "output.zip"
+            with zipfile.ZipFile(source, "w") as archive:
+                archive.writestr("SOURCE_ASSESSMENT.json", json.dumps({
+                    "qualification": "partial", "sourceCompleteness": "incomplete",
+                    "blockers": [{"code": "missing-source"}]}))
+            with self.assertRaisesRegex(ValueError, "not qualified"):
+                kit.assemble(source, output,
+                             expected_input_sha256=hashlib.sha256(source.read_bytes()).hexdigest(),
+                             release_version="0.1.0-rc.3")
+            self.assertFalse(output.exists())
+
+    def test_explicit_new_input_still_rejects_wrong_hash_before_writing(self):
+        with tempfile.TemporaryDirectory() as directory:
+            source, output = Path(directory) / "changed.zip", Path(directory) / "output.zip"
+            source.write_bytes(b"changed input")
+            with self.assertRaisesRegex(ValueError, "SHA256 differs"):
+                kit.assemble(source, output, expected_input_sha256="0" * 64,
+                             release_version="0.1.0-rc.3")
+            self.assertFalse(output.exists())
+
 
 @unittest.skipUnless((REPO / kit.INPUT_RELATIVE).is_file(), "qualified private input unavailable")
 class QualifiedSourceIntegrationTests(unittest.TestCase):
