@@ -60,7 +60,7 @@ for (const link of document.querySelectorAll('[data-language]')) {
   const query = new URLSearchParams(location.search);
   query.delete('lang');
   url.search = query.toString(); url.hash = location.hash;
-  link.href = url.pathname + url.search + url.hash;
+  link.href = url.href;
 }
 document.body.dataset.enhancedNavigation = 'true';
 const menu = document.querySelector('.menu-toggle');

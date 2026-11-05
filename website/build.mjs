@@ -29,7 +29,7 @@ const brandRoot = path.join(root, '..', 'assets', 'branding');
 // remain in the repository and never enter either website output mode.
 const brandFiles = ['crossamp-mark.svg','crossamp-mark.png','crossamp-mark-mono.svg','crossamp-app-icon.svg','crossamp-app-icon.png','favicon.ico','apple-touch-icon.png','crossamp-social.svg','crossamp-social.png'];
 const mediaRoot = path.join(root, 'media');
-const mediaFiles = ['texture.png', 'rights.json'];
+const mediaFiles = ['stereo-aurora.png', 'rights.json'];
 async function regularFile(file) {
   const stat = await fs.lstat(file);
   if (!stat.isFile() || stat.isSymbolicLink()) throw new Error(`Nonregular input file: ${path.basename(file)}`);
@@ -121,8 +121,8 @@ await regularDirectory(mediaRoot);
 for (const file of mediaFiles) await regularFile(path.join(mediaRoot, file));
 const mediaRights = JSON.parse(await fs.readFile(path.join(mediaRoot, 'rights.json'), 'utf8'));
 if (mediaRights.schemaVersion !== 1 || mediaRights.images?.length !== 1 ||
-    mediaRights.images[0].file !== 'texture.png' || mediaRights.images[0].license !== 'MIT' ||
-    await digest(path.join(mediaRoot, 'texture.png')) !== mediaRights.images[0].pngSha256) {
+    mediaRights.images[0].file !== 'stereo-aurora.png' || mediaRights.images[0].license !== 'MIT' ||
+    await digest(path.join(mediaRoot, 'stereo-aurora.png')) !== mediaRights.images[0].pngSha256) {
   throw new Error('Runtime image provenance/hash mismatch');
 }
 const escape = value => value.replaceAll('&', '&amp;').replaceAll('<', '&lt;').replaceAll('>', '&gt;');
