@@ -36,7 +36,7 @@ expected.update('brand/' + name for name in (
     'crossamp-mark.svg', 'crossamp-mark.png', 'crossamp-mark-mono.svg',
     'crossamp-app-icon.svg', 'crossamp-app-icon.png', 'favicon.ico',
     'apple-touch-icon.png', 'crossamp-social.svg', 'crossamp-social.png'))
-expected.update(('media/texture.png', 'media/rights.json'))
+expected.update(('media/stereo-aurora.png', 'media/rights.json'))
 # Admit only the exact routing file derived from validated build configuration.
 # Capture these public values; do not print environment contents to the console.
 redirects = subprocess.run(['node', '--input-type=module', '--eval',

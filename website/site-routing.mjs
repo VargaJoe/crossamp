@@ -2,6 +2,10 @@ const canonicalKey = 'CROSSAMP_SITE_CANONICAL_URL';
 const aliasesKey = 'CROSSAMP_SITE_REDIRECT_HOSTS';
 const allowedKeys = new Set([canonicalKey, aliasesKey]);
 const controlCharacters = /[\u0000-\u001f\u007f-\u009f\u2028\u2029]/;
+export const languageOrigins = {
+  en: 'https://crossamp.vargajoe.eu',
+  hu: 'https://crossamp.vargajoe.hu',
+};
 
 const pageRoutes = [
   ['/', ''], ['index.html', 'index.html'],
@@ -9,14 +13,24 @@ const pageRoutes = [
 ].map(([route, target]) => [route.startsWith('/') ? route : `/${route}`, target]);
 
 export function languageRedirects() {
-  // Explicit old language links take precedence over the domain default.
-  const explicit = pageRoutes.flatMap(([route, page]) => ['en', 'hu'].map(language =>
-    `${route} lang=${language} /${language}/${page} 302!\n`));
-  // Only unprefixed pages get a default. A deliberate /en/ or /hu/ selection
-  // stays selected on either domain and never enters a redirect loop.
+  // Old shared links move to their language's domain, never a visible locale path.
+  const legacy = Object.entries(languageOrigins).flatMap(([language, origin]) => [
+    `/${language}/index.html ${origin}/ 301!\n`,
+    `/${language} ${origin}/ 301!\n`,
+    `/${language}/* ${origin}/:splat 301!\n`,
+  ]);
+  // Preserve sole ?lang= links only when they request the other domain's
+  // language. The forwarded query cannot cause a loop on its destination host.
+  const explicit = pageRoutes.flatMap(([route, page]) => ['en', 'hu'].flatMap(language => {
+    const opposite = languageOrigins[language === 'en' ? 'hu' : 'en'];
+    return ['http', 'https'].map(scheme =>
+      `${opposite.replace('https:', `${scheme}:`)}${route} lang=${language} ${languageOrigins[language]}/${page === 'index.html' ? '' : page} 302!\n`);
+  }));
+  // A server-side rewrite selects fully translated HTML while leaving the
+  // requested .hu URL intact, including the root, without needing JavaScript.
   const hungarian = pageRoutes.flatMap(([route, page]) => ['http', 'https'].map(scheme =>
-    `${scheme}://crossamp.vargajoe.hu${route} /hu/${page} 302!\n`));
-  return [...explicit, ...hungarian].join('');
+    `${scheme}://crossamp.vargajoe.hu${route} /hu/${page || 'index.html'} 200!\n`));
+  return [...legacy, ...explicit, ...hungarian].join('');
 }
 
 function invalid(key) {

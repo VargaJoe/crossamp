@@ -56,10 +56,16 @@ for (const page of pages) {
   assert.equal(languageLinks.length, 2, `Native language links missing in ${page}`);
   for (const [, attributes, targetLanguage] of languageLinks) {
     const targetPage = path.basename(page) === 'index.html' ? '' : path.basename(page);
-    assert.ok(attributes.includes(`href="/${targetLanguage}/${targetPage}"`), `Wrong language destination in ${page}`);
+    const targetHost = targetLanguage === 'hu' ? 'crossamp.vargajoe.hu' : 'crossamp.vargajoe.eu';
+    assert.ok(attributes.includes(`href="https://${targetHost}/${targetPage}"`), `Wrong language destination in ${page}`);
     assert.equal(attributes.includes('aria-current="page"'), targetLanguage === language, `Wrong active language in ${page}`);
   }
   assert.doesNotMatch(html, /<button\b[^>]*data-language=|\baria-pressed=/);
+  for (const [,attributes] of html.matchAll(/<a\b([^>]*\bdata-preserve-language[^>]*)>/g)) {
+    const href = /\bhref="([^"]*)"/.exec(attributes)?.[1];
+    assert.match(href,/^\/(?!\/)/,`Non-local page link in ${page}`);
+    assert.doesNotMatch(href,/^\/(?:en|hu)(?:\/|$)/,`Language prefix in public page link: ${page}`);
+  }
   const ids = [...html.matchAll(/\bid="([^"]+)"/g)].map(match => match[1]);
   assert.equal(new Set(ids).size, ids.length, `Duplicate IDs in ${page}`);
   for (const match of html.matchAll(/data-i18n(?:-aria|-alt)?="([^"]+)"/g)) {
@@ -86,15 +92,15 @@ for (const page of pages) {
 }
 await assert.rejects(fs.access(path.join(dist, 'LICENSE.txt')), {code:'ENOENT'});
 assert.doesNotMatch(await fs.readFile(path.join(dist, 'legal.html'), 'utf8'), /project-license|permission is hereby granted/i);
-const mediaNames = ['rights.json', 'texture.png'];
+const mediaNames = ['rights.json', 'stereo-aurora.png'];
 assert.deepEqual((await fs.readdir(path.join(dist, 'media'))).sort(), mediaNames);
 const rights = JSON.parse(await fs.readFile(path.join(dist, 'media', 'rights.json'), 'utf8'));
 assert.equal(rights.schemaVersion, 1);
 assert.equal(rights.images.length, 1);
 const imageRights = rights.images[0];
-assert.equal(imageRights.file, 'texture.png');
-assert.equal(imageRights.preset, 'CrossAmp - texture lattice.milk');
-assert.equal(imageRights.texture, 'crossamp_grid.png');
+assert.equal(imageRights.file, 'stereo-aurora.png');
+assert.equal(imageRights.preset, 'CrossAmp - stereo aurora.milk');
+assert.equal(Object.hasOwn(imageRights,'texture'),false);
 assert.equal(imageRights.license, 'MIT');
 assert.equal(imageRights.copyright, 'Copyright (c) 2026 VargaJoe');
 const runtimeImage = await fs.readFile(path.join(dist, 'media', imageRights.file));
@@ -103,10 +109,21 @@ assert.equal(runtimeImage.readUInt32BE(16), imageRights.width);
 assert.equal(runtimeImage.readUInt32BE(20), imageRights.height);
 assert.equal(createHash('sha256').update(runtimeImage).digest('hex'), imageRights.pngSha256);
 assert.equal(await fs.readFile(path.join(dist, 'media', 'rights.json'), 'utf8'), await fs.readFile(path.join(root, 'media', 'rights.json'), 'utf8'));
-assert.doesNotMatch(JSON.stringify(rights), /(?:[A-Za-z]:[\\/]|\\\\[^\\\s]+\\|\/(?:Users|home|private)\/|Authorization\s*:|Bearer\s+)/i);
+assert.equal(rights.licenseText, (await fs.readFile(path.join(root, '..', 'LICENSE'), 'utf8')).replaceAll('\r\n','\n').trim());
+// Inspect decoded strings: JSON-escaped newlines after a colon are not drive paths.
+function verifyPublicMetadata(value) {
+  if (typeof value === 'string') {
+    assert.doesNotMatch(value, /(?:[A-Za-z]:[\\/]|\\\\[^\\\s]+\\|\/(?:Users|home|private)\/|Authorization\s*:|Bearer\s+)/i);
+  } else if (value && typeof value === 'object') {
+    for (const [key, entry] of Object.entries(value)) {
+      verifyPublicMetadata(key); verifyPublicMetadata(entry);
+    }
+  }
+}
+verifyPublicMetadata(rights);
 const galleryHtml = await fs.readFile(path.join(dist, 'index.html'), 'utf8');
 assert.match(galleryHtml, /aria-labelledby="runtime-title"/);
-assert.match(galleryHtml, /src="\/media\/texture.png"[^>]*width="768"[^>]*height="542"[^>]*data-i18n-alt="runtimeImageAlt"/);
+assert.match(galleryHtml, new RegExp(`src="/media/stereo-aurora\\.png"[^>]*width="${imageRights.width}"[^>]*height="${imageRights.height}"[^>]*data-i18n-alt="runtimeImageAlt"`));
 assert.doesNotMatch(galleryHtml, /media\/(?:tone|external|imported)[^"\s]*/);
 assert.deepEqual([...galleryHtml.matchAll(/data-supplement="([^"]+)"/g)].map(match=>match[1]).sort(), ['windows-installer']);
 
@@ -456,7 +473,7 @@ try {
   assert.match(rejected.errors,/Artifact hash mismatch/);
   fixture.supplements[0].sha256 = originalSupplementHash;
   await fs.writeFile(manifestFile,JSON.stringify(fixture));
-  await fs.appendFile(path.join(replicaMedia, 'texture.png'), 'tampered-image-fixture');
+  await fs.appendFile(path.join(replicaMedia, 'stereo-aurora.png'), 'tampered-image-fixture');
   const rejectedImage = await runBuild();
   assert.notEqual(rejectedImage.code,0);
   assert.match(rejectedImage.errors,/Runtime image provenance\/hash mismatch/);
