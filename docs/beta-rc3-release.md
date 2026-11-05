@@ -94,8 +94,21 @@ checksum file. Local file validation alone does not verify remote payloads.
 
 ## Qualification limits
 
-The release runs a fresh full Flutter suite and package/dependency/website
-checks. Recent real Windows stage-button and data-preserving phone v14→v15
+The fresh full Flutter suite passed **847 tests**, Dart analysis was clean and
+**14 release-tool regression tests** passed. Final inventory has **336 components
+and zero source blockers**; production APK/version16, signature, ARM64/16KiB,
+Windows CRT, hashes and archive hygiene passed. The new dependency-only ZIP
+passed all selected hashes, recursive inspection of 17 archives and independent
+offline preparation of all 666 pinned projectM source files with network access
+disabled. This was preparation, not a new native dependency compilation.
+
+Website checks passed 12 generated pages/729 localized elements, 33 rejected
+unsafe-manifest cases, 164 routing cases and three application download controls.
+External-build validation used explicit example.org fixture links; those local
+outputs are not a production deploy package. The owner must set the real new
+MEGA links before building on Netlify. No new browser visual QA is claimed.
+
+Recent real Windows stage-button and data-preserving phone v14→v15
 proofs belong to their exact earlier source/artifact receipts; they are not an
 rc.3/build16 phone listening test. Windows packages remain unsigned. Clean
 Windows, additional Android devices, actual 16KiB-device execution, extended
