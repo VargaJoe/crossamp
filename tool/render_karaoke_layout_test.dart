@@ -225,6 +225,14 @@ void main() {
               'build/karaoke-k1/components-followup/screenshots/fullscreen-after-'
               '${size.width.toInt()}x${size.height.toInt()}-text${textScale.toInt()}.png',
               fullscreen: true);
+          await tester.tap(find.byTooltip('Show playback controls'));
+          await _frame(tester);
+          await _captureCue(
+              tester,
+              boundary,
+              'build/karaoke-k1/components-followup/screenshots/fullscreen-controls-'
+              '${size.width.toInt()}x${size.height.toInt()}-text${textScale.toInt()}.png',
+              fullscreen: true);
           await tester.tap(find.byTooltip('Exit fullscreen'));
           await _frame(tester);
           expect(find.byType(KaraokePage), findsNothing);

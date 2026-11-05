@@ -526,6 +526,7 @@ class PlayerSession extends ChangeNotifier with WindowListener {
     }
     return {
       'active': player.karaokeActive,
+      'canPlay': player.tracks.isNotEmpty,
       'stageDetached': desktop && _auxVisible['karaokeStage'] == true,
       'busy': stage ? _stageKaraokeBusy : _karaokeBusy,
       // Diagnostics belong to the operator. The stage can be projected publicly.

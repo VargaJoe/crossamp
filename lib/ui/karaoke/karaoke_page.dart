@@ -249,6 +249,7 @@ class _KaraokePageState extends State<KaraokePage> with WidgetsBindingObserver {
         key: _contentKey,
         snapshot: session.karaokeStageSnapshot,
         onCommand: session.karaokeAction,
+        onTransportCommand: session.command,
         stageOnly: true,
         compactStage: !_fullscreen && !widget.stageOnly,
         fullscreen: _fullscreen,
@@ -266,22 +267,6 @@ class _KaraokePageState extends State<KaraokePage> with WidgetsBindingObserver {
         settingsOnly: true,
         useMainPlayerTransport: true,
         stageDetachable: session.desktop,
-        transportSnapshot: {
-          'canPlay': session.tracks.isNotEmpty,
-          'track': session.playback.path.isEmpty
-              ? null
-              : {
-                  'id': session.playback.path,
-                  'title':
-                      (session.karaokeStageSnapshot['track'] as Map?)?['title'],
-                  'durationMs': session.playback.durationMs,
-                },
-          'timeline': {
-            'positionMs': session.playback.positionMs,
-            'status': session.playback.status,
-          },
-        },
-        onTransportCommand: session.command,
         onSearchLyrics: () => unawaited(_searchLyrics()),
         onCommand: session.karaokeAction);
     if (session.desktop && session.karaokeSnapshot['stageDetached'] == true) {

@@ -579,25 +579,6 @@ void main() {
     expect(current(tester), 'Lead\nHarmony');
   });
 
-  testWidgets('seeking uses the shared command and displays the new source cue',
-      (tester) async {
-    final commands = <(String, Map<String, dynamic>)>[];
-    await tester.pumpWidget(host(fixture(),
-        stageOnly: false,
-        onCommand: (name, payload) async => commands.add((name, payload))));
-    final seek = find.byKey(const ValueKey('karaoke-seek'));
-    await tester.ensureVisible(seek);
-    await tester.drag(seek, const Offset(240, 0));
-    await tester.pumpAndSettle();
-    expect(commands.last.$1, 'seek');
-    expect(commands.last.$2['positionMs'], greaterThan(4000));
-    await tester.pumpWidget(host(
-        fixture(sequence: 2, generation: 2, position: 5000),
-        stageOnly: false));
-    await tester.ensureVisible(find.byKey(const ValueKey('karaoke-current')));
-    expect(current(tester), 'Final line');
-  });
-
   testWidgets('fullscreen button and Escape return through the host callback',
       (tester) async {
     var toggles = 0;

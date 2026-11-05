@@ -349,6 +349,7 @@ class _MainWindowPageState extends State<MainWindowPage>
               karaokeBuilder: (_) => KaraokeContent(
                   snapshot: s.karaokeStageSnapshot,
                   onCommand: s.karaokeAction,
+                  onTransportCommand: s.command,
                   stageOnly: true,
                   compactStage: true,
                   useMainPlayerTransport: true,

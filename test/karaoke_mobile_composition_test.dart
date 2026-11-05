@@ -536,6 +536,29 @@ void main() {
         if (find.byTooltip('Exit fullscreen').evaluate().isNotEmpty) break;
       }
       expect(find.byTooltip('Exit fullscreen'), findsOneWidget);
+      expect(
+          backend.calls.where(
+              (op) => op == 'play' || op == 'pause' || op.startsWith('load:')),
+          isEmpty);
+      await tester.tap(find.byTooltip('Show playback controls'));
+      await _frame(tester);
+      await tester.runAsync(() async {
+        await tester.tap(find.byTooltip('Pause'));
+        await waitForSession(session, () => player.playback.status == 'paused');
+      });
+      await _frame(tester);
+      expect(player.karaokeActive, true);
+      await tester.runAsync(() async {
+        await tester.tap(find.byTooltip('Play'));
+        await waitForSession(
+            session, () => player.playback.status == 'playing');
+      });
+      await _frame(tester);
+      expect(backend.calls.where((op) => op == 'pause'), hasLength(1));
+      expect(backend.calls.where((op) => op == 'play'), hasLength(1));
+      expect(backend.calls.where((op) => op.startsWith('load:')), isEmpty,
+          reason: 'Stage transport shares the already-loaded main owner.');
+      backend.calls.clear();
       await tester.binding.handlePopRoute();
       await _frame(tester);
       await tester.runAsync(() => fullscreenClosed);

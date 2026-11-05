@@ -37,12 +37,14 @@ SkinImageCache _skin(ui.Image image) => SkinImageCache(
 Widget _host(Widget child,
         {SkinImageCache? skin,
         bool mobile = true,
+        double scale = 1,
         double textScale = 1,
         VoidCallback? onDrag}) =>
     MaterialApp(
       builder: (context, child) => CrossAmpFeatureScope(
         skin: skin,
         mobile: mobile,
+        scale: scale,
         onDrag: onDrag,
         child: MediaQuery(
           data: MediaQuery.of(context)
@@ -99,6 +101,35 @@ class _DesktopStageSession extends PlayerSession {
 }
 
 void main() {
+  testWidgets('minimum desktop preview keeps optional transport bounded at 2x',
+      (tester) async {
+    tester.view.physicalSize = const Size(400, 220);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    final session = _DesktopStageSession(operator: true);
+    addTearDown(session.dispose);
+    await tester.pumpWidget(
+        _host(KaraokePage(session: session), mobile: false, scale: 2));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byTooltip('Show playback controls'));
+    await tester.pumpAndSettle();
+    for (final label in [
+      'Previous track',
+      'Play',
+      'Next track',
+      'Hide playback controls',
+      'Enter fullscreen'
+    ]) {
+      expect(find.byTooltip(label).hitTestable(), findsOneWidget);
+    }
+    expect(tester.takeException(), isNull);
+    await tester.tap(find.byTooltip('Hide playback controls'));
+    await tester.pumpAndSettle();
+    expect(find.byTooltip('Larger lyrics').hitTestable(), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
+
   testWidgets(
       'desktop preparation stays separate from live stage and transport',
       (tester) async {
@@ -111,7 +142,7 @@ void main() {
     final prep = fixture(active: false)..['song'] = null;
     (prep['track'] as Map)['title'] = 'Prepared song A';
     ((prep['tracks'] as List).single as Map)['title'] = 'Prepared song A';
-    final live = fixture();
+    final live = fixture(status: 'playing');
     (live['track'] as Map)['title'] = 'Audible song B';
     session.data = {
       'karaoke': prep,
@@ -137,12 +168,14 @@ void main() {
         findsOneWidget);
     expect(find.descendant(of: stage, matching: find.text('Prepared song A')),
         findsNothing);
-    final seek =
-        tester.widget<Slider>(find.byKey(const ValueKey('karaoke-seek')));
-    expect(seek.value, 2000);
-    await tester.tap(find.text('Pause'));
+    expect(find.text('MAIN PLAYER'), findsNothing);
+    expect(find.byKey(const ValueKey('karaoke-seek')), findsNothing);
+    await tester.tap(find.byTooltip('Show playback controls'));
+    await tester.pump();
+    await tester.ensureVisible(find.byTooltip('Pause'));
+    await tester.tap(find.byTooltip('Pause'));
     await tester.pumpAndSettle();
-    expect(session.playerCommands, ['pause']);
+    expect(session.playerCommands, ['playPause']);
     await tester.ensureVisible(find.text('Play selected'));
     await tester.tap(find.text('Play selected'));
     await tester.pumpAndSettle();

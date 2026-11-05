@@ -7,6 +7,13 @@ import 'package:flutter/foundation.dart';
 class KaraokePresentationController extends ChangeNotifier {
   double _fontSize = 44;
   double get fontSize => _fontSize;
+  bool _playbackControlsVisible = false;
+  bool get playbackControlsVisible => _playbackControlsVisible;
+
+  void togglePlaybackControls() {
+    _playbackControlsVisible = !_playbackControlsVisible;
+    notifyListeners();
+  }
 
   void adjustFont(double delta) {
     final next = (_fontSize + delta).clamp(24.0, 96.0);
