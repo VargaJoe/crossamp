@@ -1,8 +1,10 @@
 #include "flutter_window.h"
 #include "visualization_host.h"
+#include "system_controls_host.h"
 
 #include <dwmapi.h>
 #include <optional>
+#include <map>
 #include <string>
 #include <vector>
 #include <flutter/standard_method_codec.h>
@@ -20,6 +22,44 @@
 #endif
 
 namespace {
+struct KaraokeDisplay { std::string id; RECT work; bool primary; };
+BOOL CALLBACK CollectKaraokeDisplay(HMONITOR handle, HDC, LPRECT, LPARAM data) {
+  MONITORINFOEXA info{};
+  info.cbSize = sizeof(info);
+  if (GetMonitorInfoA(handle, &info)) {
+    reinterpret_cast<std::vector<KaraokeDisplay>*>(data)->push_back(
+        {info.szDevice, info.rcWork, (info.dwFlags & MONITORINFOF_PRIMARY) != 0});
+  }
+  return TRUE;
+}
+std::vector<KaraokeDisplay> KaraokeDisplays() {
+  std::vector<KaraokeDisplay> displays;
+  EnumDisplayMonitors(nullptr, nullptr, CollectKaraokeDisplay,
+                      reinterpret_cast<LPARAM>(&displays));
+  return displays;
+}
+struct KaraokeWindowSearch { std::wstring title; HWND window = nullptr; };
+struct KaraokeFullscreenFrame { RECT bounds; LONG_PTR style; };
+std::map<HWND, KaraokeFullscreenFrame> karaokeFullscreenFrames;
+BOOL CALLBACK FindKaraokeStage(HWND window, LPARAM data) {
+  auto* search = reinterpret_cast<KaraokeWindowSearch*>(data);
+  DWORD process = 0;
+  GetWindowThreadProcessId(window, &process);
+  wchar_t title[256]{};
+  GetWindowTextW(window, title, 256);
+  if (process == GetCurrentProcessId() &&
+      std::wstring(title) == search->title) {
+    search->window = window;
+    return FALSE;
+  }
+  return TRUE;
+}
+HWND KaraokeWindow(const std::wstring& kind) {
+  KaraokeWindowSearch search{L"CrossAmp - " + kind};
+  EnumWindows(FindKaraokeStage, reinterpret_cast<LPARAM>(&search));
+  return search.window;
+}
+HWND KaraokeStageWindow() { return KaraokeWindow(L"karaokeStage"); }
 constexpr UINT kShutdownWindows = WM_APP + 51;
 HWND classicOwner = nullptr;
 std::vector<std::unique_ptr<flutter::MethodChannel<flutter::EncodableValue>>> surfaceChannels;
@@ -80,6 +120,44 @@ bool FlutterWindow::OnCreate() {
   }
   ConfigureClassicWindow(GetHandle());
   RegisterPlugins(flutter_controller_->engine());
+  system_channel_ = std::make_unique<flutter::MethodChannel<flutter::EncodableValue>>(
+      flutter_controller_->engine()->messenger(), "crossamp/system",
+      &flutter::StandardMethodCodec::GetInstance());
+  system_controls_ = std::make_unique<SystemControlsHost>(GetHandle(), [this](const char* op) {
+    if (system_channel_)
+      system_channel_->InvokeMethod("command", std::make_unique<flutter::EncodableValue>(
+          flutter::EncodableMap{{flutter::EncodableValue("op"), flutter::EncodableValue(op)}}));
+  });
+  system_channel_->SetMethodCallHandler([this](const auto& call, auto result) {
+    using V = flutter::EncodableValue;
+    if (call.method_name() == "initialize" || call.method_name() == "configure") {
+      const auto* args = call.arguments() ? std::get_if<flutter::EncodableMap>(call.arguments()) : nullptr;
+      if (!args) { result->Error("arguments", "Expected a hotkeys boolean"); return; }
+      const auto found = args->find(V("hotkeys"));
+      const auto* enabled = found == args->end() ? nullptr : std::get_if<bool>(&found->second);
+      if (!enabled) { result->Error("arguments", "Expected a hotkeys boolean"); return; }
+      const auto state = system_controls_->Configure(*enabled);
+      flutter::EncodableList errors;
+      for (const auto& error : state.hotkey_errors) errors.emplace_back(error);
+      flutter::EncodableList bindings;
+      for (const auto& binding : state.registered_hotkeys) bindings.emplace_back(binding);
+      result->Success(V(flutter::EncodableMap{
+          {V("requestedHotkeys"), V(state.requested_hotkeys)},
+          {V("hotkeys"), V(state.hotkeys)},
+          {V("hotkeyErrors"), V(errors)},
+          {V("registeredHotkeys"), V(bindings)},
+          {V("trayAvailable"), V(state.tray_available)}}));
+    } else if (call.method_name() == "hide") {
+      if (system_controls_->HideToTray()) result->Success();
+      else result->Error("tray_unavailable", "The notification icon is unavailable; the player remains visible");
+    } else if (call.method_name() == "show") {
+      system_controls_->Show();
+      result->Success();
+    } else if (call.method_name() == "dispose") {
+      system_controls_->Dispose(false);
+      result->Success();
+    } else result->NotImplemented();
+  });
   lifecycle_channel_ = std::make_unique<flutter::MethodChannel<flutter::EncodableValue>>(
       flutter_controller_->engine()->messenger(), "crossamp/lifecycle",
       &flutter::StandardMethodCodec::GetInstance());
@@ -90,6 +168,82 @@ bool FlutterWindow::OnCreate() {
     } else if (call.method_name() == "raiseOwnedWindows") {
       EnumWindows(RaiseOwnedWindow, reinterpret_cast<LPARAM>(GetHandle()));
       result->Success();
+    } else if (call.method_name() == "karaokeDisplays") {
+      using V = flutter::EncodableValue;
+      flutter::EncodableList values;
+      for (const auto& display : KaraokeDisplays()) {
+        values.emplace_back(flutter::EncodableMap{
+            {V("id"), V(display.id)}, {V("primary"), V(display.primary)}});
+      }
+      result->Success(V(values));
+    } else if (call.method_name() == "moveKaraokeStage") {
+      const auto* id = std::get_if<std::string>(call.arguments());
+      const auto displays = KaraokeDisplays();
+      const auto stage = KaraokeStageWindow();
+      bool moved = false;
+      for (const auto& display : displays) {
+        if (!stage || !id || display.id != *id) continue;
+        RECT old{};
+        GetWindowRect(stage, &old);
+        const auto& work = display.work;
+        moved = SetWindowPos(stage, nullptr, work.left, work.top,
+            (std::min)(old.right - old.left, work.right - work.left),
+            (std::min)(old.bottom - old.top, work.bottom - work.top),
+            SWP_NOZORDER | SWP_NOACTIVATE) != FALSE;
+      }
+      if (moved) result->Success();
+      else result->Error("display_unavailable", "The selected display is unavailable; choose a connected display");
+    } else if (call.method_name() == "karaokeFullscreen") {
+      using V = flutter::EncodableValue;
+      const auto* args = std::get_if<flutter::EncodableMap>(call.arguments());
+      const auto* kind = args && args->count(V("kind"))
+          ? std::get_if<std::string>(&args->at(V("kind"))) : nullptr;
+      const auto* active = args && args->count(V("active"))
+          ? std::get_if<bool>(&args->at(V("active"))) : nullptr;
+      if (!kind || !active || (*kind != "karaoke" && *kind != "karaokeStage")) {
+        result->Error("karaoke_window", "Invalid karaoke window request");
+        return;
+      }
+      const auto stage = KaraokeWindow(*kind == "karaoke" ? L"karaoke" : L"karaokeStage");
+      if (!stage) { result->Error("karaoke_window", "Karaoke window is unavailable"); return; }
+      MONITORINFO monitor{sizeof(MONITORINFO)};
+      if (!GetMonitorInfoW(MonitorFromWindow(stage, MONITOR_DEFAULTTONEAREST), &monitor)) {
+        result->Error("monitor", "Cannot read the karaoke monitor"); return;
+      }
+      if (*active && !karaokeFullscreenFrames.count(stage)) {
+        RECT saved{};
+        GetWindowRect(stage, &saved);
+        karaokeFullscreenFrames.emplace(stage, KaraokeFullscreenFrame{saved, GetWindowLongPtr(stage, GWL_STYLE)});
+      }
+      RECT target{};
+      if (*active) {
+        target = monitor.rcMonitor;
+        SetWindowLongPtr(stage, GWL_STYLE,
+            GetWindowLongPtr(stage, GWL_STYLE) & ~(WS_CAPTION | WS_THICKFRAME));
+      } else if (karaokeFullscreenFrames.count(stage)) {
+        const auto saved = karaokeFullscreenFrames.at(stage);
+        target = saved.bounds;
+        SetWindowLongPtr(stage, GWL_STYLE, saved.style);
+        if (!MonitorFromRect(&target, MONITOR_DEFAULTTONULL)) {
+          target = monitor.rcWork;
+        }
+      } else {
+        GetWindowRect(stage, &target);
+      }
+      if (!SetWindowPos(stage, HWND_TOP, target.left, target.top,
+          target.right - target.left, target.bottom - target.top,
+          SWP_NOOWNERZORDER | SWP_FRAMECHANGED)) {
+        result->Error("karaoke_window", "Cannot resize the karaoke window"); return;
+      }
+      if (!*active) karaokeFullscreenFrames.erase(stage);
+      RECT actual{};
+      GetWindowRect(stage, &actual);
+      result->Success(V(flutter::EncodableMap{
+          {V("fullscreen"), V(*active)},
+          {V("width"), V(static_cast<int>(actual.right - actual.left))},
+          {V("height"), V(static_cast<int>(actual.bottom - actual.top))},
+          {V("monitorWidth"), V(static_cast<int>(monitor.rcMonitor.right - monitor.rcMonitor.left))},
+          {V("monitorHeight"), V(static_cast<int>(monitor.rcMonitor.bottom - monitor.rcMonitor.top))}}));
     } else if (call.method_name() == "workArea") {
       MONITORINFO monitor{sizeof(MONITORINFO)};
       if (!GetMonitorInfoW(MonitorFromWindow(GetHandle(), MONITOR_DEFAULTTONEAREST), &monitor)) {
@@ -195,6 +349,8 @@ bool FlutterWindow::OnCreate() {
 }
 
 void FlutterWindow::OnDestroy() {
+  system_channel_.reset();
+  system_controls_.reset();
   visualization_channel_.reset();
   visualization_.reset();
   lifecycle_channel_.reset();
@@ -214,9 +370,14 @@ FlutterWindow::MessageHandler(HWND hwnd, UINT const message,
     // preferences. Multi-engine teardown stalls for 6-7 seconds even when all
     // child HWNDs are destroyed first. End our own process without running the
     // problematic plugin/engine destructors; Windows releases its resources.
+    if (system_controls_) system_controls_->Dispose(false);
     if (visualization_) visualization_->Close();
     TerminateProcess(GetCurrentProcess(), EXIT_SUCCESS);
     return 0;
+  }
+  if (system_controls_) {
+    const auto result = system_controls_->HandleMessage(message, wparam, lparam);
+    if (result) return *result;
   }
   // Give Flutter, including plugins, an opportunity to handle window messages.
   if (flutter_controller_) {
@@ -229,6 +390,18 @@ FlutterWindow::MessageHandler(HWND hwnd, UINT const message,
   }
 
   switch (message) {
+    case WM_DISPLAYCHANGE: {
+      const auto stage = KaraokeStageWindow();
+      if (stage && !MonitorFromWindow(stage, MONITOR_DEFAULTTONULL)) {
+        MONITORINFO monitor{sizeof(MONITORINFO)};
+        if (GetMonitorInfoW(MonitorFromWindow(stage, MONITOR_DEFAULTTONEAREST), &monitor)) {
+          const auto& work = karaokeFullscreenFrames.count(stage) ? monitor.rcMonitor : monitor.rcWork;
+          SetWindowPos(stage, nullptr, work.left, work.top,
+              work.right - work.left, work.bottom - work.top, SWP_NOZORDER | SWP_NOACTIVATE);
+        }
+      }
+      break;
+    }
     case WM_FONTCHANGE:
       flutter_controller_->engine()->ReloadSystemFonts();
       break;

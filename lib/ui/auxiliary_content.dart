@@ -5,14 +5,10 @@ import 'package:flutter/rendering.dart' show ScrollDirection;
 import 'package:flutter/services.dart';
 
 import '../services/skin_service.dart';
+import 'crossamp_theme.dart';
 
 typedef AuxiliaryCommand = Future<void> Function(
     String op, Map<String, dynamic> args);
-
-const _silver = Color(0xffb5b5bc);
-const _surface = Color(0xff292938);
-const _background = Color(0xff080b08);
-const _accent = Color(0xff00e600);
 
 String _bounded(Object? value, [int limit = 2000]) {
   final text = value?.toString() ?? '';
@@ -20,45 +16,14 @@ String _bounded(Object? value, [int limit = 2000]) {
 }
 
 Widget _contentTheme(BuildContext context, SkinImageCache? skin, Widget child) {
-  final foreground = skin?.playlistCurrent ?? _silver;
-  final accent = skin?.playlistNormal ?? _accent;
-  final background = skin?.playlistBackground ?? _background;
-  final theme = Theme.of(context).copyWith(
-    brightness: Brightness.dark,
-    colorScheme: ColorScheme.dark(
-        primary: accent,
-        onPrimary: background,
-        surface: _surface,
-        onSurface: foreground),
-    canvasColor: _surface,
-    disabledColor: foreground.withValues(alpha: 0.45),
-    textTheme: Theme.of(context)
-        .textTheme
-        .apply(bodyColor: foreground, displayColor: foreground),
-    textButtonTheme: TextButtonThemeData(
-      style: TextButton.styleFrom(
-        foregroundColor: foreground,
-        backgroundColor: _surface,
-        minimumSize: const Size(0, 28),
-        padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
-        tapTargetSize: MaterialTapTargetSize.shrinkWrap,
-        textStyle: const TextStyle(fontSize: 12, height: 1.2),
-        side: BorderSide(color: foreground.withValues(alpha: 0.25)),
-        shape: const RoundedRectangleBorder(),
-      ),
-    ),
-    checkboxTheme: CheckboxThemeData(
-      materialTapTargetSize: MaterialTapTargetSize.shrinkWrap,
-      visualDensity: VisualDensity.compact,
-      side: BorderSide(color: foreground),
-    ),
-  );
+  final palette = CrossAmpPalette.forSkin(skin);
+  final theme = CrossAmpTheme.forSkin(skin);
   return Theme(
     data: theme,
     child: Material(
-      color: background,
+      color: palette.background,
       child: DefaultTextStyle(
-        style: TextStyle(color: foreground, fontSize: 12, height: 1.3),
+        style: TextStyle(color: palette.text, fontSize: 12, height: 1.3),
         child: child,
       ),
     ),
@@ -72,10 +37,12 @@ class VisualizationSettingsContent extends StatefulWidget {
     required this.snapshot,
     required this.onCommand,
     this.skin,
+    this.mobile = false,
   });
   final Map<String, dynamic> snapshot;
   final AuxiliaryCommand onCommand;
   final SkinImageCache? skin;
+  final bool mobile;
 
   @override
   State<VisualizationSettingsContent> createState() =>
@@ -179,6 +146,22 @@ class _VisualizationSettingsContentState
   @override
   Widget build(BuildContext context) {
     final data = widget.snapshot;
+    final theme = Theme.of(context);
+    final palette = CrossAmpPalette.forSkin(widget.skin);
+    final foreground = palette.text;
+    final bodyStyle = widget.mobile
+        ? theme.textTheme.titleMedium!
+            .copyWith(color: theme.colorScheme.onSurface)
+        : TextStyle(color: foreground, fontSize: 12, height: 1.3);
+    final secondaryStyle = widget.mobile
+        ? theme.textTheme.bodyMedium!
+            .copyWith(color: theme.colorScheme.onSurfaceVariant)
+        : const TextStyle(fontSize: 11);
+    final multilineStyle =
+        widget.mobile ? secondaryStyle : secondaryStyle.copyWith(height: 1.4);
+    final dropdownStyle = widget.mobile
+        ? bodyStyle
+        : TextStyle(color: foreground, fontSize: 12, height: 1.2);
     final selected =
         data['selected'] is String ? data['selected'] as String : '';
     final seen = <String>{};
@@ -254,336 +237,359 @@ class _VisualizationSettingsContentState
       );
     }
 
-    return _contentTheme(
-      context,
-      widget.skin,
-      SingleChildScrollView(
-        padding: const EdgeInsets.all(8),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            Wrap(spacing: 8, runSpacing: 2, children: [
-              Text(opened ? 'Ablak nyitva' : 'Ablak zárva',
-                  style: TextStyle(
-                      fontWeight: FontWeight.bold,
-                      color: opened
-                          ? widget.skin?.playlistNormal ?? _accent
-                          : widget.skin?.playlistCurrent ?? _silver)),
-              Text(query.isEmpty
-                  ? '${choices.length} preset'
-                  : '${filtered.length} / ${choices.length} preset'),
-            ]),
-            const SizedBox(height: 6),
-            Wrap(spacing: 4, runSpacing: 4, children: [
-              button('.milk hozzáadása…', 'importFiles', enabled: !busy),
-              button('Presetmappa hozzáadása…', 'importFolder', enabled: !busy),
-              if (data['importing'] == true && data['canCancelImport'] == true)
-                button('Import megszakítása', 'cancelImport'),
-            ]),
-            if (_pickingImport || data['importing'] == true) ...[
-              const LinearProgressIndicator(),
-              Padding(
-                padding: const EdgeInsets.only(top: 6),
-                child: Text(
-                    _bounded(data['importProgress']).isNotEmpty
-                        ? _bounded(data['importProgress'])
-                        : 'Fájlválasztás vagy importálás folyamatban…',
-                    key: const ValueKey('visualization-import-progress'),
-                    style: const TextStyle(fontSize: 11)),
-              ),
-            ],
-            if (_bounded(data['importSummary']).isNotEmpty)
-              Padding(
-                padding: const EdgeInsets.only(top: 6),
-                child: SelectableText(_bounded(data['importSummary']),
-                    key: const ValueKey('visualization-import-summary'),
-                    style: const TextStyle(fontSize: 11, height: 1.4)),
-              ),
-            const Padding(
-                padding: EdgeInsets.only(top: 6),
-                child: Text(
-                    'Legfeljebb 512 preset a beépítettekkel együtt. '
-                    'Nagy csomagból válassz kisebb almappát vagy .milk fájlokat.',
-                    style: TextStyle(fontSize: 11))),
-            const SizedBox(height: 6),
-            TextField(
-              key: const ValueKey('visualization-preset-search'),
-              controller: _searchController,
-              enabled: !busy,
-              style: TextStyle(
-                  color: widget.skin?.playlistCurrent ?? _silver, fontSize: 12),
-              decoration: const InputDecoration(
-                hintText: 'Preset keresése…',
-                isDense: true,
-                contentPadding:
-                    EdgeInsets.symmetric(horizontal: 8, vertical: 8),
-                border: OutlineInputBorder(borderRadius: BorderRadius.zero),
-              ),
-              onChanged: (value) => setState(() => _search = value),
+    Widget timingSetting(
+        String label, String key, int value, List<int> options, String argument,
+        {String suffix = ''}) {
+      final dropdown = DropdownButton<int>(
+        key: ValueKey(key),
+        value: value,
+        isExpanded: widget.mobile,
+        isDense: !widget.mobile,
+        itemHeight: widget.mobile ? null : kMinInteractiveDimension,
+        style: widget.mobile
+            ? bodyStyle
+            : TextStyle(color: foreground, fontSize: 12),
+        items: [
+          for (final option in options)
+            DropdownMenuItem(value: option, child: Text('$option$suffix')),
+        ],
+        onChanged: busy
+            ? null
+            : (value) => unawaited(_run('settings', {argument: value})),
+      );
+      return Row(
+        mainAxisSize: widget.mobile ? MainAxisSize.max : MainAxisSize.min,
+        children: [
+          Text(label),
+          if (widget.mobile) Expanded(child: dropdown) else dropdown,
+        ],
+      );
+    }
+
+    final timingSettings = [
+      timingSetting('Váltás: ', 'visualization-interval', interval,
+          [10, 30, 60, 120, 300], 'seconds',
+          suffix: ' s'),
+      timingSetting(
+          'FPS: ', 'visualization-fps', fps, [15, 30, 60], 'frameRate'),
+    ];
+
+    final content = SingleChildScrollView(
+      padding: EdgeInsets.all(widget.mobile ? 16 : 8),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Wrap(spacing: 8, runSpacing: 2, children: [
+            Text(opened ? 'Ablak nyitva' : 'Ablak zárva',
+                style: TextStyle(
+                    fontWeight: FontWeight.bold,
+                    color: widget.mobile
+                        ? (opened
+                            ? theme.colorScheme.primary
+                            : theme.colorScheme.onSurface)
+                        : opened
+                            ? palette.accent
+                            : palette.text)),
+            Text(query.isEmpty
+                ? '${choices.length} preset'
+                : '${filtered.length} / ${choices.length} preset'),
+          ]),
+          const SizedBox(height: 6),
+          Wrap(spacing: 4, runSpacing: 4, children: [
+            button('.milk hozzáadása…', 'importFiles', enabled: !busy),
+            button('Presetmappa hozzáadása…', 'importFolder', enabled: !busy),
+            if (data['importing'] == true && data['canCancelImport'] == true)
+              button('Import megszakítása', 'cancelImport'),
+          ]),
+          if (_pickingImport || data['importing'] == true) ...[
+            const LinearProgressIndicator(),
+            Padding(
+              padding: const EdgeInsets.only(top: 6),
+              child: Text(
+                  _bounded(data['importProgress']).isNotEmpty
+                      ? _bounded(data['importProgress'])
+                      : 'Fájlválasztás vagy importálás folyamatban…',
+                  key: const ValueKey('visualization-import-progress'),
+                  style: secondaryStyle),
             ),
-            const SizedBox(height: 6),
+          ],
+          if (_bounded(data['importSummary']).isNotEmpty)
+            Padding(
+              padding: const EdgeInsets.only(top: 6),
+              child: SelectableText(_bounded(data['importSummary']),
+                  key: const ValueKey('visualization-import-summary'),
+                  style: multilineStyle),
+            ),
+          Padding(
+              padding: const EdgeInsets.only(top: 6),
+              child: Text(
+                  'Legfeljebb 512 preset a beépítettekkel együtt. '
+                  'Nagy csomagból válassz kisebb almappát vagy .milk fájlokat.',
+                  style: secondaryStyle)),
+          const SizedBox(height: 6),
+          TextField(
+            key: const ValueKey('visualization-preset-search'),
+            controller: _searchController,
+            enabled: !busy,
+            style: widget.mobile
+                ? bodyStyle
+                : TextStyle(color: foreground, fontSize: 12),
+            decoration: widget.mobile
+                ? InputDecoration(
+                    hintText: 'Preset keresése…',
+                    hintStyle: secondaryStyle,
+                    border: const OutlineInputBorder(),
+                  )
+                : const InputDecoration(
+                    hintText: 'Preset keresése…',
+                    isDense: true,
+                    contentPadding:
+                        EdgeInsets.symmetric(horizontal: 8, vertical: 8),
+                    border: OutlineInputBorder(borderRadius: BorderRadius.zero),
+                  ),
+            onChanged: (value) => setState(() => _search = value),
+          ),
+          const SizedBox(height: 6),
+          DropdownButton<String>(
+            key: const ValueKey('visualization-preset-choice'),
+            isExpanded: true,
+            isDense: !widget.mobile,
+            itemHeight: widget.mobile ? null : kMinInteractiveDimension,
+            value: selectedVisible ? selected : null,
+            hint: Text('Preset kiválasztása',
+                style: widget.mobile
+                    ? secondaryStyle
+                    : const TextStyle(fontSize: 12)),
+            style: dropdownStyle,
+            items: [
+              for (final choice in filtered)
+                DropdownMenuItem(
+                    value: choice.$1,
+                    child: Text(choice.$2,
+                        maxLines: 1, overflow: TextOverflow.ellipsis)),
+            ],
+            onChanged: busy || filtered.isEmpty
+                ? null
+                : (id) {
+                    if (id != null) unawaited(_run('select', {'id': id}));
+                  },
+          ),
+          if (query.isNotEmpty && filtered.isEmpty)
+            Text('Nincs találat. Módosítsd a keresést.',
+                key: const ValueKey('visualization-search-empty'),
+                style: secondaryStyle),
+          if (selected.isNotEmpty && !selectedVisible)
+            Text('Aktív preset: $selectedLabel',
+                key: const ValueKey('visualization-hidden-selection'),
+                style: secondaryStyle),
+          const SizedBox(height: 8),
+          Wrap(spacing: 4, runSpacing: 4, children: [
+            button('Előző', 'next',
+                enabled: !busy && choices.isNotEmpty,
+                args: const {'previous': true}),
+            button('Következő', 'next',
+                enabled: !busy && choices.isNotEmpty,
+                args: const {'previous': false}),
+            button('Véletlen', 'random', enabled: !busy && choices.isNotEmpty),
+            button(favorite ? '★ Kedvenc' : '☆ Kedvenc', 'favorite',
+                enabled: !busy && selected.isNotEmpty),
+          ]),
+          const SizedBox(height: 8),
+          check('Preset rögzítése', 'locked', 'pin'),
+          check('Automatikus véletlen váltás', 'random', 'shuffle'),
+          check('Csak kedvencek', 'favoritesOnly', 'onlyFavorites'),
+          if (widget.mobile)
+            Column(children: timingSettings)
+          else
+            Wrap(spacing: 20, runSpacing: 4, children: timingSettings),
+          if (removable)
+            Padding(
+              padding: const EdgeInsets.only(top: 8),
+              child: _removeCandidate == selected
+                  ? Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text('Eltávolítod a könyvtárból ezt a presetet?\n'
+                            '$selectedLabel\n'
+                            'Az eredeti forrásfájl változatlan marad.'),
+                        const SizedBox(height: 4),
+                        Wrap(spacing: 4, runSpacing: 4, children: [
+                          TextButton(
+                            key: const ValueKey('visualization-remove-confirm'),
+                            onPressed: busy
+                                ? null
+                                : () {
+                                    final id = _removeCandidate!;
+                                    setState(() => _removeCandidate = null);
+                                    unawaited(_run('removeImport', {'id': id}));
+                                  },
+                            child: const Text('Eltávolítás megerősítése'),
+                          ),
+                          TextButton(
+                            key: const ValueKey('visualization-remove-cancel'),
+                            onPressed: busy
+                                ? null
+                                : () => setState(() => _removeCandidate = null),
+                            child: const Text('Mégse'),
+                          ),
+                        ]),
+                      ],
+                    )
+                  : Align(
+                      alignment: Alignment.centerLeft,
+                      child: TextButton(
+                        key: const ValueKey('visualization-remove-import'),
+                        onPressed: busy
+                            ? null
+                            : () => setState(() {
+                                  _bulkRemoveCandidate = null;
+                                  _removeCandidate = selected;
+                                }),
+                        child: const Text('Importált preset eltávolítása…'),
+                      ),
+                    ),
+            ),
+          if (packages.isNotEmpty || importedCount > 0) ...[
+            const SizedBox(height: 8),
+            const Text('Importcsomag:'),
             DropdownButton<String>(
-              key: const ValueKey('visualization-preset-choice'),
+              key: const ValueKey('visualization-import-package-choice'),
               isExpanded: true,
-              isDense: true,
-              value: selectedVisible ? selected : null,
-              hint: const Text('Preset kiválasztása',
-                  style: TextStyle(fontSize: 12)),
-              style: TextStyle(
-                  color: widget.skin?.playlistCurrent ?? _silver,
-                  fontSize: 12,
-                  height: 1.2),
+              isDense: !widget.mobile,
+              itemHeight: widget.mobile ? null : kMinInteractiveDimension,
+              value: packageId,
+              hint: Text('Importcsomag kiválasztása',
+                  style: widget.mobile ? secondaryStyle : null),
+              style: dropdownStyle,
               items: [
-                for (final choice in filtered)
+                for (final package in packages)
                   DropdownMenuItem(
-                      value: choice.$1,
-                      child: Text(choice.$2,
+                      value: package.$1,
+                      child: Text('${package.$2} · ${package.$3} preset',
                           maxLines: 1, overflow: TextOverflow.ellipsis)),
               ],
-              onChanged: busy || filtered.isEmpty
+              onChanged: busy || packages.isEmpty
                   ? null
-                  : (id) {
-                      if (id != null) unawaited(_run('select', {'id': id}));
-                    },
+                  : (id) => setState(() {
+                        _packageSelection = id;
+                        _bulkRemoveCandidate = null;
+                      }),
             ),
-            if (query.isNotEmpty && filtered.isEmpty)
-              const Text('Nincs találat. Módosítsd a keresést.',
-                  key: ValueKey('visualization-search-empty'),
-                  style: TextStyle(fontSize: 11)),
-            if (selected.isNotEmpty && !selectedVisible)
-              Text('Aktív preset: $selectedLabel',
-                  key: const ValueKey('visualization-hidden-selection'),
-                  style: const TextStyle(fontSize: 11)),
-            const SizedBox(height: 8),
             Wrap(spacing: 4, runSpacing: 4, children: [
-              button('Előző', 'next',
-                  enabled: !busy && choices.isNotEmpty,
-                  args: const {'previous': true}),
-              button('Következő', 'next',
-                  enabled: !busy && choices.isNotEmpty,
-                  args: const {'previous': false}),
-              button('Véletlen', 'random',
-                  enabled: !busy && choices.isNotEmpty),
-              button(favorite ? '★ Kedvenc' : '☆ Kedvenc', 'favorite',
-                  enabled: !busy && selected.isNotEmpty),
-            ]),
-            const SizedBox(height: 8),
-            check('Preset rögzítése', 'locked', 'pin'),
-            check('Automatikus véletlen váltás', 'random', 'shuffle'),
-            check('Csak kedvencek', 'favoritesOnly', 'onlyFavorites'),
-            Wrap(spacing: 20, runSpacing: 4, children: [
-              Row(mainAxisSize: MainAxisSize.min, children: [
-                const Text('Váltás: '),
-                DropdownButton<int>(
-                    key: const ValueKey('visualization-interval'),
-                    value: interval,
-                    isDense: true,
-                    style: TextStyle(
-                        color: widget.skin?.playlistCurrent ?? _silver,
-                        fontSize: 12),
-                    items: [
-                      for (final seconds in [10, 30, 60, 120, 300])
-                        DropdownMenuItem(
-                            value: seconds, child: Text('$seconds s')),
-                    ],
-                    onChanged: busy
-                        ? null
-                        : (value) =>
-                            unawaited(_run('settings', {'seconds': value}))),
-              ]),
-              Row(mainAxisSize: MainAxisSize.min, children: [
-                const Text('FPS: '),
-                DropdownButton<int>(
-                    key: const ValueKey('visualization-fps'),
-                    value: fps,
-                    isDense: true,
-                    style: TextStyle(
-                        color: widget.skin?.playlistCurrent ?? _silver,
-                        fontSize: 12),
-                    items: [
-                      for (final value in [15, 30, 60])
-                        DropdownMenuItem(value: value, child: Text('$value')),
-                    ],
-                    onChanged: busy
-                        ? null
-                        : (value) =>
-                            unawaited(_run('settings', {'frameRate': value}))),
-              ]),
-            ]),
-            if (removable)
-              Padding(
-                padding: const EdgeInsets.only(top: 8),
-                child: _removeCandidate == selected
-                    ? Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Text('Eltávolítod a könyvtárból ezt a presetet?\n'
-                              '$selectedLabel\n'
-                              'Az eredeti forrásfájl változatlan marad.'),
-                          const SizedBox(height: 4),
-                          Wrap(spacing: 4, runSpacing: 4, children: [
-                            TextButton(
-                              key: const ValueKey(
-                                  'visualization-remove-confirm'),
-                              onPressed: busy
-                                  ? null
-                                  : () {
-                                      final id = _removeCandidate!;
-                                      setState(() => _removeCandidate = null);
-                                      unawaited(
-                                          _run('removeImport', {'id': id}));
-                                    },
-                              child: const Text('Eltávolítás megerősítése'),
-                            ),
-                            TextButton(
-                              key:
-                                  const ValueKey('visualization-remove-cancel'),
-                              onPressed: busy
-                                  ? null
-                                  : () =>
-                                      setState(() => _removeCandidate = null),
-                              child: const Text('Mégse'),
-                            ),
-                          ]),
-                        ],
-                      )
-                    : Align(
-                        alignment: Alignment.centerLeft,
-                        child: TextButton(
-                          key: const ValueKey('visualization-remove-import'),
-                          onPressed: busy
-                              ? null
-                              : () => setState(() {
-                                    _bulkRemoveCandidate = null;
-                                    _removeCandidate = selected;
-                                  }),
-                          child: const Text('Importált preset eltávolítása…'),
-                        ),
-                      ),
-              ),
-            if (packages.isNotEmpty || importedCount > 0) ...[
-              const SizedBox(height: 8),
-              const Text('Importcsomag:'),
-              DropdownButton<String>(
-                key: const ValueKey('visualization-import-package-choice'),
-                isExpanded: true,
-                isDense: true,
-                value: packageId,
-                hint: const Text('Importcsomag kiválasztása'),
-                style: TextStyle(
-                    color: widget.skin?.playlistCurrent ?? _silver,
-                    fontSize: 12,
-                    height: 1.2),
-                items: [
-                  for (final package in packages)
-                    DropdownMenuItem(
-                        value: package.$1,
-                        child: Text('${package.$2} · ${package.$3} preset',
-                            maxLines: 1, overflow: TextOverflow.ellipsis)),
-                ],
-                onChanged: busy || packages.isEmpty
+              TextButton(
+                key: const ValueKey('visualization-remove-package'),
+                onPressed: busy || selectedPackage == null
                     ? null
-                    : (id) => setState(() {
-                          _packageSelection = id;
-                          _bulkRemoveCandidate = null;
+                    : () => setState(() {
+                          _removeCandidate = null;
+                          _bulkRemoveCandidate = selectedPackage;
                         }),
+                child: const Text('Importcsomag eltávolítása…'),
               ),
+              TextButton(
+                key: const ValueKey('visualization-remove-all-imports'),
+                onPressed: busy || importedCount <= 0
+                    ? null
+                    : () => setState(() {
+                          _removeCandidate = null;
+                          _bulkRemoveCandidate =
+                              (null, 'Összes importált preset', importedCount);
+                        }),
+                child: const Text('Összes importált preset eltávolítása…'),
+              ),
+            ]),
+            if (_bulkRemoveCandidate case final candidate?) ...[
+              const SizedBox(height: 4),
+              Text(
+                  '${candidate.$1 == null ? 'Eltávolítod az összes importált presetet?' : 'Eltávolítod ezt az importcsomagot?'}\n'
+                  '${candidate.$2}\n'
+                  '${candidate.$3} preset eltávolítása a könyvtárból.\n'
+                  'A beépített presetek és az eredeti forrásfájlok változatlanok maradnak.',
+                  key: const ValueKey('visualization-bulk-remove-summary')),
+              const SizedBox(height: 4),
               Wrap(spacing: 4, runSpacing: 4, children: [
                 TextButton(
-                  key: const ValueKey('visualization-remove-package'),
-                  onPressed: busy || selectedPackage == null
+                  key: const ValueKey('visualization-bulk-remove-confirm'),
+                  onPressed: busy
                       ? null
-                      : () => setState(() {
-                            _removeCandidate = null;
-                            _bulkRemoveCandidate = selectedPackage;
-                          }),
-                  child: const Text('Importcsomag eltávolítása…'),
+                      : () {
+                          setState(() => _bulkRemoveCandidate = null);
+                          unawaited(_run(
+                              candidate.$1 == null
+                                  ? 'removeAllImports'
+                                  : 'removePackage',
+                              {
+                                if (candidate.$1 != null) 'id': candidate.$1,
+                                'expectedCount': candidate.$3,
+                              }));
+                        },
+                  child: const Text('Eltávolítás megerősítése'),
                 ),
                 TextButton(
-                  key: const ValueKey('visualization-remove-all-imports'),
-                  onPressed: busy || importedCount <= 0
+                  key: const ValueKey('visualization-bulk-remove-cancel'),
+                  onPressed: busy
                       ? null
-                      : () => setState(() {
-                            _removeCandidate = null;
-                            _bulkRemoveCandidate = (
-                              null,
-                              'Összes importált preset',
-                              importedCount
-                            );
-                          }),
-                  child: const Text('Összes importált preset eltávolítása…'),
+                      : () => setState(() => _bulkRemoveCandidate = null),
+                  child: const Text('Mégse'),
                 ),
               ]),
-              if (_bulkRemoveCandidate case final candidate?) ...[
-                const SizedBox(height: 4),
-                Text(
-                    '${candidate.$1 == null ? 'Eltávolítod az összes importált presetet?' : 'Eltávolítod ezt az importcsomagot?'}\n'
-                    '${candidate.$2}\n'
-                    '${candidate.$3} preset eltávolítása a könyvtárból.\n'
-                    'A beépített presetek és az eredeti forrásfájlok változatlanok maradnak.',
-                    key: const ValueKey('visualization-bulk-remove-summary')),
-                const SizedBox(height: 4),
-                Wrap(spacing: 4, runSpacing: 4, children: [
-                  TextButton(
-                    key: const ValueKey('visualization-bulk-remove-confirm'),
-                    onPressed: busy
-                        ? null
-                        : () {
-                            setState(() => _bulkRemoveCandidate = null);
-                            unawaited(_run(
-                                candidate.$1 == null
-                                    ? 'removeAllImports'
-                                    : 'removePackage',
-                                {
-                                  if (candidate.$1 != null) 'id': candidate.$1,
-                                  'expectedCount': candidate.$3,
-                                }));
-                          },
-                    child: const Text('Eltávolítás megerősítése'),
-                  ),
-                  TextButton(
-                    key: const ValueKey('visualization-bulk-remove-cancel'),
-                    onPressed: busy
-                        ? null
-                        : () => setState(() => _bulkRemoveCandidate = null),
-                    child: const Text('Mégse'),
-                  ),
-                ]),
-              ],
             ],
-            const SizedBox(height: 10),
-            Wrap(spacing: 4, runSpacing: 4, children: [
-              button('Megnyitás', 'open', enabled: !opened && !busy),
-              button('Bezárás', 'close',
-                  enabled: (opened || busy) && !_closing),
-              button('Teljes képernyő', 'fullscreen', enabled: opened && !busy),
-            ]),
-            if (busy)
-              const Padding(
-                  padding: EdgeInsets.only(top: 8),
-                  child: Text('Művelet folyamatban…',
-                      style: TextStyle(fontSize: 11))),
-            if (error.isNotEmpty)
-              Padding(
-                  padding: const EdgeInsets.only(top: 8),
-                  child: SelectableText(error,
-                      style: const TextStyle(
-                          fontSize: 12, color: Colors.orangeAccent))),
-            const Padding(
-                padding: EdgeInsets.only(top: 10),
-                child: Text(
-                    'Gyorsbillentyűk: kattints a vizualizáció ablakába.\n'
-                    'N/→: következő · P/←: előző · R: véletlen · L: rögzítés\n'
-                    'S: kedvenc · F/F11: teljes képernyő · Escape: vissza\n'
-                    'A keresőben a betűk és nyilak szövegszerkesztésre szolgálnak.',
-                    style: TextStyle(fontSize: 11, height: 1.4))),
-            if (_bounded(data['gpu']).isNotEmpty)
-              Padding(
-                  padding: const EdgeInsets.only(top: 6),
-                  child: SelectableText(_bounded(data['gpu'], 512),
-                      style: const TextStyle(fontSize: 11))),
           ],
+          const SizedBox(height: 10),
+          Wrap(spacing: 4, runSpacing: 4, children: [
+            button('Megnyitás', 'open', enabled: !opened && !busy),
+            button('Bezárás', 'close', enabled: (opened || busy) && !_closing),
+            button('Teljes képernyő', 'fullscreen', enabled: opened && !busy),
+          ]),
+          if (busy)
+            Padding(
+                padding: const EdgeInsets.only(top: 8),
+                child: Text('Művelet folyamatban…', style: secondaryStyle)),
+          if (error.isNotEmpty)
+            Padding(
+                padding: const EdgeInsets.only(top: 8),
+                child: SelectableText(error,
+                    style: widget.mobile
+                        ? bodyStyle.copyWith(color: theme.colorScheme.error)
+                        : const TextStyle(
+                            fontSize: 12, color: Colors.orangeAccent))),
+          Padding(
+              padding: const EdgeInsets.only(top: 10),
+              child: Text(
+                  'Gyorsbillentyűk: kattints a vizualizáció ablakába.\n'
+                  'N/→: következő · P/←: előző · R: véletlen · L: rögzítés\n'
+                  'S: kedvenc · F/F11: teljes képernyő · Escape: vissza\n'
+                  'A keresőben a betűk és nyilak szövegszerkesztésre szolgálnak.',
+                  style: multilineStyle)),
+          if (_bounded(data['gpu']).isNotEmpty)
+            Padding(
+                padding: const EdgeInsets.only(top: 6),
+                child: SelectableText(_bounded(data['gpu'], 512),
+                    style: secondaryStyle)),
+        ],
+      ),
+    );
+    if (!widget.mobile) return _contentTheme(context, widget.skin, content);
+    return Theme(
+      data: theme.copyWith(
+        textButtonTheme: TextButtonThemeData(
+          style: (theme.textButtonTheme.style ?? const ButtonStyle()).merge(
+            TextButton.styleFrom(
+              minimumSize: const Size(48, 48),
+              padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
+              tapTargetSize: MaterialTapTargetSize.padded,
+              visualDensity: VisualDensity.standard,
+            ),
+          ),
         ),
+        checkboxTheme: theme.checkboxTheme.copyWith(
+          materialTapTargetSize: MaterialTapTargetSize.padded,
+          visualDensity: VisualDensity.standard,
+        ),
+      ),
+      child: Material(
+        color: theme.scaffoldBackgroundColor,
+        child: DefaultTextStyle(style: bodyStyle, child: content),
       ),
     );
   }
@@ -756,8 +762,9 @@ class _SystemLogsContentState extends State<SystemLogsContent> {
           Expanded(
             child: DecoratedBox(
               decoration: BoxDecoration(
-                color: widget.skin?.playlistBackground ?? _background,
-                border: Border.all(color: _silver.withValues(alpha: 0.3)),
+                color: CrossAmpPalette.forSkin(widget.skin).background,
+                border: Border.all(
+                    color: CrossAmpPalette.forSkin(widget.skin).line),
               ),
               child: NotificationListener<ScrollNotification>(
                 onNotification: _onScroll,
@@ -770,7 +777,7 @@ class _SystemLogsContentState extends State<SystemLogsContent> {
                     child: SelectableText(
                       entries.isEmpty ? 'Nincs naplóbejegyzés.' : text,
                       style: TextStyle(
-                          color: widget.skin?.playlistCurrent ?? _silver,
+                          color: CrossAmpPalette.forSkin(widget.skin).text,
                           fontFamily: 'monospace',
                           fontSize: 12,
                           height: 1.4),

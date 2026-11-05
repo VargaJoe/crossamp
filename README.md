@@ -22,6 +22,14 @@ visibility and historical cleanup are separate from the public beta downloads.
 - Toggle and move auxiliary windows, edge snapping, attached group movement, windowshade, 1x / 2x scale.
 - Local MP3, FLAC, WAV and OGG Vorbis playback through rodio, with pause, seek, stop, volume and a real 10-band equalizer.
 - Typed mixed local/HTTP media/live queues, a separate Add stream dialog, and actual HTTP/HTTPS, ICY and HLS audio playback. See the [qualified support matrix and setup](docs/remote-media-sources.md).
+- Shared Windows/Android [Radio center](docs/radio-center.md): open catalog search, manual stations, local favorites/history, logos, ICY now-playing and bounded cancellable reconnect.
+- [System controls](docs/system-controls.md): queue play-next/append/search/jump, Windows global/media keys, tray and output selection; shared sleep timer and Android media-session/system output controls.
+- [Device link](docs/device-link.md): explicitly enabled private-LAN pairing on Windows/Android, revocable remote controls, verified queue/track copies and playback handoff.
+- Unreleased [karaoke K1](docs/karaoke-k1.md): imported LRC/plain lyrics and optional
+  LRCLIB search/preview/download directly on Windows and Android,
+  per-recording correction and source-time stage; Windows operator/stage windows
+  and Android fullscreen share the existing owner. Physical acceptance is pending.
+- Separate Windows/Android [Media library](docs/media-library.md): folder/SAF indexing and change tracking, tag views, search/sort, covers, favorites and saved playlists.
 - Real PCM spectrum: 20 bars with peak hold, skin `viscolor.txt` colors, click to toggle, clearing on pause/stop.
 - Windows MilkDrop through projectM 4.1.8 in a skinned, resizable panel: licensed starter presets, bounded `.milk`/folder and texture import, fullscreen, favorites, lock and timed random switching. Separate skinned preset settings and System Logs join EQ/playlist in snapping and Attach. See [architecture, compatibility and validation](docs/community-visualizations.md).
 - File/folder import, queue reorder/remove, shuffle/repeat and saved queue/preferences. Startup never autoplays.
@@ -98,6 +106,8 @@ same-key versionCode2→4 upgrade checks on the Motorola API33/4KiB phone; skin,
 queue, EQ, volume, balance and repeat were retained, and the owner confirmed
 hearing the normal candidate. The [release validation ledger](docs/release-validation.md)
 records these checks separately from earlier APKs in the [phone proof](docs/android-phone-proof.md).
-Android remote audio is unsupported. Other phones, real 16 KiB devices, broader
+The frozen beta lacks Android remote audio. Unreleased A0 adds
+[HTTP/HTTPS, MP3/AAC/ICY and HLS streaming](docs/android-streaming.md) through
+the existing Rust PCM owner, with local emulator/JNI proof. Other phones, real 16 KiB devices, broader
 lifecycle/interruptions and arbitrary skin/preset compatibility remain
 unqualified; successful build/signature/alignment checks do not establish them.

@@ -21,8 +21,11 @@ remain untested. The release ledger preserves older rc.1 receipts separately.
 |---|---|
 | [Architecture](architecture.md) | Actual modules, ownership and platform adapters |
 | [Implementation roadmap](implementation-tasks.md) | Story status, bounded beta acceptance and remaining work |
+| [October 31 feature integration](merge-handoff-2026-10-31.md) | PR25–31 squash commits, reviewed-tree preservation, known defects and the next seek-fix task |
+| [CA-MAN-001 seek correction](seek-audio-congestion.md) | Single seek commit per drag, native PCM investigation and Hungarian listening smoke |
 | [Release readiness](release-readiness.md) | Public beta scope, signing/build/package instructions and remaining validation |
 | [Five-minute beta check](beta-testing.md) | Optional peer smoke test and useful bug-report fields |
+| [2026-10-28 owner test guide (HU)](manual-acceptance-2026-10-28-hu.md) | Current A0–M6 feature inventory, updated phone and short/extended manual acceptance steps |
 | [Release validation](release-validation.md) | Exact frozen artifact receipts and evidence boundaries |
 | [Release licences](release-licenses.md) | Dependency/source inventory and distribution obligations |
 | [Source relinking](release-source-relinking.md) | Replaceable library recipes, proof and limits |
@@ -34,7 +37,15 @@ remain untested. The release ledger preserves older rc.1 receipts separately.
 | Area | Documents |
 |---|---|
 | Classic desktop workflow | [Controls and panel workflow](classic-workflow.md), [source addition modes](source-addition-modes.md), [playlist formats](playlist-formats.md) |
-| Remote audio | [Windows HTTP/HTTPS, ICY and HLS sources](remote-media-sources.md); provider account integration is a separate future story |
+| Remote audio | [Windows HTTP/HTTPS, ICY and HLS sources](remote-media-sources.md), [Android streaming and PCM adapter](android-streaming.md); provider account integration is a separate future story |
+| Radio center | [Catalog search, local stations, ICY and reconnect](radio-center.md), shared Windows/Android UI and bounded validation |
+| Media library | [Persistent folder/SAF collection, source changes, covers, favorites and saved playlists](media-library.md) |
+| Collection tools | [File tags/covers, ratings, listening history, smart lists and relinking](collection-tools.md) |
+| System controls | [Queue tools, native platform controls, outputs and sleep timers](system-controls.md) |
+| Device link | [Explicit LAN pairing, revocable controls, verified media transfer and playback handoff](device-link.md) |
+| Karaoke K1 | [Offline LRC, optional LRCLIB search/download, correction, source clock and Windows/Android stage](karaoke-k1.md), [validation and physical acceptance boundaries](karaoke-k1-validation.md) |
+| Feature-window appearance | [Approved full inventory](ui-style-audit-2026-11-01.md), [Windows/Android implementation and manual checks](ui-style-validation-2026-11-01.md) |
+| Component behavior and karaoke views | [Owner follow-up: dockable Windows components, one detachable stage, Android modes and More menu](components-and-karaoke-layout-2026-11-01.md) |
 | Playback transitions | [Three transition modes](playback-transitions.md), [technical gapless baseline](gapless-playback.md), [historical design and broader targets](radio-mix-playback-plan.md) |
 | Visualization | [PCM spectrum](spectrum-analyzer.md), [projectM and imports](community-visualizations.md), [dated user-preset library validation](user-preset-library-validation.md) |
 | Android | [Original skin/preset handoff and phone proof](android-phone-proof.md), [Story11 acceptance gates](stories/story11-android-mobile-port.md) |
@@ -47,6 +58,11 @@ them. Fixture-dependent commands describe their setup and cannot prove an unrun
 phone, physical listening or clean-machine trial.
 
 ## Story specifications
+
+[Karaoke extension plan](karaoke-plan.md) retains the four milestone design.
+Joe authorized K1 Windows/Android implementation on 2026-10-31; see its current
+handoff above. K2 practice, K3 microphone/recording and K4 assisted preparation
+remain proposals.
 
 The [roadmap](implementation-tasks.md) owns the status inventory. Original
 acceptance targets, illustrative APIs and future technical proposals in story

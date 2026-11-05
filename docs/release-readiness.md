@@ -1,5 +1,10 @@
 # CrossAmp first public beta
 
+This record describes the original rc.2 qualification. For the next prepared
+beta, current private-source boundary, exact public upload set and Netlify
+steps, use [the rc.3 release handoff](beta-rc3-release.md). Historical acceptance
+below does not automatically qualify newly built packages.
+
 **First public beta: 0.1.0-rc.2+4, available at [crossamp.vargajoe.eu](https://crossamp.vargajoe.eu/).**
 The HU/EN site links to five MEGA packages: Windows x64 installer and portable ZIP,
 Android ARM64 APK, matching source companion and third-party notices, plus SHA-256

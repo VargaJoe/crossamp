@@ -8,9 +8,20 @@ import '../services/player_controller.dart';
 import 'skin/skin_panels.dart';
 import 'skin/spectrum_analyzer.dart';
 import 'skin/classic_auxiliary_panel.dart';
+import 'feature_chrome.dart';
+import 'crossamp_theme.dart';
 import 'auxiliary_content.dart';
 import 'mobile/mobile_player_menu.dart';
 import 'about_page.dart';
+import 'radio_center.dart';
+import 'media_library_page.dart';
+import 'queue_tools_page.dart';
+import 'system_controls_page.dart';
+import 'device_link_page.dart';
+import 'desktop_feature_page.dart';
+import 'karaoke/karaoke_page.dart';
+import 'karaoke/karaoke_content.dart';
+import 'karaoke/karaoke_presentation_controller.dart';
 import 'mobile/mobile_route_guard.dart';
 import 'mobile/mobile_skin_composition.dart';
 import '../src/rust/api/player.dart' as native;
@@ -22,20 +33,34 @@ class MainWindowPage extends StatefulWidget {
   State<MainWindowPage> createState() => _MainWindowPageState();
 }
 
-class _MainWindowPageState extends State<MainWindowPage> {
+class _MainWindowPageState extends State<MainWindowPage>
+    with WidgetsBindingObserver {
   PlayerSession get s => widget.session;
   bool _messageOpen = false;
   bool _mobileVisualizationFullscreen = false;
   final _mobileRoutes = MobileRouteGuard();
+  final _mobileKaraokePresentation = KaraokePresentationController();
   @override
   void initState() {
     super.initState();
+    WidgetsBinding.instance.addObserver(this);
     s.onAddStream = _addStream;
     s.onChooseSource = _chooseSource;
     s.onChooseAddMode = _chooseAddMode;
     s.onShowMessage = _showError;
     s.onVisualizations = _visualizations;
     s.onAbout = _about;
+    s.onRadioCenter = _radioCenter;
+    s.onMediaLibrary = _mediaLibrary;
+    s.onQueueTools = () => s.desktop
+        ? s.showAuxiliary('queueTools')
+        : _controlsRoute(QueueToolsPage(session: s));
+    s.onSystemControls = () => s.desktop
+        ? s.showAuxiliary('systemControls')
+        : _controlsRoute(SystemControlsPage(session: s));
+    s.onDeviceLink = () => s.desktop
+        ? s.showAuxiliary('deviceLink')
+        : _controlsRoute(DeviceLinkPage(session: s));
     if (!s.desktop) {
       s.onOpenMenu = _openMobileMenu;
       s.onShowMobileAuxiliary = _showMobileAuxiliary;
@@ -44,6 +69,7 @@ class _MainWindowPageState extends State<MainWindowPage> {
       try {
         await s.start();
       } catch (e) {
+        if (!mounted) return;
         s.owner?.reportError(e);
         s.skinError = 'Window startup failed: $e';
         debugPrint('CrossAmp window startup failed: $e');
@@ -56,17 +82,59 @@ class _MainWindowPageState extends State<MainWindowPage> {
       s.command(op, args);
   @override
   void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
+    _mobileKaraokePresentation.dispose();
     s.onAddStream = null;
     s.onChooseSource = null;
     s.onChooseAddMode = null;
     s.onShowMessage = null;
     s.onVisualizations = null;
     s.onAbout = null;
+    s.onRadioCenter = null;
+    s.onMediaLibrary = null;
+    s.onQueueTools = null;
+    s.onSystemControls = null;
+    s.onDeviceLink = null;
     if (!s.desktop) {
       s.onOpenMenu = null;
       s.onShowMobileAuxiliary = null;
     }
     super.dispose();
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (!s.desktop) {
+      s.owner?.setKaraokeForeground(state == AppLifecycleState.resumed);
+    }
+    if (state == AppLifecycleState.resumed) {
+      unawaited(s.mediaLibrary?.refreshOnResume().catchError((Object error) {
+        s.owner?.reportError(error);
+      }));
+    }
+  }
+
+  Future<void> _controlsRoute(Widget page) async {
+    await _runMobileRoute(() => s.withReadableDialog(() async {
+          if (!mounted) return;
+          await _pushRoute<void>(MaterialPageRoute(builder: (_) => page));
+        }));
+  }
+
+  Future<void> _mediaLibrary() async {
+    if (s.desktop) return s.showAuxiliary('mediaLibrary');
+    await _runMobileRoute(() async {
+      final library = await s.ensureMediaLibrary();
+      if (!mounted) return;
+      await s.withReadableDialog(() async {
+        if (!mounted) return;
+        await _pushRoute<void>(MaterialPageRoute(
+            builder: (_) => MediaLibraryPage(
+                library: library,
+                onAddSource: s.addLibrarySource,
+                onQueue: s.queueLibraryTracks)));
+      });
+    });
   }
 
   Future<void> _visualizations() async {
@@ -103,6 +171,7 @@ class _MainWindowPageState extends State<MainWindowPage> {
   }
 
   Future<void> _about() async {
+    if (s.desktop) return s.showAuxiliary('about');
     await _runMobileRoute(_aboutNow);
   }
 
@@ -110,9 +179,27 @@ class _MainWindowPageState extends State<MainWindowPage> {
     if (!mounted) return;
     await s.withReadableDialog(() async {
       final route = MaterialPageRoute<void>(
-          builder: (_) => CrossAmpAboutPage(
-              android: s.owner?.remoteSourcesSupported == false));
+          builder: (_) => CrossAmpAboutPage(android: !s.desktop));
       await _pushRoute(route);
+    });
+  }
+
+  Future<void> _radioCenter() async {
+    if (s.desktop) return s.showAuxiliary('radioCenter');
+    await _runMobileRoute(() async {
+      final library = await s.ensureRadioLibrary();
+      if (!mounted) return;
+      await s.withReadableDialog(() async {
+        if (!mounted) return;
+        await _pushRoute<void>(MaterialPageRoute(
+            builder: (_) => RadioCenterPage(
+                library: library,
+                player: s.owner!,
+                onAdd: (station, mode) => _command('addRadio', {
+                      'station': station.toJson(),
+                      'addMode': mode.name,
+                    }))));
+      });
     });
   }
 
@@ -120,17 +207,71 @@ class _MainWindowPageState extends State<MainWindowPage> {
     await _runMobileRoute(() => _showMobileAuxiliaryNow(panel));
   }
 
+  Future<void> _hideMobilePanels() async {
+    if (s.flag('eqVisible')) {
+      await _command('hide', {'panel': 'equalizer'});
+    }
+    if (s.flag('playlistVisible')) {
+      await _command('hide', {'panel': 'playlist'});
+    }
+  }
+
   Future<void> _showMobileAuxiliaryNow(String panel) async {
     if (!mounted) return;
+    if (panel == 'karaoke' || panel == 'karaokeStage') {
+      // The original player menu enters here without the toolbar's panel
+      // selection step. Keep the shared skin flags consistent on every entry.
+      await _hideMobilePanels();
+      if (!mounted) return;
+      await s.setMobileKaraokeVisible(true);
+      await s.withReadableDialog(() async {
+        if (mounted) {
+          final fullscreen = panel == 'karaokeStage';
+          bool? requestFullscreen;
+          try {
+            if (fullscreen) {
+              await SystemChrome.setPreferredOrientations([
+                DeviceOrientation.landscapeLeft,
+                DeviceOrientation.landscapeRight
+              ]);
+              await SystemChrome.setEnabledSystemUIMode(
+                  SystemUiMode.immersiveSticky);
+            }
+            if (!mounted) return;
+            requestFullscreen = await _pushRoute<bool>(MaterialPageRoute(
+                builder: (routeContext) => KaraokePage(
+                    session: s,
+                    stageOnly: fullscreen,
+                    initialFullscreen: fullscreen,
+                    manageMobileFullscreenPolicy: !fullscreen,
+                    presentationController: _mobileKaraokePresentation,
+                    onRequestMobileFullscreen: fullscreen
+                        ? null
+                        : () async {
+                            Navigator.of(routeContext).pop(true);
+                          })));
+          } finally {
+            if (fullscreen) {
+              await SystemChrome.setPreferredOrientations([]);
+              await SystemChrome.setEnabledSystemUIMode(
+                  SystemUiMode.edgeToEdge);
+            }
+          }
+          if (mounted && requestFullscreen == true) {
+            await _showMobileAuxiliaryNow('karaokeStage');
+          }
+        }
+      });
+      return;
+    }
     await s.withReadableDialog(() async {
       if (!mounted) return;
       await _pushRoute<void>(MaterialPageRoute(
-          builder: (_) => Scaffold(
-              appBar: AppBar(
-                  automaticallyImplyLeading: false,
-                  title: Text(panel == 'systemLogs'
-                      ? 'System logs'
-                      : 'Visualization settings')),
+          builder: (_) => CrossAmpPage(
+              automaticallyImplyLeading: false,
+              title: panel == 'systemLogs'
+                  ? 'System logs'
+                  : 'Visualization settings',
               body: SafeArea(
                   child: AnimatedBuilder(
                       animation: s,
@@ -140,6 +281,7 @@ class _MainWindowPageState extends State<MainWindowPage> {
                               entries: s.logEntries,
                               onClear: () => _command('clearLogs'))
                           : VisualizationSettingsContent(
+                              mobile: true,
                               skin: s.skin,
                               snapshot: s.visualizationSnapshot,
                               onCommand: s.visualizationAction))))));
@@ -204,6 +346,22 @@ class _MainWindowPageState extends State<MainWindowPage> {
               equalizerBuilder: (_) => _equalizer(),
               playlistBuilder: (_) => _playlist(),
               visualizationBuilder: _mobileVisualization,
+              karaokeBuilder: (_) => KaraokeContent(
+                  snapshot: s.karaokeStageSnapshot,
+                  onCommand: s.karaokeAction,
+                  onTransportCommand: s.command,
+                  stageOnly: true,
+                  compactStage: true,
+                  useMainPlayerTransport: true,
+                  presentationController: _mobileKaraokePresentation,
+                  onPresentation: const bool.fromEnvironment('CROSSAMP_TEST')
+                      ? (value) => unawaited(s.recordKaraokePresentation(value))
+                      : null,
+                  onFullscreen: () => _showMobileAuxiliary('karaokeStage')),
+              karaokeVisible: s.mobileKaraokeVisible,
+              onKaraokeVisibility: s.setMobileKaraokeVisible,
+              onKaraokeSettings: () => s.showAuxiliary('karaoke'),
+              onKaraokeFullscreen: () => _showMobileAuxiliary('karaokeStage'),
               visualizationReady: _mobileVisualizationReady,
               eqVisible: s.flag('eqVisible'),
               playlistVisible: s.flag('playlistVisible'),
@@ -212,6 +370,9 @@ class _MainWindowPageState extends State<MainWindowPage> {
               error: error,
               transitionNotice: transitionNotice,
               onOpenMenu: s.openMenu,
+              onToggleEqualizer: () => _command('equalizer'),
+              onTogglePlaylist: () => _command('playlist'),
+              onHidePanels: _hideMobilePanels,
               onOpenVisualization: () async {
                 if (!_mobileVisualizationReady) {
                   await s.visualizationAction('open', const {});
@@ -257,7 +418,7 @@ class _MainWindowPageState extends State<MainWindowPage> {
       final route = DialogRoute<int>(
           context: context,
           builder: (context) =>
-              SimpleDialog(title: const Text('Open media'), children: [
+              CrossAmpSimpleDialog(title: const Text('Open media'), children: [
                 for (var i = 0; i < actions.length; i++)
                   SimpleDialogOption(
                       onPressed: () => Navigator.pop(context, i),
@@ -327,14 +488,19 @@ class _MainWindowPageState extends State<MainWindowPage> {
         readBands: native.visualizerGetBands,
         colors: s.skin?.visualizerColors ?? const [],
       ),
-      title: s.shaded &&
-              (s.data['visibleTransitionNotice'] as String?)?.isNotEmpty == true
-          ? '${s.data['visibleTransitionNotice']} • ${s.playback.title}'
-          : s.playback.title.isEmpty
-              ? 'CrossAmp - Open audio or add a stream'
-              : s.playback.title,
+      title: s.data['radioConnectionState'] != null &&
+              s.data['radioConnectionState'] != 'Connected'
+          ? '${s.data['radioConnectionState']} · ${s.playback.title}'
+          : s.shaded &&
+                  (s.data['visibleTransitionNotice'] as String?)?.isNotEmpty ==
+                      true
+              ? '${s.data['visibleTransitionNotice']} • ${s.playback.title}'
+              : s.playback.title.isEmpty
+                  ? 'CrossAmp - Open audio or add a stream'
+                  : s.playback.title,
       position: Duration(milliseconds: s.playback.positionMs),
       duration: Duration(milliseconds: s.playback.durationMs),
+      seekIdentity: s.playback.path,
       live: s.currentTrack?.source.isLive ?? false,
       playback: s.playback.status,
       volume: s.playback.volume,
@@ -430,6 +596,21 @@ class _MainWindowPageState extends State<MainWindowPage> {
   }
 
   Widget _auxiliary() {
+    if (const {
+      'radioCenter',
+      'mediaLibrary',
+      'queueTools',
+      'systemControls',
+      'deviceLink',
+      'about'
+    }.contains(s.kind)) {
+      // Child ready handshake precedes feature-local RPC initialization.
+      if (!s.started) return const SizedBox.shrink();
+      return DesktopFeaturePage(session: s);
+    }
+    if (s.kind == 'karaoke' || s.kind == 'karaokeStage') {
+      return KaraokePage(session: s, stageOnly: s.kind == 'karaokeStage');
+    }
     final v = s.visualizationSnapshot;
     final renderer = s.kind == 'visualization';
     Future<void> action(String op, [Map<String, dynamic> args = const {}]) =>
@@ -452,7 +633,8 @@ class _MainWindowPageState extends State<MainWindowPage> {
           ? TextButtonTheme(
               data: TextButtonThemeData(
                   style: TextButton.styleFrom(
-                      foregroundColor: s.skin?.playlistNormal ?? Colors.green,
+                      foregroundColor:
+                          s.skin?.playlistNormal ?? CrossAmpTheme.accent,
                       textStyle: const TextStyle(fontSize: 11),
                       minimumSize: Size.zero,
                       padding: const EdgeInsets.symmetric(horizontal: 5),
@@ -460,7 +642,7 @@ class _MainWindowPageState extends State<MainWindowPage> {
               child: DefaultTextStyle(
                   style: TextStyle(
                       fontSize: 11,
-                      color: s.skin?.playlistNormal ?? Colors.green),
+                      color: s.skin?.playlistNormal ?? CrossAmpTheme.accent),
                   child: Row(children: [
                     TextButton(
                         onPressed: () =>
@@ -611,6 +793,8 @@ class _MainWindowPageState extends State<MainWindowPage> {
                 bindings: {
                   const SingleActivator(LogicalKeyboardKey.keyO, control: true):
                       () => _command('files'),
+                  const SingleActivator(LogicalKeyboardKey.keyJ, control: true):
+                      () => _command('queueTools'),
                   const SingleActivator(LogicalKeyboardKey.keyK, control: true):
                       () => _command('skin'),
                   const SingleActivator(LogicalKeyboardKey.keyE, control: true):
@@ -670,7 +854,7 @@ class MessageDetailsDialog extends StatelessWidget {
   const MessageDetailsDialog({super.key, required this.message});
   final String message;
   @override
-  Widget build(BuildContext context) => AlertDialog(
+  Widget build(BuildContext context) => CrossAmpDialog(
           title: const Text('Üzenet részletei'),
           insetPadding: const EdgeInsets.all(12),
           content: SizedBox(
@@ -692,55 +876,72 @@ class SourceAddModeDialog extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     if (mobile && MediaQuery.sizeOf(context).height >= 240) {
-      return SimpleDialog(title: const Text('Hozzáadás módja'), children: [
-        for (final mode in SourceAddMode.values)
-          SimpleDialogOption(
-              padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 16),
-              onPressed: () => Navigator.pop(context, mode),
-              child: Text(mode.label)),
-        SimpleDialogOption(
-            padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 16),
-            onPressed: () => Navigator.pop(context),
-            child: const Text('Mégse')),
-      ]);
+      return CrossAmpSimpleDialog(
+          title: const Text('Hozzáadás módja'),
+          children: [
+            for (final mode in SourceAddMode.values)
+              SimpleDialogOption(
+                  padding:
+                      const EdgeInsets.symmetric(horizontal: 24, vertical: 16),
+                  onPressed: () => Navigator.pop(context, mode),
+                  child: Text(mode.label)),
+            SimpleDialogOption(
+                padding:
+                    const EdgeInsets.symmetric(horizontal: 24, vertical: 16),
+                onPressed: () => Navigator.pop(context),
+                child: const Text('Mégse')),
+          ]);
     }
-    return Dialog(
+    return CrossAmpDialogFrame(
+        title: 'Hozzáadás módja',
+        maxWidth: 320,
         insetPadding: const EdgeInsets.all(4),
-        child: SizedBox(
-            width: 267,
-            child: Padding(
-                padding: const EdgeInsets.all(4),
-                child: Column(mainAxisSize: MainAxisSize.min, children: [
-                  const Text('Hozzáadás módja',
-                      style: TextStyle(fontSize: 11, height: 1.1)),
-                  for (final mode in SourceAddMode.values)
-                    SizedBox(
-                        height: 22,
-                        width: double.infinity,
-                        child: TextButton(
-                            style: TextButton.styleFrom(
-                                padding:
-                                    const EdgeInsets.symmetric(horizontal: 4),
-                                minimumSize: Size.zero,
-                                tapTargetSize: MaterialTapTargetSize.shrinkWrap,
-                                textStyle: const TextStyle(fontSize: 11)),
-                            onPressed: () => Navigator.pop(context, mode),
-                            child: Text(mode.label, maxLines: 1))),
-                  SizedBox(
-                      height: 22,
-                      child: Align(
-                          alignment: Alignment.centerRight,
-                          child: TextButton(
-                              style: TextButton.styleFrom(
-                                  padding:
-                                      const EdgeInsets.symmetric(horizontal: 4),
-                                  minimumSize: Size.zero,
-                                  tapTargetSize:
-                                      MaterialTapTargetSize.shrinkWrap,
-                                  textStyle: const TextStyle(fontSize: 11)),
-                              onPressed: () => Navigator.pop(context),
-                              child: const Text('Mégse')))),
-                ]))));
+        child: SingleChildScrollView(
+            child: SizedBox(
+                width: 267,
+                child: Padding(
+                    padding: const EdgeInsets.all(4),
+                    child: Column(mainAxisSize: MainAxisSize.min, children: [
+                      for (var offset = 0;
+                          offset < SourceAddMode.values.length;
+                          offset += 2)
+                        Row(children: [
+                          for (final mode
+                              in SourceAddMode.values.skip(offset).take(2))
+                            Expanded(
+                                child: SizedBox(
+                                    height: 22,
+                                    width: double.infinity,
+                                    child: TextButton(
+                                        style: TextButton.styleFrom(
+                                            padding: const EdgeInsets.symmetric(
+                                                horizontal: 4),
+                                            minimumSize: Size.zero,
+                                            tapTargetSize: MaterialTapTargetSize
+                                                .shrinkWrap,
+                                            textStyle:
+                                                const TextStyle(fontSize: 11)),
+                                        onPressed: () =>
+                                            Navigator.pop(context, mode),
+                                        child: Text(mode.label,
+                                            maxLines: 1,
+                                            overflow: TextOverflow.ellipsis)))),
+                        ]),
+                      SizedBox(
+                          height: 22,
+                          child: Align(
+                              alignment: Alignment.centerRight,
+                              child: TextButton(
+                                  style: TextButton.styleFrom(
+                                      padding: const EdgeInsets.symmetric(
+                                          horizontal: 4),
+                                      minimumSize: Size.zero,
+                                      tapTargetSize:
+                                          MaterialTapTargetSize.shrinkWrap,
+                                      textStyle: const TextStyle(fontSize: 11)),
+                                  onPressed: () => Navigator.pop(context),
+                                  child: const Text('Mégse')))),
+                    ])))));
   }
 }
 
@@ -774,8 +975,8 @@ class _AddStreamDialogState extends State<AddStreamDialog> {
   @override
   Widget build(BuildContext context) {
     if (widget.mobile && MediaQuery.sizeOf(context).height >= 240) {
-      return AlertDialog(
-          title: const Text('Stream hozzáadása / Add stream'),
+      return CrossAmpDialog(
+          title: const Text('Add stream'),
           scrollable: true,
           content: SizedBox(
               width: 480,
@@ -824,103 +1025,103 @@ class _AddStreamDialogState extends State<AddStreamDialog> {
             FilledButton(onPressed: _submit, child: const Text('Add stream')),
           ]);
     }
-    return Dialog(
+    return CrossAmpDialogFrame(
+        title: 'Add stream…',
+        maxWidth: 360,
         insetPadding: const EdgeInsets.all(4),
-        child: SizedBox(
-            width: 267,
-            child: Padding(
-                padding: const EdgeInsets.all(4),
-                child: Column(
-                    mainAxisSize: MainAxisSize.min,
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      const Text('Stream hozzáadása / Add stream...',
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          style: TextStyle(fontSize: 11, height: 1.1)),
-                      SizedBox(
-                          height: 27,
-                          child: TextField(
-                              controller: _url,
-                              autofocus: true,
-                              style: const TextStyle(fontSize: 11),
-                              decoration: const InputDecoration(
-                                  isDense: true,
-                                  contentPadding: EdgeInsets.symmetric(
-                                      horizontal: 4, vertical: 5),
-                                  hintText: 'HTTP(S) or icy:// URL'),
-                              onSubmitted: (_) => _submit())),
-                      SizedBox(
-                          height: 12,
-                          child: Tooltip(
-                              message: _error ?? '',
-                              child: InkWell(
-                                  onTap: _error == null ||
-                                          widget.onErrorDetails == null
-                                      ? null
-                                      : () => widget.onErrorDetails!(_error!),
-                                  child: Text(
-                                      _error == null
-                                          ? ''
-                                          : widget.onErrorDetails == null
-                                              ? _error!
-                                              : 'Hibás URL · részletek',
-                                      maxLines: 1,
-                                      overflow: TextOverflow.ellipsis,
-                                      style: const TextStyle(
-                                          fontSize: 9,
-                                          height: 1.1,
-                                          color: Colors.red))))),
-                      SizedBox(
-                          height: 24,
-                          width: double.infinity,
-                          child: FittedBox(
-                              fit: BoxFit.scaleDown,
-                              alignment: Alignment.centerLeft,
-                              child: ToggleButtons(
-                                  constraints: const BoxConstraints(
-                                      minHeight: 20, minWidth: 110),
-                                  textStyle: const TextStyle(fontSize: 11),
-                                  isSelected: [
-                                    _kind == SourceKind.liveStream,
-                                    _kind == SourceKind.httpMedia
-                                  ],
-                                  onPressed: (index) => setState(() => _kind =
-                                      index == 0
-                                          ? SourceKind.liveStream
-                                          : SourceKind.httpMedia),
-                                  children: const [
-                                    Text('Live radio / HLS'),
-                                    Text('HTTP media file')
-                                  ]))),
-                      SizedBox(
-                          height: 24,
-                          child: Row(
-                              mainAxisAlignment: MainAxisAlignment.end,
-                              children: [
-                                TextButton(
-                                    style: TextButton.styleFrom(
-                                        minimumSize: const Size(0, 24),
-                                        padding: const EdgeInsets.symmetric(
-                                            horizontal: 6),
-                                        tapTargetSize:
-                                            MaterialTapTargetSize.shrinkWrap,
-                                        textStyle:
-                                            const TextStyle(fontSize: 11)),
-                                    onPressed: () => Navigator.pop(context),
-                                    child: const Text('Cancel')),
-                                TextButton(
-                                    style: TextButton.styleFrom(
-                                        minimumSize: const Size(0, 24),
-                                        padding: const EdgeInsets.symmetric(
-                                            horizontal: 6),
-                                        tapTargetSize:
-                                            MaterialTapTargetSize.shrinkWrap,
-                                        textStyle:
-                                            const TextStyle(fontSize: 11)),
-                                    onPressed: _submit,
-                                    child: const Text('Add stream')),
-                              ])),
-                    ]))));
+        child: SingleChildScrollView(
+            child: SizedBox(
+                width: 267,
+                child: Padding(
+                    padding: const EdgeInsets.all(4),
+                    child: Column(
+                        mainAxisSize: MainAxisSize.min,
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          SizedBox(
+                              height: 27,
+                              child: TextField(
+                                  controller: _url,
+                                  autofocus: true,
+                                  style: const TextStyle(fontSize: 11),
+                                  decoration: const InputDecoration(
+                                      isDense: true,
+                                      contentPadding: EdgeInsets.symmetric(
+                                          horizontal: 4, vertical: 5),
+                                      hintText: 'HTTP(S) or icy:// URL'),
+                                  onSubmitted: (_) => _submit())),
+                          SizedBox(
+                              height: 12,
+                              child: Tooltip(
+                                  message: _error ?? '',
+                                  child: InkWell(
+                                      onTap: _error == null ||
+                                              widget.onErrorDetails == null
+                                          ? null
+                                          : () =>
+                                              widget.onErrorDetails!(_error!),
+                                      child: Text(
+                                          _error == null
+                                              ? ''
+                                              : widget.onErrorDetails == null
+                                                  ? _error!
+                                                  : 'Hibás URL · részletek',
+                                          maxLines: 1,
+                                          overflow: TextOverflow.ellipsis,
+                                          style: const TextStyle(
+                                              fontSize: 9,
+                                              height: 1.1,
+                                              color: Colors.red))))),
+                          SizedBox(
+                              height: 24,
+                              width: double.infinity,
+                              child: FittedBox(
+                                  fit: BoxFit.scaleDown,
+                                  alignment: Alignment.centerLeft,
+                                  child: ToggleButtons(
+                                      constraints: const BoxConstraints(
+                                          minHeight: 20, minWidth: 110),
+                                      textStyle: const TextStyle(fontSize: 11),
+                                      isSelected: [
+                                        _kind == SourceKind.liveStream,
+                                        _kind == SourceKind.httpMedia
+                                      ],
+                                      onPressed: (index) => setState(() =>
+                                          _kind = index == 0
+                                              ? SourceKind.liveStream
+                                              : SourceKind.httpMedia),
+                                      children: const [
+                                        Text('Live radio / HLS'),
+                                        Text('HTTP media file')
+                                      ]))),
+                          SizedBox(
+                              height: 24,
+                              child: Row(
+                                  mainAxisAlignment: MainAxisAlignment.end,
+                                  children: [
+                                    TextButton(
+                                        style: TextButton.styleFrom(
+                                            minimumSize: const Size(0, 24),
+                                            padding: const EdgeInsets.symmetric(
+                                                horizontal: 6),
+                                            tapTargetSize: MaterialTapTargetSize
+                                                .shrinkWrap,
+                                            textStyle:
+                                                const TextStyle(fontSize: 11)),
+                                        onPressed: () => Navigator.pop(context),
+                                        child: const Text('Cancel')),
+                                    TextButton(
+                                        style: TextButton.styleFrom(
+                                            minimumSize: const Size(0, 24),
+                                            padding: const EdgeInsets.symmetric(
+                                                horizontal: 6),
+                                            tapTargetSize: MaterialTapTargetSize
+                                                .shrinkWrap,
+                                            textStyle:
+                                                const TextStyle(fontSize: 11)),
+                                        onPressed: _submit,
+                                        child: const Text('Add stream')),
+                                  ])),
+                        ])))));
   }
 }

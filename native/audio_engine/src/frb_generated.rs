@@ -38,7 +38,7 @@ flutter_rust_bridge::frb_generated_boilerplate!(
     default_rust_auto_opaque = RustAutoOpaqueMoi,
 );
 pub(crate) const FLUTTER_RUST_BRIDGE_CODEGEN_VERSION: &str = "2.12.0";
-pub(crate) const FLUTTER_RUST_BRIDGE_CODEGEN_CONTENT_HASH: i32 = 255081955;
+pub(crate) const FLUTTER_RUST_BRIDGE_CODEGEN_CONTENT_HASH: i32 = -56635256;
 
 // Section: executor
 
@@ -76,6 +76,94 @@ fn wire__crate__api__simple__init_app_impl(
                     })?;
                     Ok(output_ok)
                 })())
+            }
+        },
+    )
+}
+fn wire__crate__api__player__library_probe_impl(
+    port_: flutter_rust_bridge::for_generated::MessagePort,
+    ptr_: flutter_rust_bridge::for_generated::PlatformGeneralizedUint8ListPtr,
+    rust_vec_len_: i32,
+    data_len_: i32,
+) {
+    FLUTTER_RUST_BRIDGE_HANDLER.wrap_normal::<flutter_rust_bridge::for_generated::SseCodec, _, _>(
+        flutter_rust_bridge::for_generated::TaskInfo {
+            debug_name: "library_probe",
+            port: Some(port_),
+            mode: flutter_rust_bridge::for_generated::FfiCallMode::Normal,
+        },
+        move || {
+            let message = unsafe {
+                flutter_rust_bridge::for_generated::Dart2RustMessageSse::from_wire(
+                    ptr_,
+                    rust_vec_len_,
+                    data_len_,
+                )
+            };
+            let mut deserializer =
+                flutter_rust_bridge::for_generated::SseDeserializer::new(message);
+            let api_paths = <Vec<String>>::sse_decode(&mut deserializer);
+            let api_artwork_directory = <String>::sse_decode(&mut deserializer);
+            deserializer.end();
+            move |context| {
+                transform_result_sse::<_, ()>((move || {
+                    let output_ok = Result::<_, ()>::Ok(crate::api::player::library_probe(
+                        api_paths,
+                        api_artwork_directory,
+                    ))?;
+                    Ok(output_ok)
+                })())
+            }
+        },
+    )
+}
+fn wire__crate__api__player__library_write_tags_impl(
+    port_: flutter_rust_bridge::for_generated::MessagePort,
+    ptr_: flutter_rust_bridge::for_generated::PlatformGeneralizedUint8ListPtr,
+    rust_vec_len_: i32,
+    data_len_: i32,
+) {
+    FLUTTER_RUST_BRIDGE_HANDLER.wrap_normal::<flutter_rust_bridge::for_generated::SseCodec, _, _>(
+        flutter_rust_bridge::for_generated::TaskInfo {
+            debug_name: "library_write_tags",
+            port: Some(port_),
+            mode: flutter_rust_bridge::for_generated::FfiCallMode::Normal,
+        },
+        move || {
+            let message = unsafe {
+                flutter_rust_bridge::for_generated::Dart2RustMessageSse::from_wire(
+                    ptr_,
+                    rust_vec_len_,
+                    data_len_,
+                )
+            };
+            let mut deserializer =
+                flutter_rust_bridge::for_generated::SseDeserializer::new(message);
+            let api_path = <String>::sse_decode(&mut deserializer);
+            let api_title = <String>::sse_decode(&mut deserializer);
+            let api_artist = <String>::sse_decode(&mut deserializer);
+            let api_album = <String>::sse_decode(&mut deserializer);
+            let api_genre = <String>::sse_decode(&mut deserializer);
+            let api_year = <Option<u32>>::sse_decode(&mut deserializer);
+            let api_artwork_path = <Option<String>>::sse_decode(&mut deserializer);
+            let api_remove_artwork = <bool>::sse_decode(&mut deserializer);
+            deserializer.end();
+            move |context| {
+                transform_result_sse::<_, flutter_rust_bridge::for_generated::anyhow::Error>(
+                    (move || {
+                        let output_ok = crate::api::player::library_write_tags(
+                            api_path,
+                            api_title,
+                            api_artist,
+                            api_album,
+                            api_genre,
+                            api_year,
+                            api_artwork_path,
+                            api_remove_artwork,
+                        )?;
+                        Ok(output_ok)
+                    })(),
+                )
             }
         },
     )
@@ -242,6 +330,40 @@ fn wire__crate__api__player__player_next_impl(
                 transform_result_sse::<_, flutter_rust_bridge::for_generated::anyhow::Error>(
                     (move || {
                         let output_ok = crate::api::player::player_next()?;
+                        Ok(output_ok)
+                    })(),
+                )
+            }
+        },
+    )
+}
+fn wire__crate__api__player__player_output_devices_impl(
+    port_: flutter_rust_bridge::for_generated::MessagePort,
+    ptr_: flutter_rust_bridge::for_generated::PlatformGeneralizedUint8ListPtr,
+    rust_vec_len_: i32,
+    data_len_: i32,
+) {
+    FLUTTER_RUST_BRIDGE_HANDLER.wrap_normal::<flutter_rust_bridge::for_generated::SseCodec, _, _>(
+        flutter_rust_bridge::for_generated::TaskInfo {
+            debug_name: "player_output_devices",
+            port: Some(port_),
+            mode: flutter_rust_bridge::for_generated::FfiCallMode::Normal,
+        },
+        move || {
+            let message = unsafe {
+                flutter_rust_bridge::for_generated::Dart2RustMessageSse::from_wire(
+                    ptr_,
+                    rust_vec_len_,
+                    data_len_,
+                )
+            };
+            let mut deserializer =
+                flutter_rust_bridge::for_generated::SseDeserializer::new(message);
+            deserializer.end();
+            move |context| {
+                transform_result_sse::<_, flutter_rust_bridge::for_generated::anyhow::Error>(
+                    (move || {
+                        let output_ok = crate::api::player::player_output_devices()?;
                         Ok(output_ok)
                     })(),
                 )
@@ -455,6 +577,76 @@ fn wire__crate__api__player__player_set_equalizer_impl(
                             api_preamp_db,
                             api_bands_db,
                         )?;
+                        Ok(output_ok)
+                    })(),
+                )
+            }
+        },
+    )
+}
+fn wire__crate__api__player__player_set_karaoke_impl(
+    port_: flutter_rust_bridge::for_generated::MessagePort,
+    ptr_: flutter_rust_bridge::for_generated::PlatformGeneralizedUint8ListPtr,
+    rust_vec_len_: i32,
+    data_len_: i32,
+) {
+    FLUTTER_RUST_BRIDGE_HANDLER.wrap_normal::<flutter_rust_bridge::for_generated::SseCodec, _, _>(
+        flutter_rust_bridge::for_generated::TaskInfo {
+            debug_name: "player_set_karaoke",
+            port: Some(port_),
+            mode: flutter_rust_bridge::for_generated::FfiCallMode::Normal,
+        },
+        move || {
+            let message = unsafe {
+                flutter_rust_bridge::for_generated::Dart2RustMessageSse::from_wire(
+                    ptr_,
+                    rust_vec_len_,
+                    data_len_,
+                )
+            };
+            let mut deserializer =
+                flutter_rust_bridge::for_generated::SseDeserializer::new(message);
+            let api_active = <bool>::sse_decode(&mut deserializer);
+            deserializer.end();
+            move |context| {
+                transform_result_sse::<_, flutter_rust_bridge::for_generated::anyhow::Error>(
+                    (move || {
+                        let output_ok = crate::api::player::player_set_karaoke(api_active)?;
+                        Ok(output_ok)
+                    })(),
+                )
+            }
+        },
+    )
+}
+fn wire__crate__api__player__player_set_output_device_impl(
+    port_: flutter_rust_bridge::for_generated::MessagePort,
+    ptr_: flutter_rust_bridge::for_generated::PlatformGeneralizedUint8ListPtr,
+    rust_vec_len_: i32,
+    data_len_: i32,
+) {
+    FLUTTER_RUST_BRIDGE_HANDLER.wrap_normal::<flutter_rust_bridge::for_generated::SseCodec, _, _>(
+        flutter_rust_bridge::for_generated::TaskInfo {
+            debug_name: "player_set_output_device",
+            port: Some(port_),
+            mode: flutter_rust_bridge::for_generated::FfiCallMode::Normal,
+        },
+        move || {
+            let message = unsafe {
+                flutter_rust_bridge::for_generated::Dart2RustMessageSse::from_wire(
+                    ptr_,
+                    rust_vec_len_,
+                    data_len_,
+                )
+            };
+            let mut deserializer =
+                flutter_rust_bridge::for_generated::SseDeserializer::new(message);
+            let api_id = <Option<String>>::sse_decode(&mut deserializer);
+            deserializer.end();
+            move |context| {
+                transform_result_sse::<_, flutter_rust_bridge::for_generated::anyhow::Error>(
+                    (move || {
+                        let output_ok = crate::api::player::player_set_output_device(api_id)?;
                         Ok(output_ok)
                     })(),
                 )
@@ -729,6 +921,20 @@ impl SseDecode for String {
     }
 }
 
+impl SseDecode for crate::api::player::AudioOutputDevice {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
+        let mut var_id = <String>::sse_decode(deserializer);
+        let mut var_name = <String>::sse_decode(deserializer);
+        let mut var_isDefault = <bool>::sse_decode(deserializer);
+        return crate::api::player::AudioOutputDevice {
+            id: var_id,
+            name: var_name,
+            is_default: var_isDefault,
+        };
+    }
+}
+
 impl SseDecode for crate::api::skin::BitmapDto {
     // Codec=Sse (Serialization based), see doc to use other codecs
     fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
@@ -764,6 +970,32 @@ impl SseDecode for f64 {
     }
 }
 
+impl SseDecode for crate::metadata::LibraryMetadata {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
+        let mut var_path = <String>::sse_decode(deserializer);
+        let mut var_title = <String>::sse_decode(deserializer);
+        let mut var_artist = <String>::sse_decode(deserializer);
+        let mut var_album = <String>::sse_decode(deserializer);
+        let mut var_genre = <String>::sse_decode(deserializer);
+        let mut var_year = <Option<u32>>::sse_decode(deserializer);
+        let mut var_durationMs = <u64>::sse_decode(deserializer);
+        let mut var_artworkPath = <Option<String>>::sse_decode(deserializer);
+        let mut var_error = <Option<String>>::sse_decode(deserializer);
+        return crate::metadata::LibraryMetadata {
+            path: var_path,
+            title: var_title,
+            artist: var_artist,
+            album: var_album,
+            genre: var_genre,
+            year: var_year,
+            duration_ms: var_durationMs,
+            artwork_path: var_artworkPath,
+            error: var_error,
+        };
+    }
+}
+
 impl SseDecode for Vec<String> {
     // Codec=Sse (Serialization based), see doc to use other codecs
     fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
@@ -771,6 +1003,32 @@ impl SseDecode for Vec<String> {
         let mut ans_ = Vec::with_capacity(len_ as usize);
         for idx_ in 0..len_ {
             ans_.push(<String>::sse_decode(deserializer));
+        }
+        return ans_;
+    }
+}
+
+impl SseDecode for Vec<crate::api::player::AudioOutputDevice> {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
+        let mut len_ = <i32>::sse_decode(deserializer);
+        let mut ans_ = Vec::with_capacity(len_ as usize);
+        for idx_ in 0..len_ {
+            ans_.push(<crate::api::player::AudioOutputDevice>::sse_decode(
+                deserializer,
+            ));
+        }
+        return ans_;
+    }
+}
+
+impl SseDecode for Vec<crate::metadata::LibraryMetadata> {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
+        let mut len_ = <i32>::sse_decode(deserializer);
+        let mut ans_ = Vec::with_capacity(len_ as usize);
+        for idx_ in 0..len_ {
+            ans_.push(<crate::metadata::LibraryMetadata>::sse_decode(deserializer));
         }
         return ans_;
     }
@@ -863,8 +1121,12 @@ impl SseDecode for crate::api::player::PlayerSnapshot {
     fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
         let mut var_path = <String>::sse_decode(deserializer);
         let mut var_title = <String>::sse_decode(deserializer);
+        let mut var_streamTitle = <Option<String>>::sse_decode(deserializer);
         let mut var_durationMs = <u64>::sse_decode(deserializer);
         let mut var_positionMs = <u64>::sse_decode(deserializer);
+        let mut var_sourceGeneration = <u64>::sse_decode(deserializer);
+        let mut var_sourceAdvancing = <bool>::sse_decode(deserializer);
+        let mut var_sourceUncertaintyMs = <u32>::sse_decode(deserializer);
         let mut var_volume = <f64>::sse_decode(deserializer);
         let mut var_balance = <f64>::sse_decode(deserializer);
         let mut var_sampleRate = <Option<u32>>::sse_decode(deserializer);
@@ -881,8 +1143,12 @@ impl SseDecode for crate::api::player::PlayerSnapshot {
         return crate::api::player::PlayerSnapshot {
             path: var_path,
             title: var_title,
+            stream_title: var_streamTitle,
             duration_ms: var_durationMs,
             position_ms: var_positionMs,
+            source_generation: var_sourceGeneration,
+            source_advancing: var_sourceAdvancing,
+            source_uncertainty_ms: var_sourceUncertaintyMs,
             volume: var_volume,
             balance: var_balance,
             sample_rate: var_sampleRate,
@@ -1013,27 +1279,39 @@ fn pde_ffi_dispatcher_primary_impl(
     // Codec=Pde (Serialization + dispatch), see doc to use other codecs
     match func_id {
         1 => wire__crate__api__simple__init_app_impl(port, ptr, rust_vec_len, data_len),
-        2 => wire__crate__api__skin__load_skin_from_bytes_impl(port, ptr, rust_vec_len, data_len),
-        3 => wire__crate__api__skin__load_skin_from_file_impl(port, ptr, rust_vec_len, data_len),
-        5 => wire__crate__api__player__player_load_impl(port, ptr, rust_vec_len, data_len),
-        6 => wire__crate__api__player__player_next_impl(port, ptr, rust_vec_len, data_len),
-        7 => wire__crate__api__player__player_pause_impl(port, ptr, rust_vec_len, data_len),
-        8 => wire__crate__api__player__player_play_impl(port, ptr, rust_vec_len, data_len),
-        9 => wire__crate__api__player__player_previous_impl(port, ptr, rust_vec_len, data_len),
-        10 => wire__crate__api__player__player_seek_impl(port, ptr, rust_vec_len, data_len),
-        11 => wire__crate__api__player__player_set_balance_impl(port, ptr, rust_vec_len, data_len),
-        12 => {
+        2 => wire__crate__api__player__library_probe_impl(port, ptr, rust_vec_len, data_len),
+        3 => wire__crate__api__player__library_write_tags_impl(port, ptr, rust_vec_len, data_len),
+        4 => wire__crate__api__skin__load_skin_from_bytes_impl(port, ptr, rust_vec_len, data_len),
+        5 => wire__crate__api__skin__load_skin_from_file_impl(port, ptr, rust_vec_len, data_len),
+        7 => wire__crate__api__player__player_load_impl(port, ptr, rust_vec_len, data_len),
+        8 => wire__crate__api__player__player_next_impl(port, ptr, rust_vec_len, data_len),
+        9 => {
+            wire__crate__api__player__player_output_devices_impl(port, ptr, rust_vec_len, data_len)
+        }
+        10 => wire__crate__api__player__player_pause_impl(port, ptr, rust_vec_len, data_len),
+        11 => wire__crate__api__player__player_play_impl(port, ptr, rust_vec_len, data_len),
+        12 => wire__crate__api__player__player_previous_impl(port, ptr, rust_vec_len, data_len),
+        13 => wire__crate__api__player__player_seek_impl(port, ptr, rust_vec_len, data_len),
+        14 => wire__crate__api__player__player_set_balance_impl(port, ptr, rust_vec_len, data_len),
+        15 => {
             wire__crate__api__player__player_set_equalizer_impl(port, ptr, rust_vec_len, data_len)
         }
-        13 => wire__crate__api__player__player_set_queue_impl(port, ptr, rust_vec_len, data_len),
-        14 => {
+        16 => wire__crate__api__player__player_set_karaoke_impl(port, ptr, rust_vec_len, data_len),
+        17 => wire__crate__api__player__player_set_output_device_impl(
+            port,
+            ptr,
+            rust_vec_len,
+            data_len,
+        ),
+        18 => wire__crate__api__player__player_set_queue_impl(port, ptr, rust_vec_len, data_len),
+        19 => {
             wire__crate__api__player__player_set_transition_impl(port, ptr, rust_vec_len, data_len)
         }
-        15 => wire__crate__api__player__player_set_volume_impl(port, ptr, rust_vec_len, data_len),
-        16 => wire__crate__api__player__player_snapshot_impl(port, ptr, rust_vec_len, data_len),
-        17 => wire__crate__api__player__player_stop_impl(port, ptr, rust_vec_len, data_len),
-        18 => wire__crate__api__player__track_probe_impl(port, ptr, rust_vec_len, data_len),
-        19 => {
+        20 => wire__crate__api__player__player_set_volume_impl(port, ptr, rust_vec_len, data_len),
+        21 => wire__crate__api__player__player_snapshot_impl(port, ptr, rust_vec_len, data_len),
+        22 => wire__crate__api__player__player_stop_impl(port, ptr, rust_vec_len, data_len),
+        23 => wire__crate__api__player__track_probe_impl(port, ptr, rust_vec_len, data_len),
+        24 => {
             wire__crate__api__player__visualizer_get_bands_impl(port, ptr, rust_vec_len, data_len)
         }
         _ => unreachable!(),
@@ -1048,13 +1326,35 @@ fn pde_ffi_dispatcher_sync_impl(
 ) -> flutter_rust_bridge::for_generated::WireSyncRust2DartSse {
     // Codec=Pde (Serialization + dispatch), see doc to use other codecs
     match func_id {
-        4 => wire__crate__api__simple__ping_impl(ptr, rust_vec_len, data_len),
+        6 => wire__crate__api__simple__ping_impl(ptr, rust_vec_len, data_len),
         _ => unreachable!(),
     }
 }
 
 // Section: rust2dart
 
+// Codec=Dco (DartCObject based), see doc to use other codecs
+impl flutter_rust_bridge::IntoDart for crate::api::player::AudioOutputDevice {
+    fn into_dart(self) -> flutter_rust_bridge::for_generated::DartAbi {
+        [
+            self.id.into_into_dart().into_dart(),
+            self.name.into_into_dart().into_dart(),
+            self.is_default.into_into_dart().into_dart(),
+        ]
+        .into_dart()
+    }
+}
+impl flutter_rust_bridge::for_generated::IntoDartExceptPrimitive
+    for crate::api::player::AudioOutputDevice
+{
+}
+impl flutter_rust_bridge::IntoIntoDart<crate::api::player::AudioOutputDevice>
+    for crate::api::player::AudioOutputDevice
+{
+    fn into_into_dart(self) -> crate::api::player::AudioOutputDevice {
+        self
+    }
+}
 // Codec=Dco (DartCObject based), see doc to use other codecs
 impl flutter_rust_bridge::IntoDart for crate::api::skin::BitmapDto {
     fn into_dart(self) -> flutter_rust_bridge::for_generated::DartAbi {
@@ -1075,13 +1375,45 @@ impl flutter_rust_bridge::IntoIntoDart<crate::api::skin::BitmapDto>
     }
 }
 // Codec=Dco (DartCObject based), see doc to use other codecs
+impl flutter_rust_bridge::IntoDart for crate::metadata::LibraryMetadata {
+    fn into_dart(self) -> flutter_rust_bridge::for_generated::DartAbi {
+        [
+            self.path.into_into_dart().into_dart(),
+            self.title.into_into_dart().into_dart(),
+            self.artist.into_into_dart().into_dart(),
+            self.album.into_into_dart().into_dart(),
+            self.genre.into_into_dart().into_dart(),
+            self.year.into_into_dart().into_dart(),
+            self.duration_ms.into_into_dart().into_dart(),
+            self.artwork_path.into_into_dart().into_dart(),
+            self.error.into_into_dart().into_dart(),
+        ]
+        .into_dart()
+    }
+}
+impl flutter_rust_bridge::for_generated::IntoDartExceptPrimitive
+    for crate::metadata::LibraryMetadata
+{
+}
+impl flutter_rust_bridge::IntoIntoDart<crate::metadata::LibraryMetadata>
+    for crate::metadata::LibraryMetadata
+{
+    fn into_into_dart(self) -> crate::metadata::LibraryMetadata {
+        self
+    }
+}
+// Codec=Dco (DartCObject based), see doc to use other codecs
 impl flutter_rust_bridge::IntoDart for crate::api::player::PlayerSnapshot {
     fn into_dart(self) -> flutter_rust_bridge::for_generated::DartAbi {
         [
             self.path.into_into_dart().into_dart(),
             self.title.into_into_dart().into_dart(),
+            self.stream_title.into_into_dart().into_dart(),
             self.duration_ms.into_into_dart().into_dart(),
             self.position_ms.into_into_dart().into_dart(),
+            self.source_generation.into_into_dart().into_dart(),
+            self.source_advancing.into_into_dart().into_dart(),
+            self.source_uncertainty_ms.into_into_dart().into_dart(),
             self.volume.into_into_dart().into_dart(),
             self.balance.into_into_dart().into_dart(),
             self.sample_rate.into_into_dart().into_dart(),
@@ -1189,6 +1521,15 @@ impl SseEncode for String {
     }
 }
 
+impl SseEncode for crate::api::player::AudioOutputDevice {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
+        <String>::sse_encode(self.id, serializer);
+        <String>::sse_encode(self.name, serializer);
+        <bool>::sse_encode(self.is_default, serializer);
+    }
+}
+
 impl SseEncode for crate::api::skin::BitmapDto {
     // Codec=Sse (Serialization based), see doc to use other codecs
     fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
@@ -1219,12 +1560,47 @@ impl SseEncode for f64 {
     }
 }
 
+impl SseEncode for crate::metadata::LibraryMetadata {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
+        <String>::sse_encode(self.path, serializer);
+        <String>::sse_encode(self.title, serializer);
+        <String>::sse_encode(self.artist, serializer);
+        <String>::sse_encode(self.album, serializer);
+        <String>::sse_encode(self.genre, serializer);
+        <Option<u32>>::sse_encode(self.year, serializer);
+        <u64>::sse_encode(self.duration_ms, serializer);
+        <Option<String>>::sse_encode(self.artwork_path, serializer);
+        <Option<String>>::sse_encode(self.error, serializer);
+    }
+}
+
 impl SseEncode for Vec<String> {
     // Codec=Sse (Serialization based), see doc to use other codecs
     fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
         <i32>::sse_encode(self.len() as _, serializer);
         for item in self {
             <String>::sse_encode(item, serializer);
+        }
+    }
+}
+
+impl SseEncode for Vec<crate::api::player::AudioOutputDevice> {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
+        <i32>::sse_encode(self.len() as _, serializer);
+        for item in self {
+            <crate::api::player::AudioOutputDevice>::sse_encode(item, serializer);
+        }
+    }
+}
+
+impl SseEncode for Vec<crate::metadata::LibraryMetadata> {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
+        <i32>::sse_encode(self.len() as _, serializer);
+        for item in self {
+            <crate::metadata::LibraryMetadata>::sse_encode(item, serializer);
         }
     }
 }
@@ -1304,8 +1680,12 @@ impl SseEncode for crate::api::player::PlayerSnapshot {
     fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
         <String>::sse_encode(self.path, serializer);
         <String>::sse_encode(self.title, serializer);
+        <Option<String>>::sse_encode(self.stream_title, serializer);
         <u64>::sse_encode(self.duration_ms, serializer);
         <u64>::sse_encode(self.position_ms, serializer);
+        <u64>::sse_encode(self.source_generation, serializer);
+        <bool>::sse_encode(self.source_advancing, serializer);
+        <u32>::sse_encode(self.source_uncertainty_ms, serializer);
         <f64>::sse_encode(self.volume, serializer);
         <f64>::sse_encode(self.balance, serializer);
         <Option<u32>>::sse_encode(self.sample_rate, serializer);

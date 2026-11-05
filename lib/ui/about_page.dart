@@ -3,6 +3,7 @@ import 'package:flutter/services.dart';
 
 import '../services/release_metadata.dart';
 import 'bundled_notice_document.dart';
+import 'feature_chrome.dart';
 
 /// Readable app-owned pages leave the original skin artwork untouched.
 class CrossAmpAboutPage extends StatelessWidget {
@@ -15,10 +16,9 @@ class CrossAmpAboutPage extends StatelessWidget {
               BundledNoticePage(title: title, asset: asset, android: android)));
 
   @override
-  Widget build(BuildContext context) => Scaffold(
-      appBar: AppBar(
-          automaticallyImplyLeading: !android,
-          title: const Text('About CrossAmp')),
+  Widget build(BuildContext context) => CrossAmpPage(
+      automaticallyImplyLeading: !android,
+      title: 'About CrossAmp',
       body: SafeArea(
           child: ListView(padding: const EdgeInsets.all(16), children: [
         Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
@@ -76,22 +76,20 @@ class CrossAmpAboutPage extends StatelessWidget {
         ListTile(
             contentPadding: EdgeInsets.zero,
             leading: const Icon(Icons.list_alt),
+            title: const Text('Android streaming licenses'),
+            subtitle: const Text('Media3, Guava & source locations'),
+            trailing: const Icon(Icons.chevron_right),
+            onTap: () => _asset(context, 'Android streaming licenses',
+                'assets/visualizations/licenses/Android-streaming-NOTICES.txt')),
+        ListTile(
+            contentPadding: EdgeInsets.zero,
+            leading: const Icon(Icons.list_alt),
             title: const Text('Flutter & package licenses'),
             trailing: const Icon(Icons.chevron_right),
-            onTap: () {
-              if (android) {
-                // The bundled document includes Flutter's generated notices.
-                // Flutter's LicensePage adds app Back arrows to its routes.
-                _asset(context, 'Flutter & package licenses',
-                    'assets/release-notices/LICENSE_TEXTS.txt');
-              } else {
-                showLicensePage(
-                    context: context,
-                    applicationName: 'CrossAmp',
-                    applicationVersion: crossAmpVersion,
-                    applicationLegalese: crossAmpCopyright);
-              }
-            }),
+            // The bundled document includes Flutter's generated notices and
+            // keeps legal navigation inside the same app-owned page frame.
+            onTap: () => _asset(context, 'Flutter & package licenses',
+                'assets/release-notices/LICENSE_TEXTS.txt')),
       ])));
 }
 
@@ -100,10 +98,9 @@ class _ReleaseNoticesPage extends StatelessWidget {
   final bool android;
 
   @override
-  Widget build(BuildContext context) => Scaffold(
-      appBar: AppBar(
-          automaticallyImplyLeading: !android,
-          title: const Text('Release dependency notices')),
+  Widget build(BuildContext context) => CrossAmpPage(
+      automaticallyImplyLeading: !android,
+      title: 'Release dependency notices',
       body: SafeArea(
           child: ListView(padding: const EdgeInsets.all(16), children: [
         const SelectableText('Symphonia components use MPL-2.0; their licence '
@@ -146,10 +143,9 @@ class _PrivacyPage extends StatelessWidget {
   final bool android;
 
   @override
-  Widget build(BuildContext context) => Scaffold(
-      appBar: AppBar(
-          automaticallyImplyLeading: !android,
-          title: const Text('Privacy & local data')),
+  Widget build(BuildContext context) => CrossAmpPage(
+      automaticallyImplyLeading: !android,
+      title: 'Privacy & local data',
       body: SafeArea(
           child: ListView(padding: const EdgeInsets.all(16), children: [
         const SelectableText('CrossAmp stores the playlist, playback settings, '
@@ -162,15 +158,20 @@ class _PrivacyPage extends StatelessWidget {
             ? 'On Android, files and folders chosen through the system picker '
                 'are copied into app-managed storage for later use. Imported '
                 'audio, skins, presets and images can remain there after an '
-                'entry is removed from the playlist. HTTP media and live '
-                'streams are unavailable in this Android release. Remote '
-                'playlist entries are retained and skipped during playback.'
+                'entry is removed from the playlist.'
             : 'On Windows, local audio and skin files are read from the '
                 'locations you choose. Imported visualization presets and '
-                'images are copied into app-managed storage. Playing HTTP '
-                'media or live streams contacts the URL you provide and may '
-                'follow redirects or fetch playlist segments. The destination '
-                'servers receive the connection and can see your IP address.'),
+                'images are copied into app-managed storage.'),
+        const SizedBox(height: 16),
+        const SelectableText('Playing HTTP media or live streams contacts the '
+            'URL you provide and may follow redirects or fetch playlist '
+            'segments. The destination servers receive the connection and can '
+            'see your IP address.'),
+        const SizedBox(height: 16),
+        const SelectableText('Searching lyrics sends the search text you enter '
+            'to LRCLIB. The service can see your IP address. Audio files and '
+            'local file paths are not sent. Accepted lyrics are stored on this '
+            'device and remain available offline.'),
         const SizedBox(height: 16),
         const SelectableText(
             'System logs are kept in memory during the session '
@@ -199,10 +200,9 @@ class _NativeNoticesPage extends StatelessWidget {
   ];
 
   @override
-  Widget build(BuildContext context) => Scaffold(
-      appBar: AppBar(
-          automaticallyImplyLeading: !android,
-          title: const Text('Native libraries & bundled assets')),
+  Widget build(BuildContext context) => CrossAmpPage(
+      automaticallyImplyLeading: !android,
+      title: 'Native libraries & bundled assets',
       body: SafeArea(
           child: ListView(children: [
         const Padding(
@@ -245,11 +245,9 @@ class _BundledNoticePageState extends State<BundledNoticePage> {
       rootBundle.loadString(widget.asset).then(BundledNoticeDocument.new);
 
   @override
-  Widget build(BuildContext context) => Scaffold(
-      appBar: AppBar(
-          automaticallyImplyLeading: !widget.android,
-          title:
-              Text(widget.title, maxLines: 1, overflow: TextOverflow.ellipsis)),
+  Widget build(BuildContext context) => CrossAmpPage(
+      automaticallyImplyLeading: !widget.android,
+      title: widget.title,
       body: SafeArea(
           child: FutureBuilder<BundledNoticeDocument>(
               future: _document,

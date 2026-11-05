@@ -1,0 +1,33 @@
+import groovy.json.JsonOutput
+import java.security.MessageDigest
+gradle.projectsEvaluated {
+  def app = gradle.rootProject.findProject(':app') ?: gradle.rootProject
+  app.tasks.register('crossampStreamingDependencies') {
+    doLast {
+      def c = app.configurations.getByName('releaseRuntimeClasspath')
+      def roots = c.incoming.resolutionResult.allComponents.findAll { it.moduleVersion?.group == 'androidx.media3' }
+      def found = [:]
+      def visit
+      visit = { item ->
+        def key = item.moduleVersion?.toString()
+        if (!key || found.containsKey(key)) return
+        found[key] = [coordinate:key, dependencies:[]]
+        item.dependencies.each { dep ->
+          if (dep instanceof org.gradle.api.artifacts.result.ResolvedDependencyResult) {
+            if(dep.selected.moduleVersion) found[key].dependencies.add(dep.selected.moduleVersion.toString())
+            visit(dep.selected)
+          }
+        }
+      }
+      roots.each { visit(it) }
+      c.incoming.artifactView { componentFilter { id -> found.containsKey(id.displayName) } }.artifacts.artifacts.each { a ->
+        def key = a.id.componentIdentifier.displayName
+        if(found[key]) { found[key].artifact = a.file.absolutePath; found[key].sha256 = MessageDigest.getInstance('SHA-256').digest(a.file.bytes).encodeHex().toString() }
+      }
+      def output = new File(app.rootDir, '../build/android-streaming-resolved.json')
+      output.parentFile.mkdirs()
+      output.text = JsonOutput.prettyPrint(JsonOutput.toJson(found.values()))
+      println('CrossAmp streaming dependency closure: '+found.size()+' modules')
+    }
+  }
+}

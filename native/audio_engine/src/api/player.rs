@@ -3,13 +3,33 @@ use anyhow::Result;
 
 use crate::player as engine;
 
+/// One currently available Windows output endpoint. The ID is CPAL's stable
+/// WASAPI endpoint ID, never a display-name or enumeration-order surrogate.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct AudioOutputDevice {
+    pub id: String,
+    pub name: String,
+    pub is_default: bool,
+}
+
 #[derive(Clone, Debug, PartialEq)]
 pub struct PlayerSnapshot {
     pub path: String,
     pub title: String,
+    /// Ephemeral ICY now-playing text; does not rename the saved station.
+    pub stream_title: Option<String>,
     /// Zero when the decoder cannot determine a duration.
     pub duration_ms: u64,
     pub position_ms: u64,
+    /// Identity of this original-source playback occurrence. Changes on source
+    /// replacement, seek, repeat, Stop and terminal playback failure.
+    pub source_generation: u64,
+    /// True only while recent real PCM is being consumed, excluding inserted
+    /// pause/buffering silence. Clients must also require status == playing.
+    pub source_advancing: bool,
+    /// Conservative source-clock sampling uncertainty; excludes bridge transit
+    /// and device output latency. Frozen source clocks report one millisecond.
+    pub source_uncertainty_ms: u32,
     /// Linear gain from 0 (mute) to 1 (full volume).
     pub volume: f64,
     /// Stereo attenuation: -1 is left, 0 preserves both channels, 1 is right.
@@ -37,6 +57,38 @@ pub fn track_probe(paths: Vec<String>) -> Vec<crate::metadata::TrackMetadata> {
     crate::metadata::probe_tracks(paths)
 }
 
+/// Read library tags and cache bounded embedded cover art without touching playback.
+pub fn library_probe(
+    paths: Vec<String>,
+    artwork_directory: String,
+) -> Vec<crate::metadata::LibraryMetadata> {
+    crate::metadata::probe_library_tracks(paths, artwork_directory)
+}
+
+/// Explicitly edit one local source (or an Android transaction work copy).
+/// Audio ownership and the playback queue are never involved.
+pub fn library_write_tags(
+    path: String,
+    title: String,
+    artist: String,
+    album: String,
+    genre: String,
+    year: Option<u32>,
+    artwork_path: Option<String>,
+    remove_artwork: bool,
+) -> Result<()> {
+    crate::collection_edit::write_tags(
+        &path,
+        &title,
+        &artist,
+        &album,
+        &genre,
+        year,
+        artwork_path.as_deref(),
+        remove_artwork,
+    )
+}
+
 /// Prepare a local file at position zero; call player_play to start playback.
 pub fn player_load(path: String) -> Result<PlayerSnapshot> {
     engine::request(engine::Command::Load(path))
@@ -48,6 +100,14 @@ pub fn player_play() -> Result<PlayerSnapshot> {
 
 pub fn player_pause() -> Result<PlayerSnapshot> {
     engine::request(engine::Command::Pause)
+}
+
+/// Atomically enter/leave karaoke's Original playback policy. Entry freezes the
+/// visible occurrence, discards overlap/lookahead, and reopens at its original
+/// position paused. Play is a separate explicit action. Transition preferences
+/// edited while active are saved and restored on exit.
+pub fn player_set_karaoke(active: bool) -> Result<PlayerSnapshot> {
+    engine::request(engine::Command::Karaoke(active))
 }
 
 /// Stop playback and reset the loaded track to position zero.
@@ -65,6 +125,21 @@ pub fn player_set_volume(volume: f64) -> Result<PlayerSnapshot> {
 
 pub fn player_set_balance(balance: f64) -> Result<PlayerSnapshot> {
     engine::request(engine::Command::Balance(balance))
+}
+
+/// Enumerate available Windows audio outputs on the audio owner thread.
+/// Other platforms return an explicit unsupported error.
+pub fn player_output_devices() -> Result<Vec<AudioOutputDevice>> {
+    engine::output_devices()
+}
+
+/// Select a Windows endpoint by its stable ID, or the current system default
+/// with None. A missing endpoint is an error; no other device is substituted.
+/// Finite playback retains its position and transport state. Live/unknown-length
+/// sources restart their decoder; an active overlap restarts from the currently
+/// visible queue occurrence, retaining the configured transition mode.
+pub fn player_set_output_device(id: Option<String>) -> Result<PlayerSnapshot> {
+    engine::request(engine::Command::OutputDevice(id))
 }
 
 pub fn player_snapshot() -> Result<PlayerSnapshot> {

@@ -94,6 +94,7 @@ with zipfile.ZipFile(apk) as archive:
 if 'lib/arm64-v8a/libprojectM-4.so' not in libraries:
     raise RuntimeError('projectM library missing')
 result = {'qualification': manifest['qualification'],
+          'artifactsSha256': {entry['filename']: entry['sha256'] for entry in manifest['artifacts']},
           'publication': manifest.get('publication', 'not-published'),
           'acceptance': manifest.get('acceptance', 'awaiting-owner-acceptance'),
           'verificationScope': 'package integrity, production signature/identity, ABI/alignment and archive hygiene',

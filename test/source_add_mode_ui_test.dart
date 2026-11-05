@@ -3,6 +3,7 @@ import 'dart:io';
 import 'package:cross_amp/services/player_controller.dart';
 import 'package:cross_amp/services/player_session.dart';
 import 'package:cross_amp/ui/main_window.dart';
+import 'package:cross_amp/ui/feature_chrome.dart';
 import 'package:desktop_multi_window/desktop_multi_window.dart';
 import 'package:file_picker/file_picker.dart';
 import 'package:flutter/material.dart';
@@ -21,18 +22,21 @@ class RecordingSourceController extends PlayerController {
 
   @override
   Future<void> addFiles(List<String> paths,
-      {bool autoplay = true, SourceAddMode? mode}) async {
+      {bool autoplay = true,
+      SourceAddMode? mode,
+      bool Function()? accepts}) async {
     additions.add(('files', mode));
   }
 
   @override
-  Future<void> addFolder(String path, {SourceAddMode? mode}) async {
+  Future<void> addFolder(String path,
+      {SourceAddMode? mode, bool Function()? accepts}) async {
     additions.add(('folder', mode));
   }
 
   @override
   Future<void> addSource(MediaSource source,
-      {bool autoplay = true, SourceAddMode? mode}) async {
+      {bool autoplay = true, SourceAddMode? mode, String? title}) async {
     additions.add(('stream', mode));
   }
 }
@@ -202,8 +206,10 @@ void main() {
     final owner = RecordingSourceController();
     final session = ModeDialogSession(owner);
     try {
-      await tester
-          .pumpWidget(MaterialApp(home: MainWindowPage(session: session)));
+      await tester.pumpWidget(MaterialApp(
+          builder: (_, child) =>
+              CrossAmpFeatureScope(mobile: false, child: child!),
+          home: MainWindowPage(session: session)));
       await tester.pump();
       for (final mode in SourceAddMode.values) {
         final adding = session.command('stream');
@@ -219,6 +225,9 @@ void main() {
         expect(find.byType(AddStreamDialog), findsOneWidget);
         await tester.enterText(
             find.byType(TextField), 'https://example.test/radio');
+        await tester.pump();
+        await tester.ensureVisible(find.text('Add stream'));
+        await tester.pump(const Duration(milliseconds: 300));
         await tester.tap(find.text('Add stream'));
         await tester.pump();
         await tester.pump(const Duration(milliseconds: 300));
@@ -246,8 +255,10 @@ void main() {
     })
       ..shaded = true;
     try {
-      await tester
-          .pumpWidget(MaterialApp(home: MainWindowPage(session: session)));
+      await tester.pumpWidget(MaterialApp(
+          builder: (_, child) =>
+              CrossAmpFeatureScope(mobile: false, child: child!),
+          home: MainWindowPage(session: session)));
       await tester.pump();
       final adding = session.command('files');
       await tester.pump();

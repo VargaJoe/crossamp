@@ -1,20 +1,24 @@
 # Privacy and local data
 
-CrossAmp plays local files on Windows and Android. User-selected HTTP/HTTPS media
-playback is currently supported on Windows; Android can retain remote playlist
-entries but does not play them. The current application does not implement an
+CrossAmp plays local files and user-selected HTTP/HTTPS media on Windows and
+Android, including supported ICY radio and HLS audio. This document describes the
+implementation prepared for **0.1.0-rc.3+16**; older frozen beta packages retain
+their earlier capabilities. The application does not implement an
 account service or a hosted music library. Its playback and projectM visualizations
 run locally. No telemetry or analytics service
 is configured in the current application code.
 
 ## Website and download hosting
 
-The public beta website is served by Netlify at https://crossamp.vargajoe.eu/.
+The public beta website is served by Netlify at
+[crossamp.vargajoe.eu](https://crossamp.vargajoe.eu/).
 The static site adds no analytics, advertising, accounts, contact forms or
 tracking cookies. Netlify may process network/request data for delivery and
 security under its [privacy policy](https://www.netlify.com/privacy/).
-The six download links open MEGA only when selected; the website does not fetch
-those pages in the background. MEGA applies its own
+The three application download links open MEGA only when selected; the website
+does not fetch those pages in the background. Required dependency-only source
+and license materials have a separate legal-page link; the private CrossAmp
+application repository is not a website download. MEGA applies its own
 [privacy policy](https://mega.io/privacy) and transfer limits. No fixed provider
 log-retention period is asserted here. The site collects no diagnostic reports.
 Optional feedback is sent directly to the person who invited the tester; review
@@ -29,6 +33,35 @@ document names and saved stream URLs can identify personal content;
 treat exported playlists, state files and diagnostic logs accordingly. A stream
 URL's query parameters may contain access tokens even when it has no username or
 password field.
+
+The [Radio center](radio-center.md) keeps favorites, manual station
+names/URLs/logo URLs and up to 50 recent distinct stations in local `radio.json`.
+Explicit searches send filters and a CrossAmp User-Agent to a discovered Radio
+Browser mirror over HTTPS. Displaying a logo fetches it from its image provider.
+No votes, click counts or station edits are submitted. Favorites/history are not
+uploaded to the catalog.
+
+The [Media library](media-library.md) keeps selected folder/SAF root
+references, document identities, tags, local artwork caches, favorites and saved
+playlists in app storage. Windows reads the selected root folders. Android keeps
+persisted read grants for selected provider folders and copies selected tracks
+into durable app-private storage only when they are queued. Removing a source
+preserves unavailable list references and existing queue copies; it never deletes
+the original music. The catalog, favorites and lists are not uploaded. A remote
+or cloud document provider can access its own network when asked to read a file.
+
+[Collection tools](collection-tools.md) keep ratings, listening statistics,
+history, smart-list rules and relink references in the local library. These are
+not uploaded to a catalog or account service. Rating a track does not edit its
+media file. **Save tags to file** explicitly writes the selected source's tags
+or embedded cover; Android provider writes use a separately requested write
+grant. Use disposable media copies when testing that action.
+
+[Karaoke](karaoke-k1.md) stores imported or accepted lyrics, provenance and
+recording-specific corrections in app-private storage for offline use. Saved
+lyrics are associated with the selected recording's identity; preparing or
+importing lyrics does not upload its audio. Source paths, lyric text and song
+metadata can still be personal when included in a diagnostic report.
 
 Android file selection uses the system document picker and grants read access to
 the selected documents or folder. Supported selected files are copied into
@@ -47,6 +80,16 @@ sharing them with maintainers or placing them in issue reports.
 
 ## Network activity
 
+The [Device link](device-link.md) listens only after explicit enablement
+on a selected private IPv4 interface. Pairing uses a short-lived private invitation
+and host approval; session-only keys authenticate/encrypt commands and media.
+Control, receive and explicit-file-sharing permissions are visible and revocable.
+Every incoming transfer asks for approval. Selected queue files/stream URLs and
+metadata are shared with that peer; arbitrary folders/SAF roots and local paths
+are not exposed. Verified received copies persist in the local `device-inbox` so
+saved playlists remain usable after disconnect. No account/cloud/relay, network
+discovery broadcast or automatic listener/firewall configuration is added.
+
 When a remote source is played, the selected server receives network requests and
 can observe the client's network address and request details. HLS playback can
 also request playlists, media segments and keys from hosts referenced by the
@@ -54,6 +97,18 @@ playlist. Redirects can reach another host. On Windows, CrossAmp's validated
 transport and FFmpeg decoder communicate through a tokenized loopback route on
 the same device;
 this route does not replace the upstream provider's privacy policy.
+Android uses the platform HTTP/TLS stack through Media3 for those requests,
+including optional HEAD requests to identify extensionless HLS sources.
+
+Optional **Search LRCLIB** sends the edited artist/title or other entered text
+query to the fixed LRCLIB HTTPS service only when **Search** is pressed. Opening
+the dialog, typing, ordinary playback and stage following send no automatic
+lyric searches. Search downloads the bounded result records and their lyrics;
+preview and saving reuse those returned bytes. No audio, local file paths,
+library scan or account data is uploaded to LRCLIB. Accepted lyrics remain local.
+LRCLIB and Radio Browser operators and station/logo/stream providers can process
+their own request data; this application does not establish their log retention,
+availability or redistribution terms.
 
 HTTP sources may use cleartext transport. HTTPS protects transport to the provider,
 but does not hide the request from that provider. User-supplied sources and linked

@@ -5,6 +5,7 @@ import 'package:cross_amp/services/player_controller.dart';
 import 'package:cross_amp/services/player_session.dart';
 import 'package:cross_amp/ui/main_window.dart';
 import 'package:flutter/material.dart';
+import 'package:cross_amp/ui/feature_chrome.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:path/path.dart' as p;
@@ -168,10 +169,7 @@ void main() {
       opened = mode == SourceAddMode.appendKeepState;
     };
     expect(
-        session
-            .buildMenu()
-            .items!
-            .any((item) => item.label == 'Stream hozzáadása / Add stream...'),
+        session.buildMenu().items!.any((item) => item.label == 'Add stream...'),
         isTrue);
     await main.command('stream', {'autoplay': false});
     expect(opened, isTrue);
@@ -217,6 +215,8 @@ void main() {
     addTearDown(tester.view.resetDevicePixelRatio);
     MediaSource? result;
     await tester.pumpWidget(MaterialApp(
+        builder: (_, child) =>
+            CrossAmpFeatureScope(mobile: false, child: child!),
         home: Builder(
             builder: (context) => Scaffold(
                 body: TextButton(
@@ -229,6 +229,9 @@ void main() {
     await tester.tap(find.text('Open dialog'));
     await tester.pumpAndSettle();
     await tester.enterText(find.byType(TextField), 'file:///bad.mp3');
+    await tester.pump();
+    await tester.ensureVisible(find.text('Add stream'));
+    await tester.pumpAndSettle();
     await tester.tap(find.text('Add stream'));
     await tester.pumpAndSettle();
     expect(find.textContaining('Enter an HTTP(S)'), findsOneWidget);
@@ -236,7 +239,12 @@ void main() {
     expect(result, isNull);
     await tester.enterText(
         find.byType(TextField), 'https://example.test/song.mp3');
+    await tester.pump();
+    await tester.ensureVisible(find.text('HTTP media file').last);
+    await tester.pumpAndSettle();
     await tester.tap(find.text('HTTP media file').last);
+    await tester.pumpAndSettle();
+    await tester.ensureVisible(find.text('Add stream'));
     await tester.pumpAndSettle();
     await tester.tap(find.text('Add stream'));
     await tester.pumpAndSettle();
@@ -264,8 +272,10 @@ void main() {
     });
     session.shaded = true;
     try {
-      await tester
-          .pumpWidget(MaterialApp(home: MainWindowPage(session: session)));
+      await tester.pumpWidget(MaterialApp(
+          builder: (_, child) =>
+              CrossAmpFeatureScope(mobile: false, child: child!),
+          home: MainWindowPage(session: session)));
       await tester.runAsync(() async {
         await Future<void>.delayed(const Duration(milliseconds: 30));
       });
@@ -278,6 +288,9 @@ void main() {
       expect(tester.takeException(), isNull);
       await tester.enterText(
           find.byType(TextField), 'icy://example.test/radio');
+      await tester.pump();
+      await tester.ensureVisible(find.text('Add stream'));
+      await tester.pump(const Duration(milliseconds: 300));
       await tester.tap(find.text('Add stream'));
       await tester.pump();
       await tester.pump(const Duration(milliseconds: 300));
@@ -302,6 +315,8 @@ void main() {
     for (final live in [false, true]) {
       for (final shaded in [false, true]) {
         await tester.pumpWidget(MaterialApp(
+            builder: (_, child) =>
+                CrossAmpFeatureScope(mobile: false, child: child!),
             home: Center(
                 child: SizedBox(
                     width: 275,

@@ -1,5 +1,44 @@
 # CrossAmp — Implementation Roadmap
 
+## Karaoke K1 — 2026-10-31 (unreleased)
+
+2026-11-01: Joe merged seek PR33; its develop commit `ac63cb5` was merged normally
+into `feature/karaoke-k1` as `6874527`. Joe also commissioned optional LRCLIB
+search/preview/download directly in the shared Windows/Android karaoke operator.
+Accepted lyrics stay offline; K2–K4 remain later milestones.
+
+Joe authorized the next K1 implementation on Windows and Android in a separate
+branch, independently of the unperformed seek PR33 physical retest. It adds
+offline LRC/plain lyrics, per-recording correction and source-time stage with
+one native owner. See [behavior and Hungarian owner smoke](karaoke-k1.md) and
+[exact validation boundaries](karaoke-k1-validation.md). K2–K4 remain later work;
+merge/release/deploy are not authorized by this implementation commission.
+
+## Feature sequence — 2026-10-28 (unreleased)
+
+A0 Android streaming is followed by **1 — Radio center**, implemented for Windows
+and Android: open catalog search/discovery/failover, manual stations, local
+favorites/logos/history, ICY now-playing and bounded cancellable reconnect.
+See [behavior, architecture and bounded evidence](radio-center.md). Frozen beta
+packages remain separate. **2 — Media library** adds a separate persistent,
+searchable Windows-folder/Android-SAF index, source rescans/change tracking,
+artist/album/genre/year views, covers, favorites and saved playlists. See the
+[media library contract and bounded validation](media-library.md).
+**4 — Collection tools** adds explicit local tag/cover writes on Windows and
+Android SAF, ratings and actual play/skip history, rule-based smart lists,
+stable-identity relinking and non-destructive duplicate suggestions. See the
+[collection contract and bounded validation](collection-tools.md).
+**5 — System controls** adds shared queue play-next/append/search/jump,
+Windows global/media keys, tray, per-app output selection and sleep timer;
+Android media-session/lockscreen metadata, system output picker/settings and
+native background sleep timer. See [platform behavior and evidence](system-controls.md).
+**6 — Device link** adds explicitly enabled Windows–Android private-LAN pairing,
+visible/revocable permissions, remote controls, verified queue/track copies and
+actual position/status handoff through the existing audio owner. See the
+[device-link contract and bounded evidence](device-link.md). This closes the
+approved A0→1→2→4→5→6 feature sequence; no next feature starts automatically.
+Account-provider integration remains outside this sequence.
+
 ## Current qualification — 2026-10-25
 
 The first public beta is **0.1.0-rc.2+4**, Android identity `app.crossamp.player`,
@@ -10,8 +49,9 @@ release branch; `develop` holds ongoing work.
 [Release validation](release-validation.md) records accepted bounded Windows
 package checks and final no-PVR Motorola API33/4KiB playback/listening, visualizer
 and same-key code2→4 retained-preference upgrade. The [Android handoff](android-phone-proof.md)
-preserves earlier development evidence separately. Android remote playback is
-unavailable. Actual 16KiB devices, clean Windows machines and broader reliability
+preserves earlier development evidence separately. That frozen beta lacks Android
+remote playback; the new [A0 Android streaming implementation](android-streaming.md)
+is separate, unreleased feature work. Actual 16KiB devices, clean Windows machines and broader reliability
 remain untested; the next stabilization scope still needs measured acceptance
 criteria. See [release scope](release-readiness.md) and the optional
 [five-minute beta check](beta-testing.md).

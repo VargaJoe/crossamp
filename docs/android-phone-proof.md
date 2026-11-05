@@ -1,5 +1,41 @@
 # Android original asset proof — Motorola handoff
 
+## Mobile toolbar follow-up — 2026-10-29
+
+The normal phone view always shows all eight toolbar actions. Controls wrap onto
+another row on narrow screens, keeping 48 dp targets visible without horizontal
+scrolling. Player menu and visualization settings share a sliders icon; stars
+mark visualization settings and visualization fullscreen. Player fullscreen uses
+the plain frame icon.
+
+EQ and playlist toolbar buttons toggle the original inline panels, using the
+same session flags as the small Winamp EQ/PL buttons. White means shown; grey
+means hidden and still tappable. Selecting visualization clears both flags and
+both skin-button indicators. Turning either panel on, through the toolbar or
+original skin, returns to panels and suspends the visualization. Turning the
+visualization off leaves the panels off until explicitly enabled again. In
+landscape the original main panel still fits the safe viewport; enabled panels
+remain reachable below it by scrolling.
+
+Both mobile settings pages use the application's normal Material font and text
+sizes, including system text scaling. Desktop visualization controls keep their
+compact skin typography.
+
+Owner retest: in portrait, tap each EQ/playlist icon twice and compare the small
+skin indicators; enable both, then select visualization and check both turn off.
+Enable a panel from the toolbar and repeat using a small skin button. Check all
+icons on a narrow screen, distinguish the two fullscreen/settings pairs, compare
+settings text, and use Android Back to return from fullscreen. Automated UI/build
+checks do not replace this physical-phone acceptance.
+
+## A0 implementation follow-up — 2026-10-28
+
+New Android streaming code is documented in [Android streaming](android-streaming.md).
+Its Media3 PCM adapter replaces the implementation gap described by the historical
+checkpoints below. This session has no attached physical phone; the new code's
+build/emulator checks do not extend the earlier Motorola listening evidence or
+change any frozen release artifact.
+
 ## Current production qualification — 2026-10-13
 
 The current local candidate is 0.1.0-rc.1+3, production identity

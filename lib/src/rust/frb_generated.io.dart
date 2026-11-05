@@ -28,6 +28,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   String dco_decode_String(dynamic raw);
 
   @protected
+  AudioOutputDevice dco_decode_audio_output_device(dynamic raw);
+
+  @protected
   BitmapDto dco_decode_bitmap_dto(dynamic raw);
 
   @protected
@@ -43,7 +46,16 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   double dco_decode_f_64(dynamic raw);
 
   @protected
+  LibraryMetadata dco_decode_library_metadata(dynamic raw);
+
+  @protected
   List<String> dco_decode_list_String(dynamic raw);
+
+  @protected
+  List<AudioOutputDevice> dco_decode_list_audio_output_device(dynamic raw);
+
+  @protected
+  List<LibraryMetadata> dco_decode_list_library_metadata(dynamic raw);
 
   @protected
   Float32List dco_decode_list_prim_f_32_strict(dynamic raw);
@@ -100,6 +112,10 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   String sse_decode_String(SseDeserializer deserializer);
 
   @protected
+  AudioOutputDevice sse_decode_audio_output_device(
+      SseDeserializer deserializer);
+
+  @protected
   BitmapDto sse_decode_bitmap_dto(SseDeserializer deserializer);
 
   @protected
@@ -115,7 +131,18 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   double sse_decode_f_64(SseDeserializer deserializer);
 
   @protected
+  LibraryMetadata sse_decode_library_metadata(SseDeserializer deserializer);
+
+  @protected
   List<String> sse_decode_list_String(SseDeserializer deserializer);
+
+  @protected
+  List<AudioOutputDevice> sse_decode_list_audio_output_device(
+      SseDeserializer deserializer);
+
+  @protected
+  List<LibraryMetadata> sse_decode_list_library_metadata(
+      SseDeserializer deserializer);
 
   @protected
   Float32List sse_decode_list_prim_f_32_strict(SseDeserializer deserializer);
@@ -177,6 +204,10 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   void sse_encode_String(String self, SseSerializer serializer);
 
   @protected
+  void sse_encode_audio_output_device(
+      AudioOutputDevice self, SseSerializer serializer);
+
+  @protected
   void sse_encode_bitmap_dto(BitmapDto self, SseSerializer serializer);
 
   @protected
@@ -192,7 +223,19 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   void sse_encode_f_64(double self, SseSerializer serializer);
 
   @protected
+  void sse_encode_library_metadata(
+      LibraryMetadata self, SseSerializer serializer);
+
+  @protected
   void sse_encode_list_String(List<String> self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_list_audio_output_device(
+      List<AudioOutputDevice> self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_list_library_metadata(
+      List<LibraryMetadata> self, SseSerializer serializer);
 
   @protected
   void sse_encode_list_prim_f_32_strict(

@@ -1,0 +1,9 @@
+<network-security-config>
+    <base-config cleartextTrafficPermitted="true">
+        <trust-anchors><certificates src="system" /></trust-anchors>
+    </base-config>
+    <!-- Isolated proof APK only. The production app keeps platform trust. -->
+    <debug-overrides>
+        <trust-anchors><certificates src="@raw/fixture_ca" /></trust-anchors>
+    </debug-overrides>
+</network-security-config>

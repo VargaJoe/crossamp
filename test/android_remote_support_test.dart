@@ -1,12 +1,11 @@
 import 'dart:convert';
 import 'dart:io';
-
+import 'package:flutter/services.dart';
 import 'package:cross_amp/services/android_runtime.dart';
 import 'package:cross_amp/services/player_controller.dart';
 import 'package:cross_amp/services/player_session.dart';
 import 'package:cross_amp/services/playlist_codec.dart';
 import 'package:flutter_test/flutter_test.dart';
-
 import 'player_controller_test.dart' show FakeAudioBackend;
 
 class _NativeOwner extends NativeAudioBackend {
@@ -40,8 +39,7 @@ class _NativeOwner extends NativeAudioBackend {
   @override
   Future<Playback> next() async {
     final current = audio.queued.indexOf(audio.state.path);
-    final index = (current + 1) % audio.queued.length;
-    await audio.load(audio.queued[index]);
+    await audio.load(audio.queued[(current + 1) % audio.queued.length]);
     return audio.play();
   }
 }
@@ -55,10 +53,10 @@ void main() {
   late AndroidAudioBackend backend;
   late PlayerController controller;
   final platformCalls = <String>[];
-
+  var grantFocus = true;
   setUp(() async {
     directory =
-        await Directory.systemTemp.createTemp('crossamp-android-remote-');
+        await Directory.systemTemp.createTemp('crossamp-android-stream-');
     native = _NativeOwner();
     backend = AndroidAudioBackend(nativeBackend: native);
     controller = PlayerController(
@@ -66,10 +64,11 @@ void main() {
         storage: File('${directory.path}/player.json'),
         poll: false);
     platformCalls.clear();
+    grantFocus = true;
     messenger.setMockMethodCallHandler(AndroidRuntime.channel, (call) async {
       platformCalls.add(call.method);
       return switch (call.method) {
-        'preparePlayback' => 1,
+        'preparePlayback' => grantFocus ? 1 : null,
         'finishPlayback' => true,
         _ => null,
       };
@@ -81,180 +80,125 @@ void main() {
     await directory.delete(recursive: true);
   });
 
-  test('restored mixed queue stays intact and local Next skips remote entries',
+  test('restored mixed queue retains remote occurrence and starts only on Play',
       () async {
     final tracks = [
       const TrackItem('/managed/a.wav', 'A', 1000, '', '', true),
       TrackItem.occurrence(
           TrackItem.fromSource(
               MediaSource.remote('https://example.test/radio'), 'Saved radio'),
-          'saved-remote'),
+          'radio-row'),
       const TrackItem('/managed/b.wav', 'B', 1000, '', '', true),
     ];
     await controller.storage.writeAsString(jsonEncode({
-      'tracks': tracks.map((track) => track.toJson()).toList(),
+      'tracks': tracks.map((t) => t.toJson()).toList(),
       'currentIndex': 1,
     }));
     await controller.initialize();
-    expect(controller.tracks.map((track) => track.path),
-        tracks.map((track) => track.path));
-    expect(native.audio.queued, ['/managed/a.wav', '/managed/b.wav']);
-    expect(
-        native.audio.calls.where((call) => call.startsWith('load:')), isEmpty);
+    expect(native.audio.queued, tracks.map((t) => t.path));
+    expect(native.audio.calls.where((c) => c.startsWith('load:')), isEmpty);
     expect(native.audio.calls, isNot(contains('play')));
-    expect(controller.error, contains('unavailable in this Android release'));
-    expect(controller.currentIndex, 1);
-
-    await controller.playIndex(1);
-    expect(controller.currentIndex, 1);
-    expect(
-        native.audio.calls.where((call) => call.startsWith('load:')), isEmpty);
-    expect(platformCalls, isEmpty);
+    expect(controller.error, isNull);
     await controller.play();
-    expect(controller.playback.path, '/managed/b.wav');
-    expect(controller.currentIndex, 2);
-    await controller.playIndex(0);
-    await controller.next();
+    expect(controller.currentIndex, 1);
+    expect(controller.playback.path, tracks[1].path);
     expect(controller.playback.status, 'playing');
-    expect(controller.playback.path, '/managed/b.wav');
+    await controller.next();
     expect(controller.currentIndex, 2);
-    await controller.toggleShuffle();
     await controller.toggleRepeat();
-    expect(native.audio.queued, ['/managed/a.wav', '/managed/b.wav']);
+    await controller.toggleShuffle();
+    expect(native.audio.queued, tracks.map((t) => t.path));
     await controller.save();
     final saved = jsonDecode(await controller.storage.readAsString()) as Map;
-    expect((saved['tracks'] as List)[1]['queueId'], 'saved-remote');
-    expect((saved['tracks'] as List)[1]['source']['locator'],
-        'https://example.test/radio');
+    expect((saved['tracks'] as List)[1]['queueId'], 'radio-row');
   });
 
-  test('playlist import retains remote rows without loading or starting them',
-      () async {
-    final imported = const PlaylistCodec().decode(
-        utf8.encode('#EXTM3U\n#EXTINF:-1,Radio\nhttps://example.test/radio\n'
-            '#EXTINF:1,Local\nC:\\Music\\a.wav\n'),
-        sourcePath: r'C:\Music\mixed.m3u8');
-    await controller.importTracks(imported,
-        mode: SourceAddMode.appendKeepState);
-    expect(controller.tracks.length, 2);
-    expect(controller.tracks.first.source.isRemote, isTrue);
-    expect(native.audio.queued.length, 1);
-    expect(native.audio.queued.single, controller.tracks.last.path);
-    expect(
-        native.audio.calls.where((call) => call.startsWith('load:')), isEmpty);
-    expect(native.audio.calls, isNot(contains('play')));
-    expect(controller.error, contains('Remote playlist entries are kept'));
-    final before = controller.tracks.map((track) => track.path).toList();
-    await controller.addSource(MediaSource.remote('https://example.test/other'),
-        mode: SourceAddMode.replaceAndPlay);
-    expect(controller.tracks.map((track) => track.path), before);
-    expect(native.audio.calls, isNot(contains('play')));
-  });
-
-  for (final mode in [
-    SourceAddMode.replaceAndPlay,
-    SourceAddMode.appendAndPlay
-  ]) {
-    test('$mode starts imported local media after preserved remote rows',
+  for (final mode in SourceAddMode.values) {
+    test('Android playlist $mode preserves and can start its remote first row',
         () async {
-      await controller.importTracks([
-        TrackItem.fromSource(
-            MediaSource.remote('https://example.test/radio'), 'Radio'),
-        const TrackItem('/managed/a.wav', 'A', 1000, '', '', true),
-      ], mode: mode);
+      final imported = const PlaylistCodec().decode(
+          utf8.encode('#EXTM3U\n#EXTINF:-1,Radio\nhttps://example.test/radio\n'
+              '#EXTINF:1,Local\nC:\\Music\\a.wav\n'),
+          sourcePath: r'C:\Music\mixed.m3u8');
+      await controller.importTracks(imported, mode: mode);
       expect(controller.tracks.length, 2);
-      expect(controller.tracks.first.source.isRemote, isTrue);
-      expect(controller.playback.path, controller.tracks.last.path);
+      expect(native.audio.queued, controller.tracks.map((t) => t.path));
+      if (!mode.startsPlayback) {
+        expect(native.audio.calls, isNot(contains('play')));
+        await controller.playIndex(0);
+      }
+      expect(controller.currentIndex, 0);
       expect(controller.playback.status, 'playing');
-      expect(native.audio.queued, [controller.tracks.last.path]);
-      expect(controller.error, contains('unavailable in this Android release'));
+      expect(controller.error, isNull);
     });
   }
 
-  for (final previous in [false, true]) {
-    test(
-        'idle remote selection ${previous ? 'Previous' : 'Next'} keeps row order',
-        () async {
-      controller.tracks = [
-        const TrackItem('/managed/a.wav', 'A', 1000, '', '', true),
-        TrackItem.fromSource(
-            MediaSource.remote('https://example.test/radio'), 'Radio'),
-        const TrackItem('/managed/b.wav', 'B', 1000, '', '', true),
-      ];
-      controller.currentIndex = 1;
-      await controller.initialize();
-      await (previous ? controller.previous() : controller.next());
-      expect(controller.currentIndex, previous ? 0 : 2);
-      expect(controller.playback.path,
-          previous ? '/managed/a.wav' : '/managed/b.wav');
-      expect(controller.tracks.length, 3);
-    });
-  }
-
-  test('Android backend rejects remote loads and resume before decoding',
+  test('remote start honors focus denial; Stop releases the same owner permit',
       () async {
-    final remote = TrackItem.occurrence(
-            TrackItem.fromSource(
-                MediaSource.remote('https://example.test/file.mp3',
-                    kind: SourceKind.httpMedia),
-                'Remote'),
-            'remote-row')
-        .path;
-    await expectLater(backend.load(remote), throwsUnsupportedError);
-    expect(platformCalls, isEmpty);
-    native.audio.state = Playback(path: remote, status: 'paused');
-    await expectLater(backend.play(), throwsUnsupportedError);
-    await backend.queue([remote, '/managed/a.wav'], true, true);
-    expect(native.audio.queued, ['/managed/a.wav']);
+    final remote = MediaSource.remote('https://example.test/file.mp3',
+            kind: SourceKind.httpMedia)
+        .wire;
+    await backend.load(remote);
+    grantFocus = false;
+    await expectLater(backend.play(), throwsA(isA<PlatformException>()));
+    expect(native.audio.calls, isNot(contains('play')));
+    grantFocus = true;
+    await backend.play();
+    await backend.stop();
+    expect(native.audio.state.status, 'stopped');
     expect(
-        native.audio.calls.where((call) => call.startsWith('load:')), isEmpty);
-    expect(native.audio.calls, isNot(contains('play')));
-    expect(platformCalls, containsAll(['preparePlayback', 'finishPlayback']));
+        platformCalls,
+        containsAllInOrder([
+          'preparePlayback',
+          'preparePlayback',
+          'finishPlayback',
+          'cancelPlayback'
+        ]));
   });
 
-  test('a remote-only imported queue remains saved and cannot start or advance',
-      () async {
-    await controller.importTracks([
-      TrackItem.fromSource(
-          MediaSource.remote('https://example.test/radio'), 'Radio'),
-    ], mode: SourceAddMode.appendKeepState);
-    expect(controller.tracks.single.title, 'Radio');
-    expect(native.audio.queued, isEmpty);
-    for (final action in [
-      controller.play,
-      controller.next,
-      controller.previous,
-    ]) {
-      await action();
-      expect(controller.error, contains('unavailable in this Android release'));
-    }
-    expect(native.audio.calls, isNot(contains('play')));
-    expect(platformCalls, isEmpty);
-    await controller.save();
-    final saved = jsonDecode(await controller.storage.readAsString()) as Map;
-    expect((saved['tracks'] as List).length, 1);
-  });
-
-  test('Android stream action explains availability before offering add modes',
+  test('stream action offers add mode and the working Android URL dialog',
       () async {
     final session = PlayerSession(
         kind: 'main', window: null, rootId: 'main', owner: controller);
     addTearDown(session.dispose);
-    final messages = <String>[];
-    var modeOffers = 0, streamDialogs = 0;
-    session.onShowMessage = (message) async => messages.add(message);
-    session.onChooseAddMode = () async {
-      modeOffers++;
-      return SourceAddMode.appendKeepState;
+    var dialogs = 0;
+    session.onChooseAddMode = () async => SourceAddMode.appendKeepState;
+    session.onAddStream = (mode) async {
+      expect(mode, SourceAddMode.appendKeepState);
+      dialogs++;
     };
-    session.onAddStream = (_) async => streamDialogs++;
-    expect(session.buildSourceMenu().items![2].label,
-        'Streams unavailable on Android…');
     await session.command('stream');
-    expect(messages.single, contains('Open local audio files'));
-    expect(modeOffers, 0);
-    expect(streamDialogs, 0);
-    expect(controller.tracks, isEmpty);
-    expect(native.audio.calls, isEmpty);
+    expect(dialogs, 1);
+    expect(backend.supportsRemoteSources, isTrue);
+  });
+
+  test(
+      'ICY title reaches playback and platform JSON without renaming the saved station',
+      () async {
+    await controller.importTracks([
+      TrackItem.occurrence(
+          TrackItem.fromSource(
+              MediaSource.remote('https://example.test/radio'), 'My station'),
+          'my-station')
+    ], mode: SourceAddMode.appendKeepState);
+    final path = controller.tracks.single.path;
+    native.audio.state = Playback(
+        path: path,
+        title: 'example.test',
+        streamTitle: 'Artist – Song',
+        status: 'playing');
+    await controller.pollNow();
+    expect(controller.playback.title, 'My station • Artist – Song');
+    expect(controller.tracks.single.title, 'My station');
+    expect(Playback.fromJson(controller.playback.toJson()).streamTitle,
+        'Artist – Song');
+    await AndroidRuntime.update(controller.playback);
+    expect(platformCalls.last, 'playback');
+    native.audio.state =
+        Playback(path: path, title: 'example.test', status: 'playing');
+    await controller.pollNow();
+    expect(controller.playback.streamTitle, isNull);
+    expect(controller.playback.title, 'My station');
+    expect(controller.tracks.single.title, 'My station');
   });
 }

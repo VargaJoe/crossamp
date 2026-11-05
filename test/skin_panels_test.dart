@@ -5,6 +5,7 @@ import 'package:cross_amp/services/skin_service.dart';
 import 'package:cross_amp/ui/skin/skin_panels.dart';
 import 'package:cross_amp/ui/skin/sprite_atlas.dart';
 import 'package:flutter/material.dart';
+import 'package:cross_amp/ui/feature_chrome.dart';
 import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -12,6 +13,9 @@ import 'package:flutter_test/flutter_test.dart';
 void noop() {}
 ClassicMainPanel mainPanel(
         {SkinImageCache? skin,
+        String title = 'Track',
+        String seekIdentity = 'track-a',
+        String playback = 'playing',
         VoidCallback? play,
         ValueChanged<Duration>? seek,
         ValueChanged<double>? volume,
@@ -27,12 +31,13 @@ ClassicMainPanel mainPanel(
         bool shaded = false}) =>
     ClassicMainPanel(
       skin: skin,
-      title: 'Track',
+      title: title,
       transitionStatus: transitionStatus,
       position: const Duration(minutes: 12, seconds: 34),
       duration: duration,
+      seekIdentity: seekIdentity,
       live: live,
-      playback: 'playing',
+      playback: playback,
       volume: .5,
       balance: balanceValue,
       onBalanceChanged: balance,
@@ -62,6 +67,8 @@ ClassicMainPanel mainPanel(
     );
 Widget host(Widget panel, {Size size = const Size(275, 116), Key? boundary}) =>
     MaterialApp(
+        builder: (_, child) =>
+            CrossAmpFeatureScope(mobile: false, child: child!),
         home: Scaffold(
             body: Align(
                 alignment: Alignment.topLeft,
@@ -82,6 +89,8 @@ ClassicPlaylistPanel playlistPanel(List<PlaylistEntryView> entries,
         VoidCallback? load,
         VoidCallback? save,
         VoidCallback? clear,
+        VoidCallback? close,
+        VoidCallback? toggleShade,
         bool shaded = false}) =>
     ClassicPlaylistPanel(
         skin: skin,
@@ -89,8 +98,8 @@ ClassicPlaylistPanel playlistPanel(List<PlaylistEntryView> entries,
         currentIndex: -1,
         shaded: shaded,
         onDrag: noop,
-        onClose: noop,
-        onToggleShade: noop,
+        onClose: close ?? noop,
+        onToggleShade: toggleShade ?? noop,
         onAddFiles: noop,
         onAddFolder: noop,
         onClear: clear ?? noop,
@@ -246,6 +255,92 @@ void main() {
     expect(tester.takeException(), isNull);
     await tester.pumpWidget(const SizedBox());
   });
+  testWidgets('seek drag previews locally and commits only its final position',
+      (tester) async {
+    final seeks = <Duration>[];
+    await tester.pumpWidget(host(mainPanel(seek: seeks.add)));
+    final gesture = await tester.startGesture(const Offset(50, 77));
+    for (var x = 60.0; x <= 240; x += 10) {
+      await gesture.moveTo(Offset(x, 77));
+      await tester.pump();
+    }
+    expect(seeks, isEmpty,
+        reason:
+            'Dragging must not queue decoder reopens for intermediate positions');
+    await tester.pumpWidget(
+        host(mainPanel(title: 'Updated metadata', seek: seeks.add)));
+    await gesture.up();
+    await tester.pump();
+    expect(seeks, hasLength(1));
+    expect(seeks.single.inSeconds, closeTo(1722, 1));
+    final canceled = await tester.startGesture(const Offset(100, 77));
+    await canceled.moveTo(const Offset(200, 77));
+    await canceled.cancel();
+    await tester.pump();
+    expect(seeks, hasLength(1),
+        reason: 'Canceled seek must not reach the audio owner');
+    await tester.pumpWidget(const SizedBox());
+  });
+
+  testWidgets('shaded seek commits on release and ignores another pointer',
+      (tester) async {
+    final seeks = <Duration>[];
+    await tester.pumpWidget(host(mainPanel(shaded: true, seek: seeks.add),
+        size: const Size(275, 14)));
+    final gesture = await tester.startGesture(const Offset(230, 7), pointer: 1);
+    await gesture.moveTo(const Offset(242, 7));
+    final other = await tester.startGesture(const Offset(228, 7), pointer: 2);
+    await other.cancel();
+    await tester.pump();
+    expect(seeks, isEmpty);
+    await gesture.up();
+    await tester.pump();
+    expect(seeks, [const Duration(minutes: 30)]);
+    // Accessibility/keyboard steps remain immediate discrete commands.
+    await tester.sendKeyEvent(LogicalKeyboardKey.arrowLeft);
+    await tester.pump();
+    expect(seeks, hasLength(2));
+    await tester.pumpWidget(const SizedBox());
+  });
+
+  testWidgets('track change or Stop cancels a pending seek preview',
+      (tester) async {
+    for (final shaded in [false, true]) {
+      for (final replacement in ['track-b', 'stopped', 'ended']) {
+        final seeks = <Duration>[];
+        await tester
+            .pumpWidget(host(mainPanel(shaded: shaded, seek: seeks.add)));
+        final down = shaded ? const Offset(230, 7) : const Offset(50, 77);
+        final gesture = await tester.startGesture(down);
+        await gesture.moveBy(const Offset(5, 0));
+        await tester.pumpWidget(host(mainPanel(
+            shaded: shaded, title: 'Updated metadata', seek: seeks.add)));
+        await tester.pumpWidget(host(mainPanel(
+            shaded: shaded,
+            seekIdentity: replacement == 'track-b' ? replacement : 'track-a',
+            playback: replacement == 'track-b' ? 'playing' : replacement,
+            seek: seeks.add)));
+        await gesture.up();
+        await tester.pump();
+        expect(seeks, isEmpty, reason: '$shaded/$replacement');
+        await tester.pumpWidget(const SizedBox());
+      }
+    }
+  });
+
+  testWidgets('volume drag still updates before pointer release',
+      (tester) async {
+    final values = <double>[];
+    await tester.pumpWidget(host(mainPanel(volume: values.add)));
+    final gesture = await tester.startGesture(const Offset(117, 62));
+    await gesture.moveTo(const Offset(151, 62));
+    await tester.pump();
+    expect(values.length, greaterThan(1));
+    expect(values.last, greaterThan(values.first));
+    await gesture.up();
+    await tester.pumpWidget(const SizedBox());
+  });
+
   testWidgets('balance reaches both sides and double click centers',
       (tester) async {
     double? balance;
@@ -285,6 +380,95 @@ void main() {
     expect(indicator.properties.button, isNull);
     expect(tester.takeException(), isNull);
   });
+  testWidgets('marquee follows rendered title width for default and skin fonts',
+      (tester) async {
+    final image = atlas(400, 450, const []);
+    for (final skin in [playlistSkin(image), null]) {
+      for (final input in [
+        ('Track', false),
+        (List.filled(30, 'W').join(), skin == null),
+        (List.filled(40, 'W').join(), true),
+        ('Track', false),
+      ]) {
+        await tester.pumpWidget(host(mainPanel(skin: skin, title: input.$1)));
+        await tester.pump(const Duration(milliseconds: 100));
+        expect(tester.hasRunningAnimations, input.$2,
+            reason:
+                '${skin == null ? 'Default' : 'TEXT.BMP'} title ${input.$1.length} characters');
+      }
+    }
+    await tester.pumpWidget(const SizedBox());
+    image.dispose();
+  });
+  testWidgets('default marquee repeats with a fixed 25 pixel gap',
+      (tester) async {
+    final boundary = GlobalKey();
+    // Ahem renders the test font's W as a solid block, so the visible blank run
+    // between copies measures the gap without reading marquee implementation.
+    await tester.pumpWidget(host(mainPanel(title: List.filled(30, 'W').join()),
+        boundary: boundary));
+    expect(tester.hasRunningAnimations, isTrue);
+    await tester.pump();
+    await tester.pump(const Duration(seconds: 6));
+    final render =
+        boundary.currentContext!.findRenderObject()! as RenderRepaintBoundary;
+    final image = render.toImageSync(pixelRatio: 1);
+    final bytes = (await tester
+        .runAsync(() => image.toByteData(format: ui.ImageByteFormat.rawRgba)))!;
+    final ink = [
+      for (var x = 111; x < 265; x++)
+        bytes.getUint8((30 * image.width + x) * 4) == 0xa7 &&
+            bytes.getUint8((30 * image.width + x) * 4 + 1) == 0xef &&
+            bytes.getUint8((30 * image.width + x) * 4 + 2) == 0x74
+    ];
+    image.dispose();
+    expect(ink.first, isTrue);
+    expect(ink.last, isTrue);
+    var gap = 0, longestGap = 0;
+    for (final painted in ink) {
+      gap = painted ? 0 : gap + 1;
+      if (gap > longestGap) longestGap = gap;
+    }
+    expect(longestGap, 25);
+    await tester.pumpWidget(const SizedBox());
+  });
+  for (final scale in [1, 2]) {
+    testWidgets(
+        'timer and source overlays preserve skin background at ${scale}x',
+        (tester) async {
+      final image = atlas(400, 450, [
+        (const Rect.fromLTWH(0, 0, 155, 18), Colors.orange),
+      ]);
+      final boundary = GlobalKey();
+      for (final skin in [playlistSkin(image), null]) {
+        await tester.pumpWidget(host(
+            FittedBox(
+                child: SizedBox(
+                    width: 275,
+                    height: 116,
+                    child: mainPanel(skin: skin, live: true))),
+            size: Size(275.0 * scale, 116.0 * scale),
+            boundary: boundary));
+        await tester.pump();
+        final expected = Color(skin == null ? 0xff151c22 : 0xff080b08);
+        for (final sample in [const Offset(39, 27), const Offset(125, 44)]) {
+          expect(
+              await pixel(tester, boundary, sample.dx.toInt() * scale,
+                  sample.dy.toInt() * scale),
+              expected,
+              reason:
+                  '${skin == null ? 'Default' : 'Skin'} overlay at $sample');
+        }
+        if (skin != null) {
+          expect(await pixel(tester, boundary, 112 * scale, 44 * scale),
+              const Color(0xffff9800),
+              reason: 'The synthetic TEXT.BMP glyph must remain visible.');
+        }
+      }
+      await tester.pumpWidget(const SizedBox());
+      image.dispose();
+    });
+  }
   testWidgets('source values preserve skin unit pixels at both classic scales',
       (tester) async {
     final base = atlas(400, 450, [
@@ -452,56 +636,157 @@ void main() {
     expect(gain, -12);
     expect(tester.takeException(), isNull);
   });
-  testWidgets('EQ preset menu applies and saves named presets', (tester) async {
-    tester.view.physicalSize = const Size(275, 116);
-    tester.view.devicePixelRatio = 1;
-    addTearDown(tester.view.resetPhysicalSize);
-    addTearDown(tester.view.resetDevicePixelRatio);
-    String? applied;
-    String? saved;
-    bool? overwrite;
-    await tester.pumpWidget(host(ClassicEqualizerPanel(
-        bands: List.filled(10, 0),
-        preamp: 0,
-        enabled: false,
-        presets: const ['Night'],
-        activePreset: 'Custom',
-        shaded: false,
-        onDrag: noop,
-        onClose: noop,
-        onToggleShade: noop,
-        onReset: noop,
-        onEnabledChanged: (_) {},
-        onPreampChanged: (_) {},
-        onBandChanged: (_, __) {},
-        onApplyPreset: (name) async => applied = name,
-        onSavePreset: (name, replace) async {
-          saved = name;
-          overwrite = replace;
-        },
-        onDeletePreset: (_) async {})));
+  for (final fixture in ['sprite', 'built-in']) {
+    for (final scale in [1.0, 2.0]) {
+      testWidgets('EQ ON, AUTO and preset targets: $fixture ${scale}x',
+          (tester) async {
+        tester.view.physicalSize = const Size(275, 116) * scale;
+        tester.view.devicePixelRatio = 1;
+        addTearDown(tester.view.resetPhysicalSize);
+        addTearDown(tester.view.resetDevicePixelRatio);
+        const on = Rect.fromLTWH(14, 18, 26, 12);
+        const auto = Rect.fromLTWH(40, 18, 32, 12);
+        const presets = Rect.fromLTWH(217, 18, 44, 12);
+        const onColor = Color(0xfff000cc);
+        const autoColor = Color(0xff00ccee);
+        const presetColor = Color(0xffcc7700);
+        final image = fixture == 'sprite'
+            ? atlas(280, 320, [
+                (const Rect.fromLTWH(10, 119, 26, 12), onColor),
+                (const Rect.fromLTWH(36, 119, 32, 12), autoColor),
+                (const Rect.fromLTWH(224, 164, 44, 12), presetColor),
+              ])
+            : null;
+        final boundary = GlobalKey();
+        final enabled = <bool>[];
+        final applied = <String>[];
+        String? saved;
+        bool? overwrite;
+        var resets = 0;
+        Widget panel({bool callbacks = true}) => host(
+            FittedBox(
+                child: SizedBox(
+                    width: 275,
+                    height: 116,
+                    child: ClassicEqualizerPanel(
+                        skin: image == null ? null : playlistSkin(image),
+                        bands: List.filled(10, 0),
+                        preamp: 0,
+                        enabled: false,
+                        presets: const ['Night'],
+                        activePreset: 'Custom',
+                        shaded: false,
+                        onDrag: noop,
+                        onClose: noop,
+                        onToggleShade: noop,
+                        onReset: () => resets++,
+                        onEnabledChanged: enabled.add,
+                        onPreampChanged: (_) {},
+                        onBandChanged: (_, __) {},
+                        onApplyPreset: callbacks
+                            ? (name) async => applied.add(name)
+                            : null,
+                        onSavePreset: callbacks
+                            ? (name, replace) async {
+                                saved = name;
+                                overwrite = replace;
+                              }
+                            : null))),
+            size: const Size(275, 116) * scale,
+            boundary: boundary);
+        await tester.pumpWidget(panel());
+        await tester.pump();
+        if (image != null) {
+          for (final button in [
+            (on, onColor),
+            (auto, autoColor),
+            (presets, presetColor)
+          ]) {
+            final sample = (button.$1.topLeft + const Offset(1, 1)) * scale;
+            expect(
+                await pixel(
+                    tester, boundary, sample.dx.floor(), sample.dy.floor()),
+                button.$2);
+          }
+        }
+        List<Offset> points(Rect rect) => [
+              rect.center,
+              Offset(rect.left + .5, rect.center.dy),
+              Offset(rect.right - .5, rect.center.dy),
+              Offset(rect.center.dx, rect.top + .5),
+              Offset(rect.center.dx, rect.bottom - .5),
+            ];
+        for (final point in points(on)) {
+          await tester.tapAt(point * scale);
+          await tester.pumpAndSettle();
+          expect(find.text('  Flat'), findsNothing);
+        }
+        expect(enabled, List.filled(5, true));
+        expect(applied, isEmpty);
+        expect(resets, 0);
+        for (final point in points(auto)) {
+          await tester.tapAt(point * scale);
+          await tester.pumpAndSettle();
+          expect(find.text('  Flat'), findsNothing);
+        }
+        const unavailable =
+            'Automatic per-track EQ presets are not available yet';
+        final mouse =
+            await tester.createGesture(kind: ui.PointerDeviceKind.mouse);
+        await mouse.addPointer(location: auto.center * scale);
+        await mouse.moveTo(auto.center * scale);
+        await tester.pump(const Duration(milliseconds: 600));
+        expect(find.text(unavailable), findsOneWidget);
+        await mouse.removePointer();
+        await tester.pumpAndSettle();
+        expect(enabled, List.filled(5, true));
+        expect(applied, isEmpty);
+        expect(resets, 0);
 
-    await tester.tap(find.byTooltip('EQ presets: Custom'));
-    await tester.pumpAndSettle();
-    expect(find.text('  Flat'), findsOneWidget);
-    expect(find.text('  Night'), findsOneWidget);
-    await tester.tap(find.text('  Flat'));
-    await tester.pumpAndSettle();
-    expect(applied, 'Flat');
+        for (final point in points(presets)) {
+          await tester.tapAt(point * scale);
+          await tester.pumpAndSettle();
+          expect(find.text('  Flat'), findsOneWidget);
+          expect(find.text('  Night'), findsOneWidget);
+          await tester.tap(find.text('  Night'));
+          await tester.pumpAndSettle();
+        }
+        expect(applied, List.filled(5, 'Night'));
+        await tester.tapAt(presets.center * scale);
+        await tester.pumpAndSettle();
+        await tester.tap(find.text('  Flat'));
+        await tester.pumpAndSettle();
+        expect(applied.last, 'Flat');
+        expect(resets, 0);
 
-    await tester.tap(find.byTooltip('EQ presets: Custom'));
-    await tester.pumpAndSettle();
-    await tester.tap(find.text('Save current…'));
-    await tester.pumpAndSettle();
-    await tester.enterText(find.byKey(const Key('eq-preset-name')), 'Night');
-    await tester.tap(find.text('Save'));
-    await tester.pumpAndSettle();
-    await tester.tap(find.text('Replace'));
-    await tester.pumpAndSettle();
-    expect(saved, 'Night');
-    expect(overwrite, isTrue);
-    expect(tester.takeException(), isNull);
-  });
+        await tester.tapAt(presets.center * scale);
+        await tester.pumpAndSettle();
+        await tester.tap(find.text('Save current…'));
+        await tester.pumpAndSettle();
+        await tester.enterText(
+            find.byKey(const Key('eq-preset-name')), 'Night');
+        await tester.tap(find.text('Save'));
+        await tester.pumpAndSettle();
+        await tester.tap(find.text('Replace'));
+        await tester.pumpAndSettle();
+        expect(saved, 'Night');
+        expect(overwrite, isTrue);
+
+        await tester.pumpWidget(panel(callbacks: false));
+        await tester.tapAt(presets.center * scale);
+        await tester.pumpAndSettle();
+        expect(find.text('Save current…'), findsNothing);
+        await tester.tap(find.text('  Flat'));
+        await tester.pumpAndSettle();
+        expect(resets, 1);
+        expect(enabled, List.filled(5, true));
+        expect(tester.takeException(), isNull);
+        await tester.pumpWidget(const SizedBox());
+        await tester.pump();
+        image?.dispose();
+      });
+    }
+  }
   testWidgets('playlist scroll, double click play, add menu and removal',
       (tester) async {
     int? played;
@@ -754,8 +1039,15 @@ void main() {
           final visibleButton =
               Rect.fromLTWH(size.width - 44, size.height - 30, 22, 18);
           const marker = Color(0xfff000cc);
+          const extension = Color(0xff00ccaa);
+          const extensionEdge = Color(0xff7755dd);
           final image = fixture == 'sprite'
-              ? atlas(280, 186, [(source, marker)])
+              ? atlas(280, 186, [
+                  (const Rect.fromLTWH(126, 92, 106, 18), Colors.red),
+                  (const Rect.fromLTWH(179, 20, 25, 18), extension),
+                  (const Rect.fromLTWH(179, 20, 10, 18), extensionEdge),
+                  (source, marker),
+                ])
               : fixture == 'local Winamp WSZ'
                   ? await localPledit(tester, 'sample/base-2.91.wsz')
                   : null;
@@ -808,13 +1100,31 @@ void main() {
                       'Click point must be inside the visible PLEDIT List Ops sprite.');
               if (fixture == 'sprite') expect(expected, marker);
             }
+            if (fixture == 'sprite') {
+              // Unsupported mini transport/time art is covered with the skin's
+              // own 25px extension strip; tile seams and the clipped final tile
+              // distinguish tiling from stretching or retaining dead controls.
+              for (final x in [0, 9, 10, 24, 25, 49, 50, 99, 100, 105]) {
+                for (final y in [0, 17]) {
+                  final sample =
+                      Offset(size.width - 150 + x, size.height - 18 + y) *
+                          scale;
+                  expect(
+                      await pixel(tester, boundary, sample.dx.floor(),
+                          sample.dy.floor()),
+                      x % 25 < 10 ? extensionEdge : extension,
+                      reason:
+                          'Dead mini controls must use the original skin extension tile.');
+                }
+              }
+            }
           } else {
             expect(tester.getCenter(find.text('LIST')),
                 visibleButton.center * scale);
-            final fill = (visibleButton.topLeft + const Offset(1, 1)) * scale;
+            final fill = (visibleButton.topLeft + const Offset(4, 4)) * scale;
             expect(
                 await pixel(tester, boundary, fill.dx.floor(), fill.dy.floor()),
-                const Color(0xffb5b5bc));
+                const Color(0xff192128));
           }
           const actions = [
             'Load playlist…',
@@ -847,6 +1157,91 @@ void main() {
         },
             skip: fixture == 'local Winamp WSZ' &&
                 !File('sample/base-2.91.wsz').existsSync());
+      }
+    }
+  }
+  for (final shaded in [false, true]) {
+    for (final width in [275.0, 425.0]) {
+      for (final scale in [1.0, 2.0]) {
+        testWidgets(
+            'playlist title sprites align with targets: shaded=$shaded $width wide ${scale}x',
+            (tester) async {
+          tester.view.physicalSize = const Size(1100, 900);
+          tester.view.devicePixelRatio = 1;
+          addTearDown(tester.view.resetPhysicalSize);
+          addTearDown(tester.view.resetDevicePixelRatio);
+          const shadeNormal = Color(0xfff000cc);
+          const closeNormal = Color(0xff00ccee);
+          const shadePressed = Color(0xffcc7700);
+          const closePressed = Color(0xff55dd00);
+          final image = atlas(280, 186, [
+            (const Rect.fromLTWH(157, 5, 9, 9), shadeNormal),
+            (const Rect.fromLTWH(167, 5, 9, 9), closeNormal),
+            (const Rect.fromLTWH(128, 45, 9, 9), shadeNormal),
+            (const Rect.fromLTWH(138, 45, 9, 9), closeNormal),
+            (const Rect.fromLTWH(62, 42, 9, 9), shadePressed),
+            (const Rect.fromLTWH(150, 42, 9, 9), shadePressed),
+            (const Rect.fromLTWH(52, 42, 9, 9), closePressed),
+          ]);
+          final boundary = GlobalKey();
+          var shades = 0, closes = 0;
+          final size = Size(width, shaded ? 14 : 232);
+          await tester.pumpWidget(host(
+              FittedBox(
+                  child: SizedBox.fromSize(
+                      size: size,
+                      child: playlistPanel(const [],
+                          skin: playlistSkin(image),
+                          shaded: shaded,
+                          toggleShade: () => shades++,
+                          close: () => closes++))),
+              size: size * scale,
+              boundary: boundary));
+          await tester.pump();
+          for (final button in [
+            (width - 21, shadeNormal, shadePressed, true),
+            (width - 11, closeNormal, closePressed, false)
+          ]) {
+            final origin = Offset(button.$1, shaded ? 3 : 5);
+            const points = [
+              Offset(4.5, 4.5),
+              Offset(.5, 4.5),
+              Offset(8.5, 4.5),
+              Offset(4.5, .5),
+              Offset(4.5, 8.5)
+            ];
+            for (final point in points) {
+              final painted = (origin + point) * scale;
+              expect(
+                  await pixel(
+                      tester, boundary, painted.dx.floor(), painted.dy.floor()),
+                  button.$2);
+              final before = (shades, closes);
+              final gesture = await tester.startGesture(painted,
+                  kind: ui.PointerDeviceKind.mouse);
+              await tester.pump(const Duration(milliseconds: 150));
+              final pressed = (origin + const Offset(4, 8)) * scale;
+              expect(
+                  await pixel(
+                      tester, boundary, pressed.dx.floor(), pressed.dy.floor()),
+                  button.$3,
+                  reason: 'Pressed art must cover the visible button bottom.');
+              expect((shades, closes), before);
+              await gesture.up();
+              await tester.pump();
+              expect(
+                  (shades, closes),
+                  button.$4
+                      ? (before.$1 + 1, before.$2)
+                      : (before.$1, before.$2 + 1));
+            }
+          }
+          expect((shades, closes), (5, 5));
+          expect(tester.takeException(), isNull);
+          await tester.pumpWidget(const SizedBox());
+          await tester.pump();
+          image.dispose();
+        });
       }
     }
   }
@@ -896,6 +1291,8 @@ void main() {
       final sizes = <Size>[];
       var legacyResizeCalls = 0;
       await tester.pumpWidget(MaterialApp(
+          builder: (_, child) =>
+              CrossAmpFeatureScope(mobile: false, child: child!),
           home: Scaffold(
               body: Padding(
                   padding: const EdgeInsets.only(left: 37, top: 29),

@@ -13,8 +13,11 @@ class CrossAmpApplication : Application() {
         private set
     lateinit var visualization: AndroidVisualizationBackend
         private set
+    lateinit var system: AndroidSystemControls
+        private set
     var activity: MainActivity? = null
     val files by lazy { AndroidFileAccess(this) }
+    val library by lazy { AndroidLibraryAccess(this) { activity } }
 
     override fun onCreate() {
         super.onCreate()
@@ -22,6 +25,9 @@ class CrossAmpApplication : Application() {
         engine = FlutterEngine(this)
         visualization = AndroidVisualizationBackend(engine)
         channel = MethodChannel(engine.dartExecutor.binaryMessenger, "crossamp/android")
+        library.bind(MethodChannel(engine.dartExecutor.binaryMessenger, "crossamp/library"))
+        system = AndroidSystemControls(this)
+        system.bind(MethodChannel(engine.dartExecutor.binaryMessenger, "crossamp/system"))
         channel.setMethodCallHandler { call, result ->
             try {
                 when (call.method) {
@@ -31,12 +37,15 @@ class CrossAmpApplication : Application() {
                         files.pick(host, call.argument<String>("kind") ?: "audio", result)
                     }
                     "preparePlayback" -> {
+                        val resumeTicket = call.argument<Number>("focusResumeTicket")?.toLong()
                         val service = CrossAmpMediaService.instance
                         if (service == null && activity == null) {
+                            if (resumeTicket != null) { result.success(null); return@setMethodCallHandler }
                             throw IllegalStateException("Open CrossAmp before starting playback")
                         }
-                        CrossAmpMediaService.prepare(this) { permit ->
+                        CrossAmpMediaService.prepare(this, resumeTicket) { permit ->
                             if (permit != null) result.success(permit)
+                            else if (resumeTicket != null) result.success(null)
                             else result.error("audio_focus", "Android did not grant audio focus", null)
                         }
                     }
@@ -51,6 +60,7 @@ class CrossAmpApplication : Application() {
                         CrossAmpMediaService.instance?.cancelPlayback(call.arguments as Map<*, *>)
                         result.success(null)
                     }
+                    "cancelFocusRecovery" -> { CrossAmpMediaService.instance?.cancelFocusRecovery(); result.success(null) }
                     "playback" -> {
                         CrossAmpMediaService.update(this, call.arguments as Map<*, *>)
                         result.success(null)

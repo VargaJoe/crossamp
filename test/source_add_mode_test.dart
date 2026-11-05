@@ -125,7 +125,7 @@ void main() {
           expect(backend.probeCalls,
               input == _Input.files || input == _Input.folder ? 1 : 0,
               reason: 'Remote addition must not invoke local metadata probes.');
-          if (mode == SourceAddMode.appendKeepState) {
+          if (!mode.startsPlayback) {
             expect(player.playback.toJson(), before);
             expect(player.currentIndex, selected);
             expect(backend.calls, ['queue']);

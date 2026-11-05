@@ -5,6 +5,7 @@ import 'package:cross_amp/services/player_session.dart';
 import 'package:cross_amp/ui/main_window.dart';
 import 'package:desktop_multi_window/desktop_multi_window.dart';
 import 'package:flutter/material.dart';
+import 'package:cross_amp/ui/feature_chrome.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 
@@ -39,8 +40,10 @@ void main() {
   const labels = [
     'Open audio files...  Ctrl+O',
     'Add music folder...',
-    'Stream hozzáadása / Add stream...',
-    'Open playlist (M3U / M3U8 / PLS)...'
+    'Add stream...',
+    'Open playlist (M3U / M3U8 / PLS)...',
+    'Radio center...',
+    'Media library...',
   ];
 
   testWidgets('full and shaded Open offer all sources before any file picker',
@@ -57,13 +60,15 @@ void main() {
     try {
       for (final shaded in [false, true]) {
         session.shaded = shaded;
-        await tester
-            .pumpWidget(MaterialApp(home: MainWindowPage(session: session)));
+        await tester.pumpWidget(MaterialApp(
+            builder: (_, child) =>
+                CrossAmpFeatureScope(mobile: false, child: child!),
+            home: MainWindowPage(session: session)));
         await tester.pump();
-        for (final choice in [0, 1, 2, 3]) {
+        for (final choice in [0, 1, 2, 3, 4, 5]) {
           opened = null;
-          await tester
-              .tap(find.byTooltip('Open media: files, folder, stream or playlist'));
+          await tester.tap(
+              find.byTooltip('Open media: files, folder, stream or playlist'));
           await tester.pump();
           expect(session.selected, isEmpty);
           final items = (opened!['menu'] as Map)['items'] as List;
@@ -76,14 +81,22 @@ void main() {
               (_) {});
           await tester.pump();
           expect(
-              session.selected.single, ['files', 'folder', 'stream', 'loadPlaylist'][choice]);
+              session.selected.single,
+              [
+                'files',
+                'folder',
+                'stream',
+                'loadPlaylist',
+                'radioCenter',
+                'mediaLibrary'
+              ][choice]);
           session.selected.clear();
         }
         expect(tester.takeException(), isNull);
         await tester.pumpWidget(const SizedBox());
       }
       expect(
-          session.buildMenu().items!.take(4).map((item) => item.label), labels);
+          session.buildMenu().items!.take(6).map((item) => item.label), labels);
     } finally {
       messenger.setMockMethodCallHandler(channel, null);
       session.dispose();
@@ -120,25 +133,30 @@ void main() {
         backend: FakeAudioBackend(), storage: File('unused.json'), poll: false);
     final session = SourceMenuSession(owner, desktop: false);
     try {
-      await tester
-          .pumpWidget(MaterialApp(home: MainWindowPage(session: session)));
+      await tester.pumpWidget(MaterialApp(
+          builder: (_, child) =>
+              CrossAmpFeatureScope(mobile: true, child: child!),
+          home: MainWindowPage(session: session)));
       await tester.pump();
-      await tester.tap(find.byTooltip('Open media: files, folder, stream or playlist'));
+      await tester
+          .tap(find.byTooltip('Open media: files, folder, stream or playlist'));
       await tester.pump();
       await tester.pump(const Duration(milliseconds: 300));
-      expect(find.byType(SimpleDialog), findsOneWidget);
+      expect(find.byType(CrossAmpSimpleDialog), findsOneWidget);
       for (final label in labels) {
         expect(
             find.descendant(
-                of: find.byType(SimpleDialog), matching: find.text(label)),
+                of: find.byType(CrossAmpSimpleDialog),
+                matching: find.text(label)),
             findsOneWidget);
       }
       expect(session.selected, isEmpty);
       await tester.tap(find.descendant(
-          of: find.byType(SimpleDialog), matching: find.text(labels.last)));
+          of: find.byType(CrossAmpSimpleDialog),
+          matching: find.text(labels.last)));
       await tester.pump();
       await tester.pump(const Duration(milliseconds: 300));
-      expect(session.selected, ['loadPlaylist']);
+      expect(session.selected, ['mediaLibrary']);
       await tester.pumpWidget(const SizedBox());
       expect(session.onChooseSource, isNull);
     } finally {

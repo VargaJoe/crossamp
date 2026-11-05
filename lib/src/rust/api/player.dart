@@ -7,13 +7,40 @@ import '../frb_generated.dart';
 import '../metadata.dart';
 import 'package:flutter_rust_bridge/flutter_rust_bridge_for_generated.dart';
 
-// These function are ignored because they are on traits that is not defined in current crate (put an empty `#[frb]` on it to unignore): `clone`, `eq`, `fmt`
+// These function are ignored because they are on traits that is not defined in current crate (put an empty `#[frb]` on it to unignore): `assert_fields_are_eq`, `clone`, `clone`, `eq`, `eq`, `fmt`, `fmt`
 
 /// Read display metadata without loading a source into the audio queue. The
 /// bridge runs this synchronous probe on its worker pool, so large imports do
 /// not block Flutter's UI isolate or create another audio-device owner.
 Future<List<TrackMetadata>> trackProbe({required List<String> paths}) =>
     RustLib.instance.api.crateApiPlayerTrackProbe(paths: paths);
+
+/// Read library tags and cache bounded embedded cover art without touching playback.
+Future<List<LibraryMetadata>> libraryProbe(
+        {required List<String> paths, required String artworkDirectory}) =>
+    RustLib.instance.api.crateApiPlayerLibraryProbe(
+        paths: paths, artworkDirectory: artworkDirectory);
+
+/// Explicitly edit one local source (or an Android transaction work copy).
+/// Audio ownership and the playback queue are never involved.
+Future<void> libraryWriteTags(
+        {required String path,
+        required String title,
+        required String artist,
+        required String album,
+        required String genre,
+        int? year,
+        String? artworkPath,
+        required bool removeArtwork}) =>
+    RustLib.instance.api.crateApiPlayerLibraryWriteTags(
+        path: path,
+        title: title,
+        artist: artist,
+        album: album,
+        genre: genre,
+        year: year,
+        artworkPath: artworkPath,
+        removeArtwork: removeArtwork);
 
 /// Prepare a local file at position zero; call player_play to start playback.
 Future<PlayerSnapshot> playerLoad({required String path}) =>
@@ -24,6 +51,13 @@ Future<PlayerSnapshot> playerPlay() =>
 
 Future<PlayerSnapshot> playerPause() =>
     RustLib.instance.api.crateApiPlayerPlayerPause();
+
+/// Atomically enter/leave karaoke's Original playback policy. Entry freezes the
+/// visible occurrence, discards overlap/lookahead, and reopens at its original
+/// position paused. Play is a separate explicit action. Transition preferences
+/// edited while active are saved and restored on exit.
+Future<PlayerSnapshot> playerSetKaraoke({required bool active}) =>
+    RustLib.instance.api.crateApiPlayerPlayerSetKaraoke(active: active);
 
 /// Stop playback and reset the loaded track to position zero.
 Future<PlayerSnapshot> playerStop() =>
@@ -37,6 +71,19 @@ Future<PlayerSnapshot> playerSetVolume({required double volume}) =>
 
 Future<PlayerSnapshot> playerSetBalance({required double balance}) =>
     RustLib.instance.api.crateApiPlayerPlayerSetBalance(balance: balance);
+
+/// Enumerate available Windows audio outputs on the audio owner thread.
+/// Other platforms return an explicit unsupported error.
+Future<List<AudioOutputDevice>> playerOutputDevices() =>
+    RustLib.instance.api.crateApiPlayerPlayerOutputDevices();
+
+/// Select a Windows endpoint by its stable ID, or the current system default
+/// with None. A missing endpoint is an error; no other device is substituted.
+/// Finite playback retains its position and transport state. Live/unknown-length
+/// sources restart their decoder; an active overlap restarts from the currently
+/// visible queue occurrence, retaining the configured transition mode.
+Future<PlayerSnapshot> playerSetOutputDevice({String? id}) =>
+    RustLib.instance.api.crateApiPlayerPlayerSetOutputDevice(id: id);
 
 Future<PlayerSnapshot> playerSnapshot() =>
     RustLib.instance.api.crateApiPlayerPlayerSnapshot();
@@ -76,13 +123,54 @@ Future<PlayerSnapshot> playerSetTransition(
     RustLib.instance.api
         .crateApiPlayerPlayerSetTransition(mode: mode, durationMs: durationMs);
 
+/// One currently available Windows output endpoint. The ID is CPAL's stable
+/// WASAPI endpoint ID, never a display-name or enumeration-order surrogate.
+class AudioOutputDevice {
+  final String id;
+  final String name;
+  final bool isDefault;
+
+  const AudioOutputDevice({
+    required this.id,
+    required this.name,
+    required this.isDefault,
+  });
+
+  @override
+  int get hashCode => id.hashCode ^ name.hashCode ^ isDefault.hashCode;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is AudioOutputDevice &&
+          runtimeType == other.runtimeType &&
+          id == other.id &&
+          name == other.name &&
+          isDefault == other.isDefault;
+}
+
 class PlayerSnapshot {
   final String path;
   final String title;
 
+  /// Ephemeral ICY now-playing text; does not rename the saved station.
+  final String? streamTitle;
+
   /// Zero when the decoder cannot determine a duration.
   final BigInt durationMs;
   final BigInt positionMs;
+
+  /// Identity of this original-source playback occurrence. Changes on source
+  /// replacement, seek, repeat, Stop and terminal playback failure.
+  final BigInt sourceGeneration;
+
+  /// True only while recent real PCM is being consumed, excluding inserted
+  /// pause/buffering silence. Clients must also require status == playing.
+  final bool sourceAdvancing;
+
+  /// Conservative source-clock sampling uncertainty; excludes bridge transit
+  /// and device output latency. Frozen source clocks report one millisecond.
+  final int sourceUncertaintyMs;
 
   /// Linear gain from 0 (mute) to 1 (full volume).
   final double volume;
@@ -110,8 +198,12 @@ class PlayerSnapshot {
   const PlayerSnapshot({
     required this.path,
     required this.title,
+    this.streamTitle,
     required this.durationMs,
     required this.positionMs,
+    required this.sourceGeneration,
+    required this.sourceAdvancing,
+    required this.sourceUncertaintyMs,
     required this.volume,
     required this.balance,
     this.sampleRate,
@@ -131,8 +223,12 @@ class PlayerSnapshot {
   int get hashCode =>
       path.hashCode ^
       title.hashCode ^
+      streamTitle.hashCode ^
       durationMs.hashCode ^
       positionMs.hashCode ^
+      sourceGeneration.hashCode ^
+      sourceAdvancing.hashCode ^
+      sourceUncertaintyMs.hashCode ^
       volume.hashCode ^
       balance.hashCode ^
       sampleRate.hashCode ^
@@ -154,8 +250,12 @@ class PlayerSnapshot {
           runtimeType == other.runtimeType &&
           path == other.path &&
           title == other.title &&
+          streamTitle == other.streamTitle &&
           durationMs == other.durationMs &&
           positionMs == other.positionMs &&
+          sourceGeneration == other.sourceGeneration &&
+          sourceAdvancing == other.sourceAdvancing &&
+          sourceUncertaintyMs == other.sourceUncertaintyMs &&
           volume == other.volume &&
           balance == other.balance &&
           sampleRate == other.sampleRate &&

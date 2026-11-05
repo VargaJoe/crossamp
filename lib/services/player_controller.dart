@@ -6,6 +6,8 @@ import 'package:flutter/foundation.dart';
 import 'package:path/path.dart' as p;
 import '../src/rust/api/player.dart' as native;
 import 'window_layout.dart';
+import 'collection_history.dart';
+import 'karaoke/source_timeline.dart';
 
 enum TransitionMode {
   original('original', 'Original',
@@ -41,6 +43,7 @@ class Playback {
   const Playback(
       {this.path = '',
       this.title = '',
+      this.streamTitle,
       this.status = 'stopped',
       this.positionMs = 0,
       this.durationMs = 0,
@@ -55,8 +58,12 @@ class Playback {
       this.transitionOutgoingPath = '',
       this.transitionIncomingPath = '',
       this.transitionNotice,
+      this.sourceGeneration = 0,
+      this.sourceAdvancing = false,
+      this.sourceUncertaintyMs = 0,
       this.error});
   final String path, title, status;
+  final String? streamTitle;
   final String? error;
   final int positionMs, durationMs;
   final double volume;
@@ -66,10 +73,13 @@ class Playback {
   final double transitionProgress;
   final String transitionOutgoingPath, transitionIncomingPath;
   final String? transitionNotice;
+  final int sourceGeneration, sourceUncertaintyMs;
+  final bool sourceAdvancing;
   Playback copyWith({String? title, int? durationMs, double? balance}) =>
       Playback(
           path: path,
           title: title ?? this.title,
+          streamTitle: streamTitle,
           status: status,
           positionMs: positionMs,
           durationMs: durationMs ?? this.durationMs,
@@ -84,10 +94,14 @@ class Playback {
           transitionOutgoingPath: transitionOutgoingPath,
           transitionIncomingPath: transitionIncomingPath,
           transitionNotice: transitionNotice,
+          sourceGeneration: sourceGeneration,
+          sourceAdvancing: sourceAdvancing,
+          sourceUncertaintyMs: sourceUncertaintyMs,
           error: error);
   Map<String, dynamic> toJson() => {
         'path': path,
         'title': title,
+        'streamTitle': streamTitle,
         'status': status,
         'positionMs': positionMs,
         'durationMs': durationMs,
@@ -103,10 +117,14 @@ class Playback {
         'transitionOutgoingPath': transitionOutgoingPath,
         'transitionIncomingPath': transitionIncomingPath,
         'transitionNotice': transitionNotice,
+        'sourceGeneration': sourceGeneration,
+        'sourceAdvancing': sourceAdvancing,
+        'sourceUncertaintyMs': sourceUncertaintyMs,
       };
   factory Playback.fromJson(Map<String, dynamic> data) => Playback(
       path: data['path'] as String? ?? '',
       title: data['title'] as String? ?? '',
+      streamTitle: data['streamTitle'] as String?,
       status: data['status'] as String? ?? 'stopped',
       positionMs: (data['positionMs'] as num?)?.toInt() ?? 0,
       durationMs: (data['durationMs'] as num?)?.toInt() ?? 0,
@@ -115,6 +133,9 @@ class Playback {
       sampleRate: (data['sampleRate'] as num?)?.toInt(),
       channels: (data['channels'] as num?)?.toInt(),
       bitrateKbps: (data['bitrateKbps'] as num?)?.toInt(),
+      sourceGeneration: (data['sourceGeneration'] as num?)?.toInt() ?? 0,
+      sourceAdvancing: data['sourceAdvancing'] == true,
+      sourceUncertaintyMs: (data['sourceUncertaintyMs'] as num?)?.toInt() ?? 0,
       error: data['error'] as String?,
       transitionMode: data['transitionMode'] as String? ?? 'original',
       transitionPhase: data['transitionPhase'] as String? ?? 'idle',
@@ -140,6 +161,17 @@ abstract class AudioBackend {
   Future<List<TrackMetadataProbe>> probe(List<String> paths);
 }
 
+class AudioOutput {
+  const AudioOutput(this.id, this.name, {this.isDefault = false});
+  final String id, name;
+  final bool isDefault;
+}
+
+abstract interface class OutputAudioBackend {
+  Future<List<AudioOutput>> outputDevices();
+  Future<Playback> selectOutput(String? id);
+}
+
 class TrackMetadataProbe {
   const TrackMetadataProbe(
       {required this.path,
@@ -157,17 +189,40 @@ abstract interface class BalanceAudioBackend {
   Future<Playback> balance(double value);
 }
 
+abstract interface class KaraokeAudioBackend {
+  /// Native entry pauses/reopens the visible occurrence at original source time.
+  Future<Playback> karaoke(bool active);
+}
+
 /// Platforms can retain shared playlists without offering unsupported playback.
 abstract interface class RemoteSourceAudioBackend {
   bool get supportsRemoteSources;
   String? get remoteSourceUnavailableReason;
 }
 
-class NativeAudioBackend implements AudioBackend, BalanceAudioBackend {
+class NativeAudioBackend
+    implements
+        AudioBackend,
+        BalanceAudioBackend,
+        OutputAudioBackend,
+        KaraokeAudioBackend {
+  @override
+  Future<Playback> karaoke(bool active) async =>
+      _convert(await native.playerSetKaraoke(active: active));
+  @override
+  Future<List<AudioOutput>> outputDevices() async =>
+      (await native.playerOutputDevices())
+          .map((device) =>
+              AudioOutput(device.id, device.name, isDefault: device.isDefault))
+          .toList();
+  @override
+  Future<Playback> selectOutput(String? id) async =>
+      _convert(await native.playerSetOutputDevice(id: id));
   Playback _convert(native.PlayerSnapshot s) {
     return Playback(
         path: s.path,
         title: s.title,
+        streamTitle: s.streamTitle,
         status: s.status,
         positionMs: s.positionMs.toInt(),
         durationMs: s.durationMs.toInt(),
@@ -176,6 +231,9 @@ class NativeAudioBackend implements AudioBackend, BalanceAudioBackend {
         sampleRate: s.sampleRate,
         channels: s.channels,
         bitrateKbps: s.bitrateKbps,
+        sourceGeneration: s.sourceGeneration.toInt(),
+        sourceAdvancing: s.sourceAdvancing,
+        sourceUncertaintyMs: s.sourceUncertaintyMs,
         error: s.error,
         transitionMode: s.transitionMode,
         transitionPhase: s.transitionPhase,
@@ -240,14 +298,16 @@ enum SourceKind { localFile, httpMedia, liveStream }
 enum SourceAddMode {
   replaceAndPlay,
   appendAndPlay,
-  appendKeepState;
+  appendKeepState,
+  playNext;
 
   bool get replacesQueue => this == replaceAndPlay;
-  bool get startsPlayback => this != appendKeepState;
+  bool get startsPlayback => this == replaceAndPlay || this == appendAndPlay;
   String get label => switch (this) {
         replaceAndPlay => 'Sor cseréje és lejátszás',
         appendAndPlay => 'Hozzáfűzés és lejátszás',
         appendKeepState => 'Hozzáfűzés, állapot megtartása',
+        playNext => 'Play next (Shuffle off)',
       };
 
   static SourceAddMode fromArguments(Map<String, dynamic> args) {
@@ -342,14 +402,16 @@ class TrackItem {
       [this.durationMs = 0,
       this.artist = '',
       this.album = '',
-      this.metadataProbed = false])
+      this.metadataProbed = false,
+      this.libraryId])
       : _source = null,
         queueId = null;
   const TrackItem.fromSource(MediaSource source, this.title,
       [this.durationMs = 0,
       this.artist = '',
       this.album = '',
-      this.metadataProbed = false])
+      this.metadataProbed = false,
+      this.libraryId])
       : _source = source,
         _path = '',
         queueId = null;
@@ -360,8 +422,10 @@ class TrackItem {
         durationMs = item.durationMs,
         artist = item.artist,
         album = item.album,
-        metadataProbed = item.metadataProbed;
+        metadataProbed = item.metadataProbed,
+        libraryId = item.libraryId;
   final String? queueId;
+  final String? libraryId;
   final MediaSource? _source;
   final String _path, title, artist, album;
   MediaSource get source => _source ?? MediaSource.fromWire(_path);
@@ -374,6 +438,7 @@ class TrackItem {
   Map<String, dynamic> toJson() => {
         'path': path,
         'queueId': queueId,
+        'libraryId': libraryId,
         'source': source.toJson(),
         'title': title,
         'artist': artist,
@@ -391,7 +456,8 @@ class TrackItem {
         (data['durationMs'] as num?)?.toInt() ?? 0,
         data['artist'] as String? ?? '',
         data['album'] as String? ?? '',
-        data['metadataProbed'] == true);
+        data['metadataProbed'] == true,
+        data['libraryId'] as String?);
     final id = data['queueId'];
     if (id == null) return item;
     if (id is! String || !RegExp(r'^[A-Za-z0-9-]{1,64}$').hasMatch(id)) {
@@ -481,13 +547,317 @@ class PlayerController extends ChangeNotifier {
       {required this.backend,
       required this.storage,
       this.poll = true,
+      DateTime Function()? historyClock,
+      int Function()? historyMonotonicMs,
       this.errorLifetime = const Duration(seconds: 12),
-      this.noticeLifetime = const Duration(seconds: 12)});
+      this.noticeLifetime = const Duration(seconds: 12),
+      this.radioRetryDelays = const [
+        Duration(seconds: 2),
+        Duration(seconds: 5),
+        Duration(seconds: 10)
+      ]}) {
+    listeningHistory = CollectionHistoryRecorder(
+        onRecord: _queueListeningRecord,
+        clock: historyClock,
+        monotonicMs: historyMonotonicMs);
+  }
   final AudioBackend backend;
   final File storage;
+  bool karaokeActive = false;
+  bool _karaokeInPlace = false;
+  int _karaokeStartRequests = 0;
+  bool get karaokeStarting => _karaokeStartRequests > 0;
+  final sourceTimeline = SourceTimeline();
+  VoidCallback? onKaraokeAnchor;
+  int _lastKaraokeStateMs = 0;
+  Timer? _karaokeTimer;
+  bool _karaokeForeground = true;
+  void setKaraokeForeground(bool foreground) {
+    _karaokeForeground = foreground;
+    if (!karaokeActive || !poll) return;
+    sourceTimeline.invalidate();
+    _karaokeTimer?.cancel();
+    _karaokeTimer = null;
+    _timer?.cancel();
+    if (foreground) {
+      _karaokeTimer =
+          Timer.periodic(const Duration(milliseconds: 50), (_) => pollNow());
+      unawaited(pollNow());
+    } else {
+      _timer =
+          Timer.periodic(const Duration(milliseconds: 250), (_) => pollNow());
+    }
+  }
+
+  Future<void> startKaraoke(String occurrence) {
+    _karaokeStartRequests++;
+    return _run(() async {
+      final engine = backend;
+      if (engine is! KaraokeAudioBackend) {
+        throw StateError('This audio backend does not support karaoke.');
+      }
+      // Pause first even if validation or preparation fails.
+      _adopt(await backend.pause());
+      if (_karaokeInPlace) {
+        _adopt(await backend.transition(transitionMode, transitionDurationMs));
+        _karaokeInPlace = false;
+      }
+      final index = tracks.indexWhere((track) => track.path == occurrence);
+      if (index < 0 || tracks[index].source.isRemote) {
+        throw StateError('Choose a local recording for karaoke.');
+      }
+      karaokeActive = true;
+      _timer?.cancel();
+      if (poll && _karaokeForeground) {
+        _karaokeTimer ??=
+            Timer.periodic(const Duration(milliseconds: 50), (_) => pollNow());
+      } else if (poll) {
+        _timer =
+            Timer.periodic(const Duration(milliseconds: 250), (_) => pollNow());
+      }
+      try {
+        _adopt(await (engine as KaraokeAudioBackend).karaoke(true));
+        if (_activeAcceptance?.call() == false) return;
+        if (playback.path != occurrence) {
+          _adopt(await backend.load(occurrence));
+        }
+        if (_activeAcceptance?.call() == false) return;
+        _adopt(await backend.play());
+      } catch (_) {
+        _adopt(await backend.pause());
+        rethrow;
+      }
+    }, interruptRadio: true)
+        .whenComplete(() => _karaokeStartRequests--);
+  }
+
+  /// Mobile's embedded stage follows the existing audio source. The native
+  /// explicit karaoke entry deliberately reopens a paused source, so use the
+  /// ordinary transition control here without touching transport or position.
+  Future<void> activateKaraokeInPlace(String occurrence,
+          {required int sourceGeneration,
+          required int transportRevision,
+          required bool Function() accepts}) =>
+      _run(() async {
+        bool current() =>
+            accepts() &&
+            this.transportRevision == transportRevision &&
+            playback.path == occurrence &&
+            playback.sourceGeneration == sourceGeneration &&
+            playback.status == 'playing';
+        if (!current() || karaokeActive) return;
+        final track = tracks.where((t) => t.path == occurrence).firstOrNull;
+        if (track == null || track.source.isRemote) return;
+        _adopt(await backend.snapshot());
+        if (!current()) return;
+        _adopt(await backend.transition(
+            TransitionMode.original, transitionDurationMs));
+        // A newer Stop/Next/off may arrive while the native command is in
+        // flight. Restore the preference without ever issuing Play or Pause.
+        if (!current()) {
+          _adopt(
+              await backend.transition(transitionMode, transitionDurationMs));
+          return;
+        }
+        _karaokeInPlace = true;
+        karaokeActive = true;
+        setKaraokeForeground(_karaokeForeground);
+      });
+
+  Future<void> exitKaraoke({bool preservePlayback = false}) => _run(() async {
+        if (!preservePlayback) _adopt(await backend.pause());
+        if (_karaokeInPlace) {
+          _adopt(
+              await backend.transition(transitionMode, transitionDurationMs));
+        } else if (backend case final KaraokeAudioBackend engine) {
+          _adopt(await engine.karaoke(false));
+        }
+        _karaokeInPlace = false;
+        karaokeActive = false;
+        sourceTimeline.invalidate();
+        _karaokeTimer?.cancel();
+        _karaokeTimer = null;
+        if (poll) {
+          _timer = Timer.periodic(
+              const Duration(milliseconds: 250), (_) => pollNow());
+        }
+      },
+          interruptRadio: !preservePlayback,
+          transportIntent: preservePlayback && karaokeStarting);
   final bool poll;
+  late final CollectionHistoryRecorder listeningHistory;
+  Future<void> Function(CollectionListeningRecord record)? onListeningRecord;
+  static const maxPendingListeningRecords = 2000;
+  final List<CollectionListeningRecord> _listeningRecords = [];
+  CollectionListeningRecord? _deliveringListeningRecord;
+  int _droppedListeningRecords = 0;
+  Future<void>? _listeningDrain;
+  int get pendingListeningRecordCount => _listeningRecords.length;
+  int get droppedListeningRecordCount => _droppedListeningRecords;
+  String? get listeningHistoryWarning => _droppedListeningRecords == 0
+      ? null
+      : 'Collection history buffer reached its $maxPendingListeningRecords-event '
+          'limit. $_droppedListeningRecords history events could not be retained; '
+          'recent listening outcomes are retained for retry.';
+
+  void _queueListeningRecord(CollectionListeningRecord record) {
+    if (onListeningRecord == null) return;
+    if (_listeningRecords.length >= maxPendingListeningRecords) {
+      // Retain terminal outcomes before start notifications, and never evict
+      // the record currently awaiting its writer's acknowledgement.
+      var oldest = _listeningRecords.indexWhere((item) =>
+          item.outcome == 'started' &&
+          !identical(item, _deliveringListeningRecord));
+      if (oldest < 0 && record.outcome != 'started') {
+        oldest = _listeningRecords
+            .indexWhere((item) => !identical(item, _deliveringListeningRecord));
+      }
+      if (oldest >= 0) _listeningRecords.removeAt(oldest);
+      _droppedListeningRecords++;
+      error = listeningHistoryWarning;
+      if (oldest < 0) return;
+    }
+    _listeningRecords.add(record);
+  }
+
+  /// Acknowledged records leave the bounded retry buffer. Callers may await a
+  /// slow store, but a rejected write must never gate transport or snapshots.
+  Future<void> flushListeningHistory() {
+    if (_listeningDrain != null) return _listeningDrain!;
+    final writer = onListeningRecord;
+    if (writer == null || _listeningRecords.isEmpty) return Future.value();
+    return _listeningDrain = (() async {
+      try {
+        while (_listeningRecords.isNotEmpty) {
+          final record = _listeningRecords.first;
+          _deliveringListeningRecord = record;
+          await writer(record);
+          _listeningRecords.remove(record);
+        }
+      } finally {
+        _deliveringListeningRecord = null;
+        _listeningDrain = null;
+      }
+    })();
+  }
+
+  Future<void> _tryFlushListeningHistory() async {
+    try {
+      await flushListeningHistory();
+    } catch (failure) {
+      final warning = listeningHistoryWarning;
+      error = 'Could not save collection history: $failure'
+          '${warning == null ? '' : '\n$warning'}';
+    }
+  }
+
   final Duration errorLifetime;
   final Duration noticeLifetime;
+  final List<Duration> radioRetryDelays;
+  Timer? _radioRetryTimer;
+  int _radioGeneration = 0, _radioAttempts = 0;
+  String? _radioPath;
+  String? radioConnectionState;
+  bool _radioRetryRunning = false;
+  bool _radioInitialPending = false;
+
+  // Invalidate at command submission, before the serialized operation runs.
+  // A queued retry must never restart a source after a user's Stop/Next/load.
+  void _cancelRadioRetry() {
+    _radioGeneration++;
+    _radioRetryTimer?.cancel();
+    _radioRetryTimer = null;
+    _radioPath = null;
+    _radioInitialPending = false;
+    _radioAttempts = 0;
+    radioConnectionState = null;
+  }
+
+  void _observeRadio() {
+    // A failed new radio load can leave the former local/finite source playing.
+    // Its polls must not cancel the user's pending radio connection attempt.
+    if (_radioInitialPending && _radioPath != null) {
+      if (playback.path != _radioPath) return;
+      _radioInitialPending = false;
+    }
+    if (currentIndex < 0 ||
+        currentIndex >= tracks.length ||
+        !tracks[currentIndex].source.isLive) {
+      if (_radioPath != null) _cancelRadioRetry();
+      return;
+    }
+    if (playback.status == 'playing' && playback.error == null) {
+      if (_radioPath != playback.path) {
+        _cancelRadioRetry();
+        _radioPath = playback.path;
+      }
+      if (_radioRetryTimer == null && !_radioRetryRunning) {
+        radioConnectionState = 'Connected';
+      }
+      // Brief connections do not replenish the retry budget.
+      if (playback.positionMs >= 30000) _radioAttempts = 0;
+    } else if (_radioPath == playback.path &&
+        (playback.error != null || playback.status == 'ended')) {
+      _scheduleRadioRetry();
+    }
+  }
+
+  void _scheduleRadioRetry() {
+    if (_disposed ||
+        _radioPath == null ||
+        _radioRetryTimer != null ||
+        _radioRetryRunning) {
+      return;
+    }
+    if (_radioAttempts >= radioRetryDelays.length) {
+      radioConnectionState = 'Disconnected · Press Play to retry';
+      return;
+    }
+    final generation = _radioGeneration;
+    final path = _radioPath!;
+    final delay = radioRetryDelays[_radioAttempts++];
+    radioConnectionState = 'Reconnecting in ${delay.inSeconds}s '
+        '($_radioAttempts/${radioRetryDelays.length})';
+    _radioRetryTimer = Timer(delay, () {
+      _radioRetryTimer = null;
+      unawaited(_run(() async {
+        if (_disposed ||
+            generation != _radioGeneration ||
+            _radioPath != path ||
+            !tracks.any((item) => item.path == path)) {
+          return;
+        }
+        _radioRetryRunning = true;
+        var connected = false;
+        radioConnectionState =
+            'Connecting ($_radioAttempts/${radioRetryDelays.length})';
+        _notify();
+        try {
+          final loaded = await backend.load(path);
+          if (generation != _radioGeneration || _disposed) return;
+          _adopt(loaded);
+          final started = await backend.play();
+          if (generation != _radioGeneration || _disposed) return;
+          _adopt(started);
+          connected = playback.path == path &&
+              playback.status == 'playing' &&
+              playback.error == null;
+        } catch (e) {
+          if (generation == _radioGeneration && !_disposed) error = '$e';
+        } finally {
+          _radioRetryRunning = false;
+          if (generation == _radioGeneration && !_disposed) {
+            if (!connected) {
+              _scheduleRadioRetry();
+            } else {
+              radioConnectionState = 'Connected';
+            }
+          }
+        }
+      }));
+    });
+  }
+
   bool get remoteSourcesSupported =>
       backend is! RemoteSourceAudioBackend ||
       (backend as RemoteSourceAudioBackend).supportsRemoteSources;
@@ -541,8 +911,13 @@ class PlayerController extends ChangeNotifier {
   Future<void> _commands = Future.value(), _writes = Future.value();
   int _pending = 0;
   int _commandRevision = 0;
+  int _karaokeTransportRevision = 0;
+
+  /// Captured by cancellable preparation before it enters this command lane.
+  int get transportRevision => _karaokeTransportRevision;
   int _stateRevision = 0;
   bool _polling = false, _disposed = false;
+  bool Function()? _activeAcceptance;
 
   Future<void> initialize() {
     // Startup participates in the same command order as user actions. No source
@@ -652,19 +1027,44 @@ class PlayerController extends ChangeNotifier {
     if (!_disposed) notifyListeners();
   }
 
-  Future<void> _run(Future<void> Function() operation) {
+  Future<void> _run(Future<void> Function() operation,
+      {bool interruptRadio = false,
+      bool transportIntent = false,
+      bool Function()? accepts}) {
+    if (interruptRadio) _cancelRadioRetry();
     _pending++;
     _commandRevision++;
+    final changesTransport = interruptRadio || transportIntent;
+    if (changesTransport) _karaokeTransportRevision++;
+    final transportRevision = _karaokeTransportRevision;
+    sourceTimeline.invalidate();
+    if (karaokeActive) _notify();
     return _commands = _commands.then((_) async {
       try {
+        if (accepts?.call() == false || _disposed) return;
+        _activeAcceptance = () =>
+            accepts?.call() != false &&
+            (!karaokeActive ||
+                !changesTransport ||
+                transportRevision == _karaokeTransportRevision);
         error = null;
         await operation();
+        // A native prepare/start can complete after a peer is revoked. This
+        // lane still owns that completion, so settle it paused before the next
+        // local command can run.
+        if (_activeAcceptance?.call() == false) {
+          _cancelRadioRetry();
+          _adopt(await backend.pause());
+        }
+        await _tryFlushListeningHistory();
       } catch (e) {
         error = e.toString();
       } finally {
+        _activeAcceptance = null;
         _pending--;
         _notify();
         scheduleSave();
+        if (karaokeActive) unawaited(pollNow());
       }
     });
   }
@@ -673,17 +1073,44 @@ class PlayerController extends ChangeNotifier {
     if (_pending > 0 || _polling || _disposed) return;
     _polling = true;
     final revision = _commandRevision;
+    final sent = sourceTimeline.now;
     try {
       final snapshot = await backend.snapshot();
       if (_pending > 0 || _disposed || revision != _commandRevision) return;
-      final changedTrack = snapshot.path != playback.path ||
-          snapshot.title != playback.title ||
-          snapshot.durationMs != playback.durationMs;
+      final previous = playback;
       _adopt(snapshot);
-      _notify();
+      if (karaokeActive) {
+        sourceTimeline.accept(
+            sentMs: sent,
+            receivedMs: sourceTimeline.now,
+            generation: snapshot.sourceGeneration,
+            positionMs: snapshot.positionMs,
+            durationMs: snapshot.durationMs,
+            status: snapshot.status,
+            advancing: snapshot.sourceAdvancing,
+            nativeUncertaintyMs: snapshot.sourceUncertaintyMs,
+            hasError: snapshot.error != null);
+      }
+      final changedTrack = playback.path != previous.path ||
+          playback.title != previous.title ||
+          playback.durationMs != previous.durationMs;
+      if (!karaokeActive ||
+          changedTrack ||
+          previous.status != playback.status ||
+          previous.sourceGeneration != playback.sourceGeneration ||
+          previous.error != playback.error ||
+          sourceTimeline.now - _lastKaraokeStateMs >= 250) {
+        _lastKaraokeStateMs = sourceTimeline.now;
+        _notify();
+      } else {
+        onKaraokeAnchor?.call();
+      }
       if (changedTrack) scheduleSave();
+      await _tryFlushListeningHistory();
+      if (error != null) _notify();
     } catch (e) {
       if (_disposed || revision != _commandRevision) return;
+      if (karaokeActive) sourceTimeline.invalidate();
       error = e.toString();
       _notify();
     } finally {
@@ -691,7 +1118,10 @@ class PlayerController extends ChangeNotifier {
     }
   }
 
-  void _adopt(Playback snapshot) {
+  void _adopt(Playback snapshot,
+      {String? historyOutcome,
+      bool historySeek = false,
+      bool historyRestart = false}) {
     playback = snapshot;
     final notice = snapshot.transitionNotice;
     final hasPair = snapshot.transitionOutgoingPath.isNotEmpty ||
@@ -730,7 +1160,10 @@ class PlayerController extends ChangeNotifier {
       error = snapshot.error;
     }
     _nativeErrorFingerprint = fingerprint;
-    if (snapshot.path.isEmpty) return; // Retain the restored, idle selection.
+    if (snapshot.path.isEmpty) {
+      _observeListening(snapshot, historyOutcome: historyOutcome);
+      return; // Retain the restored, idle selection.
+    }
     currentIndex = tracks.indexWhere((track) => track.path == snapshot.path);
     if (currentIndex >= 0) {
       final old = tracks[currentIndex];
@@ -741,7 +1174,10 @@ class PlayerController extends ChangeNotifier {
           : snapshot.title;
       final updated = TrackItem.fromSource(
           old.source,
-          ((old.source.isRemote && old.queueId == null) || old.title.isEmpty) &&
+          ((old.source.isRemote &&
+                          old.queueId == null &&
+                          !old.metadataProbed) ||
+                      old.title.isEmpty) &&
                   nativeTitle.isNotEmpty
               ? nativeTitle
               : old.title,
@@ -754,17 +1190,48 @@ class PlayerController extends ChangeNotifier {
                       : old.durationMs,
           old.artist,
           old.album,
-          old.metadataProbed);
+          old.metadataProbed,
+          old.libraryId);
       tracks[currentIndex] = old.queueId == null
           ? updated
           : TrackItem.occurrence(updated, old.queueId);
       playback = snapshot.copyWith(
-          title: updated.displayTitle, durationMs: updated.durationMs);
+          title: old.source.isRemote && snapshot.streamTitle?.isNotEmpty == true
+              ? '${updated.displayTitle} • ${snapshot.streamTitle}'
+              : updated.displayTitle,
+          durationMs: updated.durationMs);
     }
+    _observeListening(snapshot,
+        historyOutcome: historyOutcome,
+        historySeek: historySeek,
+        historyRestart: historyRestart);
+    _observeRadio();
+  }
+
+  void _observeListening(Playback snapshot,
+      {String? historyOutcome,
+      bool historySeek = false,
+      bool historyRestart = false}) {
+    final selected =
+        tracks.where((track) => track.path == snapshot.path).firstOrNull;
+    listeningHistory.observe(
+        CollectionPlaybackObservation(
+            trackId: selected?.libraryId,
+            occurrenceId: selected?.queueId ?? selected?.path,
+            status: snapshot.status,
+            positionMs: snapshot.positionMs,
+            durationMs: snapshot.durationMs,
+            hasError: snapshot.error != null),
+        departure: historyOutcome,
+        seek: historySeek,
+        restart: historyRestart);
   }
 
   Future<void> _publishQueue(List<TrackItem> updated,
       {bool? shuffled, bool? repeated}) async {
+    if (_radioPath != null && !updated.any((item) => item.path == _radioPath)) {
+      _cancelRadioRetry();
+    }
     final selectedPath = currentIndex >= 0 && currentIndex < tracks.length
         ? tracks[currentIndex].path
         : null;
@@ -780,15 +1247,35 @@ class PlayerController extends ChangeNotifier {
     if (snapshot.path.isEmpty) {
       currentIndex = tracks.indexWhere((track) => track.path == selectedPath);
     }
-    _adopt(snapshot);
+    _adopt(snapshot, historyOutcome: 'changed');
   }
 
-  Future<void> _loadIndex(int index) async {
+  Future<void> _loadIndex(int index,
+      {String historyOutcome = 'changed'}) async {
     if (index < 0 || index >= tracks.length) return;
     _requirePlayable(tracks[index]);
-    final loaded = await backend.load(tracks[index].path);
-    _adopt(loaded);
-    _adopt(await backend.play());
+    final path = tracks[index].path;
+    final live = tracks[index].source.isLive;
+    final generation = _radioGeneration;
+    if (live) {
+      _radioPath = path;
+      _radioInitialPending = true;
+    }
+    try {
+      final loaded = await backend.load(path);
+      if (_disposed ||
+          _activeAcceptance?.call() == false ||
+          (live && generation != _radioGeneration)) {
+        return;
+      }
+      _adopt(loaded, historyOutcome: historyOutcome, historyRestart: true);
+      final started = await backend.play();
+      if (_disposed || (live && generation != _radioGeneration)) return;
+      _adopt(started);
+    } catch (_) {
+      if (_radioPath == path) _scheduleRadioRetry();
+      rethrow;
+    }
   }
 
   Future<void> _loadPlayableFrom(int start,
@@ -804,27 +1291,76 @@ class PlayerController extends ChangeNotifier {
     if (start >= 0 && start < tracks.length) _requirePlayable(tracks[start]);
   }
 
-  Future<void> playIndex(int index) => _run(() => _loadIndex(index));
-  Future<void> play() => _run(() async {
-        if (tracks.isEmpty) return;
-        _adopt(await backend.snapshot());
-        if (playback.path.isEmpty ||
-            currentIndex < 0 ||
-            !_playable(tracks[currentIndex])) {
-          await _loadPlayableFrom(currentIndex < 0 ? 0 : currentIndex,
-              wrap: true);
-        } else {
-          _requirePlayable(tracks[currentIndex]);
-          _adopt(await backend.play());
-        }
-      });
-  Future<void> pause() => _run(() async {
+  Future<void> playIndex(int index) {
+    _cancelRadioRetry();
+    return _run(() => _loadIndex(index, historyOutcome: 'skipped'),
+        transportIntent: true);
+  }
+
+  Future<void> play({bool Function()? accepts}) {
+    _cancelRadioRetry();
+    return _run(_play, accepts: accepts, transportIntent: true);
+  }
+
+  Future<void> playPause({bool Function()? accepts}) {
+    _cancelRadioRetry();
+    return _run(() async {
+      _adopt(await backend.snapshot());
+      if (_activeAcceptance?.call() == false) return;
+      if (playback.status == 'playing') {
         _adopt(await backend.pause());
-      });
-  Future<void> stop() => _run(() async {
-        _adopt(await backend.stop());
-      });
-  Future<void> seek(Duration value) => _run(() async {
+      } else {
+        await _play();
+      }
+    }, accepts: accepts, transportIntent: true);
+  }
+
+  Future<void> _play() async {
+    if (tracks.isEmpty) return;
+    _adopt(await backend.snapshot());
+    if (_activeAcceptance?.call() == false) return;
+    if (playback.path.isEmpty ||
+        currentIndex < 0 ||
+        !_playable(tracks[currentIndex])) {
+      await _loadPlayableFrom(currentIndex < 0 ? 0 : currentIndex, wrap: true);
+    } else {
+      _requirePlayable(tracks[currentIndex]);
+      final live = tracks[currentIndex].source.isLive;
+      if (live) {
+        _radioPath = tracks[currentIndex].path;
+        _radioInitialPending = true;
+      }
+      final generation = _radioGeneration;
+      try {
+        final started = await backend.play();
+        if (_disposed || (live && generation != _radioGeneration)) return;
+        _adopt(started);
+      } catch (_) {
+        if (generation == _radioGeneration) _scheduleRadioRetry();
+        rethrow;
+      }
+    }
+  }
+
+  Future<void> pause({bool Function()? accepts}) {
+    _cancelRadioRetry();
+    return _run(() async {
+      _cancelRadioRetry();
+      _adopt(await backend.pause());
+    }, accepts: accepts, transportIntent: true);
+  }
+
+  Future<void> stop({bool closing = false, bool Function()? accepts}) {
+    _cancelRadioRetry();
+    return _run(() async {
+      _cancelRadioRetry();
+      _adopt(await backend.stop(),
+          historyOutcome: closing ? 'closed' : 'stopped');
+    }, accepts: accepts, transportIntent: true);
+  }
+
+  Future<void> seek(Duration value, {bool Function()? accepts}) =>
+      _run(() async {
         if (currentIndex >= 0 &&
             currentIndex < tracks.length &&
             (tracks[currentIndex].source.isLive ||
@@ -832,12 +1368,50 @@ class PlayerController extends ChangeNotifier {
                     playback.durationMs <= 0))) {
           return;
         }
-        _adopt(await backend
-            .seek(value.inMilliseconds < 0 ? 0 : value.inMilliseconds));
-      });
-  Future<void> setVolume(double value) => _run(() async {
+        // Observe audio before reopening at the seek target. Decoder/seek wait
+        // time and the target's position jump are never listening time.
+        if (listeningHistory.isRecording && playback.status == 'playing') {
+          _adopt(await backend.snapshot());
+        }
+        if (_activeAcceptance?.call() == false) return;
+        listeningHistory.suspendAccounting();
+        try {
+          _adopt(
+              await backend
+                  .seek(value.inMilliseconds < 0 ? 0 : value.inMilliseconds),
+              historySeek: true);
+        } catch (_) {
+          _adopt(await backend.snapshot(), historySeek: true);
+          rethrow;
+        }
+      }, accepts: accepts, transportIntent: true);
+  Future<void> setVolume(double value, {bool Function()? accepts}) =>
+      _run(() async {
         _adopt(await backend.volume(value.clamp(0.0, 1.0)));
-      });
+      }, accepts: accepts);
+  Future<List<AudioOutput>> outputDevices() async {
+    if (backend case final OutputAudioBackend output) {
+      return output.outputDevices();
+    }
+    throw StateError('Output selection is unavailable on this platform.');
+  }
+
+  String? outputDeviceId;
+  Future<void> selectOutput(String? id) => _run(() async {
+        if (backend case final OutputAudioBackend output) {
+          _adopt(await backend.snapshot());
+          listeningHistory.suspendAccounting();
+          try {
+            _adopt(await output.selectOutput(id), historySeek: true);
+            outputDeviceId = id;
+          } catch (_) {
+            _adopt(await backend.snapshot(), historySeek: true);
+            rethrow;
+          }
+        } else {
+          throw StateError('Output selection is unavailable on this platform.');
+        }
+      }, transportIntent: true);
   Future<void> setBalance(double value) => _run(() async {
         if (!value.isFinite || value < -1 || value > 1) {
           throw ArgumentError(
@@ -849,37 +1423,49 @@ class PlayerController extends ChangeNotifier {
           throw StateError('The audio backend does not support balance.');
         }
       });
-  Future<void> next() => _run(() async {
-        if (tracks.any(_playable)) {
-          if (!shuffle &&
-              currentIndex >= 0 &&
-              !_playable(tracks[currentIndex])) {
-            await _loadPlayableFrom((currentIndex + 1) % tracks.length,
-                wrap: true);
-          } else {
-            _adopt(await backend.next());
-          }
-        } else if (tracks.isNotEmpty) {
-          _requirePlayable(tracks.first);
+  Future<void> next({bool Function()? accepts}) {
+    _cancelRadioRetry();
+    return _run(() async {
+      _cancelRadioRetry();
+      if (tracks.any(_playable)) {
+        if (!shuffle && currentIndex >= 0 && !_playable(tracks[currentIndex])) {
+          await _loadPlayableFrom((currentIndex + 1) % tracks.length,
+              wrap: true);
+        } else {
+          final canAdvance = currentIndex < tracks.length - 1 ||
+              repeat ||
+              (shuffle && tracks.where(_playable).length > 1);
+          _adopt(await backend.next(),
+              historyOutcome: 'skipped', historyRestart: canAdvance);
         }
-      });
-  Future<void> previous() => _run(() async {
-        if (tracks.any(_playable)) {
-          if (!shuffle &&
-              currentIndex >= 0 &&
-              !_playable(tracks[currentIndex])) {
-            await _loadPlayableFrom((currentIndex - 1) % tracks.length,
-                wrap: true, step: -1);
-          } else {
-            _adopt(await backend.previous());
-          }
-        } else if (tracks.isNotEmpty) {
-          _requirePlayable(tracks.first);
+      } else if (tracks.isNotEmpty) {
+        _requirePlayable(tracks.first);
+      }
+    }, accepts: accepts, transportIntent: true);
+  }
+
+  Future<void> previous({bool Function()? accepts}) {
+    _cancelRadioRetry();
+    return _run(() async {
+      _cancelRadioRetry();
+      if (tracks.any(_playable)) {
+        if (!shuffle && currentIndex >= 0 && !_playable(tracks[currentIndex])) {
+          await _loadPlayableFrom((currentIndex - 1) % tracks.length,
+              wrap: true, step: -1);
+        } else {
+          _adopt(await backend.previous(),
+              historyOutcome: 'skipped', historyRestart: true);
         }
-      });
+      } else if (tracks.isNotEmpty) {
+        _requirePlayable(tracks.first);
+      }
+    }, accepts: accepts, transportIntent: true);
+  }
 
   Future<void> addFiles(List<String> paths,
-          {bool autoplay = true, SourceAddMode? mode}) =>
+          {bool autoplay = true,
+          SourceAddMode? mode,
+          bool Function()? accepts}) =>
       _run(() async {
         final action = mode ??
             (autoplay
@@ -887,7 +1473,9 @@ class PlayerController extends ChangeNotifier {
                 : SourceAddMode.appendKeepState);
         final updated =
             action.replacesQueue ? <TrackItem>[] : List<TrackItem>.of(tracks);
-        final start = updated.length;
+        final start = action == SourceAddMode.playNext
+            ? (currentIndex + 1).clamp(0, updated.length)
+            : updated.length;
         final existing = updated
             .map((t) => t.source.isRemote
                 ? t.source.wire
@@ -912,19 +1500,26 @@ class PlayerController extends ChangeNotifier {
           for (final path in candidates)
             TrackItem(path, p.basenameWithoutExtension(path))
         ]);
+        if (accepts?.call() == false) return;
         if (action.replacesQueue &&
             imported.any((track) => !track.metadataProbed)) {
           error = 'Some selected audio files could not be read. '
               'The current queue was kept.';
           return;
         }
-        updated.addAll(imported);
-        await _publishQueue(updated);
+        updated.insertAll(start, imported);
+        await _publishQueue(updated,
+            shuffled: action == SourceAddMode.playNext ? false : null);
         if (action.startsPlayback) await _loadIndex(start);
-      });
+      },
+          interruptRadio: (mode ??
+                  (autoplay
+                      ? SourceAddMode.appendAndPlay
+                      : SourceAddMode.appendKeepState))
+              .startsPlayback);
 
   Future<void> addSource(MediaSource source,
-          {bool autoplay = true, SourceAddMode? mode}) =>
+          {bool autoplay = true, SourceAddMode? mode, String? title}) =>
       _run(() async {
         if (!source.isRemote) {
           throw ArgumentError('Use Open files for local audio.');
@@ -939,15 +1534,35 @@ class PlayerController extends ChangeNotifier {
             : tracks.indexWhere((track) => track.source.wire == source.wire);
         if (existing >= 0) {
           if (action.startsPlayback) await _loadIndex(existing);
+          if (action == SourceAddMode.playNext) {
+            await _moveNext(existing, expectedPath: tracks[existing].path);
+          }
           return;
         }
-        final index = action.replacesQueue ? 0 : tracks.length;
-        await _publishQueue([
-          if (!action.replacesQueue) ...tracks,
-          TrackItem.fromSource(source, source.locator),
-        ]);
+        final updated = action.replacesQueue ? <TrackItem>[] : [...tracks];
+        final index = action == SourceAddMode.playNext
+            ? (currentIndex + 1).clamp(0, updated.length)
+            : updated.length;
+        updated.insert(
+            index,
+            TrackItem.fromSource(
+                source,
+                title?.trim().isNotEmpty == true
+                    ? title!.trim()
+                    : source.locator,
+                0,
+                '',
+                '',
+                title?.trim().isNotEmpty == true));
+        await _publishQueue(updated,
+            shuffled: action == SourceAddMode.playNext ? false : null);
         if (action.startsPlayback) await _loadIndex(index);
-      });
+      },
+          interruptRadio: (mode ??
+                  (autoplay
+                      ? SourceAddMode.appendAndPlay
+                      : SourceAddMode.appendKeepState))
+              .startsPlayback);
 
   Future<List<TrackItem>> _probeMetadata(List<TrackItem> items) async {
     final paths = [
@@ -981,13 +1596,15 @@ class PlayerController extends ChangeNotifier {
         (item?.durationMs ?? 0) > 0 ? item!.durationMs : existing.durationMs,
         taggedArtist.isEmpty ? existing.artist : taggedArtist,
         taggedAlbum.isEmpty ? existing.album : taggedAlbum,
-        item != null && item.error == null);
+        item != null && item.error == null,
+        existing.libraryId);
     return existing.queueId == null
         ? updated
         : TrackItem.occurrence(updated, existing.queueId);
   }
 
-  Future<void> addFolder(String path, {SourceAddMode? mode}) async {
+  Future<void> addFolder(String path,
+      {SourceAddMode? mode, bool Function()? accepts}) async {
     try {
       final files = <String>[];
       await for (final entity
@@ -998,7 +1615,9 @@ class PlayerController extends ChangeNotifier {
         }
       }
       files.sort();
-      await addFiles(files, autoplay: tracks.isEmpty, mode: mode);
+      if (accepts?.call() == false) return;
+      await addFiles(files,
+          autoplay: tracks.isEmpty, mode: mode, accepts: accepts);
     } catch (e) {
       error = 'Could not scan folder: $e';
       _notify();
@@ -1023,11 +1642,12 @@ class PlayerController extends ChangeNotifier {
             if (!selected.contains(i)) tracks[i]
         ];
         await _publishQueue(updated);
-      });
+      }, transportIntent: true);
 
   Future<void> importTracks(List<TrackItem> imported,
-          {required SourceAddMode mode}) =>
+          {required SourceAddMode mode, bool Function()? accepts}) =>
       _run(() async {
+        if (accepts?.call() == false) return;
         if (imported.isEmpty) {
           throw const FormatException(
               'The playlist contains no playable entries.');
@@ -1045,17 +1665,124 @@ class PlayerController extends ChangeNotifier {
                         .toRadixString(16)
                         .padLeft(2, '0')).join())
         ];
-        final start = mode.replacesQueue ? 0 : tracks.length;
-        await _publishQueue([if (!mode.replacesQueue) ...tracks, ...items]);
+        final updated = mode.replacesQueue ? <TrackItem>[] : [...tracks];
+        final start = mode == SourceAddMode.playNext
+            ? (currentIndex + 1).clamp(0, updated.length)
+            : updated.length;
+        updated.insertAll(start, items);
+        await _publishQueue(updated,
+            shuffled: mode == SourceAddMode.playNext ? false : null);
         if (mode.startsPlayback) await _loadPlayableFrom(start);
         if (items.any((track) => !_playable(track))) {
           error = remoteSourceUnavailableReason;
         }
-      });
+      }, interruptRadio: mode.startsPlayback);
+
+  /// Move an existing occurrence without replacing its identity or playback.
+  Future<void> moveNext(int index, {required String expectedPath}) =>
+      _run(() => _moveNext(index, expectedPath: expectedPath));
+
+  Future<void> _moveNext(int index, {required String expectedPath}) async {
+    if (index < 0 ||
+        index >= tracks.length ||
+        tracks[index].path != expectedPath ||
+        index == currentIndex) {
+      return;
+    }
+    final updated = [...tracks];
+    final item = updated.removeAt(index);
+    final selected = currentIndex < 0 ? null : tracks[currentIndex].path;
+    final anchor =
+        selected == null ? -1 : updated.indexWhere((t) => t.path == selected);
+    updated.insert(anchor + 1, item);
+    await _publishQueue(updated, shuffled: false);
+  }
+
+  Future<void> jumpTo(String expectedPath, {bool Function()? accepts}) {
+    _cancelRadioRetry();
+    return _run(() async {
+      final index = tracks.indexWhere((item) => item.path == expectedPath);
+      if (index >= 0) await _loadIndex(index, historyOutcome: 'skipped');
+    }, accepts: accepts, transportIntent: true);
+  }
+
+  /// Capture the actual paused owner position only if the offered queue is
+  /// still current. Network preparation time is never guessed as audio time.
+  Future<Playback?> departDevice(List<String> expectedPaths,
+      {required bool Function() accepts}) async {
+    _cancelRadioRetry();
+    Playback? captured;
+    await _run(() async {
+      if (!listEquals(expectedPaths, tracks.map((t) => t.path).toList())) {
+        throw StateError('The queue changed. Send a new handoff.');
+      }
+      _adopt(await backend.snapshot());
+      if (!accepts() || !tracks.any((t) => t.path == playback.path)) return;
+      final originalStatus = playback.status;
+      if (!['playing', 'paused', 'stopped'].contains(originalStatus)) {
+        throw StateError('Wait for playback to finish connecting.');
+      }
+      if (originalStatus != 'stopped') _adopt(await backend.pause());
+      _adopt(await backend.snapshot());
+      if (!['paused', 'stopped'].contains(playback.status) ||
+          playback.error != null ||
+          (originalStatus == 'playing' &&
+              playback.durationMs > 0 &&
+              playback.positionMs >= playback.durationMs)) {
+        throw StateError('The source could not pause for handoff.');
+      }
+      if (!accepts()) return;
+      listeningHistory.deviceDeparture();
+      captured =
+          Playback.fromJson({...playback.toJson(), 'status': originalStatus});
+    }, accepts: accepts, transportIntent: true);
+    return captured;
+  }
+
+  /// Stage/seek/play in the existing owner lane, without briefly playing at 0.
+  Future<void> resumeDevice(
+          List<TrackItem> items, int index, int positionMs, String status,
+          {required bool Function() accepts}) =>
+      _run(() async {
+        if (items.isEmpty ||
+            index < 0 ||
+            index >= items.length ||
+            !['playing', 'paused', 'stopped'].contains(status)) {
+          throw const FormatException('Invalid handoff state.');
+        }
+        final random = Random.secure();
+        final queue = [
+          for (final item in items)
+            TrackItem.occurrence(
+                item,
+                List.generate(
+                    16,
+                    (_) => random
+                        .nextInt(256)
+                        .toRadixString(16)
+                        .padLeft(2, '0')).join())
+        ];
+        await _publishQueue(queue);
+        if (!accepts()) return;
+        _adopt(await backend.load(queue[index].path), historyRestart: true);
+        if (!accepts()) return;
+        final source = queue[index].source;
+        if (!source.isLive && playback.durationMs > 0 && positionMs > 0) {
+          listeningHistory.suspendAccounting();
+          _adopt(await backend.seek(positionMs.clamp(0, playback.durationMs)),
+              historySeek: true);
+        }
+        if (!accepts()) return;
+        if (status != 'stopped') {
+          _adopt(
+              await (status == 'playing' ? backend.play() : backend.pause()));
+        }
+      }, accepts: accepts, interruptRadio: true);
+
   Future<void> clear() => _run(() async {
         await _publishQueue([]);
         currentIndex = -1;
-      });
+      }, interruptRadio: true);
   Future<void> reorder(int oldIndex, int newIndex) => _run(() async {
         if (oldIndex < 0 ||
             oldIndex >= tracks.length ||
@@ -1116,7 +1843,8 @@ class PlayerController extends ChangeNotifier {
           throw ArgumentError(
               'Choose Auto or a transition length of 1, 2, 3, 5, 8 or 10 seconds.');
         }
-        final snapshot = await backend.transition(nextMode, nextDuration);
+        final snapshot = await backend.transition(
+            _karaokeInPlace ? TransitionMode.original : nextMode, nextDuration);
         // Native errors must not commit a preference that was never applied.
         _adopt(snapshot);
         transitionMode = nextMode;
@@ -1285,6 +2013,7 @@ class PlayerController extends ChangeNotifier {
         'tracks': tracks.map((t) => t.toJson()).toList(),
         'currentIndex': currentIndex,
         'playback': playback.toJson(),
+        'radioConnectionState': radioConnectionState,
         'skinPath': skinPath,
         'error': error,
         'latestError': latestError,
@@ -1318,6 +2047,7 @@ class PlayerController extends ChangeNotifier {
     _saveTimer?.cancel();
     final contents = jsonEncode(toJson()
       ..remove('playback')
+      ..remove('radioConnectionState')
       ..remove('stateRevision')
       ..remove('latestError')
       ..remove('visibleTransitionNotice')
@@ -1340,7 +2070,9 @@ class PlayerController extends ChangeNotifier {
   @override
   void dispose() {
     _disposed = true;
+    _cancelRadioRetry();
     _timer?.cancel();
+    _karaokeTimer?.cancel();
     _saveTimer?.cancel();
     _errorTimer?.cancel();
     _transitionNoticeTimer?.cancel();

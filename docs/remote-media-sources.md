@@ -1,5 +1,14 @@
 # Remote media sources
 
+The shared Windows/Android [Radio center](radio-center.md) adds catalog search,
+saved named stations, ICY display and bounded cancellable live reconnect. The
+earlier behavior and validation below retain their dated scope.
+
+Android A0 now implements direct HTTP/HTTPS, MP3/AAC/ICY radio and HLS through
+a Media3/MediaCodec PCM adapter feeding the same Rust owner. Its stream action
+and mixed queue are enabled. See [Android architecture, limits and verification](android-streaming.md).
+The Windows runtime matrix and earlier evidence below retain their platform scope.
+
 Windows source playback adds `LocalFile`, `HttpMedia` and `LiveStream` to one editable playback queue. The player's **Open media** button first offers **Open audio files**, **Add music folder**, **Open playlist**, or **Stream hozzáadása / Add stream…**; the player menu provides the same actions. An empty queue's Play button also offers this source chooser. The queue's ADD menu provides the stream action too. Choose HTTP media for finite files and Live radio / HLS for a station or live playlist. The Windows file dialog's `Files (*.mp3, *.flac, *.wav, *.ogg)` dropdown filters local formats; enter URLs in CrossAmp's Add stream dialog. `icy://` input is normalized to HTTP; ICY metadata is removed by the decoder, not played as audio. Existing queue session restoration understands both typed sources and legacy local paths; the initial remote slice excluded playlist documents. The playlist milestone added Winamp M3U/M3U8/PLS import/export; see [classic workflow](classic-workflow.md) and [playlist formats](playlist-formats.md). Account/provider integration remains deferred.
 
 ## Architecture decision

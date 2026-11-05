@@ -44,13 +44,24 @@ class CrossAmpMediaService : Service() {
         private val worker = Executors.newSingleThreadExecutor()
         private const val CHANNEL = "crossamp_playback"
         private const val NOTIFICATION = 1
-        fun prepare(context: Context, complete: (Long?) -> Unit) {
+        fun hasActiveSession(): Boolean = instance?.session?.isActive == true
+        fun expireSleepTimer(app: CrossAmpApplication) {
+            val active = instance
+            if (active != null) active.interrupt("stop", force = true)
+            else {
+                // Application/engine lifetime outlasts a paused/retired service.
+                worker.execute { try { NativeAudio.pause() } catch (_: Exception) {} }
+                app.mediaCommand("stop")
+            }
+        }
+        fun prepare(context: Context, resumeTicket: Long? = null, complete: (Long?) -> Unit) {
             instance?.let {
                 // System/headset Play can arrive while the paused Activity is
                 // hidden. API35 focus requires foreground promotion first.
-                it.preparePlayback(complete)
+                it.preparePlayback(complete, resumeTicket)
                 return
             }
+            if (resumeTicket != null) { complete(null); return }
             waiting.add(complete)
             try { context.startForegroundService(Intent(context, CrossAmpMediaService::class.java)) }
             catch (e: Exception) { waiting.remove(complete); throw e }
@@ -64,8 +75,14 @@ class CrossAmpMediaService : Service() {
     private lateinit var wake: PowerManager.WakeLock
     private val main = Handler(Looper.getMainLooper())
     private val gate = PlaybackStartGate()
+    private val focusRecovery = AudioFocusRecovery()
+    private var focusRequested = false
     private var playing = false
     private var title = "CrossAmp"
+    private var subtitle: String? = null
+    private var canSeek = false
+    private var canNext = true
+    private var canPrevious = true
     private var position = 0L
     private var playbackData: Map<String, Any?> = emptyMap()
     private val retire = Runnable { if (!playing) { stopForeground(STOP_FOREGROUND_REMOVE); stopSelf() } }
@@ -85,10 +102,19 @@ class CrossAmpMediaService : Service() {
         focus = AudioFocusRequest.Builder(AudioManager.AUDIOFOCUS_GAIN)
             .setAudioAttributes(AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_MEDIA)
                 .setContentType(AudioAttributes.CONTENT_TYPE_MUSIC).build())
-            .setWillPauseWhenDucked(true)
+            // Music keeps its source clock while Android ducks notifications.
+            .setWillPauseWhenDucked(false)
             .setOnAudioFocusChangeListener({ change ->
-                if (change != AudioManager.AUDIOFOCUS_GAIN) {
-                    interrupt()
+                if (instance === this && focusRequested) {
+                    when (change) {
+                        AudioManager.AUDIOFOCUS_GAIN -> {
+                            gate.focusResult(true)
+                            resumeAfterFocus(focusRecovery.gain())
+                        }
+                        AudioManager.AUDIOFOCUS_LOSS_TRANSIENT_CAN_DUCK -> Unit
+                        AudioManager.AUDIOFOCUS_LOSS_TRANSIENT -> pauseForFocus()
+                        AudioManager.AUDIOFOCUS_LOSS -> interrupt()
+                    }
                 }
             }, main).build()
         session = MediaSession(this, "CrossAmp")
@@ -96,10 +122,12 @@ class CrossAmpMediaService : Service() {
             override fun onPlay() { app.mediaCommand("play") }
             override fun onPause() { app.mediaCommand("pause") }
             override fun onStop() { app.mediaCommand("stop") }
-            override fun onSkipToNext() { app.mediaCommand("next") }
-            override fun onSkipToPrevious() { app.mediaCommand("previous") }
-            override fun onSeekTo(pos: Long) { app.mediaCommand("seek", mapOf("ms" to pos)) }
+            override fun onSkipToNext() { if (canNext) app.mediaCommand("next") }
+            override fun onSkipToPrevious() { if (canPrevious) app.mediaCommand("previous") }
+            override fun onSeekTo(pos: Long) { if (canSeek) app.mediaCommand("seek", mapOf("ms" to pos.coerceAtLeast(0))) }
         }, main)
+        session.setPlaybackToLocal(AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_MEDIA)
+            .setContentType(AudioAttributes.CONTENT_TYPE_MUSIC).build())
         session.isActive = true
         getSystemService(NotificationManager::class.java).createNotificationChannel(
             NotificationChannel(CHANNEL, "Music playback", NotificationManager.IMPORTANCE_LOW))
@@ -119,16 +147,26 @@ class CrossAmpMediaService : Service() {
     }
     fun acquireFocus(): Boolean {
         main.removeCallbacks(retire)
-        if (!gate.hasFocus) gate.focusResult(audio.requestAudioFocus(focus) == AudioManager.AUDIOFOCUS_REQUEST_GRANTED)
+        if (!gate.hasFocus) {
+            focusRequested = audio.requestAudioFocus(focus) == AudioManager.AUDIOFOCUS_REQUEST_GRANTED
+            gate.focusResult(focusRequested)
+        }
         return gate.hasFocus
     }
     fun releaseFocus() {
+        focusRecovery.cancel()
+        focusRequested = false
         audio.abandonAudioFocusRequest(focus)
         gate.invalidate()
     }
-    private fun preparePlayback(complete: (Long?) -> Unit) {
+    private fun preparePlayback(complete: (Long?) -> Unit, resumeTicket: Long? = null) {
+        if (app.system.expireIfDue()) { complete(null); return }
+        if (resumeTicket != null) {
+            if (!focusRecovery.claim(resumeTicket)) { complete(null); return }
+        } else focusRecovery.cancel() // An explicit start supersedes recovery.
         startForeground(NOTIFICATION, notification())
         if (!acquireFocus()) {
+            releaseFocus()
             stopForeground(STOP_FOREGROUND_REMOVE)
             stopSelf()
             complete(null)
@@ -142,6 +180,7 @@ class CrossAmpMediaService : Service() {
         }
     }
     fun finishPlayback(permit: Long, data: Map<*, *>): Boolean {
+        app.system.expireIfDue()
         if (!gate.finish(permit)) return false
         updateState(data)
         return true
@@ -149,12 +188,28 @@ class CrossAmpMediaService : Service() {
     fun cancelPlayback(data: Map<*, *>) {
         // Called only after the serialized owner confirms Pause/Stop succeeded.
         gate.cancel()
-        updateState(data)
+        val ticket = (data["focusPauseTicket"] as? Number)?.toLong()
+        if (ticket == null) focusRecovery.cancel()
+        updateState(data.filterKeys { it != "focusPauseTicket" })
+        if (ticket != null) resumeAfterFocus(focusRecovery.confirmPause(ticket))
     }
-    private fun interrupt() {
+    fun cancelFocusRecovery() { focusRecovery.cancel() }
+    private fun resumeAfterFocus(ticket: Long?) {
+        if (ticket != null) app.mediaCommand("focusResume", mapOf("ticket" to ticket))
+    }
+    private fun pauseForFocus() {
+        if (!gate.needsPause(playing) && !focusRecovery.waiting) { interrupt(); return }
+        val ticket = focusRecovery.transientLoss()
+        // Keep the request registered: abandoning it loses the eventual Gain.
+        gate.invalidate()
+        updateState(playbackData + mapOf("status" to "paused"))
+        worker.execute { try { NativeAudio.pause() } catch (_: Exception) {} }
+        app.mediaCommand("focusPause", mapOf("ticket" to ticket))
+    }
+    private fun interrupt(op: String = "pause", force: Boolean = false) {
         val mustPause = gate.needsPause(playing)
         releaseFocus()
-        if (!mustPause) return
+        if (!mustPause && !force) return
         updateState(playbackData + mapOf("status" to "paused"))
         // Pause promptly even when Dart is busy importing or building a view.
         worker.execute {
@@ -162,17 +217,23 @@ class CrossAmpMediaService : Service() {
         }
         // Queue behind the current Dart action now, before a later explicit Play.
         // Its invalid permit also rolls back any start that completes after loss.
-        app.mediaCommand("pause")
+        app.mediaCommand(op)
     }
     private fun updateState(data: Map<*, *>) {
+        app.system.expireIfDue()
         val status = data["status"] as? String ?: "stopped"
         // A controller notification/poll can still carry a pre-interrupt snapshot.
         // Only prepare/finish may authorize a new playing state.
         if (!gate.acceptsSnapshot(status)) return
-        title = data["title"] as? String ?: "CrossAmp"
-        position = (data["positionMs"] as? Number)?.toLong() ?: 0
-        playbackData = mapOf("title" to title, "positionMs" to position,
-            "durationMs" to data["durationMs"])
+        if (status == "playing" && focusRecovery.waiting) return
+        val snapshot = SystemPlayback.from(data)
+        title = snapshot.title
+        subtitle = snapshot.subtitle
+        canSeek = snapshot.canSeek
+        canNext = snapshot.canNext
+        canPrevious = snapshot.canPrevious
+        position = snapshot.positionMs
+        playbackData = data.entries.associate { it.key.toString() to it.value }
         playing = status == "playing"
         if (playing || status == "paused") main.removeCallbacks(retire)
         val state = when (status) {
@@ -180,13 +241,20 @@ class CrossAmpMediaService : Service() {
             "paused" -> PlaybackState.STATE_PAUSED
             else -> PlaybackState.STATE_STOPPED
         }
-        var actions = PlaybackState.ACTION_PLAY or PlaybackState.ACTION_PAUSE or PlaybackState.ACTION_STOP or
-            PlaybackState.ACTION_SKIP_TO_NEXT or PlaybackState.ACTION_SKIP_TO_PREVIOUS
-        if ((data["durationMs"] as? Number)?.toLong()?.let { it > 0 } == true) actions = actions or PlaybackState.ACTION_SEEK_TO
+        var actions = PlaybackState.ACTION_PLAY or PlaybackState.ACTION_PAUSE or PlaybackState.ACTION_STOP or PlaybackState.ACTION_PLAY_PAUSE
+        if (canNext) actions = actions or PlaybackState.ACTION_SKIP_TO_NEXT
+        if (canPrevious) actions = actions or PlaybackState.ACTION_SKIP_TO_PREVIOUS
+        if (canSeek) actions = actions or PlaybackState.ACTION_SEEK_TO
         session.setPlaybackState(PlaybackState.Builder().setActions(actions)
-            .setState(state, position, if (playing) 1f else 0f).build())
-        session.setMetadata(MediaMetadata.Builder().putString(MediaMetadata.METADATA_KEY_TITLE, title)
-            .putLong(MediaMetadata.METADATA_KEY_DURATION, (data["durationMs"] as? Number)?.toLong() ?: 0).build())
+            .setState(state, position, if (playing) 1f else 0f, SystemClock.elapsedRealtime()).build())
+        val metadata = MediaMetadata.Builder().putString(MediaMetadata.METADATA_KEY_TITLE, title)
+            .putString(MediaMetadata.METADATA_KEY_DISPLAY_TITLE, title)
+        subtitle?.let { metadata.putString(MediaMetadata.METADATA_KEY_DISPLAY_SUBTITLE, it) }
+        snapshot.artist?.let { metadata.putString(MediaMetadata.METADATA_KEY_ARTIST, it) }
+        snapshot.album?.let { metadata.putString(MediaMetadata.METADATA_KEY_ALBUM, it) }
+        snapshot.mediaId?.let { metadata.putString(MediaMetadata.METADATA_KEY_MEDIA_ID, it) }
+        snapshot.durationMs?.let { metadata.putLong(MediaMetadata.METADATA_KEY_DURATION, it) }
+        session.setMetadata(metadata.build())
         if (playing) {
             if (!wake.isHeld) wake.acquire()
             startForeground(NOTIFICATION, notification())
@@ -195,6 +263,12 @@ class CrossAmpMediaService : Service() {
             // A stopped/paused snapshot predating the pending start cannot revoke
             // its focus or demote its foreground service before finishPlayback.
             if (!gate.canReleaseForIdle()) return
+            if (status == "paused" && focusRecovery.waiting) {
+                // Retain the foreground service while a call owns focus. API35
+                // can then authorize recovery even with the Activity hidden.
+                getSystemService(NotificationManager::class.java).notify(NOTIFICATION, notification())
+                return
+            }
             releaseFocus()
             if (status == "paused") {
                 getSystemService(NotificationManager::class.java).notify(NOTIFICATION, notification())
@@ -206,15 +280,23 @@ class CrossAmpMediaService : Service() {
         Intent(this, CrossAmpMediaService::class.java).putExtra("op", op), PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
     private fun notification(): Notification {
         val launch = PendingIntent.getActivity(this, 0, Intent(this, MainActivity::class.java), PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
-        return Notification.Builder(this, CHANNEL).setSmallIcon(android.R.drawable.ic_media_play)
-            .setContentTitle(title).setContentText("CrossAmp").setContentIntent(launch).setOnlyAlertOnce(true)
+        val builder = Notification.Builder(this, CHANNEL).setSmallIcon(android.R.drawable.ic_media_play)
+            .setContentTitle(title).setContentText(subtitle ?: "CrossAmp").setContentIntent(launch).setOnlyAlertOnce(true)
             .setOngoing(playing).setVisibility(Notification.VISIBILITY_PUBLIC)
-            .addAction(Notification.Action.Builder(android.R.drawable.ic_media_previous, "Previous", action("previous")).build())
-            .addAction(Notification.Action.Builder(if (playing) android.R.drawable.ic_media_pause else android.R.drawable.ic_media_play,
-                if (playing) "Pause" else "Play", action(if (playing) "pause" else "play")).build())
-            .addAction(Notification.Action.Builder(android.R.drawable.ic_media_next, "Next", action("next")).build())
-            .addAction(Notification.Action.Builder(android.R.drawable.ic_menu_close_clear_cancel, "Stop", action("stop")).build())
-            .setStyle(Notification.MediaStyle().setMediaSession(session.sessionToken).setShowActionsInCompactView(0, 1, 2)).build()
+        var compactCount = 1
+        if (canPrevious) {
+            builder.addAction(Notification.Action.Builder(android.R.drawable.ic_media_previous, "Previous", action("previous")).build())
+            compactCount++
+        }
+        builder.addAction(Notification.Action.Builder(if (playing) android.R.drawable.ic_media_pause else android.R.drawable.ic_media_play,
+            if (playing) "Pause" else "Play", action(if (playing) "pause" else "play")).build())
+        if (canNext) {
+            builder.addAction(Notification.Action.Builder(android.R.drawable.ic_media_next, "Next", action("next")).build())
+            compactCount++
+        }
+        builder.addAction(Notification.Action.Builder(android.R.drawable.ic_menu_close_clear_cancel, "Stop", action("stop")).build())
+        return builder.setStyle(Notification.MediaStyle().setMediaSession(session.sessionToken)
+            .setShowActionsInCompactView(*IntArray(compactCount) { it })).build()
     }
     override fun onTaskRemoved(rootIntent: Intent?) { interrupt(); stopSelf() }
     override fun onDestroy() {

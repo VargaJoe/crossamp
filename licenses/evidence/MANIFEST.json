@@ -126,6 +126,84 @@
         "source_url": "https://raw.githubusercontent.com/rust-mobile/ndk/49bbbba16c58ff63cb8a0ad0eca5a9fb7ecaec25/ndk-sys/Cargo.toml",
         "sha256": "c860c6b92e9c7fb701d0ab8ba09b2ec6f35c78a3c609fcc32e73581b3e230eb1"
       }
+    },
+    {
+      "component": "cargo-lofty-0.25.5",
+      "version": "0.25.5",
+      "crate_sha256": "35d45c446382e04663705aa8e786157f64ef1fa85755d410121ffbf08f54b0db",
+      "source_revision": "59a3f5ad28f982102fdfaf8f458efd9eafb38747",
+      "source_path": "lofty",
+      "repository_url": "https://github.com/Serial-ATA/lofty-rs",
+      "files": [
+        {
+          "file": "lofty-59a3f5ad28f9/LICENSE-MIT",
+          "source_url": "https://raw.githubusercontent.com/Serial-ATA/lofty-rs/59a3f5ad28f982102fdfaf8f458efd9eafb38747/LICENSE-MIT",
+          "sha256": "0884e92e74c08412d08bb7cbd121e3c09cbf2ae357972440b06f81b3305b0176"
+        },
+        {
+          "file": "lofty-59a3f5ad28f9/LICENSE-APACHE",
+          "source_url": "https://raw.githubusercontent.com/Serial-ATA/lofty-rs/59a3f5ad28f982102fdfaf8f458efd9eafb38747/LICENSE-APACHE",
+          "sha256": "33ee463a651c2dd0417e68e97d97c811c7bb19280c2116bff9906fe8d2718551"
+        }
+      ],
+      "source_manifest": {
+        "file": "lofty-59a3f5ad28f9/lofty-Cargo.toml",
+        "source_url": "https://crates.io/api/v1/crates/lofty/0.25.5/download#lofty-0.25.5/Cargo.toml",
+        "source_kind": "Checksum-verified published crate normalized manifest",
+        "sha256": "e7950ab0262c20dacd2a82edfda8ab00a0bee67707485a81f9e88bdd1acefe9b"
+      }
+    },
+    {
+      "component": "cargo-lofty_attr-0.13.0",
+      "version": "0.13.0",
+      "crate_sha256": "fdbca1b60ba7cea959ffc84ac27f3dbdbacd6dfda168c7eabbc00e48654bb9fd",
+      "source_revision": "5affdd9aea68e7b06d5e1a651bec7814882f44c7",
+      "source_path": "lofty_attr",
+      "repository_url": "https://github.com/Serial-ATA/lofty-rs",
+      "files": [
+        {
+          "file": "lofty-5affdd9aea68/LICENSE-MIT",
+          "source_url": "https://raw.githubusercontent.com/Serial-ATA/lofty-rs/5affdd9aea68e7b06d5e1a651bec7814882f44c7/LICENSE-MIT",
+          "sha256": "0884e92e74c08412d08bb7cbd121e3c09cbf2ae357972440b06f81b3305b0176"
+        },
+        {
+          "file": "lofty-5affdd9aea68/LICENSE-APACHE",
+          "source_url": "https://raw.githubusercontent.com/Serial-ATA/lofty-rs/5affdd9aea68e7b06d5e1a651bec7814882f44c7/LICENSE-APACHE",
+          "sha256": "33ee463a651c2dd0417e68e97d97c811c7bb19280c2116bff9906fe8d2718551"
+        }
+      ],
+      "source_manifest": {
+        "file": "lofty-5affdd9aea68/lofty_attr-Cargo.toml",
+        "source_url": "https://crates.io/api/v1/crates/lofty_attr/0.13.0/download#lofty_attr-0.13.0/Cargo.toml",
+        "source_kind": "Checksum-verified published crate normalized manifest",
+        "sha256": "66ad988a710fcb4a72e2d2db62796c39aab2ded42655273136ae75547e58858e"
+      }
+    },
+    {
+      "component": "cargo-ogg_pager-0.8.0",
+      "version": "0.8.0",
+      "crate_sha256": "166611b491f939446e64c6be930843a31eb8e6798204ec3e9f57e084c18e7446",
+      "source_revision": "0c9c8222fb78d870b3b7068645197cc16c63560d",
+      "source_path": "ogg_pager",
+      "repository_url": "https://github.com/Serial-ATA/lofty-rs",
+      "files": [
+        {
+          "file": "lofty-0c9c8222fb78/LICENSE-MIT",
+          "source_url": "https://raw.githubusercontent.com/Serial-ATA/lofty-rs/0c9c8222fb78d870b3b7068645197cc16c63560d/LICENSE-MIT",
+          "sha256": "0884e92e74c08412d08bb7cbd121e3c09cbf2ae357972440b06f81b3305b0176"
+        },
+        {
+          "file": "lofty-0c9c8222fb78/LICENSE-APACHE",
+          "source_url": "https://raw.githubusercontent.com/Serial-ATA/lofty-rs/0c9c8222fb78d870b3b7068645197cc16c63560d/LICENSE-APACHE",
+          "sha256": "33ee463a651c2dd0417e68e97d97c811c7bb19280c2116bff9906fe8d2718551"
+        }
+      ],
+      "source_manifest": {
+        "file": "lofty-0c9c8222fb78/ogg_pager-Cargo.toml",
+        "source_url": "https://crates.io/api/v1/crates/ogg_pager/0.8.0/download#ogg_pager-0.8.0/Cargo.toml",
+        "source_kind": "Checksum-verified published crate normalized manifest",
+        "sha256": "8a703d91a414cdb5aacb17d51290431990f45f3bc5792175b9963e4df4d3dcbd"
+      }
     }
   ]
 }

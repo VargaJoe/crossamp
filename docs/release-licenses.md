@@ -1,5 +1,13 @@
 # Release licence evidence
 
+Android A0 adds unmodified Media3 1.8.0 plus its Guava runtime dependencies.
+Exact Maven artifact pins and source locations are in
+[`licenses/android-streaming-dependencies.json`](../licenses/android-streaming-dependencies.json).
+The full Apache-2.0 text and attribution/source index are bundled in About →
+Android streaming licenses and included by the release inventory. See
+[the decoder decision and reproducible dependency check](android-streaming.md#dependencies-and-notices).
+Historical frozen release packages retain their original inventory.
+
 CrossAmp's own source is MIT licensed. Dependencies keep their own terms. A build
 that runs successfully is not evidence that its distribution obligations have
 been satisfied.
