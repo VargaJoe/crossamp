@@ -1,24 +1,27 @@
 {
   "schemaVersion": 1,
-  "origin": "Fresh Windows native integration render with normally decoded PCM, 2026-10-11.",
-  "scope": "One original CrossAmp MIT preset and its original CrossAmp MIT texture. No imported community content.",
-  "limitations": "Individual captured frames; no universal preset, device or release qualification claim.",
-  "licenseNotice": "See ../LICENSE.txt in the generated website for the complete repository MIT license.",
+  "origin": "Windows native renderer capture with decoded original stereo test audio, 2026-11-06 Europe/Budapest.",
+  "scope": "One original CrossAmp MIT preset. No external texture or imported community content.",
+  "limitations": "One unaltered native-render frame; no Flutter/Rust playback integration, universal preset, device or release qualification claim.",
+  "licenseNotice": "The complete repository MIT license text for the original CrossAmp preset and capture follows in licenseText.",
+  "licenseText": "MIT License\n\nCopyright (c) 2026 VargaJoe\n\nPermission is hereby granted, free of charge, to any person obtaining a copy\nof this software and associated documentation files (the \"Software\"), to deal\nin the Software without restriction, including without limitation the rights\nto use, copy, modify, merge, publish, distribute, sublicense, and/or sell\ncopies of the Software, and to permit persons to whom the Software is\nfurnished to do so, subject to the following conditions:\n\nThe above copyright notice and this permission notice shall be included in all\ncopies or substantial portions of the Software.\n\nTHE SOFTWARE IS PROVIDED \"AS IS\", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR\nIMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,\nFITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE\nAUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER\nLIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,\nOUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE\nSOFTWARE.",
   "images": [
     {
-      "file": "texture.png",
-      "preset": "CrossAmp - texture lattice.milk",
-      "texture": "crossamp_grid.png",
+      "file": "stereo-aurora.png",
+      "preset": "CrossAmp - stereo aurora.milk",
       "copyright": "Copyright (c) 2026 VargaJoe",
       "license": "MIT",
-      "source": "build/community-validation/texture.bmp",
-      "sourceModifiedUtc": "2026-10-11T19:36:54.051327+00:00",
-      "sourceBmpSha256": "572a5a30547e1b01f1d1bd87ae9dead9dbf14fcf4925201a489ebdc2e039ecf8",
-      "pngSha256": "017c21f7636c12eb3f3f72d5c77db57c59e3fb2fb7dc6bdce3705f91c59c0c74",
-      "rgbPixelSha256": "efc9fd24860731e8fa485cfc055023a43f50d8a5d76b11ad393f991bb4e740ce",
-      "width": 768,
-      "height": 542,
-      "conversion": "Lossless BMP to PNG; decoded RGB pixels unchanged."
+      "source": "build/website-stereo-aurora/diagnostic-playing-06.bmp",
+      "sourceModifiedUtc": "2026-11-05T23:37:54.096252+00:00",
+      "sourceBmpSha256": "fe9ae58b4555933270ed7c384d2df204e523cd40a7c15316cd7daf474748d1f9",
+      "pngSha256": "a192217bef3e06fa9508db85a26325b6a8e4642800653c043267d7ae04c55acf",
+      "rgbPixelSha256": "b376f7c80b836c5bbb954dd14884bd596ce3135432529cce1f420fe9e7b95798",
+      "width": 1280,
+      "height": 720,
+      "conversion": "Lossless BMP to PNG; decoded RGB pixels unchanged.",
+      "captureMethod": "Production Windows native renderer IPC; active 48 kHz stereo PCM from FFmpeg-decoded original generated multitone/beat test WAV; direct default-framebuffer readback.",
+      "captureEvidence": "build/website-stereo-aurora/capture-receipt.json",
+      "presetLicenseSource": "assets/visualizations/NOTICE.md"
     }
   ]
 }

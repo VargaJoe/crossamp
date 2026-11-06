@@ -40,11 +40,16 @@ for (const language of ['en','hu']) {
       querySelector: selector => children[selector], children};
   });
   const status = new Element(), calls = [];
+  const languageLinks = ['en','hu'].map(target => {
+    const link = new Element();
+    link.href = `https://crossamp.vargajoe.${target === 'hu' ? 'hu' : 'eu'}/`;
+    return link;
+  });
   let missing = false, localAvailable = false;
   const document = {title:'Static page title',body:{dataset:{page:'home'}},documentElement:{lang:language},addEventListener() {},
     querySelector: selector => selector === '#release-status-text' ? status : selector === '#downloads' ? {} : null,
-    querySelectorAll: selector => selector === '[data-platform], [data-supplement]' ? cards : []};
-  const location = new URL(`https://example.org/${language}/index.html?lang=${language === 'en' ? 'hu' : 'en'}#downloads`);
+    querySelectorAll: selector => selector === '[data-platform], [data-supplement]' ? cards : selector === '[data-language]' ? languageLinks : []};
+  const location = new URL(`https://crossamp.vargajoe.${language === 'hu' ? 'hu' : 'eu'}/?lang=${language === 'en' ? 'hu' : 'en'}&source=smoke#downloads`);
   const context = vm.createContext({document,URL,URLSearchParams,Intl,AbortSignal,validateManifest,location,
     fetch:async (url,options) => {
       calls.push({url,method:options?.method ?? 'GET'});
@@ -53,6 +58,10 @@ for (const language of ['en','hu']) {
     }});
   // site.js is a module in production; its sole import is supplied above in this VM.
   await vm.runInContext(script.replace(/^import .*?;\r?\n/, ''),context);
+  assert.deepEqual(languageLinks.map(link => link.href),[
+    'https://crossamp.vargajoe.eu/?source=smoke#downloads',
+    'https://crossamp.vargajoe.hu/?source=smoke#downloads',
+  ],'Language enhancement must retain the destination domain, section and unrelated query');
   assert.deepEqual(calls,[{url:'/release-manifest.json',method:'GET'}]);
   for (const [n,card] of cards.entries()) {
     const link = card.children['[data-download]'];

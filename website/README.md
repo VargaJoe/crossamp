@@ -34,8 +34,10 @@ the application-only boundary above governs every website build.
 
 
 Static HTML/CSS/ES modules, no dependency install or external fonts. The builder
-renders complete English pages at the root and under `/en/`, and Hungarian pages
-under `/hu/`. Text, metadata, accessibility labels and native language links work
+renders complete English files at the root and under `/en/`, and Hungarian files
+under `/hu/`. These physical directories support the host routing: public pages
+use unprefixed paths on the English `.eu` or Hungarian `.hu` domain.
+Text, metadata, accessibility labels and native language links work
 without JavaScript. The Hungarian source documents are build templates;
 `localization.mjs` supplies the English copy. `site.js` only enhances menus,
 language-link query/fragment retention and verified downloads. No cookie or
@@ -81,11 +83,14 @@ The owner handles MEGA upload, the approved branch promotion and actual Netlify
 publication. Upload only `website/dist-external`, never the repository or private
 application source. Local packaging and verification do not publish anything.
 
-`crossamp.vargajoe.eu` opens English; unprefixed pages on
-`crossamp.vargajoe.hu` redirect to their Hungarian `/hu/` counterpart. Explicit
-`/en/` and `/hu/` links keep the selected language on either host. The generated
-Netlify rules implement the domain default before generic alias redirects; the
-old `.hu` → `.eu` blanket 301 is no longer emitted. DNS and the existing Netlify
+`crossamp.vargajoe.eu` serves English at `/`, `/privacy.html`, `/legal.html` and
+`/brand.html`. The same unprefixed paths on `crossamp.vargajoe.hu` serve Hungarian
+with an internal HTTP 200 rewrite to the physical `/hu/` files; the public address
+stays on `.hu` without a language directory. Native HU/EN controls switch domains
+and retain the current page; page navigation stays on the selected host.
+Old `/en/` and `/hu/` URLs permanently redirect to the corresponding domain with
+the prefix removed. The generated rules place language routing before generic
+alias redirects; no `.hu` → `.eu` blanket 301 is emitted. DNS and the existing Netlify
 HTTPS certificate cover both hosts. The original
 [Netlify address](https://crossamp.netlify.app/) defaults to English.
 
@@ -110,11 +115,17 @@ hostname repeated as an alias and unknown `CROSSAMP_SITE_*` settings are rejecte
 before replacing previous output. Diagnostics name the setting without its value.
 
 Normal builds always generate `_redirects` with language rules. Old unprefixed
-`?lang=en` / `?lang=hu` links redirect to the matching static language page before
-domain defaults. Native language links use paths, so no query matching or
-JavaScript is needed for new choices. Legacy query rules match a sole `lang`
-parameter; use `/en/` or `/hu/` when sharing language links with additional query
-parameters. All generic aliases still require a canonical origin. With both
+`?lang=en` / `?lang=hu` links use HTTP 302 only when their language belongs to the
+other production domain. The destination keeps the query and uses an unprefixed
+page path; it does not redirect again on the correct domain. Same-domain language
+queries retain that domain's default. Legacy query rules match a sole `lang`
+parameter. Native language links point directly to the matching `.eu` or `.hu`
+domain, work without JavaScript and do not need query matching. The script retains
+additional query parameters and the current fragment when switching domains.
+Legacy `/en`, `/hu` and their child paths use HTTP 301 to remove the prefix;
+`/en/index.html` and `/hu/index.html` redirect to the matching domain's `/`.
+Hungarian unprefixed page requests use HTTP 200 internal rewrites, leaving shared
+root assets alone. All generic aliases still require a canonical origin. With both
 configured, the builder appends rules such as:
 
 ```text
@@ -128,7 +139,7 @@ The two production language hosts are excluded from this blanket alias behavior.
 target adds no query. See [Netlify redirect options](https://docs.netlify.com/manage/routing/redirects/redirect-options/).
 The domains must be assigned to the same Netlify site and DNS/managed HTTPS must
 be ready. Local preview serves static files; it does not emulate Netlify routing.
-Domain and legacy-language redirects use HTTP 302 and require no JavaScript.
+Language routing requires no JavaScript.
 `--site-only` ignores
 all routing environment settings and never emits `_redirects`. The website
 packager admits `_redirects` only when its bytes match the validated configuration.
@@ -143,10 +154,12 @@ node website/verify.mjs --site-only
 node website/preview.mjs 4174 --site-only
 ```
 
-Open `http://127.0.0.1:4174/` and switch HU/EN. This mode creates
+Inspect English at `http://127.0.0.1:4174/` and Hungarian at
+`http://127.0.0.1:4174/hu/`. This mode creates
 `website/dist-site/` with twelve pages (four root EN, four `/en/`, four `/hu/`)
-and the approved brand/media assets. The preview serves language directories;
-it does not emulate Netlify's host or query redirect rules.
+and the approved brand/media assets. Native language controls point to the public
+domains. The preview serves physical language directories; it does not emulate
+host routing, internal rewrites or query redirect rules.
 It never reads the release manifest or staged downloads, so every download
 control stays disabled. `/release-manifest.json` and `/downloads/` return 404.
 It preserves `website/dist/` and local release staging. The generated directory
@@ -258,8 +271,8 @@ serves only generated `website/dist/`, rejects hidden/traversal/symlink paths,
 and sends a local-only content security policy. Stop the owned server with Ctrl+C.
 `dist/` is generated and ignored; the build replaces only that exact directory.
 It copies the original repository MIT license without changing VargaJoe attribution.
-The home gallery uses the approved, unaltered native Windows texture render.
-Only `media/texture.png` and its `media/rights.json` provenance are copied;
+The home gallery uses the approved, unaltered native Windows Stereo Aurora
+capture. Only `media/stereo-aurora.png` and its `media/rights.json` provenance are copied;
 `website/media/README.md` records lossless pixel identity and source/PNG hashes.
 Unlisted screenshots and gray fallback captures are excluded. The image is one
 verified frame from original CrossAmp MIT content, not universal compatibility.
@@ -365,8 +378,10 @@ executing browser JavaScript and checks the generated route precedence. Run
 `node website/test-release-ui.mjs` for the separate download enhancement logic.
 The mobile header exposes its native navigation when JavaScript is unavailable.
 
-- Default static EN and explicit HU/EN on home, privacy, legal and brand, with JavaScript disabled.
-- `.eu` defaults to EN; `.hu` defaults to HU; explicit language paths stay selected on either domain.
+- Static English and Hungarian on home, privacy, legal and brand, with JavaScript disabled.
+- `.eu` serves EN and `.hu` serves HU at unprefixed paths, with no visible language directory.
+- Native HU/EN links switch domains and keep the page; internal links retain the selected host.
+- Legacy language paths redirect once to the matching domain; sole opposite-language queries switch domains without loops.
 - Final identity files are downloadable; concept/name archives, internal brand
   records and the old `/brand-concepts.html` route are absent from output.
 - At narrow widths, menu, table scrolling, download cards and language controls.

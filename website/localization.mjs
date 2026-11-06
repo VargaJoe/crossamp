@@ -1,3 +1,5 @@
+import { languageOrigins } from './site-routing.mjs';
+
 export const english = {
   skip:'Skip to content', preparation:"Public beta · 0.1.0-rc.3+16 · Free download",
   menu:'Menu', navigation:'Main navigation', language:'Language', homeLink:'CrossAmp home', navDownloads:'Downloads', navCompatibility:'Compatibility', navImport:'Import', navInstall:'Install',
@@ -13,9 +15,9 @@ export const english = {
   featureRadioTitle:'Radio and network audio', featureRadioCopy:'HTTP/HTTPS, ICY and HLS audio on Windows and Android. Radio center adds station search, manual stations, favorites and local history.', featureRadioTag:'RADIO',
   featureControlsTitle:'Controls across your devices', featureControlsCopy:'Sleep timer, Windows tray, media keys and output selection; Android system controls. Optional Device link uses approved local-network pairing for remote control, sending music and playback handoff.', featureControlsTag:'CONTROLS',
   featureKaraokeTitle:'Lyrics alongside your music', featureKaraokeCopy:'Imported LRC or plain text, optional LRCLIB search and locally saved lyrics. The stage follows the current song, with fullscreen and optional playback controls. Timing is line by line.',
-  runtimeEyebrow:'From the player', runtimeTitle:'Music visualizations, rendered for real.', runtimeIntro:'An original CrossAmp MIT-licensed preset and texture, rendered on Windows. The image is shown without alteration.',
-  runtimeImageAlt:'Purple and green lattice from the original CrossAmp texture lattice preset rendered on Windows. Open full-size image.',
-  runtimeCaption:'Earlier Windows native integration capture during playback of normally decoded audio. Original CrossAmp preset and crossamp_grid.png texture. One frame; not rc.3 device acceptance or a universal compatibility guarantee.', runtimeRights:'Image source & MIT license ↗',
+  runtimeEyebrow:'From the player', runtimeTitle:'Music visualizations, rendered for real.', runtimeIntro:'An original CrossAmp MIT-licensed preset, rendered on Windows. The image is shown without alteration.',
+  runtimeImageAlt:'Glowing cyan waveforms from the original CrossAmp Stereo Aurora preset rendered on Windows. Open full-size image.',
+  runtimeCaption:'The original Stereo Aurora preset rendered by the real Windows native renderer with decoded stereo test audio. Unaltered frame; not universal preset, device or release qualification.', runtimeRights:'Image source & MIT license ↗',
   downloadsEyebrow:"Free public beta", downloadsTitle:'Choose your platform.',
   downloadsIntro:"Download the package for your device from the external file page. Check the filename and SHA-256 checksum shown here. Compatibility is limited to the tested environments.",
   manifestLoading:'Checking the release manifest…', artifactPending:'Awaiting verification', downloadUnavailable:'Download not available yet',
@@ -153,15 +155,14 @@ export function localizePage(template, page, language) {
     }
     const selectedLanguage = /data-language="(en|hu)"/.exec(tag)?.[1];
     if (selectedLanguage) {
-      const destination = `/${selectedLanguage}/${page === 'index.html' ? '' : page}`;
+      const destination = `${languageOrigins[selectedLanguage]}/${page === 'index.html' ? '' : page}`;
       tag = tag.replace(/href="[^"]*"/, `href="${destination}"`);
       if (selectedLanguage === language) tag = tag.replace(/>$/, ' aria-current="page">');
       return tag;
     }
     tag = tag.replace(/\b(href|src)="([^"]+)"/g, (_match, attribute, value) => {
       if (/^(?:https?:|#|\/)/.test(value)) return `${attribute}="${value}"`;
-      const localized = attribute === 'href' && /\bdata-preserve-language\b/.test(tag);
-      return `${attribute}="/${localized ? language + '/' : ''}${value}"`;
+      return `${attribute}="/${value}"`;
     });
     if (/^<meta\b/.test(tag) && /property="og:image"/.test(tag)) {
       tag = tag.replace(/content="(?!\/|https?:)([^"]+)"/, 'content="/$1"');
