@@ -1,5 +1,24 @@
 # CrossAmp bilingual beta download site
 
+## Website copy — 2026-11-15
+
+The Hungarian and English presentation focuses on the player and the free beta.
+Image and brand licensing details live on `legal.html`, with direct links from
+the visualization caption and brand page. The image attribution manifest and
+dependency-only archive remain accessible. Application source stays private;
+this copy update preserves the existing repository and released-package licenses.
+Community import links describe optional player capabilities. Installation and
+update instructions describe the direct APK route and retaining existing app data.
+The compatibility table and release evidence retain the qualification limits.
+
+Local validation passed both presentation and rc.3 external-download builds:
+12 generated pages / 732 localized elements, 292 routing cases and the download
+UI checks. Browser review covered desktop and 390px mobile layouts and the image
+provenance link. The three live application URLs and file metadata, plus the
+separate dependency URL, were retained. The local package and check receipts are
+referenced by ignored `build/website-copy-polish-20261115/handoff.json`;
+production publication remains an owner action.
+
 ## Publication boundary — owner correction 2026-10-26
 
 The public website distributes only three application choices: Windows portable,
