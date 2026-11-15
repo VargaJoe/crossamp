@@ -130,7 +130,7 @@ const renderedPages = [];
 for (const page of pageNames) {
   let template = await fs.readFile(path.join(root, page), 'utf8');
   if (page === 'legal.html' && dependency) {
-    const link = `<a class="text-link" href="${escape(dependency.href).replaceAll('"', '&quot;')}" target="_blank" rel="noopener noreferrer" data-i18n="dependencyMaterialsLink">Külső könyvtárak kötelező forrásai és licencei ↗</a><p>${escape(dependency.filename)} · ${dependency.bytes} B</p><p>SHA-256: <code>${dependency.sha256}</code></p>`;
+    const link = `<a class="text-link" href="${escape(dependency.href).replaceAll('"', '&quot;')}" target="_blank" rel="noopener noreferrer" data-i18n="dependencyMaterialsLink">Könyvtárak forrásai és licencei ↗</a><p>${escape(dependency.filename)} · ${dependency.bytes} B</p><p>SHA-256: <code>${dependency.sha256}</code></p>`;
     template = template.replace('<!-- dependency-materials -->', link);
   }
   const english = localizePage(template, page, 'en');
