@@ -144,7 +144,16 @@ Future<void> _frame(WidgetTester tester) async {
 }
 
 Future<void> _navigate(WidgetTester tester, String key) async {
-  if (key.endsWith('-settings')) {
+  if (const {
+    'mobile-visualization-settings',
+    'mobile-karaoke-settings',
+    'mobile-system-controls',
+    'mobile-device-link',
+    'mobile-transition-settings',
+    'mobile-skin-settings',
+    'mobile-system-logs',
+    'mobile-about',
+  }.contains(key)) {
     await tester.tap(find.byKey(const Key('mobile-more')));
     await _frame(tester);
   }
@@ -228,14 +237,32 @@ void main() {
                 find.byType(PopupMenuItem<String>))
             .map((item) => item.value)
             .toList(),
-        ['settings', 'karaokeSettings']);
+        [
+          'settings',
+          'karaokeSettings',
+          'systemControls',
+          'deviceLink',
+          'transitions',
+          'skins',
+          'systemLogs',
+          'about',
+        ]);
     final labels = tester
         .widgetList<Text>(find.descendant(
             of: find.byType(SingleChildScrollView).last,
             matching: find.byType(Text)))
         .map((text) => text.data)
         .whereType<String>();
-    expect(labels, ['Visualization settings', 'Karaoke settings']);
+    expect(labels, [
+      'Visualization settings',
+      'Karaoke settings',
+      'System controls',
+      'Device link',
+      'Transition between tracks',
+      'Skins',
+      'System logs',
+      'About CrossAmp',
+    ]);
     await tester.pumpWidget(const SizedBox());
   });
 

@@ -273,7 +273,7 @@ Future<void> main(List<String> arguments) async {
   Future<void> selectNavigation(String key) async {
     await completeNavigationAction();
     dynamic result;
-    if (key.endsWith('-settings')) {
+    if (keyed(key)?.widget is! IconButton) {
       final more = keyed('mobile-more')?.widget;
       require(more is PopupMenuButton<String> && more.onSelected != null,
           'Rendered More selection callback unavailable');
@@ -392,7 +392,16 @@ Future<void> main(List<String> arguments) async {
     });
     require(toolbar?.children.length == 9, 'Primary toolbar is not exact nine');
     final entries = await openMore();
-    final moreLabels = ['Visualization settings', 'Karaoke settings'];
+    final moreLabels = [
+      'Visualization settings',
+      'Karaoke settings',
+      'System controls',
+      'Device link',
+      'Transition between tracks',
+      'Skins',
+      'System logs',
+      'About CrossAmp'
+    ];
     final actualLabels = entries
         .map((e) => descendants(e)
             .map((element) => element.widget)
@@ -401,7 +410,7 @@ Future<void> main(List<String> arguments) async {
             .data)
         .toList();
     require(jsonEncode(actualLabels) == jsonEncode(moreLabels),
-        'More menu is not the two ordered settings: $actualLabels');
+        'More menu is not the eight ordered settings and utility pages: $actualLabels');
     await popRoute(entries.first);
     await checkpoint('exact-role-menus',
         {'primaryLabels': primaryLabels, 'moreLabels': actualLabels});

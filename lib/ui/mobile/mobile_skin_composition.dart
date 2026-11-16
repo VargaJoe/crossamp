@@ -32,6 +32,7 @@ class MobileSkinComposition extends StatefulWidget {
     this.onKaraokeVisibility,
     this.onKaraokeSettings,
     this.onKaraokeFullscreen,
+    this.onMoreAction,
     this.routeGuard,
     this.visualizationReady = true,
     this.loadingSkin = false,
@@ -62,6 +63,7 @@ class MobileSkinComposition extends StatefulWidget {
   final bool karaokeVisible;
   final Future<void> Function(bool)? onKaraokeVisibility;
   final Future<void> Function()? onKaraokeSettings, onKaraokeFullscreen;
+  final Future<void> Function(String action)? onMoreAction;
   final MobileRouteGuard? routeGuard;
   final VoidCallback? onShowError, onDismissError, onDismissTransition;
 
@@ -282,6 +284,9 @@ class _MobileSkinCompositionState extends State<MobileSkinComposition> {
         await _cover(widget.onVisualizationSettings);
       case 'karaokeSettings':
         await _karaokeRoute(widget.onKaraokeSettings);
+      default:
+        final actionHandler = widget.onMoreAction;
+        if (actionHandler != null) await _cover(() => actionHandler(action));
     }
   }
 
@@ -397,6 +402,23 @@ class _MobileSkinCompositionState extends State<MobileSkinComposition> {
                       _moreItem('karaokeSettings', 'mobile-karaoke-settings',
                           'Karaoke settings',
                           enabled: widget.onKaraokeSettings != null),
+                      _moreItem('systemControls', 'mobile-system-controls',
+                          'System controls',
+                          enabled: widget.onMoreAction != null),
+                      _moreItem(
+                          'deviceLink', 'mobile-device-link', 'Device link',
+                          enabled: widget.onMoreAction != null),
+                      _moreItem('transitions', 'mobile-transition-settings',
+                          'Transition between tracks',
+                          enabled: widget.onMoreAction != null),
+                      _moreItem('skins', 'mobile-skin-settings', 'Skins',
+                          enabled: widget.onMoreAction != null),
+                      const PopupMenuDivider(),
+                      _moreItem(
+                          'systemLogs', 'mobile-system-logs', 'System logs',
+                          enabled: widget.onMoreAction != null),
+                      _moreItem('about', 'mobile-about', 'About CrossAmp',
+                          enabled: widget.onMoreAction != null),
                     ]),
           ].map((button) => Expanded(child: button)).toList())));
 

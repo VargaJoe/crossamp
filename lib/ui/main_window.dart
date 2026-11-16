@@ -160,15 +160,36 @@ class _MainWindowPageState extends State<MainWindowPage>
     await _runMobileRoute(_openMobileMenuNow);
   }
 
-  Future<void> _openMobileMenuNow() async {
+  Future<void> _openMobileMenuNow(
+      {menus.Menu? menu, String title = 'Player menu'}) async {
     if (!mounted) return;
     final selected = await s.withReadableDialog(() async {
       final route = MaterialPageRoute<menus.MenuItem>(
-          builder: (_) => MobilePlayerMenu(menu: s.buildMenu()));
+          builder: (_) =>
+              MobilePlayerMenu(menu: menu ?? s.buildMenu(), title: title));
       return await _pushRoute(route);
     });
     if (mounted && selected != null) await _selectMenuItem(selected);
   }
+
+  Future<void> _openMobileMoreAction(String action) =>
+      _runMobileRoute(() async {
+        switch (action) {
+          case 'transitions':
+            await _openMobileMenuNow(
+                menu: s.buildTransitionMenu(),
+                title: 'Transition between tracks');
+          case 'skins':
+            await _openMobileMenuNow(
+                menu: s.buildAppearanceMenu(), title: 'Skins');
+          case 'systemLogs':
+            await s.showAuxiliary('systemLogs');
+          case 'systemControls':
+          case 'deviceLink':
+          case 'about':
+            await _command(action);
+        }
+      });
 
   Future<void> _about() async {
     if (s.desktop) return s.showAuxiliary('about');
@@ -362,6 +383,7 @@ class _MainWindowPageState extends State<MainWindowPage>
               onKaraokeVisibility: s.setMobileKaraokeVisible,
               onKaraokeSettings: () => s.showAuxiliary('karaoke'),
               onKaraokeFullscreen: () => _showMobileAuxiliary('karaokeStage'),
+              onMoreAction: _openMobileMoreAction,
               visualizationReady: _mobileVisualizationReady,
               eqVisible: s.flag('eqVisible'),
               playlistVisible: s.flag('playlistVisible'),

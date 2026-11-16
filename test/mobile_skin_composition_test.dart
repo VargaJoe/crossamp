@@ -217,7 +217,18 @@ Future<void> openMore(WidgetTester tester) async {
 }
 
 Future<void> navigationAction(WidgetTester tester, String key) async {
-  if (key.endsWith('-settings')) await openMore(tester);
+  if (const {
+    'mobile-visualization-settings',
+    'mobile-karaoke-settings',
+    'mobile-system-controls',
+    'mobile-device-link',
+    'mobile-transition-settings',
+    'mobile-skin-settings',
+    'mobile-system-logs',
+    'mobile-about',
+  }.contains(key)) {
+    await openMore(tester);
+  }
   await tester.ensureVisible(find.byKey(Key(key)));
   await routeFrame(tester);
   await tester.tap(find.byKey(Key(key)));
@@ -260,9 +271,20 @@ void main() {
         await tester.pumpWidget(fixture.host(fontScale: scale));
         await tester.tap(find.byKey(const Key('mobile-more')));
         await routeFrame(tester);
-        const labels = ['Visualization settings', 'Karaoke settings'];
+        const labels = [
+          'Visualization settings',
+          'Karaoke settings',
+          'System controls',
+          'Device link',
+          'Transition between tracks',
+          'Skins',
+          'System logs',
+          'About CrossAmp',
+        ];
         final left = tester.getTopLeft(find.text(labels.first)).dx;
         for (final label in labels) {
+          await tester.ensureVisible(find.text(label));
+          await routeFrame(tester);
           expect(tester.getTopLeft(find.text(label)).dx, closeTo(left, .001),
               reason: '$label must share the menu label inset.');
           final item = find.ancestor(
@@ -270,7 +292,13 @@ void main() {
               matching: find.byType(PopupMenuItem<String>));
           expect(tester.getSize(item).height, greaterThanOrEqualTo(48));
         }
-        expect(find.byType(PopupMenuItem<String>), findsNWidgets(2));
+        expect(find.byType(PopupMenuItem<String>), findsNWidgets(8));
+        final extraActions = tester
+            .widgetList<PopupMenuItem<String>>(
+                find.byType(PopupMenuItem<String>))
+            .skip(2);
+        expect(extraActions.every((item) => !item.enabled), isTrue,
+            reason: 'Extra actions require a host callback.');
         await tester.binding.handlePopRoute();
         await routeFrame(tester);
         final equalizer = tester

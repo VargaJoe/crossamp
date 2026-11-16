@@ -4,9 +4,12 @@
 
 The current normal phone toolbar shows nine actions in this order: Main player,
 Fullscreen player, Playlist, Equalizer, Visualization, Fullscreen visualizer,
-Karaoke, Fullscreen karaoke, More. More contains only Visualization settings and
-Karaoke settings. This supersedes the earlier five-button toolbar and its six
-More actions. Player fullscreen uses a plain frame; visualizer and karaoke
+Karaoke, Fullscreen karaoke, More. More contains Visualization settings, Karaoke
+settings, System controls, Device link, Transition between tracks, Skins, System
+logs and About CrossAmp. Transitions and skins reuse the existing player-menu
+commands in dedicated mobile menu pages; the other entries open their existing
+mobile pages. This supersedes the earlier five-button toolbar and its six More
+actions. Player fullscreen uses a plain frame; visualizer and karaoke
 fullscreen add a sparkle or lyrics badge. All nine buttons share one 48 dp-high
 row, including narrow portrait screens. The icon size stays unchanged; button
 widths share the available space without extra horizontal padding or wrapping.
@@ -16,8 +19,11 @@ EQ/playlist state keep their existing behavior.
 Manual smoke: check all nine icons in portrait, tap Playlist and Equalizer twice
 and compare their skin indicators, then open each fullscreen view directly and
 return using Android Back. Check visualization and karaoke switch to their
-respective root view, and open both settings from More. Rotate to landscape and
-check the icon order and complete player fit. This change has no physical-device
+respective root view. Open every More entry; use the transition-length submenu,
+choose a transition mode, and check both skin actions. Use Android Back to
+return from each page, then reopen another More entry. At large text size, scroll
+the More menu to About CrossAmp. Rotate to landscape and check the icon order
+and complete player fit. This change has no physical-device
 acceptance yet; no Android device was connected during local verification.
 
 ## Mobile toolbar follow-up — 2026-10-29
