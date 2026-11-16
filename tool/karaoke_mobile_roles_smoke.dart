@@ -108,26 +108,27 @@ Future<void> main(List<String> arguments) async {
     if (!value) throw StateError(message);
   }
 
-  Future<void>? moreActionLifetime;
-  String? moreActionName;
-  Object? moreActionError;
-  StackTrace? moreActionStack;
+  Future<void>? navigationActionLifetime;
+  String? navigationActionName;
+  Object? navigationActionError;
+  StackTrace? navigationActionStack;
   void requireMoreActionHealthy() {
-    final error = moreActionError;
+    final error = navigationActionError;
     if (error != null) {
-      Error.throwWithStackTrace(error, moreActionStack!);
+      Error.throwWithStackTrace(error, navigationActionStack!);
     }
   }
 
-  Future<void> completeMoreAction() async {
-    final lifetime = moreActionLifetime;
+  Future<void> completeNavigationAction() async {
+    final lifetime = navigationActionLifetime;
     if (lifetime == null) return;
     await lifetime.timeout(const Duration(seconds: 20), onTimeout: () {
-      throw StateError('More $moreActionName lifecycle completion timed out');
+      throw StateError(
+          'More $navigationActionName lifecycle completion timed out');
     });
     requireMoreActionHealthy();
-    moreActionLifetime = null;
-    moreActionName = null;
+    navigationActionLifetime = null;
+    navigationActionName = null;
   }
 
   Future<void> until(bool Function() done,
@@ -248,7 +249,7 @@ Future<void> main(List<String> arguments) async {
     require(route != null && !route.isFirst, 'No actual route to pop');
     Navigator.of(element).pop();
     await route!.completed;
-    await completeMoreAction();
+    await completeNavigationAction();
     await until(atRoot, label: 'root after Navigator Back');
     await WidgetsBinding.instance.endOfFrame;
   }
@@ -262,37 +263,43 @@ Future<void> main(List<String> arguments) async {
     // Only Flutter's public popup state is used, never app-private State.
     ((button as StatefulElement).state as PopupMenuButtonState<String>)
         .showButtonMenu();
-    await until(() => keyed('mobile-focus-player') != null,
+    await until(() => keyed('mobile-visualization-settings') != null,
         label: 'rendered More menu');
     return elements()
         .where((e) => e.widget is PopupMenuItem<String> && current(e))
         .toList();
   }
 
-  Future<void> selectMore(String key) async {
-    await completeMoreAction();
-    final more = keyed('mobile-more')?.widget;
-    require(more is PopupMenuButton<String> && more.onSelected != null,
-        'Rendered More selection callback unavailable');
-    await openMore();
-    final entry = keyed(key);
-    require(entry != null && (entry.widget as PopupMenuItem<String>).enabled,
-        'Rendered More action unavailable: $key');
-    final value = (entry!.widget as PopupMenuItem<String>).value;
-    require(value != null, 'Rendered More action has no value: $key');
-    // Cancel the inspected real popup without selecting it, then invoke its
-    // actual callback exactly once. Dynamic invocation retains the Future that
-    // Flutter's void callback typedef discards, including orientation/cover
-    // restoration after a fullscreen route completes.
-    await popRoute(entry);
-    final dynamic callback = (more as PopupMenuButton<String>).onSelected;
-    final dynamic result = callback(value);
-    require(result is Future, 'More $value callback has no action lifetime');
-    moreActionName = value;
-    moreActionLifetime = (result as Future).then<void>((_) {},
+  Future<void> selectNavigation(String key) async {
+    await completeNavigationAction();
+    dynamic result;
+    if (key.endsWith('-settings')) {
+      final more = keyed('mobile-more')?.widget;
+      require(more is PopupMenuButton<String> && more.onSelected != null,
+          'Rendered More selection callback unavailable');
+      await openMore();
+      final entry = keyed(key);
+      require(entry != null && (entry.widget as PopupMenuItem<String>).enabled,
+          'Rendered More action unavailable: $key');
+      final value = (entry!.widget as PopupMenuItem<String>).value;
+      require(value != null, 'Rendered More action has no value: $key');
+      // Inspect and close the real popup, then retain its async action lifetime.
+      await popRoute(entry);
+      final dynamic callback = (more as PopupMenuButton<String>).onSelected;
+      result = callback(value);
+    } else {
+      final button = keyed(key)?.widget;
+      require(button is IconButton && button.onPressed != null,
+          'Rendered toolbar action unavailable: $key');
+      final dynamic callback = (button as IconButton).onPressed;
+      result = callback();
+    }
+    require(result is Future, '$key callback has no action lifetime');
+    navigationActionName = key;
+    navigationActionLifetime = (result as Future).then<void>((_) {},
         onError: (Object error, StackTrace stack) {
-      moreActionError = error;
-      moreActionStack = stack;
+      navigationActionError = error;
+      navigationActionStack = stack;
     });
   }
 
@@ -345,16 +352,24 @@ Future<void> main(List<String> arguments) async {
 
     final primaryKeys = [
       'mobile-player-view',
+      'mobile-focus-player',
       'mobile-focus-playlist',
+      'mobile-focus-equalizer',
       'mobile-visualization-view',
+      'mobile-visualization-fullscreen',
       'mobile-karaoke-view',
+      'mobile-karaoke-fullscreen',
       'mobile-more'
     ];
     final primaryLabels = [
       'Main player',
+      'Fullscreen player',
       'Playlist',
+      'Equalizer',
       'Visualization',
+      'Fullscreen visualizer',
       'Karaoke',
+      'Fullscreen karaoke',
       'More'
     ];
     for (var i = 0; i < primaryKeys.length; i++) {
@@ -375,16 +390,9 @@ Future<void> main(List<String> arguments) async {
       }
       return true;
     });
-    require(toolbar?.children.length == 5, 'Primary toolbar is not exact five');
+    require(toolbar?.children.length == 9, 'Primary toolbar is not exact nine');
     final entries = await openMore();
-    final moreLabels = [
-      'Fullscreen player',
-      'Fullscreen visualizer',
-      'Fullscreen karaoke',
-      'Equalizer',
-      'Visualization settings',
-      'Karaoke settings'
-    ];
+    final moreLabels = ['Visualization settings', 'Karaoke settings'];
     final actualLabels = entries
         .map((e) => descendants(e)
             .map((element) => element.widget)
@@ -393,7 +401,7 @@ Future<void> main(List<String> arguments) async {
             .data)
         .toList();
     require(jsonEncode(actualLabels) == jsonEncode(moreLabels),
-        'More menu is not the exact ordered six roles: $actualLabels');
+        'More menu is not the two ordered settings: $actualLabels');
     await popRoute(entries.first);
     await checkpoint('exact-role-menus',
         {'primaryLabels': primaryLabels, 'moreLabels': actualLabels});
@@ -411,27 +419,27 @@ Future<void> main(List<String> arguments) async {
             !session.flag('playlistVisible') &&
             keyed('mobile-playlist-surface') == null,
         label: 'root Playlist role hidden');
-    await selectMore('mobile-focus-equalizer');
+    await selectNavigation('mobile-focus-equalizer');
     await until(
         () =>
             session.flag('eqVisible') &&
             keyed('mobile-equalizer-surface') != null,
-        label: 'More Equalizer role');
+        label: 'Toolbar Equalizer role');
     require(atRoot(), 'Equalizer pushed a route');
-    await selectMore('mobile-focus-equalizer');
+    await selectNavigation('mobile-focus-equalizer');
     await until(
         () =>
             !session.flag('eqVisible') &&
             keyed('mobile-equalizer-surface') == null,
-        label: 'More Equalizer role hidden');
-    await selectMore('mobile-focus-player');
+        label: 'Toolbar Equalizer role hidden');
+    await selectNavigation('mobile-focus-player');
     await until(
         () => elements()
             .any((e) => e.widget is MobileFullscreenPlayerPage && current(e)),
-        label: 'More Fullscreen player');
+        label: 'Toolbar Fullscreen player');
     await popRoute(elements().firstWhere(
         (e) => e.widget is MobileFullscreenPlayerPage && current(e)));
-    await selectMore('mobile-visualization-settings');
+    await selectNavigation('mobile-visualization-settings');
     await until(
         () => elements().any((e) =>
             current(e) &&
@@ -453,9 +461,9 @@ Future<void> main(List<String> arguments) async {
     }, label: 'real native Visualization role', seconds: 40);
     require(atRoot() && !session.mobileKaraokeVisible,
         'Visualization did not remain a root role');
-    await selectMore('mobile-visualization-fullscreen');
+    await selectNavigation('mobile-visualization-fullscreen');
     await until(() => keyed('mobile-fullscreen-visualization-surface') != null,
-        label: 'More Fullscreen visualizer');
+        label: 'Toolbar Fullscreen visualizer');
     await popRoute(keyed('mobile-fullscreen-visualization-surface')!);
     press('mobile-player-view');
     await until(
@@ -582,21 +590,21 @@ Future<void> main(List<String> arguments) async {
       'normalTransitionRestoredOnHide': true
     });
 
-    await selectMore('mobile-karaoke-fullscreen');
+    await selectNavigation('mobile-karaoke-fullscreen');
     await until(
         () =>
             karaokePage() != null &&
             (karaokePage()!.widget as KaraokePage).initialFullscreen &&
             stages().length == 1 &&
             (stages().single.widget as KaraokeContent).fullscreen,
-        label: 'More Fullscreen karaoke');
+        label: 'Toolbar Fullscreen karaoke');
     assertPlayingIdentity(occurrence, generation);
     final beforeFullscreenBack = player.playback.positionMs;
     await checkpoint(
         'await-fullscreen-back', {'hostAction': 'Android KEYCODE_BACK'});
     await until(() => atRoot() && karaokePage() == null && stages().length == 1,
         label: 'host Android fullscreen Back to root', seconds: 90);
-    await completeMoreAction();
+    await completeNavigationAction();
     assertPlayingIdentity(occurrence, generation);
     require(
         session.mobileKaraokeVisible &&
@@ -605,7 +613,7 @@ Future<void> main(List<String> arguments) async {
     await checkpoint(
         'fullscreen-system-back-root', {'systemBackReturnedRoot': true});
 
-    await selectMore('mobile-karaoke-settings');
+    await selectNavigation('mobile-karaoke-settings');
     await until(
         () =>
             karaokePage() != null &&
@@ -663,7 +671,7 @@ Future<void> main(List<String> arguments) async {
     await checkpoint('settings-fullscreen-back-root',
         {'navigatorBackReturnedRoot': true, 'noHiddenSettingsRoute': true});
 
-    await selectMore('mobile-karaoke-settings');
+    await selectNavigation('mobile-karaoke-settings');
     await until(() => karaokePage() != null && stages().length == 1,
         label: 'reopen Karaoke settings for Android Back');
     final beforeSettingsBack = player.playback.positionMs;
@@ -671,7 +679,7 @@ Future<void> main(List<String> arguments) async {
         'await-settings-back', {'hostAction': 'Android KEYCODE_BACK'});
     await until(() => atRoot() && karaokePage() == null && stages().length == 1,
         label: 'host Android settings Back to root', seconds: 90);
-    await completeMoreAction();
+    await completeNavigationAction();
     assertPlayingIdentity(occurrence, generation);
     require(
         session.mobileKaraokeVisible &&

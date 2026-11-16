@@ -143,9 +143,11 @@ Future<void> _frame(WidgetTester tester) async {
   await tester.pump();
 }
 
-Future<void> _more(WidgetTester tester, String key) async {
-  await tester.tap(find.byKey(const Key('mobile-more')));
-  await _frame(tester);
+Future<void> _navigate(WidgetTester tester, String key) async {
+  if (key.endsWith('-settings')) {
+    await tester.tap(find.byKey(const Key('mobile-more')));
+    await _frame(tester);
+  }
   await tester.ensureVisible(find.byKey(Key(key)));
   await _frame(tester);
   await tester.tap(find.byKey(Key(key)));
@@ -203,7 +205,17 @@ void main() {
         matching: find.byType(IconButton));
     expect(
         tester.widgetList<IconButton>(primary).map((button) => button.tooltip),
-        ['Main player', 'Playlist', 'Visualization', 'Karaoke', 'More']);
+        [
+          'Main player',
+          'Fullscreen player',
+          'Playlist',
+          'Equalizer',
+          'Visualization',
+          'Fullscreen visualizer',
+          'Karaoke',
+          'Fullscreen karaoke',
+          'More'
+        ]);
     expect(find.byKey(const Key('mobile-more')), findsOneWidget);
     expect(find.byKey(const Key('mobile-menu')), findsNothing);
     expect(find.byTooltip('Player menu'), findsOneWidget,
@@ -216,28 +228,14 @@ void main() {
                 find.byType(PopupMenuItem<String>))
             .map((item) => item.value)
             .toList(),
-        [
-          'player',
-          'visualization',
-          'karaokeFullscreen',
-          'equalizer',
-          'settings',
-          'karaokeSettings'
-        ]);
+        ['settings', 'karaokeSettings']);
     final labels = tester
         .widgetList<Text>(find.descendant(
             of: find.byType(SingleChildScrollView).last,
             matching: find.byType(Text)))
         .map((text) => text.data)
         .whereType<String>();
-    expect(labels, [
-      'Fullscreen player',
-      'Fullscreen visualizer',
-      'Fullscreen karaoke',
-      'Equalizer',
-      'Visualization settings',
-      'Karaoke settings'
-    ]);
+    expect(labels, ['Visualization settings', 'Karaoke settings']);
     await tester.pumpWidget(const SizedBox());
   });
 
@@ -264,7 +262,7 @@ void main() {
       expect(find.byKey(const Key('mobile-karaoke-surface')), findsOneWidget);
       expect(find.text('Import lyrics…'), findsNothing);
       _visibleCue(tester);
-      await _more(tester, 'mobile-karaoke-settings');
+      await _navigate(tester, 'mobile-karaoke-settings');
       expect(find.byType(KaraokePage), findsOneWidget);
       expect(find.text('Import lyrics…'), findsOneWidget);
       expect(find.byKey(const Key('karaoke-view-menu')), findsNothing);
@@ -318,7 +316,7 @@ void main() {
       await tester.tap(find.byTooltip('Larger lyrics'));
       await _frame(tester);
       final rootSize = _lyricSize(tester);
-      await _more(tester, 'mobile-karaoke-settings');
+      await _navigate(tester, 'mobile-karaoke-settings');
       await _setting(tester, find.text('Lyrics later · 50 ms'));
       await tester.tap(find.text('Lyrics later · 50 ms'));
       await _frame(tester);
@@ -355,7 +353,7 @@ void main() {
           48);
       expect(((session.data['karaokeStage'] as Map)['song'] as Map)['delayMs'],
           50);
-      await _more(tester, 'mobile-karaoke-fullscreen');
+      await _navigate(tester, 'mobile-karaoke-fullscreen');
       expect(find.byTooltip('Exit fullscreen'), findsOneWidget);
       await tester.tap(find.byTooltip('Larger lyrics'));
       await _frame(tester);
@@ -375,7 +373,7 @@ void main() {
           Colors.grey);
       await tester.tap(find.byKey(const Key('mobile-karaoke-view')));
       await _frame(tester);
-      await _more(tester, 'mobile-focus-equalizer');
+      await _navigate(tester, 'mobile-focus-equalizer');
       expect(session.mobileKaraokeVisible, false);
       expect(find.byType(ClassicEqualizerPanel), findsOneWidget);
       await tester.tap(find.byKey(const Key('mobile-karaoke-view')));
@@ -525,7 +523,11 @@ void main() {
       await _frame(tester);
       late Future<void> fullscreenClosed;
       await tester.runAsync(() async {
-        fullscreenClosed = more('karaokeFullscreen') as Future<void>;
+        final dynamic fullscreen = tester
+            .widget<IconButton>(
+                find.byKey(const Key('mobile-karaoke-fullscreen')))
+            .onPressed;
+        fullscreenClosed = fullscreen() as Future<void>;
       });
       // The genuine repository check may still be awaiting file IO after the
       // callback returns. Advance real IO and route frames until it appears.

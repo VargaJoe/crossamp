@@ -1,5 +1,23 @@
 # Android original asset proof — Motorola handoff
 
+## Direct Android view icons — 2026-11-16
+
+The current normal phone toolbar shows nine actions in this order: Main player,
+Fullscreen player, Playlist, Equalizer, Visualization, Fullscreen visualizer,
+Karaoke, Fullscreen karaoke, More. More contains only Visualization settings and
+Karaoke settings. This supersedes the earlier five-button toolbar and its six
+More actions. Player fullscreen uses a plain frame; visualizer and karaoke
+fullscreen add a sparkle or lyrics badge. The toolbar uses balanced rows with at
+least 48 dp touch targets; wide landscape layouts fit all nine in one row. The settings routes and shared
+EQ/playlist state keep their existing behavior.
+
+Manual smoke: check all nine icons in portrait, tap Playlist and Equalizer twice
+and compare their skin indicators, then open each fullscreen view directly and
+return using Android Back. Check visualization and karaoke switch to their
+respective root view, and open both settings from More. Rotate to landscape and
+check the icon order and complete player fit. This change has no physical-device
+acceptance yet; no Android device was connected during local verification.
+
 ## Mobile toolbar follow-up — 2026-10-29
 
 The normal phone view always shows all eight toolbar actions. Controls wrap onto

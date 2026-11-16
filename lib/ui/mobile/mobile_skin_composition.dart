@@ -278,18 +278,10 @@ class _MobileSkinCompositionState extends State<MobileSkinComposition> {
 
   Future<void> _more(String action) async {
     switch (action) {
-      case 'player':
-        await _fullscreenPlayer();
-      case 'visualization':
-        await _fullscreen();
       case 'settings':
         await _cover(widget.onVisualizationSettings);
-      case 'equalizer':
-        await _togglePanel(widget.onToggleEqualizer);
       case 'karaokeSettings':
         await _karaokeRoute(widget.onKaraokeSettings);
-      case 'karaokeFullscreen':
-        await _karaokeRoute(widget.onKaraokeFullscreen);
     }
   }
 
@@ -302,6 +294,26 @@ class _MobileSkinCompositionState extends State<MobileSkinComposition> {
           height: 48,
           child: Text(label));
 
+  static const _navigationButtonCount = 9;
+
+  int _navigationColumns(double width) {
+    final maxColumns = (width / 48).floor().clamp(1, _navigationButtonCount);
+    final rows = (_navigationButtonCount / maxColumns).ceil();
+    return (_navigationButtonCount / rows).ceil();
+  }
+
+  Widget _fullscreenIcon(IconData viewIcon) => SizedBox(
+      width: 24,
+      height: 24,
+      child: Stack(clipBehavior: Clip.none, children: [
+        const Icon(Icons.fullscreen),
+        Positioned(
+            right: -3,
+            bottom: -3,
+            child: ColoredBox(
+                color: Colors.black, child: Icon(viewIcon, size: 14))),
+      ]));
+
   Widget _navigation() => SizedBox(
       width: double.infinity,
       child: IconButtonTheme(
@@ -311,9 +323,7 @@ class _MobileSkinCompositionState extends State<MobileSkinComposition> {
                   minimumSize: const Size(48, 48),
                   tapTargetSize: MaterialTapTargetSize.shrinkWrap)),
           child: LayoutBuilder(builder: (context, constraints) {
-            final maxColumns = (constraints.maxWidth / 48).floor().clamp(1, 5);
-            final rows = (5 / maxColumns).ceil();
-            final columns = (5 / rows).ceil();
+            final columns = _navigationColumns(constraints.maxWidth);
             return Wrap(
                 alignment: WrapAlignment.center,
                 children: <Widget>[
@@ -326,6 +336,11 @@ class _MobileSkinCompositionState extends State<MobileSkinComposition> {
                           : Colors.grey,
                       onPressed: _mainPanels,
                       icon: const Icon(Icons.view_agenda_outlined)),
+                  IconButton(
+                      key: const Key('mobile-focus-player'),
+                      tooltip: 'Fullscreen player',
+                      onPressed: _fullscreenPlayer,
+                      icon: const Icon(Icons.fullscreen)),
                   Semantics(
                       toggled: widget.playlistVisible,
                       child: IconButton(
@@ -338,6 +353,16 @@ class _MobileSkinCompositionState extends State<MobileSkinComposition> {
                           onPressed: () =>
                               _togglePanel(widget.onTogglePlaylist),
                           icon: const Icon(Icons.queue_music))),
+                  Semantics(
+                      toggled: widget.eqVisible,
+                      child: IconButton(
+                          key: const Key('mobile-focus-equalizer'),
+                          tooltip: 'Equalizer',
+                          isSelected: widget.eqVisible,
+                          color: widget.eqVisible ? Colors.white : Colors.grey,
+                          onPressed: () =>
+                              _togglePanel(widget.onToggleEqualizer),
+                          icon: const Icon(Icons.equalizer))),
                   IconButton(
                       key: const Key('mobile-visualization-view'),
                       tooltip: 'Visualization',
@@ -349,6 +374,13 @@ class _MobileSkinCompositionState extends State<MobileSkinComposition> {
                               !_visualization || !widget.visualizationReady),
                       icon: const Icon(Icons.auto_awesome)),
                   IconButton(
+                      key: const Key('mobile-visualization-fullscreen'),
+                      tooltip: 'Fullscreen visualizer',
+                      onPressed: widget.visualizationReady && !_opening
+                          ? _fullscreen
+                          : null,
+                      icon: _fullscreenIcon(Icons.auto_awesome)),
+                  IconButton(
                       key: const Key('mobile-karaoke-view'),
                       tooltip: 'Karaoke',
                       isSelected: widget.karaokeVisible,
@@ -357,6 +389,13 @@ class _MobileSkinCompositionState extends State<MobileSkinComposition> {
                           ? null
                           : () => _setKaraoke(!widget.karaokeVisible),
                       icon: const Icon(Icons.lyrics_outlined)),
+                  IconButton(
+                      key: const Key('mobile-karaoke-fullscreen'),
+                      tooltip: 'Fullscreen karaoke',
+                      onPressed: widget.onKaraokeFullscreen == null
+                          ? null
+                          : () => _karaokeRoute(widget.onKaraokeFullscreen),
+                      icon: _fullscreenIcon(Icons.lyrics_outlined)),
                   PopupMenuButton<String>(
                       key: const Key('mobile-more'),
                       tooltip: 'More',
@@ -365,33 +404,6 @@ class _MobileSkinCompositionState extends State<MobileSkinComposition> {
                       icon: const Icon(Icons.more_horiz),
                       onSelected: (action) => _more(action),
                       itemBuilder: (_) => [
-                            _moreItem('player', 'mobile-focus-player',
-                                'Fullscreen player'),
-                            _moreItem(
-                                'visualization',
-                                'mobile-visualization-fullscreen',
-                                'Fullscreen visualizer',
-                                enabled:
-                                    widget.visualizationReady && !_opening),
-                            _moreItem(
-                                'karaokeFullscreen',
-                                'mobile-karaoke-fullscreen',
-                                'Fullscreen karaoke',
-                                enabled: widget.onKaraokeFullscreen != null),
-                            PopupMenuItem<String>(
-                                key: const Key('mobile-focus-equalizer'),
-                                value: 'equalizer',
-                                height: 48,
-                                child: Semantics(
-                                    checked: widget.eqVisible,
-                                    child: Row(children: [
-                                      const Expanded(child: Text('Equalizer')),
-                                      if (widget.eqVisible) ...[
-                                        const SizedBox(width: 8),
-                                        const ExcludeSemantics(
-                                            child: Icon(Icons.check, size: 18)),
-                                      ],
-                                    ]))),
                             _moreItem(
                                 'settings',
                                 'mobile-visualization-settings',
@@ -499,8 +511,8 @@ class _MobileSkinCompositionState extends State<MobileSkinComposition> {
           ]));
 
   bool _noticeFits(BoxConstraints constraints) {
-    final columns = (constraints.maxWidth / 48).floor().clamp(1, 5);
-    final toolbarHeight = (5 / columns).ceil() * 48;
+    final columns = _navigationColumns(constraints.maxWidth);
+    final toolbarHeight = (_navigationButtonCount / columns).ceil() * 48;
     final labelStyle = Theme.of(context).textTheme.labelLarge;
     final lineHeight =
         MediaQuery.textScalerOf(context).scale(labelStyle?.fontSize ?? 14) *

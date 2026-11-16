@@ -16,7 +16,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 import '../test/mobile_skin_composition_test.dart'
-    show PhoneFixture, moreAction, routeFrame, viewport;
+    show PhoneFixture, navigationAction, routeFrame, viewport;
 import '../test/skin_panels_test.dart' show atlas, mainPanel, playlistSkin;
 
 const _title = 'Zug a volga gjpqy ÁÉÖÜ';
@@ -190,7 +190,7 @@ void main() {
     }
 
     await verify('compact');
-    await moreAction(tester, 'mobile-focus-player');
+    await navigationAction(tester, 'mobile-focus-player');
     tester.view.physicalSize = const Size(800, 360);
     await routeFrame(tester);
     await verify('fullscreen');
@@ -233,7 +233,7 @@ void main() {
     }
 
     await verifyBitmap('imported-compact');
-    await moreAction(tester, 'mobile-focus-player');
+    await navigationAction(tester, 'mobile-focus-player');
     tester.view.physicalSize = const Size(800, 360);
     await routeFrame(tester);
     await verifyBitmap('imported-fullscreen');
