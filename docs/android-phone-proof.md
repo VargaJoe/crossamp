@@ -7,8 +7,10 @@ Fullscreen player, Playlist, Equalizer, Visualization, Fullscreen visualizer,
 Karaoke, Fullscreen karaoke, More. More contains only Visualization settings and
 Karaoke settings. This supersedes the earlier five-button toolbar and its six
 More actions. Player fullscreen uses a plain frame; visualizer and karaoke
-fullscreen add a sparkle or lyrics badge. The toolbar uses balanced rows with at
-least 48 dp touch targets; wide landscape layouts fit all nine in one row. The settings routes and shared
+fullscreen add a sparkle or lyrics badge. All nine buttons share one 48 dp-high
+row, including narrow portrait screens. The icon size stays unchanged; button
+widths share the available space without extra horizontal padding or wrapping.
+The settings routes and shared
 EQ/playlist state keep their existing behavior.
 
 Manual smoke: check all nine icons in portrait, tap Playlist and Equalizer twice

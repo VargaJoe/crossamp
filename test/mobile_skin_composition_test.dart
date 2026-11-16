@@ -682,7 +682,8 @@ void main() {
   });
 
   for (final size in const [Size(320, 800), Size(430, 800), Size(800, 360)]) {
-    testWidgets('$size toolbar keeps every action visible and toggles panels',
+    testWidgets(
+        '$size toolbar keeps all nine actions in one row and toggles panels',
         (tester) async {
       await viewport(tester, size);
       final fixture = PhoneFixture()
@@ -692,6 +693,7 @@ void main() {
       await tester.pumpWidget(fixture.host(fontScale: 2));
       await tester.pump();
       final screen = Rect.fromLTWH(12, 24, size.width - 20, size.height - 40);
+      Rect? previousButton;
       for (final key in [
         'mobile-player-view',
         'mobile-focus-player',
@@ -709,7 +711,16 @@ void main() {
         expect(
             screen.inflate(.001).contains(tester.getRect(button).bottomRight),
             isTrue);
-        expect(tester.getSize(button).shortestSide, greaterThanOrEqualTo(48));
+        final bounds = tester.getRect(button);
+        expect(bounds.height, 48);
+        expect(bounds.width, greaterThanOrEqualTo(30));
+        expect(bounds.center.dy, closeTo(screen.top + 24, .001),
+            reason: 'Every action must stay in the same row.');
+        if (previousButton != null) {
+          expect(
+              bounds.left, greaterThanOrEqualTo(previousButton.right - .001));
+        }
+        previousButton = bounds;
         expect(button.hitTestable(), findsOneWidget);
       }
       for (final kind in ['equalizer', 'playlist']) {
@@ -848,7 +859,7 @@ void main() {
   for (final size in const [Size(320, 180), Size(360, 800)]) {
     for (final error in [true, false]) {
       testWidgets(
-          '$size wrapped toolbar fits with ${error ? 'error' : 'transition'} notice',
+          '$size single-row toolbar fits with ${error ? 'error' : 'transition'} notice',
           (tester) async {
         await viewport(tester, size);
         final fixture = PhoneFixture()

@@ -382,10 +382,10 @@ Future<void> main(List<String> arguments) async {
       require(tooltip == primaryLabels[i],
           'Primary role/tooltip mismatch: ${primaryKeys[i]}');
     }
-    Wrap? toolbar;
+    Row? toolbar;
     keyed(primaryKeys.first)!.visitAncestorElements((element) {
-      if (element.widget is Wrap) {
-        toolbar = element.widget as Wrap;
+      if (element.widget is Row) {
+        toolbar = element.widget as Row;
         return false;
       }
       return true;

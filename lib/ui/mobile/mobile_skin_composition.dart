@@ -294,13 +294,7 @@ class _MobileSkinCompositionState extends State<MobileSkinComposition> {
           height: 48,
           child: Text(label));
 
-  static const _navigationButtonCount = 9;
-
-  int _navigationColumns(double width) {
-    final maxColumns = (width / 48).floor().clamp(1, _navigationButtonCount);
-    final rows = (_navigationButtonCount / maxColumns).ceil();
-    return (_navigationButtonCount / rows).ceil();
-  }
+  static const _navigationHeight = 48.0;
 
   Widget _fullscreenIcon(IconData viewIcon) => SizedBox(
       width: 24,
@@ -316,107 +310,95 @@ class _MobileSkinCompositionState extends State<MobileSkinComposition> {
 
   Widget _navigation() => SizedBox(
       width: double.infinity,
+      height: _navigationHeight,
       child: IconButtonTheme(
           data: IconButtonThemeData(
               style: IconButton.styleFrom(
                   foregroundColor: Colors.white,
-                  minimumSize: const Size(48, 48),
+                  minimumSize: const Size(0, _navigationHeight),
+                  padding: EdgeInsets.zero,
                   tapTargetSize: MaterialTapTargetSize.shrinkWrap)),
-          child: LayoutBuilder(builder: (context, constraints) {
-            final columns = _navigationColumns(constraints.maxWidth);
-            return Wrap(
-                alignment: WrapAlignment.center,
-                children: <Widget>[
-                  IconButton(
-                      key: const Key('mobile-player-view'),
-                      tooltip: 'Main player',
-                      isSelected: !_visualization && !widget.karaokeVisible,
-                      color: !_visualization && !widget.karaokeVisible
-                          ? Colors.white
-                          : Colors.grey,
-                      onPressed: _mainPanels,
-                      icon: const Icon(Icons.view_agenda_outlined)),
-                  IconButton(
-                      key: const Key('mobile-focus-player'),
-                      tooltip: 'Fullscreen player',
-                      onPressed: _fullscreenPlayer,
-                      icon: const Icon(Icons.fullscreen)),
-                  Semantics(
-                      toggled: widget.playlistVisible,
-                      child: IconButton(
-                          key: const Key('mobile-focus-playlist'),
-                          tooltip: 'Playlist',
-                          isSelected: widget.playlistVisible,
-                          color: widget.playlistVisible
-                              ? Colors.white
-                              : Colors.grey,
-                          onPressed: () =>
-                              _togglePanel(widget.onTogglePlaylist),
-                          icon: const Icon(Icons.queue_music))),
-                  Semantics(
-                      toggled: widget.eqVisible,
-                      child: IconButton(
-                          key: const Key('mobile-focus-equalizer'),
-                          tooltip: 'Equalizer',
-                          isSelected: widget.eqVisible,
-                          color: widget.eqVisible ? Colors.white : Colors.grey,
-                          onPressed: () =>
-                              _togglePanel(widget.onToggleEqualizer),
-                          icon: const Icon(Icons.equalizer))),
-                  IconButton(
-                      key: const Key('mobile-visualization-view'),
-                      tooltip: 'Visualization',
-                      isSelected: _visualization,
-                      color: _visualization ? Colors.white : Colors.grey,
-                      onPressed: _opening
-                          ? null
-                          : () => _setVisualization(
-                              !_visualization || !widget.visualizationReady),
-                      icon: const Icon(Icons.auto_awesome)),
-                  IconButton(
-                      key: const Key('mobile-visualization-fullscreen'),
-                      tooltip: 'Fullscreen visualizer',
-                      onPressed: widget.visualizationReady && !_opening
-                          ? _fullscreen
-                          : null,
-                      icon: _fullscreenIcon(Icons.auto_awesome)),
-                  IconButton(
-                      key: const Key('mobile-karaoke-view'),
-                      tooltip: 'Karaoke',
-                      isSelected: widget.karaokeVisible,
-                      color: widget.karaokeVisible ? Colors.white : Colors.grey,
-                      onPressed: widget.onKaraokeVisibility == null
-                          ? null
-                          : () => _setKaraoke(!widget.karaokeVisible),
-                      icon: const Icon(Icons.lyrics_outlined)),
-                  IconButton(
-                      key: const Key('mobile-karaoke-fullscreen'),
-                      tooltip: 'Fullscreen karaoke',
-                      onPressed: widget.onKaraokeFullscreen == null
-                          ? null
-                          : () => _karaokeRoute(widget.onKaraokeFullscreen),
-                      icon: _fullscreenIcon(Icons.lyrics_outlined)),
-                  PopupMenuButton<String>(
-                      key: const Key('mobile-more'),
-                      tooltip: 'More',
-                      constraints:
-                          const BoxConstraints(minWidth: 200, maxWidth: 300),
-                      icon: const Icon(Icons.more_horiz),
-                      onSelected: (action) => _more(action),
-                      itemBuilder: (_) => [
-                            _moreItem(
-                                'settings',
-                                'mobile-visualization-settings',
-                                'Visualization settings'),
-                            _moreItem('karaokeSettings',
-                                'mobile-karaoke-settings', 'Karaoke settings',
-                                enabled: widget.onKaraokeSettings != null),
-                          ]),
-                ]
-                    .map((button) => SizedBox(
-                        width: constraints.maxWidth / columns, child: button))
-                    .toList());
-          })));
+          child: Row(
+              children: <Widget>[
+            IconButton(
+                key: const Key('mobile-player-view'),
+                tooltip: 'Main player',
+                isSelected: !_visualization && !widget.karaokeVisible,
+                color: !_visualization && !widget.karaokeVisible
+                    ? Colors.white
+                    : Colors.grey,
+                onPressed: _mainPanels,
+                icon: const Icon(Icons.view_agenda_outlined)),
+            IconButton(
+                key: const Key('mobile-focus-player'),
+                tooltip: 'Fullscreen player',
+                onPressed: _fullscreenPlayer,
+                icon: const Icon(Icons.fullscreen)),
+            Semantics(
+                toggled: widget.playlistVisible,
+                child: IconButton(
+                    key: const Key('mobile-focus-playlist'),
+                    tooltip: 'Playlist',
+                    isSelected: widget.playlistVisible,
+                    color: widget.playlistVisible ? Colors.white : Colors.grey,
+                    onPressed: () => _togglePanel(widget.onTogglePlaylist),
+                    icon: const Icon(Icons.queue_music))),
+            Semantics(
+                toggled: widget.eqVisible,
+                child: IconButton(
+                    key: const Key('mobile-focus-equalizer'),
+                    tooltip: 'Equalizer',
+                    isSelected: widget.eqVisible,
+                    color: widget.eqVisible ? Colors.white : Colors.grey,
+                    onPressed: () => _togglePanel(widget.onToggleEqualizer),
+                    icon: const Icon(Icons.equalizer))),
+            IconButton(
+                key: const Key('mobile-visualization-view'),
+                tooltip: 'Visualization',
+                isSelected: _visualization,
+                color: _visualization ? Colors.white : Colors.grey,
+                onPressed: _opening
+                    ? null
+                    : () => _setVisualization(
+                        !_visualization || !widget.visualizationReady),
+                icon: const Icon(Icons.auto_awesome)),
+            IconButton(
+                key: const Key('mobile-visualization-fullscreen'),
+                tooltip: 'Fullscreen visualizer',
+                onPressed:
+                    widget.visualizationReady && !_opening ? _fullscreen : null,
+                icon: _fullscreenIcon(Icons.auto_awesome)),
+            IconButton(
+                key: const Key('mobile-karaoke-view'),
+                tooltip: 'Karaoke',
+                isSelected: widget.karaokeVisible,
+                color: widget.karaokeVisible ? Colors.white : Colors.grey,
+                onPressed: widget.onKaraokeVisibility == null
+                    ? null
+                    : () => _setKaraoke(!widget.karaokeVisible),
+                icon: const Icon(Icons.lyrics_outlined)),
+            IconButton(
+                key: const Key('mobile-karaoke-fullscreen'),
+                tooltip: 'Fullscreen karaoke',
+                onPressed: widget.onKaraokeFullscreen == null
+                    ? null
+                    : () => _karaokeRoute(widget.onKaraokeFullscreen),
+                icon: _fullscreenIcon(Icons.lyrics_outlined)),
+            PopupMenuButton<String>(
+                key: const Key('mobile-more'),
+                tooltip: 'More',
+                padding: EdgeInsets.zero,
+                constraints: const BoxConstraints(minWidth: 200, maxWidth: 300),
+                icon: const Icon(Icons.more_horiz),
+                onSelected: (action) => _more(action),
+                itemBuilder: (_) => [
+                      _moreItem('settings', 'mobile-visualization-settings',
+                          'Visualization settings'),
+                      _moreItem('karaokeSettings', 'mobile-karaoke-settings',
+                          'Karaoke settings',
+                          enabled: widget.onKaraokeSettings != null),
+                    ]),
+          ].map((button) => Expanded(child: button)).toList())));
 
   Widget _panel(WidgetBuilder builder, Size size, double scale, String name) =>
       SizedBox(
@@ -511,8 +493,6 @@ class _MobileSkinCompositionState extends State<MobileSkinComposition> {
           ]));
 
   bool _noticeFits(BoxConstraints constraints) {
-    final columns = _navigationColumns(constraints.maxWidth);
-    final toolbarHeight = (_navigationButtonCount / columns).ceil() * 48;
     final labelStyle = Theme.of(context).textTheme.labelLarge;
     final lineHeight =
         MediaQuery.textScalerOf(context).scale(labelStyle?.fontSize ?? 14) *
@@ -520,7 +500,7 @@ class _MobileSkinCompositionState extends State<MobileSkinComposition> {
     // Keep a usable player area below the complete toolbar. Error details are
     // still available from the menu when a short viewport cannot fit a banner.
     return constraints.maxHeight >=
-        toolbarHeight + math.max(48, lineHeight * 2 + 16) + 48;
+        _navigationHeight + math.max(48, lineHeight * 2 + 16) + 48;
   }
 
   @override
