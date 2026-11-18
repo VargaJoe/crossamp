@@ -81,7 +81,8 @@ for (const page of pages) {
     }
     assert.ok(value.startsWith('/'), `Non-root resource/link in ${page}: ${value}`);
     const [pathname, fragment] = value.split('?')[0].split('#');
-    const targetPath = pathname.endsWith('/') ? `${pathname}index.html` : pathname;
+    const targetPath = pathname.endsWith('/') ? `${pathname}index.html`
+      : pageNames.includes(pathname.slice(1) + '.html') ? pathname + '.html' : pathname;
     const target = path.join(dist, targetPath.replace(/^\//, ''));
     await fs.access(target);
     if (fragment && targetPath.endsWith('.html')) {
@@ -197,6 +198,9 @@ try {
   for (const file of [...pages, 'en/', 'hu/', 'brand/crossamp-mark.svg', 'brand/crossamp-mark.png', 'brand/crossamp-mark-mono.svg', 'brand/crossamp-app-icon.png']) {
     assert.equal((await fetch(`${origin}/${file}`)).status, 200, file);
   }
+  for (const page of ['privacy', 'legal', 'brand']) {
+    assert.equal(await (await fetch(`${origin}/${page}`)).text(), await fs.readFile(path.join(dist, page + '.html'), 'utf8'));
+  }
   for (const file of [...archivedBrandPaths, 'brand/concepts/crossflow.svg', 'brand/concepts/dual-orbit.svg', 'brand/concepts/signal-gate.svg']) {
     assert.equal((await fetch(`${origin}/${file}`)).status, 404, file);
   }
@@ -230,7 +234,7 @@ const runBuild = (args = [], overrides = {}, inherited = process.env) => new Pro
 });
 try {
   await fs.mkdir(replica, {recursive:true});
-  for (const file of ['build.mjs','release-contract.mjs','release-config.mjs','site-routing.mjs','localization.mjs','index.html','privacy.html','legal.html','brand.html','styles.css','site.js']) {
+  for (const file of ['build.mjs','release-contract.mjs','release-config.mjs','site-routing.mjs','localization.mjs','analytics-config.mjs','analytics.js','analytics.css','index.html','privacy.html','legal.html','brand.html','styles.css','site.js']) {
     await fs.copyFile(path.join(root,file), path.join(replica,file));
   }
   const dependencyFixture = JSON.parse(await fs.readFile(path.join(root, 'dependency-materials.json'), 'utf8'));

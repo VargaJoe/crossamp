@@ -20,7 +20,7 @@ subprocess.run(['node', 'website/verify.mjs', *mode], cwd=ROOT, check=True)
 dist = ROOT / 'website' / ('dist-external' if args.external_downloads else 'dist')
 manifest = json.loads((dist / 'release-manifest.json').read_text(encoding='utf8'))
 expected = set(('index.html', 'privacy.html', 'legal.html', 'brand.html',
-                'styles.css', 'site.js', 'release-contract.mjs',
+                'styles.css', 'site.js', 'release-contract.mjs', 'analytics.js', 'analytics.css',
                 'release-manifest.json'))
 expected.update(f'{language}/{page}' for language in ('en', 'hu')
                 for page in ('index.html', 'privacy.html', 'legal.html', 'brand.html'))

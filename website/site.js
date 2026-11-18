@@ -24,7 +24,7 @@ function renderRelease() {
   else if (releaseState.state === 'missing') status.textContent = copy.missing;
   else if (releaseState.state === 'invalid') status.textContent = copy.invalid;
   else status.textContent = copy.release(releaseState.manifest.version, copy[releaseState.manifest.qualification], releaseState.artifacts.size + releaseState.supplements.size) + (releaseState.fileError ? ` ${copy.invalid}` : '');
-  for (const card of document.querySelectorAll('[data-platform], [data-supplement]')) {
+  for (const card of document.querySelectorAll('article[data-platform], article[data-supplement]')) {
     const artifact = card.dataset.platform ? releaseState.artifacts.get(card.dataset.platform) : releaseState.supplements.get(card.dataset.supplement);
     const link = card.querySelector('[data-download]');
     const state = card.querySelector('[data-artifact-state]');
@@ -34,7 +34,7 @@ function renderRelease() {
     card.querySelector('[data-download-label]').textContent = artifact ? `${artifact.downloadPage ? copy.externalDownload : copy.download} · ${extension}` : copy.unavailable;
     card.querySelector('[data-artifact-info]').hidden = !artifact;
     if (!artifact) {
-      link.removeAttribute('href'); link.removeAttribute('download'); link.removeAttribute('target'); link.removeAttribute('rel'); link.setAttribute('aria-disabled', 'true'); link.setAttribute('tabindex', '-1');
+      link.removeAttribute('href'); link.removeAttribute('download'); link.removeAttribute('target'); link.removeAttribute('rel'); link.removeAttribute('data-platform'); link.removeAttribute('data-version'); link.setAttribute('aria-disabled', 'true'); link.setAttribute('tabindex', '-1');
       continue;
     }
     link.href = artifact.downloadPage ?? "/" + artifact.file;
@@ -44,6 +44,8 @@ function renderRelease() {
       link.download = artifact.filename; link.removeAttribute('target'); link.removeAttribute('rel');
     }
     link.removeAttribute('aria-disabled'); link.removeAttribute('tabindex');
+    link.setAttribute('data-platform', artifact.platform ?? artifact.kind);
+    link.setAttribute('data-version', releaseState.manifest.version);
     const unit = artifact.bytes < 1024 ? 'B' : artifact.bytes < 1024 * 1024 ? 'KiB' : 'MiB';
     const divisor = unit === 'B' ? 1 : unit === 'KiB' ? 1024 : 1024 * 1024;
     const size = new Intl.NumberFormat(language === 'hu' ? 'hu-HU' : 'en-GB', {maximumFractionDigits:1}).format(artifact.bytes / divisor);

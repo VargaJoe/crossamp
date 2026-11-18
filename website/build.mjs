@@ -7,6 +7,7 @@ import { validateManifest } from './release-contract.mjs';
 import { applicationDownloads, applyDownloadPageEnvironment, DOWNLOAD_PAGE_ENV } from './release-config.mjs';
 import { siteRedirects } from './site-routing.mjs';
 import { localizePage, pageNames } from './localization.mjs';
+import { analyticsConfig, analyticsMarkup } from './analytics-config.mjs';
 
 const root = path.dirname(fileURLToPath(import.meta.url));
 const args = process.argv.slice(2);
@@ -16,6 +17,7 @@ if (!(args.length === 0 || (args.length === 1 && ['--site-only','--external-down
   throw new Error('Usage: node website/build.mjs [--site-only | --external-downloads [--manifest PATH]]');
 }
 const siteOnly = args[0] === '--site-only';
+const analytics = siteOnly ? null : analyticsConfig(process.env);
 // Validate public routing settings before reading inputs or replacing old output.
 // Presentation previews intentionally ignore all release/hosting environment.
 const redirectRules = siteOnly ? '' : siteRedirects(process.env);
@@ -23,7 +25,7 @@ const outputName = siteOnly ? 'dist-site' : externalDownloads ? 'dist-external' 
 const dist = path.join(root, outputName);
 const publicRoot = path.join(root, 'public');
 const manifestPath = externalDownloads && args[2] ? path.resolve(root, '..', args[2]) : path.join(publicRoot, 'release-manifest.json');
-const sourceFiles = [...pageNames, 'styles.css', 'site.js', 'release-contract.mjs'];
+const sourceFiles = [...pageNames, 'styles.css', 'site.js', 'release-contract.mjs', 'analytics.js', 'analytics.css'];
 const brandRoot = path.join(root, '..', 'assets', 'branding');
 // Public identity assets only. Concept/name archives and internal brand records
 // remain in the repository and never enter either website output mode.
@@ -130,11 +132,15 @@ const renderedPages = [];
 for (const page of pageNames) {
   let template = await fs.readFile(path.join(root, page), 'utf8');
   if (page === 'legal.html' && dependency) {
-    const link = `<a class="text-link" href="${escape(dependency.href).replaceAll('"', '&quot;')}" target="_blank" rel="noopener noreferrer" data-i18n="dependencyMaterialsLink">Könyvtárak forrásai és licencei ↗</a><p>${escape(dependency.filename)} · ${dependency.bytes} B</p><p>SHA-256: <code>${dependency.sha256}</code></p>`;
+    const link = `<a class="text-link" href="${escape(dependency.href).replaceAll('"', '&quot;')}" target="_blank" rel="noopener noreferrer" data-download data-i18n="dependencyMaterialsLink">Könyvtárak forrásai és licencei ↗</a><p>${escape(dependency.filename)} · ${dependency.bytes} B</p><p>SHA-256: <code>${dependency.sha256}</code></p>`;
     template = template.replace('<!-- dependency-materials -->', link);
   }
-  const english = localizePage(template, page, 'en');
-  renderedPages.push([page, english], [`en/${page}`, english], [`hu/${page}`, localizePage(template, page, 'hu')]);
+  const render = language => {
+    const {head, banner} = analyticsMarkup(analytics, page, language);
+    return localizePage(template, page, language).replace('</head>', head + '</head>').replace('</body>', banner + '</body>');
+  };
+  const english = render('en');
+  renderedPages.push([page, english], [`en/${page}`, english], [`hu/${page}`, render('hu')]);
 }
 if (path.dirname(dist) !== root || path.basename(dist) !== outputName) throw new Error('Unsafe generated-output path');
 try {
@@ -167,6 +173,7 @@ if (redirectRules) await fs.writeFile(path.join(dist, '_redirects'), redirectRul
 // Write the sanitized allowlist of fields only after all copied files verify.
 if (manifest) await fs.writeFile(path.join(dist, 'release-manifest.json'), JSON.stringify(manifest, null, 2) + '\n');
 console.log(JSON.stringify({output:`website/${outputName}`, pages:renderedPages.length, verifiedDownloadFiles:externalDownloads ? 0 : availableFiles.length,
+  analytics:analytics ? 'configured; consent required on approved hosts/pages' : 'disabled',
   linkedDownloadPages:externalDownloads ? availableFiles.length : 0,
   hostRedirectRules:redirectRules ? redirectRules.trim().split('\n').length : 0,
   verifiedPrimaryFiles:externalDownloads ? 0 : manifest?.artifacts.filter(item => item.status === 'available').length ?? 0,
