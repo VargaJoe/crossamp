@@ -48,7 +48,7 @@ for (const language of ['en','hu']) {
   let missing = false, localAvailable = false;
   const document = {title:'Static page title',body:{dataset:{page:'home'}},documentElement:{lang:language},addEventListener() {},
     querySelector: selector => selector === '#release-status-text' ? status : selector === '#downloads' ? {} : null,
-    querySelectorAll: selector => selector === '[data-platform], [data-supplement]' ? cards : selector === '[data-language]' ? languageLinks : []};
+    querySelectorAll: selector => selector === 'article[data-platform], article[data-supplement]' ? cards : selector === '[data-language]' ? languageLinks : []};
   const location = new URL(`https://crossamp.vargajoe.${language === 'hu' ? 'hu' : 'eu'}/?lang=${language === 'en' ? 'hu' : 'en'}&source=smoke#downloads`);
   const context = vm.createContext({document,URL,URLSearchParams,Intl,AbortSignal,validateManifest,location,
     fetch:async (url,options) => {
@@ -68,6 +68,8 @@ for (const language of ['en','hu']) {
     assert.equal(link.href,entries[n].downloadPage);
     assert.equal(link.download,undefined);
     assert.equal(link.target,'_blank'); assert.equal(link.rel,'noopener noreferrer');
+    assert.equal(link.getAttribute('data-platform'), entries[n].platform ?? entries[n].kind);
+    assert.equal(link.getAttribute('data-version'), manifest.version);
     assert.ok(card.children['[data-download-label]'].textContent.startsWith(language === 'hu' ? 'Letöltési oldal' : 'Download page'));
     assert.equal(card.children['[data-artifact-hash]'].textContent,entries[n].sha256);
     assert.ok(card.children['[data-artifact-evidence]'].textContent.includes(entries[n].evidence.summary[language]));
@@ -97,7 +99,7 @@ for (const language of ['en','hu']) {
   await vm.runInContext('loadRelease()',context);
   for (const card of cards) {
     const link = card.children['[data-download]'];
-    for (const name of ['href','download','target','rel']) assert.equal(link.attributes.has(name),false);
+    for (const name of ['href','download','target','rel','data-platform','data-version']) assert.equal(link.attributes.has(name),false);
     assert.equal(link.attributes.get('aria-disabled'),'true');
   }
 }

@@ -3,6 +3,7 @@ import fs from 'node:fs/promises';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { createReadStream } from 'node:fs';
+import { pageNames } from './localization.mjs';
 
 const siteOnly = process.argv[3] === '--site-only';
 const externalDownloads = process.argv[3] === '--external-downloads';
@@ -22,7 +23,9 @@ const server = http.createServer(async (request, response) => {
     const url = new URL(request.url, 'http://127.0.0.1');
     const decoded = decodeURIComponent(url.pathname);
     if (decoded.includes('\0') || decoded.includes('\\') || decoded.split('/').some(part => part.startsWith('.') && part !== '')) throw new Error('Invalid path');
-    const target = path.resolve(root, `.${decoded.endsWith('/') ? decoded + 'index.html' : decoded}`);
+    const pagePath = decoded.endsWith('/') ? decoded + 'index.html'
+      : pageNames.includes(decoded.slice(1) + '.html') ? decoded + '.html' : decoded;
+    const target = path.resolve(root, `.${pagePath}`);
     if (!target.startsWith(`${root}${path.sep}`)) throw new Error('Outside preview root');
     const stat = await fs.lstat(target);
     if (!stat.isFile() || stat.isSymbolicLink()) throw new Error('Not a regular file');
