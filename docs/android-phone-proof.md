@@ -1,5 +1,31 @@
 # Android original asset proof — Motorola handoff
 
+## Shared mobile navigation — 2026-11-19
+
+The normal mobile pages share one nine-button navigation row. Settings, About
+and its internal legal/privacy pages use the same row and page-title style.
+Their separate app Back arrows are removed. Main player returns directly to the
+root panel view; Android Back still returns one level, including menu subpages.
+More can switch settings without leaving a hidden stack of previous pages.
+
+Selecting Playlist or Equalizer from settings opens that panel; tapping it again
+in the root view toggles it normally. Visualization and Karaoke select their root
+view when entered from settings. More is highlighted while an internal page is
+open. All three fullscreen views hide the row; returning restores the normal
+safe-area geometry and exactly one row. Dialog barriers cover the row until the
+dialog is dismissed.
+
+Manual smoke: open each More page and check the single row, title and lack of
+Back arrow. Open About then Privacy: Android Back returns to About, while Main
+player goes straight home. Repeat with Transition length. Switch settings using
+More, open Playlist/EQ from a settings page, and check the second tap toggles the
+panel in the root. Launch each fullscreen view from settings and use Android
+Back; check that a settings page does not reappear behind it. Try 320 dp/2x text,
+landscape, a short viewport and a text field with the keyboard visible.
+
+The previous build17 phone update below predates this shared navigation layer;
+its install/launch evidence does not qualify the new layer's physical behavior.
+
 ## Direct Android view icons — 2026-11-16
 
 The current normal phone toolbar shows nine actions in this order: Main player,

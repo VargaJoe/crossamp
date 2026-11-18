@@ -5,6 +5,7 @@ import 'package:flutter/services.dart';
 
 import 'mobile_route_guard.dart';
 import 'mobile_skin_focus.dart';
+import 'mobile_navigation_shell.dart';
 
 /// A phone hosts the original panels in one audio session. Only the enclosing
 /// layout and a uniform skin scale change; no control hit regions are inflated.
@@ -34,6 +35,8 @@ class MobileSkinComposition extends StatefulWidget {
     this.onKaraokeFullscreen,
     this.onMoreAction,
     this.routeGuard,
+    this.navigationController,
+    this.showNavigation = true,
     this.visualizationReady = true,
     this.loadingSkin = false,
     this.error,
@@ -65,6 +68,8 @@ class MobileSkinComposition extends StatefulWidget {
   final Future<void> Function()? onKaraokeSettings, onKaraokeFullscreen;
   final Future<void> Function(String action)? onMoreAction;
   final MobileRouteGuard? routeGuard;
+  final MobileNavigationController? navigationController;
+  final bool showNavigation;
   final VoidCallback? onShowError, onDismissError, onDismissTransition;
 
   @override
@@ -78,10 +83,36 @@ class _MobileSkinCompositionState extends State<MobileSkinComposition> {
   int _viewRequest = 0;
   final _ownRouteGuard = MobileRouteGuard();
   MobileRouteGuard get _routeGuard => widget.routeGuard ?? _ownRouteGuard;
+  final _ownNavigation = MobileNavigationController();
+  MobileNavigationController get _navigationController =>
+      widget.navigationController ?? _ownNavigation;
+
+  @override
+  void initState() {
+    super.initState();
+    _navigationController.attach(this,
+        buildBar: (_, away) => _navigation(awayFromRoot: away),
+        onAction: _selectNavigation,
+        onMore: _more,
+        guard: _routeGuard);
+  }
+
+  @override
+  void dispose() {
+    _navigationController.detach(this);
+    _ownNavigation.dispose();
+    super.dispose();
+  }
+
+  void _updateView(VoidCallback update) {
+    setState(update);
+    _navigationController.refresh();
+  }
 
   @override
   void didUpdateWidget(covariant MobileSkinComposition oldWidget) {
     super.didUpdateWidget(oldWidget);
+    _navigationController.refresh();
     if (!oldWidget.karaokeVisible && widget.karaokeVisible && _visualization) {
       _viewRequest++;
       _visualization = false;
@@ -110,6 +141,7 @@ class _MobileSkinCompositionState extends State<MobileSkinComposition> {
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
+    _navigationController.refresh();
     final landscape =
         MediaQuery.orientationOf(context) == Orientation.landscape;
     if (landscape && _landscape == false && !_explicitFullscreen) {
@@ -138,24 +170,24 @@ class _MobileSkinCompositionState extends State<MobileSkinComposition> {
     if (value) {
       await widget.onKaraokeVisibility?.call(false);
       if (!mounted || request != _viewRequest || _covered) return;
-      setState(() => _opening = true);
+      _updateView(() => _opening = true);
       try {
         await widget.onOpenVisualization();
         if (!mounted || request != _viewRequest) return;
         await widget.onHidePanels();
       } finally {
-        if (mounted) setState(() => _opening = false);
+        if (mounted) _updateView(() => _opening = false);
       }
     }
     if (!mounted || request != _viewRequest) return;
-    setState(() => _visualization = value);
+    _updateView(() => _visualization = value);
     await widget.onVisualizationVisibility(value && !_covered);
   }
 
   Future<void> _cover(Future<void> Function() action) async {
     if (_covered) return;
     await _routeGuard.run(() async {
-      setState(() => _covered = true);
+      _updateView(() => _covered = true);
       try {
         await widget.onVisualizationVisibility(false);
         if (mounted) await action();
@@ -165,7 +197,7 @@ class _MobileSkinCompositionState extends State<MobileSkinComposition> {
             await widget.onVisualizationVisibility(_visualization);
           }
         } finally {
-          if (mounted) setState(() => _covered = false);
+          if (mounted) _updateView(() => _covered = false);
         }
       }
     });
@@ -216,6 +248,8 @@ class _MobileSkinCompositionState extends State<MobileSkinComposition> {
               SystemUiMode.immersiveSticky);
           if (!mounted) return;
           final route = MaterialPageRoute<void>(
+              settings: const RouteSettings(
+                  name: MobileNavigationController.fullscreenRouteName),
               builder: (_) => MobileFullscreenPlayerPage(
                     animation: widget.animation,
                     panelBuilder: widget.playerBuilder,
@@ -253,6 +287,8 @@ class _MobileSkinCompositionState extends State<MobileSkinComposition> {
       await _routeGuard.push<void>(
           context,
           MaterialPageRoute(
+              settings: const RouteSettings(
+                  name: MobileNavigationController.fullscreenRouteName),
               builder: (_) => Scaffold(
                   backgroundColor: Colors.black,
                   body: SafeArea(
@@ -290,6 +326,33 @@ class _MobileSkinCompositionState extends State<MobileSkinComposition> {
     }
   }
 
+  Future<void> _selectNavigation(
+      MobileNavigationAction action, bool fromPage) async {
+    switch (action) {
+      case MobileNavigationAction.home:
+        await _mainPanels();
+      case MobileNavigationAction.playerFullscreen:
+        await _fullscreenPlayer();
+      case MobileNavigationAction.playlist:
+        await _togglePanel(fromPage && widget.playlistVisible
+            ? () async {}
+            : widget.onTogglePlaylist);
+      case MobileNavigationAction.equalizer:
+        await _togglePanel(fromPage && widget.eqVisible
+            ? () async {}
+            : widget.onToggleEqualizer);
+      case MobileNavigationAction.visualization:
+        await _setVisualization(
+            fromPage || !_visualization || !widget.visualizationReady);
+      case MobileNavigationAction.visualizationFullscreen:
+        await _fullscreen();
+      case MobileNavigationAction.karaoke:
+        await _setKaraoke(fromPage || !widget.karaokeVisible);
+      case MobileNavigationAction.karaokeFullscreen:
+        await _karaokeRoute(widget.onKaraokeFullscreen);
+    }
+  }
+
   PopupMenuItem<String> _moreItem(String value, String key, String label,
           {bool enabled = true}) =>
       PopupMenuItem<String>(
@@ -313,7 +376,7 @@ class _MobileSkinCompositionState extends State<MobileSkinComposition> {
                 color: Colors.black, child: Icon(viewIcon, size: 14))),
       ]));
 
-  Widget _navigation() => SizedBox(
+  Widget _navigation({bool awayFromRoot = false}) => SizedBox(
       width: double.infinity,
       height: _navigationHeight,
       child: IconButtonTheme(
@@ -328,74 +391,93 @@ class _MobileSkinCompositionState extends State<MobileSkinComposition> {
             IconButton(
                 key: const Key('mobile-player-view'),
                 tooltip: 'Main player',
-                isSelected: !_visualization && !widget.karaokeVisible,
-                color: !_visualization && !widget.karaokeVisible
-                    ? Colors.white
-                    : Colors.grey,
-                onPressed: _mainPanels,
+                isSelected:
+                    !awayFromRoot && !_visualization && !widget.karaokeVisible,
+                color:
+                    !awayFromRoot && !_visualization && !widget.karaokeVisible
+                        ? Colors.white
+                        : Colors.grey,
+                onPressed: () =>
+                    _navigationController.select(MobileNavigationAction.home),
                 icon: const Icon(Icons.view_agenda_outlined)),
             IconButton(
                 key: const Key('mobile-focus-player'),
                 tooltip: 'Fullscreen player',
-                onPressed: _fullscreenPlayer,
+                onPressed: () => _navigationController
+                    .select(MobileNavigationAction.playerFullscreen),
                 icon: const Icon(Icons.fullscreen)),
             Semantics(
-                toggled: widget.playlistVisible,
+                toggled: !awayFromRoot && widget.playlistVisible,
                 child: IconButton(
                     key: const Key('mobile-focus-playlist'),
                     tooltip: 'Playlist',
-                    isSelected: widget.playlistVisible,
-                    color: widget.playlistVisible ? Colors.white : Colors.grey,
-                    onPressed: () => _togglePanel(widget.onTogglePlaylist),
+                    isSelected: !awayFromRoot && widget.playlistVisible,
+                    color: !awayFromRoot && widget.playlistVisible
+                        ? Colors.white
+                        : Colors.grey,
+                    onPressed: () => _navigationController
+                        .select(MobileNavigationAction.playlist),
                     icon: const Icon(Icons.queue_music))),
             Semantics(
-                toggled: widget.eqVisible,
+                toggled: !awayFromRoot && widget.eqVisible,
                 child: IconButton(
                     key: const Key('mobile-focus-equalizer'),
                     tooltip: 'Equalizer',
-                    isSelected: widget.eqVisible,
-                    color: widget.eqVisible ? Colors.white : Colors.grey,
-                    onPressed: () => _togglePanel(widget.onToggleEqualizer),
+                    isSelected: !awayFromRoot && widget.eqVisible,
+                    color: !awayFromRoot && widget.eqVisible
+                        ? Colors.white
+                        : Colors.grey,
+                    onPressed: () => _navigationController
+                        .select(MobileNavigationAction.equalizer),
                     icon: const Icon(Icons.equalizer))),
             IconButton(
                 key: const Key('mobile-visualization-view'),
                 tooltip: 'Visualization',
-                isSelected: _visualization,
-                color: _visualization ? Colors.white : Colors.grey,
+                isSelected: !awayFromRoot && _visualization,
+                color: !awayFromRoot && _visualization
+                    ? Colors.white
+                    : Colors.grey,
                 onPressed: _opening
                     ? null
-                    : () => _setVisualization(
-                        !_visualization || !widget.visualizationReady),
+                    : () => _navigationController
+                        .select(MobileNavigationAction.visualization),
                 icon: const Icon(Icons.auto_awesome)),
             IconButton(
                 key: const Key('mobile-visualization-fullscreen'),
                 tooltip: 'Fullscreen visualizer',
-                onPressed:
-                    widget.visualizationReady && !_opening ? _fullscreen : null,
+                onPressed: widget.visualizationReady && !_opening
+                    ? () => _navigationController
+                        .select(MobileNavigationAction.visualizationFullscreen)
+                    : null,
                 icon: _fullscreenIcon(Icons.auto_awesome)),
             IconButton(
                 key: const Key('mobile-karaoke-view'),
                 tooltip: 'Karaoke',
-                isSelected: widget.karaokeVisible,
-                color: widget.karaokeVisible ? Colors.white : Colors.grey,
+                isSelected: !awayFromRoot && widget.karaokeVisible,
+                color: !awayFromRoot && widget.karaokeVisible
+                    ? Colors.white
+                    : Colors.grey,
                 onPressed: widget.onKaraokeVisibility == null
                     ? null
-                    : () => _setKaraoke(!widget.karaokeVisible),
+                    : () => _navigationController
+                        .select(MobileNavigationAction.karaoke),
                 icon: const Icon(Icons.lyrics_outlined)),
             IconButton(
                 key: const Key('mobile-karaoke-fullscreen'),
                 tooltip: 'Fullscreen karaoke',
                 onPressed: widget.onKaraokeFullscreen == null
                     ? null
-                    : () => _karaokeRoute(widget.onKaraokeFullscreen),
+                    : () => _navigationController
+                        .select(MobileNavigationAction.karaokeFullscreen),
                 icon: _fullscreenIcon(Icons.lyrics_outlined)),
             PopupMenuButton<String>(
                 key: const Key('mobile-more'),
                 tooltip: 'More',
                 padding: EdgeInsets.zero,
                 constraints: const BoxConstraints(minWidth: 200, maxWidth: 300),
-                icon: const Icon(Icons.more_horiz),
-                onSelected: (action) => _more(action),
+                icon: Icon(Icons.more_horiz,
+                    color: awayFromRoot ? Colors.white : Colors.grey),
+                onSelected: _navigationController.selectMore,
                 itemBuilder: (_) => [
                       _moreItem('settings', 'mobile-visualization-settings',
                           'Visualization settings'),
@@ -522,7 +604,9 @@ class _MobileSkinCompositionState extends State<MobileSkinComposition> {
     // Keep a usable player area below the complete toolbar. Error details are
     // still available from the menu when a short viewport cannot fit a banner.
     return constraints.maxHeight >=
-        _navigationHeight + math.max(48, lineHeight * 2 + 16) + 48;
+        (widget.showNavigation ? _navigationHeight : 0) +
+            math.max(48, lineHeight * 2 + 16) +
+            48;
   }
 
   @override
@@ -538,7 +622,9 @@ class _MobileSkinCompositionState extends State<MobileSkinComposition> {
           body: SafeArea(
               child: LayoutBuilder(
                   builder: (context, safeConstraints) => Column(children: [
-                        if (safeConstraints.maxHeight >= 96) _navigation(),
+                        if (widget.showNavigation &&
+                            safeConstraints.maxHeight >= 96)
+                          _navigation(),
                         if (widget.loadingSkin)
                           const LinearProgressIndicator(minHeight: 2),
                         Expanded(

@@ -24,11 +24,14 @@ import 'karaoke/karaoke_content.dart';
 import 'karaoke/karaoke_presentation_controller.dart';
 import 'mobile/mobile_route_guard.dart';
 import 'mobile/mobile_skin_composition.dart';
+import 'mobile/mobile_navigation_shell.dart';
 import '../src/rust/api/player.dart' as native;
 
 class MainWindowPage extends StatefulWidget {
-  const MainWindowPage({super.key, required this.session});
+  const MainWindowPage(
+      {super.key, required this.session, this.mobileNavigation});
   final PlayerSession session;
+  final MobileNavigationController? mobileNavigation;
   @override
   State<MainWindowPage> createState() => _MainWindowPageState();
 }
@@ -260,6 +263,10 @@ class _MainWindowPageState extends State<MainWindowPage>
             }
             if (!mounted) return;
             requestFullscreen = await _pushRoute<bool>(MaterialPageRoute(
+                settings: fullscreen
+                    ? const RouteSettings(
+                        name: MobileNavigationController.fullscreenRouteName)
+                    : null,
                 builder: (routeContext) => KaraokePage(
                     session: s,
                     stageOnly: fullscreen,
@@ -361,6 +368,8 @@ class _MainWindowPageState extends State<MainWindowPage>
       RepaintBoundary(
           key: s.captureKey,
           child: MobileSkinComposition(
+              navigationController: widget.mobileNavigation,
+              showNavigation: widget.mobileNavigation == null,
               routeGuard: _mobileRoutes,
               animation: s,
               playerBuilder: (_) => _main(),
