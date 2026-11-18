@@ -1,5 +1,8 @@
 # CrossAmp bilingual beta download site
 
+Optional consent-based web analytics is described in [analytics.md](analytics.md).
+It is disabled unless complete public build settings explicitly enable it.
+
 ## Website copy — 2026-11-15
 
 The Hungarian and English presentation focuses on the player and the free beta.
@@ -414,7 +417,8 @@ The mobile header exposes its native navigation when JavaScript is unavailable.
 - `.wsz` and `.milk`/textures stay original; `.wal` is unsupported. Community links
   are external sources, not a redistribution license; packs are not mirrored.
 - Legal/privacy pages, original MIT attribution, publisher/contact gaps and no
-  accounts, cookies, analytics, payments, donations or remote font requests.
+  accounts, payments, donations or remote font requests. Analytics is optional,
+  requires separate consent and remains disabled without complete build settings.
 
 Remaining work: wider device/clean-machine acceptance, an eventual public
 support channel and the chosen custom-domain setup. Browser QA belongs
