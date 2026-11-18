@@ -12,6 +12,24 @@
       document.documentElement.lang !== config.page.lang) return;
   window.CrossAmpAnalytics = true;
   const storageKey = 'vj_analytics_consent';
+  const transferKey = 'vj_consent';
+  function isLanguagePeer(url) {
+    return url.protocol === 'https:' && !url.port && !url.username && !url.password &&
+      url.hostname !== location.hostname && Object.hasOwn(config.appHosts, url.hostname) &&
+      config.appHosts[url.hostname] === config.appName;
+  }
+  function readTransferredGrant() {
+    const incoming = new URL(location.href);
+    const signals = incoming.searchParams.getAll(transferKey);
+    if (!signals.length) return false;
+    incoming.searchParams.delete(transferKey);
+    // Leave the incoming Google linker intact for gtag to consume after grant.
+    try {
+      history.replaceState(history.state, '', incoming.href);
+      return signals.length === 1 && signals[0] === 'granted' && isLanguagePeer(new URL(document.referrer));
+    } catch { return false; }
+  }
+  const transferredGrant = readTransferredGrant();
   const denied = {analytics_storage:'denied', ad_storage:'denied', ad_user_data:'denied', ad_personalization:'denied'};
   window.dataLayer = window.dataLayer || [];
   function gtag() { window.dataLayer.push(arguments); }
@@ -69,8 +87,10 @@
   banner.querySelector('[data-consent="granted"]').addEventListener('click', () => choose('granted'));
   banner.querySelector('[data-consent="denied"]').addEventListener('click', () => choose('denied'));
   let stored;
-  try { stored = localStorage.getItem(storageKey); } catch { /* Ask again on the next page. */ }
-  if (stored === 'granted') grant();
+  try { stored = localStorage.getItem(storageKey); } catch { /* Ask again if there is no valid transfer. */ }
+  // An explicit decline on this domain takes precedence over an incoming grant.
+  if (transferredGrant && stored !== 'denied' && stored !== 'granted') choose('granted');
+  else if (stored === 'granted') grant();
   else if (stored !== 'denied') banner.hidden = false;
   window.addEventListener('storage', event => {
     if (event.key !== storageKey && event.key !== null) return;
@@ -78,15 +98,23 @@
     else { decline(); banner.hidden = event.newValue === 'denied'; }
   });
   function clicked(event) {
-    if (!active || (event.type === 'auxclick' && event.button !== 1)) return;
+    if (event.type === 'auxclick' && event.button !== 1) return;
     const anchor = event.target instanceof Element && event.target.closest('a[href]');
-    if (!anchor || anchor.hasAttribute('data-language') || anchor.getAttribute('aria-disabled') === 'true') return;
+    if (!anchor || anchor.getAttribute('aria-disabled') === 'true') return;
     let destination;
     try { destination = new URL(anchor.href, location.href); } catch { return; }
     if (!['http:', 'https:'].includes(destination.protocol)) return;
     // Same-app domain switches do not count as outbound engagement.
     const ownApp = Object.hasOwn(config.appHosts, destination.hostname) &&
       config.appHosts[destination.hostname] === config.appName;
+    if (anchor.hasAttribute('data-language')) {
+      // Recompute at activation so revoked consent cannot reuse an old marker.
+      destination.searchParams.delete(transferKey);
+      if (active && isLanguagePeer(destination)) destination.searchParams.set(transferKey, 'granted');
+      if (anchor.href !== destination.href) anchor.href = destination.href;
+      return;
+    }
+    if (!active) return;
     const download = anchor.hasAttribute('data-download') || destination.hostname === 'mega.nz';
     if (!download && (destination.origin === location.origin || ownApp)) return;
     const parameters = {send_to:config.measurementId, app_name:config.appName,

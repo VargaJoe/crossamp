@@ -105,6 +105,7 @@ class Element {
       .map(([name, value]) => [name.slice(5).replace(/-([a-z])/g, (_, letter) => letter.toUpperCase()), value]));
   }
   get href() { return this.getAttribute('href'); }
+  set href(value) { this.attributes.set('href', String(value)); }
   hasAttribute(name) { return this.attributes.has(name); }
   getAttribute(name) { return this.attributes.get(name) ?? null; }
   closest(selector) {
@@ -134,7 +135,7 @@ function browser(options = {}) {
     referrer:options.referrer ?? 'https://referrer.example.test/private/path?email=secret#private',
     getElementById(id) { assert.equal(id, 'analytics-consent'); return options.missingBanner ? null : banner; },
     createElement(name) { assert.equal(name, 'script'); return {}; },
-    head:{append(tag) { appended.push({tag, commandsAtAppend:window.dataLayer.length}); }},
+    head:{append(tag) { appended.push({tag, commandsAtAppend:window.dataLayer.length, pageUrlAtAppend:location.href}); }},
     addEventListener(name, callback) {
       const callbacks = documentListeners.get(name) ?? [];
       callbacks.push(callback); documentListeners.set(name, callbacks);
@@ -155,10 +156,18 @@ function browser(options = {}) {
     },
   };
   const location = new URL(options.url ?? 'https://public.example.test/?email=secret&lang=hu#private');
-  const context = vm.createContext({document, window, localStorage, location, URL, Element});
+  const historyCalls = [];
+  const history = {state:options.historyState ?? {route:'synthetic', nested:{preserve:true}}, replaceState(state, title, url) {
+    const destination = new URL(url, location.href);
+    assert.equal(destination.origin, location.origin, 'History replacement must remain on the current origin');
+    historyCalls.push({state,title,url:destination.href, commandsBeforeReplace:window.dataLayer?.length ?? 0});
+    this.state = state;
+    location.href = destination.href;
+  }};
+  const context = vm.createContext({document, window, localStorage, location, history, URL, Element});
   function run() { vm.runInContext(script, context, {filename:'analytics.js'}); }
   run();
-  return {window, banner, appended, writes, run,
+  return {window, banner, appended, writes, run, location, history, historyCalls,
     commands:() => Array.from(window.dataLayer ?? [], args => JSON.parse(JSON.stringify(Array.from(args)))),
     click(choice) { for (const callback of buttons[choice]) callback(); },
     storage(newValue, key = consentKey) {
@@ -256,6 +265,44 @@ assertOneGrant(browser({stored:'granted', config:hungarianConfig, language:'hu',
   url:'https://hu.example.test/?lang=en#private'}),
 {origin:'https://hu.example.test', language:'hu', title:publicPages[1].title});
 
+for (const [landingHost, sourceHost, language, landingConfig, title] of [
+  ['public.example.test', 'hu.example.test', 'en', config, publicPages[0].title],
+  ['hu.example.test', 'public.example.test', 'hu', hungarianConfig, publicPages[1].title],
+]) {
+  const url = `https://${landingHost}/?vj_consent=granted&_gl=1%7Etest&source=example#downloads`;
+  const transferred = browser({url, referrer:`https://${sourceHost}/`, language, config:landingConfig});
+  assertOneGrant(transferred, {origin:`https://${landingHost}`, referrer:`https://${sourceHost}/`, language, title});
+  assert.deepEqual(transferred.writes, [[consentKey, 'granted']]);
+  assert.deepEqual(transferred.historyCalls, [{state:transferred.history.state, title:'',
+    url:`https://${landingHost}/?_gl=1%7Etest&source=example#downloads`, commandsBeforeReplace:0}]);
+  assert.equal(transferred.appended[0].pageUrlAtAppend, transferred.location.href);
+}
+const transferUrl = 'https://public.example.test/?vj_consent=granted&_gl=1%7Etest#downloads';
+for (const referrer of ['', 'invalid URL', 'https://external.example.test/', 'https://peer.example.test/',
+  'https://public.example.test/', 'http://hu.example.test/', 'https://hu.example.test:8443/',
+  'https://hu.example.test.external.example.test/', 'https://hu.example.test@external.example.test/']) {
+  const rejected = browser({url:transferUrl, referrer});
+  assert.equal(rejected.banner.hidden, false);
+  assert.equal(rejected.appended.length, 0);
+  assert.deepEqual(rejected.writes, []);
+  assert.equal(rejected.location.href, 'https://public.example.test/?_gl=1%7Etest#downloads');
+}
+for (const query of ['vj_consent=denied', 'vj_consent=granted&vj_consent=granted']) {
+  const rejected = browser({url:`https://public.example.test/?${query}`, referrer:'https://hu.example.test/'});
+  assert.equal(rejected.banner.hidden, false);
+  assert.equal(rejected.appended.length, 0);
+  assert.equal(rejected.location.search, '');
+}
+const previouslyDeclined = browser({stored:'denied', url:transferUrl, referrer:'https://hu.example.test/'});
+assert.equal(previouslyDeclined.banner.hidden, true);
+assert.equal(previouslyDeclined.appended.length, 0);
+assert.deepEqual(previouslyDeclined.writes, []);
+assert.equal(previouslyDeclined.location.searchParams.has('vj_consent'), false);
+const blockedTransfer = browser({url:transferUrl, referrer:'https://hu.example.test/',
+  storageReadThrows:true, storageWriteThrows:true});
+assertOneGrant(blockedTransfer, {referrer:'https://hu.example.test/'});
+assert.deepEqual(blockedTransfer.writes, []);
+
 for (const url of ['https://public.example.test/index.html?token=secret#private',
   'https://public.example.test/?gclid=secret&_gl=secret#private']) {
   assertOneGrant(browser({stored:'granted',url}));
@@ -330,6 +377,29 @@ assert.equal(revoked.banner.hidden, false);
 assert.deepEqual(revoked.commands().at(-1), ['consent','update',denied]);
 
 const engagementEvents = test => test.commands().filter(command => command[0] === 'event' && command[1] !== 'page_view');
+const consentingSwitch = browser({stored:'granted'});
+const languageLink = anchor('https://hu.example.test/?_gl=fresh&source=example#downloads', {'data-language':'hu'});
+consentingSwitch.dispatch(languageLink, 'auxclick', 2);
+assert.equal(new URL(languageLink.href).searchParams.has('vj_consent'), false);
+consentingSwitch.dispatch(languageLink, 'auxclick', 1);
+assert.equal(languageLink.href, 'https://hu.example.test/?_gl=fresh&source=example&vj_consent=granted#downloads');
+assert.deepEqual(engagementEvents(consentingSwitch), []);
+consentingSwitch.storage('denied');
+consentingSwitch.dispatch(languageLink);
+assert.equal(languageLink.href, 'https://hu.example.test/?_gl=fresh&source=example#downloads');
+for (const stored of [undefined, 'denied']) {
+  const nonconsentingSwitch = browser({stored});
+  const staleLink = anchor('https://hu.example.test/?vj_consent=granted', {'data-language':'hu'});
+  nonconsentingSwitch.dispatch(staleLink);
+  assert.equal(new URL(staleLink.href).searchParams.has('vj_consent'), false);
+  assert.deepEqual(engagementEvents(nonconsentingSwitch), []);
+}
+for (const destination of ['https://public.example.test/', 'https://outside.example.test/',
+  'https://peer.example.test/', 'http://hu.example.test/', 'https://hu.example.test:8443/']) {
+  const ineligibleLink = anchor(destination, {'data-language':'hu'});
+  browser({stored:'granted'}).dispatch(ineligibleLink);
+  assert.equal(new URL(ineligibleLink.href).searchParams.has('vj_consent'), false);
+}
 const metadata = {send_to:config.measurementId, app_name:config.appName, lang:'en'};
 const privateDestination = 'https://downloads.example.test/private/path?email=private-email&_gl=private-linker#private-key';
 const privateDownload = anchor(privateDestination, {'data-download':'', 'data-platform':'windows-x64', 'data-version':'1.2.3-test.1'});

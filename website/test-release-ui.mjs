@@ -49,7 +49,7 @@ for (const language of ['en','hu']) {
   const document = {title:'Static page title',body:{dataset:{page:'home'}},documentElement:{lang:language},addEventListener() {},
     querySelector: selector => selector === '#release-status-text' ? status : selector === '#downloads' ? {} : null,
     querySelectorAll: selector => selector === 'article[data-platform], article[data-supplement]' ? cards : selector === '[data-language]' ? languageLinks : []};
-  const location = new URL(`https://crossamp.vargajoe.${language === 'hu' ? 'hu' : 'eu'}/?lang=${language === 'en' ? 'hu' : 'en'}&source=smoke#downloads`);
+  const location = new URL(`https://crossamp.vargajoe.${language === 'hu' ? 'hu' : 'eu'}/?lang=${language === 'en' ? 'hu' : 'en'}&source=smoke&vj_consent=granted&_gl=old-linker#downloads`);
   const context = vm.createContext({document,URL,URLSearchParams,Intl,AbortSignal,validateManifest,location,
     fetch:async (url,options) => {
       calls.push({url,method:options?.method ?? 'GET'});
@@ -61,7 +61,7 @@ for (const language of ['en','hu']) {
   assert.deepEqual(languageLinks.map(link => link.href),[
     'https://crossamp.vargajoe.eu/?source=smoke#downloads',
     'https://crossamp.vargajoe.hu/?source=smoke#downloads',
-  ],'Language enhancement must retain the destination domain, section and unrelated query');
+  ],'Language enhancement keeps unrelated query values and the section without copying incoming consent or linker markers');
   assert.deepEqual(calls,[{url:'/release-manifest.json',method:'GET'}]);
   for (const [n,card] of cards.entries()) {
     const link = card.children['[data-download]'];

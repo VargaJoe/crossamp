@@ -49,6 +49,23 @@ Clearing site storage and cookies allows a new choice; blocked storage retains
 the choice for the current page only. A storage event from another tab updates
 consent, including when all localStorage is cleared.
 
+An accepted choice carries over when a visitor activates a native language link
+to another host mapped to this same app. At activation, the script adds
+`vj_consent=granted`, preserving the Google `_gl` linker parameter. The receiving
+page accepts this marker only with an HTTPS referrer on the other configured
+same-app hostname, with no custom port. Missing, external, same-host, different-app
+or malformed referrers cannot grant consent. Duplicate or invalid markers are
+ignored. The marker is removed from the current URL with `history.replaceState`
+before consent initialization, while `_gl`, unrelated query values and the
+fragment remain available. Neither transfer nor URL cleanup sends an event.
+
+Decline is not transferred. Language-link activation removes stale markers when
+consent is absent or has been revoked, and normal query retention never copies
+incoming `vj_consent` or `_gl` values onto language links. The destination keeps
+any explicit decline already stored there. The privacy page explains that the
+other version may ask again and that resetting both choices requires clearing
+site data for both domains.
+
 The initialization order preserves the Hub's live-network duplicate-view fix:
 
 1. Consent default, then consent update after acceptance.

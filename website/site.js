@@ -61,6 +61,10 @@ for (const link of document.querySelectorAll('[data-language]')) {
   const url = new URL(link.getAttribute('href'), location.href);
   const query = new URLSearchParams(location.search);
   query.delete('lang');
+  // Consent transfer is added only by the consent handler at link activation.
+  query.delete('vj_consent');
+  // Let Google generate a fresh linker value for each navigation.
+  query.delete('_gl');
   url.search = query.toString(); url.hash = location.hash;
   link.href = url.href;
 }
