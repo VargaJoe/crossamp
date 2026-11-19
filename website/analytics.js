@@ -88,8 +88,7 @@
   banner.querySelector('[data-consent="denied"]').addEventListener('click', () => choose('denied'));
   let stored;
   try { stored = localStorage.getItem(storageKey); } catch { /* Ask again if there is no valid transfer. */ }
-  // An explicit decline on this domain takes precedence over an incoming grant.
-  if (transferredGrant && stored !== 'denied' && stored !== 'granted') choose('granted');
+  if (transferredGrant && stored !== 'granted') choose('granted');
   else if (stored === 'granted') grant();
   else if (stored !== 'denied') banner.hidden = false;
   window.addEventListener('storage', event => {

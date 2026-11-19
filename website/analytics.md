@@ -59,12 +59,13 @@ ignored. The marker is removed from the current URL with `history.replaceState`
 before consent initialization, while `_gl`, unrelated query values and the
 fragment remain available. Neither transfer nor URL cleanup sends an event.
 
-Decline is not transferred. Language-link activation removes stale markers when
-consent is absent or has been revoked, and normal query retention never copies
-incoming `vj_consent` or `_gl` values onto language links. The destination keeps
-any explicit decline already stored there. The privacy page explains that the
-other version may ask again and that resetting both choices requires clearing
-site data for both domains.
+The receiving domain saves a valid transferred acceptance as `granted`, even if
+it previously stored a decline. A decline applies only on the domain where it
+was given. On the other domain, a saved choice remains in effect and new visitors
+are prompted. Language-link activation removes stale markers when consent is
+absent or has been revoked. Normal query retention excludes incoming `vj_consent`
+and `_gl` values. Resetting both choices requires clearing site data for both
+domains.
 
 The initialization order preserves the Hub's live-network duplicate-view fix:
 

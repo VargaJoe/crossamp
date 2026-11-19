@@ -270,12 +270,14 @@ for (const [landingHost, sourceHost, language, landingConfig, title] of [
   ['hu.example.test', 'public.example.test', 'hu', hungarianConfig, publicPages[1].title],
 ]) {
   const url = `https://${landingHost}/?vj_consent=granted&_gl=1%7Etest&source=example#downloads`;
-  const transferred = browser({url, referrer:`https://${sourceHost}/`, language, config:landingConfig});
-  assertOneGrant(transferred, {origin:`https://${landingHost}`, referrer:`https://${sourceHost}/`, language, title});
-  assert.deepEqual(transferred.writes, [[consentKey, 'granted']]);
-  assert.deepEqual(transferred.historyCalls, [{state:transferred.history.state, title:'',
-    url:`https://${landingHost}/?_gl=1%7Etest&source=example#downloads`, commandsBeforeReplace:0}]);
-  assert.equal(transferred.appended[0].pageUrlAtAppend, transferred.location.href);
+  for (const stored of [undefined, 'denied', 'granted']) {
+    const transferred = browser({url, stored, referrer:`https://${sourceHost}/`, language, config:landingConfig});
+    assertOneGrant(transferred, {origin:`https://${landingHost}`, referrer:`https://${sourceHost}/`, language, title});
+    assert.deepEqual(transferred.writes, stored === 'granted' ? [] : [[consentKey, 'granted']]);
+    assert.deepEqual(transferred.historyCalls, [{state:transferred.history.state, title:'',
+      url:`https://${landingHost}/?_gl=1%7Etest&source=example#downloads`, commandsBeforeReplace:0}]);
+    assert.equal(transferred.appended[0].pageUrlAtAppend, transferred.location.href);
+  }
 }
 const transferUrl = 'https://public.example.test/?vj_consent=granted&_gl=1%7Etest#downloads';
 for (const referrer of ['', 'invalid URL', 'https://external.example.test/', 'https://peer.example.test/',
@@ -293,11 +295,14 @@ for (const query of ['vj_consent=denied', 'vj_consent=granted&vj_consent=granted
   assert.equal(rejected.appended.length, 0);
   assert.equal(rejected.location.search, '');
 }
-const previouslyDeclined = browser({stored:'denied', url:transferUrl, referrer:'https://hu.example.test/'});
-assert.equal(previouslyDeclined.banner.hidden, true);
-assert.equal(previouslyDeclined.appended.length, 0);
-assert.deepEqual(previouslyDeclined.writes, []);
-assert.equal(previouslyDeclined.location.searchParams.has('vj_consent'), false);
+const declinedExternal = browser({stored:'denied', url:transferUrl, referrer:'https://external.example.test/'});
+assert.equal(declinedExternal.appended.length, 0);
+assert.deepEqual(declinedExternal.writes, []);
+assert.equal(declinedExternal.location.searchParams.has('vj_consent'), false);
+const grantedRejectsDenialTransfer = browser({stored:'granted',
+  url:'https://public.example.test/?vj_consent=denied', referrer:'https://hu.example.test/'});
+assertOneGrant(grantedRejectsDenialTransfer, {referrer:'https://hu.example.test/'});
+assert.deepEqual(grantedRejectsDenialTransfer.writes, []);
 const blockedTransfer = browser({url:transferUrl, referrer:'https://hu.example.test/',
   storageReadThrows:true, storageWriteThrows:true});
 assertOneGrant(blockedTransfer, {referrer:'https://hu.example.test/'});
