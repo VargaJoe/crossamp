@@ -5,6 +5,7 @@
   let config;
   try { config = JSON.parse(script.dataset.config); } catch { return; }
   const banner = document.getElementById('analytics-consent');
+  const preferences = document.getElementById('analytics-preferences');
   const path = location.pathname === '/index.html' ? '/' : location.pathname.replace(/\.html$/, '');
   if (!banner || !config?.page || location.protocol !== 'https:' ||
       !Object.hasOwn(config.appHosts, location.hostname) || config.appHosts[location.hostname] !== config.appName ||
@@ -79,22 +80,44 @@
     }
     active = false;
   }
+  const acceptButton = banner.querySelector('[data-consent="granted"]');
+  const declineButton = banner.querySelector('[data-consent="denied"]');
+  let openedFromFooter = false;
+  function applyChoice(choice) {
+    const accepted = choice === 'granted';
+    const declined = choice === 'denied';
+    if (accepted) grant(); else decline();
+    acceptButton.setAttribute('aria-pressed', String(accepted));
+    declineButton.setAttribute('aria-pressed', String(declined));
+    if (!openedFromFooter) banner.hidden = accepted || declined;
+  }
   function choose(choice) {
     try { localStorage.setItem(storageKey, choice); } catch { /* Applies to this page even if storage is blocked. */ }
-    if (choice === 'granted') grant(); else decline();
+    applyChoice(choice);
     banner.hidden = true;
+    if (openedFromFooter) {
+      openedFromFooter = false;
+      preferences.focus({preventScroll:true});
+    }
   }
-  banner.querySelector('[data-consent="granted"]').addEventListener('click', () => choose('granted'));
-  banner.querySelector('[data-consent="denied"]').addEventListener('click', () => choose('denied'));
+  acceptButton.addEventListener('click', () => choose('granted'));
+  declineButton.addEventListener('click', () => choose('denied'));
+  if (preferences) {
+    preferences.addEventListener('click', event => {
+      event.preventDefault();
+      openedFromFooter = true;
+      banner.hidden = false;
+      acceptButton.focus({preventScroll:true});
+    });
+    preferences.hidden = false;
+  }
   let stored;
   try { stored = localStorage.getItem(storageKey); } catch { /* Ask again if there is no valid transfer. */ }
   if (transferredGrant && stored !== 'granted') choose('granted');
-  else if (stored === 'granted') grant();
-  else if (stored !== 'denied') banner.hidden = false;
+  else applyChoice(stored);
   window.addEventListener('storage', event => {
     if (event.key !== storageKey && event.key !== null) return;
-    if (event.newValue === 'granted') { grant(); banner.hidden = true; }
-    else { decline(); banner.hidden = event.newValue === 'denied'; }
+    applyChoice(event.newValue);
   });
   function clicked(event) {
     if (event.type === 'auxclick' && event.button !== 1) return;

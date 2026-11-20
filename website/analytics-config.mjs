@@ -38,12 +38,14 @@ const escapeAttribute = value => value.replaceAll('&', '&amp;').replaceAll('<', 
 export function analyticsMarkup(config, filename, language) {
   const pathname = filename === 'index.html' ? '/' : '/' + filename.replace(/\.html$/, '');
   const page = config?.pages.find(candidate => candidate.path === pathname && candidate.lang === language);
-  if (!page) return {head:'', banner:''};
+  if (!page) return {head:'', banner:'', footer:''};
   const {measurementId, appName, linkerDomains, appHosts} = config;
   const browser = {measurementId, appName, linkerDomains, appHosts, page};
   const hu = language === 'hu';
+  const preferences = hu ? 'Sütibeállítások' : 'Cookie preferences';
   return {
     head:`<link rel="stylesheet" href="/analytics.css"><script src="/analytics.js" data-config="${escapeAttribute(JSON.stringify(browser))}" defer></script>`,
-    banner:`<aside id="analytics-consent" class="analytics-consent" lang="${language}" aria-labelledby="analytics-consent-title" hidden><h2 id="analytics-consent-title">${hu ? 'Sütibeállítások' : 'Cookie preferences'}</h2><p>${hu ? 'Az oldal analitikai sütiket használ.' : 'This site uses analytics cookies.'}</p><p>${hu ? 'Az elfogadásod az oldal magyar és angol változatára is érvényes.' : 'Your acceptance applies to both the English and Hungarian versions of this site.'}</p><div class="analytics-consent-actions"><button type="button" data-consent="granted">${hu ? 'Elfogadom' : 'Accept'}</button><button type="button" data-consent="denied">${hu ? 'Elutasítom' : 'Decline'}</button><a href="/privacy">${hu ? 'Adatkezelés' : 'Privacy'}</a></div></aside>`
+    banner:`<aside id="analytics-consent" class="analytics-consent" lang="${language}" aria-labelledby="analytics-consent-title" hidden><h2 id="analytics-consent-title">${preferences}</h2><p>${hu ? 'Az oldal analitikai sütiket használ.' : 'This site uses analytics cookies.'}</p><p>${hu ? 'Az elfogadást a nyelvváltó átviszi a másik webcímre.' : 'The language switch carries acceptance to the other site address.'}</p><div class="analytics-consent-actions"><button type="button" data-consent="granted">${hu ? 'Elfogadom' : 'Accept'}</button><button type="button" data-consent="denied">${hu ? 'Elutasítom' : 'Decline'}</button><a href="/privacy">${hu ? 'Adatkezelés' : 'Privacy'}</a></div></aside>`,
+    footer:`<a id="analytics-preferences" href="#analytics-consent" aria-controls="analytics-consent" hidden>${preferences}</a>`
   };
 }
