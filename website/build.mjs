@@ -136,8 +136,11 @@ for (const page of pageNames) {
     template = template.replace('<!-- dependency-materials -->', link);
   }
   const render = language => {
-    const {head, banner} = analyticsMarkup(analytics, page, language);
-    return localizePage(template, page, language).replace('</head>', head + '</head>').replace('</body>', banner + '</body>');
+    const {head, banner, footer} = analyticsMarkup(analytics, page, language);
+    return localizePage(template, page, language)
+      .replace('</head>', head + '</head>')
+      .replace('<div class="footer-links">', '$&' + footer)
+      .replace('</body>', banner + '</body>');
   };
   const english = render('en');
   renderedPages.push([page, english], [`en/${page}`, english], [`hu/${page}`, render('hu')]);

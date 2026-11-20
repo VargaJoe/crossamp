@@ -41,13 +41,14 @@ The initial values of `analytics_storage`, `ad_storage`, `ad_user_data` and
 `ad_personalization` are all `denied`. Before Accept and after an initial or
 persisted Decline, the Google tag is not loaded and no collection request starts.
 Accept grants only `analytics_storage`; advertising consent remains denied.
-Accept and Decline have equal button styling, with a link to `/privacy`.
+Accept and Decline have equal button styling before a choice, with a link to `/privacy`.
 
 The choice uses `vj_analytics_consent=granted|denied` in localStorage, separately
-for each origin. This version has no expiry or separate withdrawal panel.
-Clearing site storage and cookies allows a new choice; blocked storage retains
-the choice for the current page only. A storage event from another tab updates
-consent, including when all localStorage is cleared.
+for each origin, without expiry. The footer's Cookie preferences link reopens
+the chooser and highlights the current choice. After acceptance, Decline sets
+the Google tag's disable flag and stops further measurement on that origin.
+Blocked storage retains the choice for the current page only. A storage event
+from another tab updates consent, including when all localStorage is cleared.
 
 An accepted choice carries over when a visitor activates a native language link
 to another host mapped to this same app. At activation, the script adds

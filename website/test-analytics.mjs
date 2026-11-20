@@ -69,9 +69,9 @@ assert.equal(analyticsConfig({...environment,
   CROSSAMP_ANALYTICS_PUBLIC_PAGES_JSON:JSON.stringify(allPages)}).pages.length, 8);
 
 for (const [filename, language] of [['private.html','en'], ['index.html','de'], ['privacy.html','hu']]) {
-  assert.deepEqual(analyticsMarkup(config, filename, language), {head:'', banner:''});
+  assert.deepEqual(analyticsMarkup(config, filename, language), {head:'', banner:'', footer:''});
 }
-assert.deepEqual(analyticsMarkup(null, 'index.html', 'en'), {head:'', banner:''});
+assert.deepEqual(analyticsMarkup(null, 'index.html', 'en'), {head:'', banner:'', footer:''});
 for (const language of ['en','hu']) {
   const markup = analyticsMarkup(config, 'index.html', language);
   assert.match(markup.head, /src="\/analytics\.js"/);
@@ -82,6 +82,9 @@ for (const language of ['en','hu']) {
   assert.match(markup.banner, /data-consent="denied"/);
   assert.match(markup.banner, language === 'en' ? />Accept</ : />Elfogadom</);
   assert.match(markup.banner, language === 'en' ? />Decline</ : />Elutasítom</);
+  const preferencesLabel = language === 'en' ? 'Cookie preferences' : 'Sütibeállítások';
+  assert.equal(markup.footer,
+    `<a id="analytics-preferences" href="#analytics-consent" aria-controls="analytics-consent" hidden>${preferencesLabel}</a>`);
 }
 // Exercise the serializer's HTML defense independently of configuration validation.
 const serializationConfig = structuredClone(config);
@@ -121,19 +124,31 @@ function anchor(href, attributes = {}) {
 }
 
 function browser(options = {}) {
-  const buttons = {granted:[], denied:[]}, windowListeners = new Map(), documentListeners = new Map(), appended = [], writes = [];
+  const listeners = {granted:[], denied:[], preferences:[]};
+  const windowListeners = new Map(), documentListeners = new Map(), appended = [], writes = [];
+  let focused;
   const values = new Map(options.stored === undefined ? [] : [[consentKey, options.stored]]);
+  const controls = Object.fromEntries(Object.keys(listeners).map(name => [name, {
+    hidden:true,
+    addEventListener(type, callback) { assert.equal(type, 'click'); listeners[name].push(callback); },
+    setAttribute(attribute, value) { this[attribute] = value; },
+    focus() { focused = name; },
+  }]));
   const banner = {hidden:true, querySelector(selector) {
     const choice = /^\[data-consent="(granted|denied)"\]$/.exec(selector)?.[1];
     assert.ok(choice, `Unexpected consent selector: ${selector}`);
-    return {addEventListener(type, callback) { assert.equal(type, 'click'); buttons[choice].push(callback); }};
+    return controls[choice];
   }};
   const activeConfig = options.config ?? structuredClone(config);
   const document = {
     currentScript:options.missingScript ? null : {dataset:{config:options.rawConfig ?? JSON.stringify({...activeConfig, page:activeConfig.pages[0]})}},
     documentElement:{lang:options.language ?? 'en'}, title:'Private live title, never measured',
     referrer:options.referrer ?? 'https://referrer.example.test/private/path?email=secret#private',
-    getElementById(id) { assert.equal(id, 'analytics-consent'); return options.missingBanner ? null : banner; },
+    getElementById(id) {
+      if (id === 'analytics-preferences') return controls.preferences;
+      assert.equal(id, 'analytics-consent');
+      return options.missingBanner ? null : banner;
+    },
     createElement(name) { assert.equal(name, 'script'); return {}; },
     head:{append(tag) { appended.push({tag, commandsAtAppend:window.dataLayer.length, pageUrlAtAppend:location.href}); }},
     addEventListener(name, callback) {
@@ -167,16 +182,21 @@ function browser(options = {}) {
   const context = vm.createContext({document, window, localStorage, location, history, URL, Element});
   function run() { vm.runInContext(script, context, {filename:'analytics.js'}); }
   run();
-  return {window, banner, appended, writes, run, location, history, historyCalls,
+  return {window, banner, appended, writes, run, location, history, historyCalls, controls,
+    get focused() { return focused; },
     commands:() => Array.from(window.dataLayer ?? [], args => JSON.parse(JSON.stringify(Array.from(args)))),
-    click(choice) { for (const callback of buttons[choice]) callback(); },
+    click(choice) {
+      let prevented = false;
+      for (const callback of listeners[choice]) callback({preventDefault() { prevented = true; }});
+      return prevented;
+    },
     storage(newValue, key = consentKey) {
       for (const callback of windowListeners.get('storage') ?? []) callback({key, newValue});
     },
     dispatch(target, type = 'click', button = 0) {
       for (const callback of documentListeners.get(type) ?? []) callback({target, type, button});
     },
-    listenerCount:() => [...Object.values(buttons), ...windowListeners.values(), ...documentListeners.values()]
+    listenerCount:() => [...Object.values(listeners), ...windowListeners.values(), ...documentListeners.values()]
       .reduce((count, list) => count + list.length, 0),
   };
 }
@@ -336,6 +356,7 @@ for (const options of [
   assert.equal(excluded.appended.length, 0, `Excluded document: ${JSON.stringify(options)}`);
   assert.deepEqual(excluded.commands(), []);
   assert.equal(excluded.window.CrossAmpAnalytics, undefined);
+  assert.equal(excluded.controls.preferences.hidden, true);
   assert.equal(excluded.listenerCount(), 0);
 }
 
@@ -490,10 +511,26 @@ assert.doesNotMatch(clickPayloads, /https?:|private-|private |[?#]|source_page|s
 assert.equal(pageViews(clicks).length, 1, 'Engagement must not send additional page views');
 clicks.run();
 assertEngagement(privateDownload, 'download_click', {link_host:'downloads.example.test', platform:'windows-x64', version:'1.2.3-test.1'});
+assert.equal(clicks.controls.preferences.hidden, false);
+assert.equal(clicks.click('preferences'), true, 'The footer link must open the chooser without changing the URL');
+assert.equal(clicks.banner.hidden, false);
+assert.equal(clicks.controls.granted['aria-pressed'], 'true');
+assert.equal(clicks.focused, 'granted');
 clicks.click('denied');
+assert.equal(clicks.banner.hidden, true);
+assert.equal(clicks.focused, 'preferences');
+assert.deepEqual(clicks.writes, [[consentKey,'denied']]);
+assert.equal(clicks.window['ga-disable-' + config.measurementId], true);
+assert.deepEqual(clicks.commands().at(-1), ['consent','update',denied]);
 clicks.dispatch(privateDownload);
 clicks.dispatch(privateDownload, 'auxclick', 1);
 assert.equal(engagementEvents(clicks).length, expectedClicks, 'Decline immediately stops future click measurement');
+clicks.click('preferences');
+assert.equal(clicks.controls.denied['aria-pressed'], 'true');
+clicks.click('granted');
+assert.equal(clicks.window['ga-disable-' + config.measurementId], false);
+assert.equal(clicks.appended.length, 1);
+assert.equal(pageViews(clicks).length, 1, 'Reaccepting through the footer must not repeat the page view');
 const storageRevokedClicks = browser({stored:'granted'});
 storageRevokedClicks.storage('denied');
 storageRevokedClicks.dispatch(privateDownload);
