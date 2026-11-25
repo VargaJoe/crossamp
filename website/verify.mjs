@@ -8,6 +8,7 @@ import { createHash } from 'node:crypto';
 import { validateManifest, SUPPLEMENT_KINDS } from './release-contract.mjs';
 import { languageRedirects, siteRedirects } from './site-routing.mjs';
 import { english, pageNames } from './localization.mjs';
+import { analyticsConfig } from './analytics-config.mjs';
 
 const root = path.dirname(fileURLToPath(import.meta.url));
 const args = process.argv.slice(2);
@@ -15,6 +16,9 @@ if (args.length > 1 || (args.length === 1 && !['--site-only','--external-downloa
 const siteOnly = args[0] === '--site-only';
 const externalDownloads = args[0] === '--external-downloads';
 const dist = path.join(root, siteOnly ? 'dist-site' : externalDownloads ? 'dist-external' : 'dist');
+const analytics = siteOnly ? null : analyticsConfig(process.env);
+assert.deepEqual(await fs.readFile(path.join(dist, 'consent.js')), await fs.readFile(path.join(root, 'consent.js')),
+  'The build must copy the shared consent module without transformations.');
 async function verifyRedirects(directory, expected) {
   if (expected) assert.equal(await fs.readFile(path.join(directory, '_redirects'), 'utf8'), expected);
   else await assert.rejects(fs.access(path.join(directory, '_redirects')), {code:'ENOENT'});
@@ -49,6 +53,11 @@ let translationCount = 0;
 for (const page of pages) {
   const html = await fs.readFile(path.join(dist, page), 'utf8');
   const language = page.startsWith('hu/') ? 'hu' : 'en';
+  const publicPath = path.basename(page) === 'index.html' ? '/' : '/' + path.basename(page, '.html');
+  const measured = !!analytics?.pages.some(candidate => candidate.path === publicPath && candidate.lang === language);
+  if (measured) assert.match(html, /src="\/consent\.js" defer><\/script><script src="\/analytics\.js"/);
+  else assert.doesNotMatch(html, /<script src="\/(?:consent|analytics)\.js"/,
+    'Disabled and presentation builds must omit both scripts: ' + page);
   assert.ok(html.includes(`<html lang="${language}">`), `Wrong static language in ${page}`);
   if (!page.includes('/')) assert.equal(html, await fs.readFile(path.join(dist, 'en', page), 'utf8'), `Default English page differs from /en/: ${page}`);
   assert.match(html, /name="viewport"/);
@@ -222,6 +231,12 @@ try {
 // writing a sample manifest or fake download into the real website staging area.
 const temporary = await fs.mkdtemp(path.join(root, '.verify-'));
 const replica = path.join(temporary, 'website');
+const analyticsFixture = {
+  GA4_STREAM_CONFIGURED:'true', GA4_MEASUREMENT_ID:'G-SYNTHETIC01', GA4_APP_NAME:'synthetic-crossamp',
+  GA4_LINKER_DOMAINS:'vargajoe.hu,vargajoe.eu',
+  GA4_APP_HOSTS_JSON:JSON.stringify({'crossamp.vargajoe.hu':'synthetic-crossamp','crossamp.vargajoe.eu':'synthetic-crossamp'}),
+  CROSSAMP_ANALYTICS_PUBLIC_PAGES_JSON:JSON.stringify([{path:'/',lang:'en',title:'Synthetic CrossAmp'}])
+};
 const runBuild = (args = [], overrides = {}, inherited = process.env) => new Promise((resolve, reject) => {
   const environment = {...inherited, CROSSAMP_DEPENDENCY_MATERIALS_URL:'https://example.org/dependency-materials#public-file-key'};
   for (const key of Object.keys(environment)) if (/^CROSSAMP_(?:DOWNLOAD|SITE)_/.test(key)) delete environment[key];
@@ -234,7 +249,7 @@ const runBuild = (args = [], overrides = {}, inherited = process.env) => new Pro
 });
 try {
   await fs.mkdir(replica, {recursive:true});
-  for (const file of ['build.mjs','release-contract.mjs','release-config.mjs','site-routing.mjs','localization.mjs','analytics-config.mjs','analytics.js','analytics.css','index.html','privacy.html','legal.html','brand.html','styles.css','site.js']) {
+  for (const file of ['build.mjs','release-contract.mjs','release-config.mjs','site-routing.mjs','localization.mjs','analytics-config.mjs','consent.js','analytics.js','analytics.css','index.html','privacy.html','legal.html','brand.html','styles.css','site.js']) {
     await fs.copyFile(path.join(root,file), path.join(replica,file));
   }
   const dependencyFixture = JSON.parse(await fs.readFile(path.join(root, 'dependency-materials.json'), 'utf8'));
@@ -290,11 +305,13 @@ try {
   await assert.rejects(fs.access(path.join(replica,'dist','downloads','unlisted-sample.zip')),{code:'ENOENT'});
   await assert.rejects(fs.access(path.join(replica,'dist','sample-output.txt')),{code:'ENOENT'});
   const originalServedManifest = await fs.readFile(path.join(replica,'dist','release-manifest.json'),'utf8');
-  const siteOnly = await runBuild(['--site-only']);
+  const siteOnly = await runBuild(['--site-only'], analyticsFixture);
   assert.equal(siteOnly.code,0,siteOnly.errors);
   assert.equal(JSON.parse(siteOnly.stdout).verifiedDownloadFiles,0);
   const siteOutput = path.join(replica,'dist-site');
   await fs.access(path.join(siteOutput,'index.html'));
+  assert.doesNotMatch(await fs.readFile(path.join(siteOutput,'index.html'),'utf8'), /<script src="\/(?:consent|analytics)\.js"/,
+    'Presentation mode must ignore complete ambient analytics settings.');
   await verifyPublicBrand(siteOutput);
   assert.deepEqual((await fs.readdir(path.join(siteOutput,'media'))).sort(),mediaNames);
   await assert.rejects(fs.access(path.join(siteOutput,'downloads')),{code:'ENOENT'});
@@ -312,12 +329,17 @@ try {
   assert.ok(staging.startsWith(temporary + path.sep) && heldStaging.startsWith(temporary + path.sep));
   await fs.rename(staging,heldStaging);
   let external;
-  try { external = await runBuild(['--external-downloads','--manifest',linkedManifest]); }
+  try { external = await runBuild(['--external-downloads','--manifest',linkedManifest], analyticsFixture); }
   finally { await fs.rename(heldStaging,staging); }
   assert.equal(external.code,0,external.errors);
   assert.equal(JSON.parse(external.stdout).verifiedDownloadFiles,0);
   assert.equal(JSON.parse(external.stdout).linkedDownloadPages,2);
   const externalOutput = path.join(replica,'dist-external');
+  assert.deepEqual(await fs.readFile(path.join(externalOutput,'consent.js')), await fs.readFile(path.join(root,'consent.js')));
+  assert.match(await fs.readFile(path.join(externalOutput,'index.html'),'utf8'), /src="\/consent\.js" defer><\/script><script src="\/analytics\.js"/);
+  for (const file of ['hu/index.html','privacy.html']) {
+    assert.doesNotMatch(await fs.readFile(path.join(externalOutput,file),'utf8'), /<script src="\/(?:consent|analytics)\.js"/);
+  }
   await assert.rejects(fs.access(path.join(externalOutput,'downloads')),{code:'ENOENT'});
   await verifyPublicBrand(externalOutput);
   const externalServed = await fs.readFile(path.join(externalOutput,'release-manifest.json'),'utf8');

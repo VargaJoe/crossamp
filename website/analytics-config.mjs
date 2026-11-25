@@ -44,8 +44,8 @@ export function analyticsMarkup(config, filename, language) {
   const hu = language === 'hu';
   const preferences = hu ? 'Sütibeállítások' : 'Cookie preferences';
   return {
-    head:`<link rel="stylesheet" href="/analytics.css"><script src="/analytics.js" data-config="${escapeAttribute(JSON.stringify(browser))}" defer></script>`,
-    banner:`<aside id="analytics-consent" class="analytics-consent" lang="${language}" aria-labelledby="analytics-consent-title" hidden><h2 id="analytics-consent-title">${preferences}</h2><p>${hu ? 'Az oldal analitikai sütiket használ.' : 'This site uses analytics cookies.'}</p><p>${hu ? 'Az elfogadást a nyelvváltó átviszi a másik webcímre.' : 'The language switch carries acceptance to the other site address.'}</p><div class="analytics-consent-actions"><button type="button" data-consent="granted">${hu ? 'Elfogadom' : 'Accept'}</button><button type="button" data-consent="denied">${hu ? 'Elutasítom' : 'Decline'}</button><a href="/privacy">${hu ? 'Adatkezelés' : 'Privacy'}</a></div></aside>`,
+    head:`<link rel="stylesheet" href="/analytics.css"><script src="/consent.js" defer></script><script src="/analytics.js" data-config="${escapeAttribute(JSON.stringify(browser))}" defer></script>`,
+    banner:`<aside id="analytics-consent" class="analytics-consent" lang="${language}" aria-labelledby="analytics-consent-title" hidden><h2 id="analytics-consent-title">${preferences}</h2><p>${hu ? 'Az oldal analitikai sütiket használ.' : 'This site uses analytics cookies.'}</p><p>${hu ? 'A beállításod a vargajoe oldalakra vonatkozik.' : 'Your choice applies to all VargaJoe sites.'}</p><div class="analytics-consent-actions"><button type="button" data-consent="granted">${hu ? 'Elfogadom' : 'Accept'}</button><button type="button" data-consent="denied">${hu ? 'Elutasítom' : 'Decline'}</button><a href="/privacy">${hu ? 'Adatkezelés' : 'Privacy'}</a></div></aside>`,
     footer:`<a id="analytics-preferences" href="#analytics-consent" aria-controls="analytics-consent" hidden>${preferences}</a>`
   };
 }

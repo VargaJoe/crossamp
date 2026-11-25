@@ -2,10 +2,12 @@
 import assert from 'node:assert/strict';
 import fs from 'node:fs/promises';
 import vm from 'node:vm';
+import {CookieJar, consentBrowser} from './test-helpers/consent-browser.mjs';
 import {analyticsConfig, analyticsMarkup} from './analytics-config.mjs';
 
 const script = await fs.readFile(new URL('./analytics.js', import.meta.url), 'utf8');
-const consentKey = 'vj_analytics_consent';
+const consentKey = 'vj-consent';
+const consentSource = await fs.readFile(new URL('./consent.js', import.meta.url), 'utf8');
 const denied = {analytics_storage:'denied', ad_storage:'denied', ad_user_data:'denied', ad_personalization:'denied'};
 const publicPages = [
   {path:'/', lang:'en', title:'Synthetic public "overview" & details'},
@@ -14,9 +16,9 @@ const publicPages = [
 ];
 const environment = {
   GA4_STREAM_CONFIGURED:'true', GA4_MEASUREMENT_ID:'G-SYNTHETIC01', GA4_APP_NAME:'synthetic-crossamp',
-  GA4_LINKER_DOMAINS:'public.example.test, hu.example.test, peer.example.test',
-  GA4_APP_HOSTS_JSON:JSON.stringify({'public.example.test':'synthetic-crossamp',
-    'hu.example.test':'synthetic-crossamp', 'peer.example.test':'synthetic-peer'}),
+  GA4_LINKER_DOMAINS:'public.vargajoe.eu, hu.vargajoe.hu, peer.example.test',
+  GA4_APP_HOSTS_JSON:JSON.stringify({'public.vargajoe.eu':'synthetic-crossamp',
+    'hu.vargajoe.hu':'synthetic-crossamp', 'peer.example.test':'synthetic-peer'}),
   CROSSAMP_ANALYTICS_PUBLIC_PAGES_JSON:JSON.stringify(publicPages),
 };
 const config = analyticsConfig(environment);
@@ -32,14 +34,14 @@ const invalidEnvironment = [
   ['GA4_STREAM_CONFIGURED','TRUE'], ['GA4_STREAM_CONFIGURED','false'], ['GA4_STREAM_CONFIGURED','1'],
   ['GA4_MEASUREMENT_ID','G-abc123'], ['GA4_MEASUREMENT_ID','G-A'], ['GA4_MEASUREMENT_ID','G-' + 'A'.repeat(21)],
   ['GA4_MEASUREMENT_ID','G-ABC123" onload="bad'], ['GA4_APP_NAME','Invalid Name'],
-  ['GA4_APP_NAME','x'.repeat(41)], ['GA4_LINKER_DOMAINS','https://public.example.test'],
-  ['GA4_LINKER_DOMAINS','public.example.test:443'], ['GA4_LINKER_DOMAINS','*.example.test'],
-  ['GA4_LINKER_DOMAINS','public.example.test,'], ['GA4_LINKER_DOMAINS','-bad.example.test'],
+  ['GA4_APP_NAME','x'.repeat(41)], ['GA4_LINKER_DOMAINS','https://public.vargajoe.eu'],
+  ['GA4_LINKER_DOMAINS','public.vargajoe.eu:443'], ['GA4_LINKER_DOMAINS','*.example.test'],
+  ['GA4_LINKER_DOMAINS','public.vargajoe.eu,'], ['GA4_LINKER_DOMAINS','-bad.example.test'],
   ['GA4_LINKER_DOMAINS',Array.from({length:11}, (_, n) => `host${n}.example.test`).join(',')],
   ['GA4_APP_HOSTS_JSON','bad JSON'], ['GA4_APP_HOSTS_JSON','null'], ['GA4_APP_HOSTS_JSON','[]'],
-  ['GA4_APP_HOSTS_JSON','{}'], ['GA4_APP_HOSTS_JSON',JSON.stringify({'public.example.test':'other-app'})],
+  ['GA4_APP_HOSTS_JSON','{}'], ['GA4_APP_HOSTS_JSON',JSON.stringify({'public.vargajoe.eu':'other-app'})],
   ['GA4_APP_HOSTS_JSON',JSON.stringify({'Public.example.test':'synthetic-crossamp'})],
-  ['GA4_APP_HOSTS_JSON',JSON.stringify({'public.example.test':'not an app'})],
+  ['GA4_APP_HOSTS_JSON',JSON.stringify({'public.vargajoe.eu':'not an app'})],
   ['GA4_APP_HOSTS_JSON',JSON.stringify(Object.fromEntries(Array.from({length:41}, (_, n) =>
     [`host${n}.example.test`, 'synthetic-crossamp'])))],
   ['CROSSAMP_ANALYTICS_PUBLIC_PAGES_JSON','bad JSON'], ['CROSSAMP_ANALYTICS_PUBLIC_PAGES_JSON','null'],
@@ -58,8 +60,8 @@ for (const change of [{path:'/private'}, {path:'/downloads/test.apk'}, {path:'/p
 for (const pages of [[null], [publicPages[0], publicPages[0]], Array(9).fill(publicPages[0])]) {
   assert.equal(analyticsConfig({...environment, CROSSAMP_ANALYTICS_PUBLIC_PAGES_JSON:JSON.stringify(pages)}), null);
 }
-assert.deepEqual(analyticsConfig({...environment, GA4_LINKER_DOMAINS:' PUBLIC.EXAMPLE.TEST, public.example.test ',
-  GA4_STREAM_CONFIGURED:' true '}).linkerDomains, ['public.example.test']);
+assert.deepEqual(analyticsConfig({...environment, GA4_LINKER_DOMAINS:' PUBLIC.VARGAJOE.EU, public.vargajoe.eu ',
+  GA4_STREAM_CONFIGURED:' true '}).linkerDomains, ['public.vargajoe.eu']);
 const withExtraPageField = analyticsConfig({...environment,
   CROSSAMP_ANALYTICS_PUBLIC_PAGES_JSON:JSON.stringify([{...publicPages[0], privateValue:'must be omitted', sourcePage:'must be omitted'}])});
 assert.deepEqual(withExtraPageField.pages, [publicPages[0]], 'Only approved public page fields enter browser configuration');
@@ -74,8 +76,9 @@ for (const [filename, language] of [['private.html','en'], ['index.html','de'], 
 assert.deepEqual(analyticsMarkup(null, 'index.html', 'en'), {head:'', banner:'', footer:''});
 for (const language of ['en','hu']) {
   const markup = analyticsMarkup(config, 'index.html', language);
-  assert.match(markup.head, /src="\/analytics\.js"/);
-  assert.equal((markup.head.match(/<script\b/g) ?? []).length, 1);
+  assert.match(markup.head, /src="\/consent\.js" defer><\/script><script src="\/analytics\.js"/);
+  assert.ok(markup.banner.includes(language === 'en' ? 'Your choice applies to all VargaJoe sites.' : 'A beállításod a vargajoe oldalakra vonatkozik.'));
+  assert.equal((markup.head.match(/<script\b/g) ?? []).length, 2);
   assert.doesNotMatch(markup.head, /googletagmanager/);
   assert.match(markup.banner, / hidden>/);
   assert.match(markup.banner, /data-consent="granted"/);
@@ -125,9 +128,10 @@ function anchor(href, attributes = {}) {
 
 function browser(options = {}) {
   const listeners = {granted:[], denied:[], preferences:[]};
-  const windowListeners = new Map(), documentListeners = new Map(), appended = [], writes = [];
+  const documentListeners = new Map(), appended = [];
+  const jar = options.jar ?? new CookieJar();
   let focused;
-  const values = new Map(options.stored === undefined ? [] : [[consentKey, options.stored]]);
+  const values = new Map(options.legacy === undefined ? [] : [['vj_analytics_consent', options.legacy]]);
   const controls = Object.fromEntries(Object.keys(listeners).map(name => [name, {
     hidden:true,
     addEventListener(type, callback) { assert.equal(type, 'click'); listeners[name].push(callback); },
@@ -156,21 +160,24 @@ function browser(options = {}) {
       callbacks.push(callback); documentListeners.set(name, callbacks);
     },
   };
-  const window = {addEventListener(name, callback) {
-    const callbacks = windowListeners.get(name) ?? [];
-    callbacks.push(callback); windowListeners.set(name, callbacks);
-  }};
-  const localStorage = {
-    getItem(key) {
-      if (options.storageReadThrows) throw new Error('Synthetic unavailable storage');
-      return values.get(key) ?? null;
-    },
-    setItem(key, value) {
-      if (options.storageWriteThrows) throw new Error('Synthetic unavailable storage');
-      writes.push([key, value]); values.set(key, value);
-    },
-  };
-  const location = new URL(options.url ?? 'https://public.example.test/?email=secret&lang=hu#private');
+  const url = options.url ?? 'https://public.vargajoe.eu/?email=secret&lang=hu#private';
+  const runtime = consentBrowser(consentSource, {url, jar, storage:values,
+    blockedStorage:options.storageReadThrows || options.storageWriteThrows, document});
+  const {window, location, context} = runtime;
+  jar.blocked = options.cookiesBlocked ?? false;
+  if (options.cookieAccessThrows) Object.defineProperty(runtime.document, 'cookie', {
+    get() { throw new Error('Synthetic cookie SecurityError'); }, set() { throw new Error('Synthetic cookie SecurityError'); }
+  });
+  function changeCookie(newValue) {
+    jar.entries = jar.entries.filter(cookie => !['vj-consent','vj-consent-explicit'].includes(cookie.name));
+    if (newValue !== null && newValue !== undefined) {
+      const record = ['granted','denied'].includes(newValue) ? encodeURIComponent(JSON.stringify({v:1,c:newValue,s:'explicit',
+        t:Date.parse('2026-11-26T00:00:00Z'),e:Date.parse('2027-05-24T00:00:00Z')})) : newValue;
+      jar.entries.push({name:'vj-consent-explicit',value:record,domain:location.hostname.endsWith('.hu') ? 'vargajoe.hu' : 'vargajoe.eu',
+        hostOnly:false,path:'/',secure:true,expires:Infinity});
+    }
+  }
+  if (options.stored !== undefined) changeCookie(options.stored);
   const historyCalls = [];
   const history = {state:options.historyState ?? {route:'synthetic', nested:{preserve:true}}, replaceState(state, title, url) {
     const destination = new URL(url, location.href);
@@ -179,10 +186,11 @@ function browser(options = {}) {
     this.state = state;
     location.href = destination.href;
   }};
-  const context = vm.createContext({document, window, localStorage, location, history, URL, Element});
+  Object.assign(context, {history, Element});
   function run() { vm.runInContext(script, context, {filename:'analytics.js'}); }
   run();
-  return {window, banner, appended, writes, run, location, history, historyCalls, controls,
+  return {window, banner, appended, run, location, history, historyCalls, controls, jar, values, runtime,
+    get writes() { return jar.writes.filter(write => write.text.startsWith('vj-consent=')).map(write => [consentKey, JSON.parse(decodeURIComponent(write.text.split(';')[0].slice(11))).c]); },
     get focused() { return focused; },
     commands:() => Array.from(window.dataLayer ?? [], args => JSON.parse(JSON.stringify(Array.from(args)))),
     click(choice) {
@@ -190,13 +198,15 @@ function browser(options = {}) {
       for (const callback of listeners[choice]) callback({preventDefault() { prevented = true; }});
       return prevented;
     },
-    storage(newValue, key = consentKey) {
-      for (const callback of windowListeners.get('storage') ?? []) callback({key, newValue});
+    cookieChange(newValue, key = consentKey, refresh = true) {
+      if (key !== consentKey && key !== null) return;
+      changeCookie(newValue);
+      if (refresh) window.VJConsent.get();
     },
     dispatch(target, type = 'click', button = 0) {
       for (const callback of documentListeners.get(type) ?? []) callback({target, type, button});
     },
-    listenerCount:() => [...Object.values(listeners), ...windowListeners.values(), ...documentListeners.values()]
+    listenerCount:() => [...Object.values(listeners), ...documentListeners.values()]
       .reduce((count, list) => count + list.length, 0),
   };
 }
@@ -210,7 +220,7 @@ function assertAdDenied(test) {
   }
 }
 function assertOneGrant(test, {path = '/', title = publicPages[0].title, referrer = 'https://referrer.example.test/',
-  origin = 'https://public.example.test', language = 'en'} = {}) {
+  origin = 'https://public.vargajoe.eu', language = 'en'} = {}) {
   assertDeniedDefault(test);
   assertAdDenied(test);
   const commands = test.commands();
@@ -279,64 +289,52 @@ assert.equal(accepted.appended.length, 1);
 const storedGrant = browser({stored:'granted'});
 assertOneGrant(storedGrant);
 assert.deepEqual(storedGrant.writes, [], 'Restoring consent does not rewrite storage');
+const siblingConfig = structuredClone(config);
+siblingConfig.appHosts['sibling.vargajoe.eu'] = config.appName;
+assertOneGrant(browser({jar:accepted.jar, config:siblingConfig, url:'https://sibling.vargajoe.eu/'}),
+  {origin:'https://sibling.vargajoe.eu'});
 const hungarianConfig = structuredClone(config);
 hungarianConfig.pages = [publicPages[1]];
+const separateDomain = browser({jar:accepted.jar, config:hungarianConfig, language:'hu', url:'https://hu.vargajoe.hu/'});
+assert.equal(separateDomain.appended.length,0,'A .eu cookie does not grant the separate .hu domain');
+assert.equal(separateDomain.banner.hidden,false);
 assertOneGrant(browser({stored:'granted', config:hungarianConfig, language:'hu',
-  url:'https://hu.example.test/?lang=en#private'}),
-{origin:'https://hu.example.test', language:'hu', title:publicPages[1].title});
+  url:'https://hu.vargajoe.hu/?lang=en#private'}),
+{origin:'https://hu.vargajoe.hu', language:'hu', title:publicPages[1].title});
 
-for (const [landingHost, sourceHost, language, landingConfig, title] of [
-  ['public.example.test', 'hu.example.test', 'en', config, publicPages[0].title],
-  ['hu.example.test', 'public.example.test', 'hu', hungarianConfig, publicPages[1].title],
-]) {
-  const url = `https://${landingHost}/?vj_consent=granted&_gl=1%7Etest&source=example#downloads`;
-  for (const stored of [undefined, 'denied', 'granted']) {
-    const transferred = browser({url, stored, referrer:`https://${sourceHost}/`, language, config:landingConfig});
-    assertOneGrant(transferred, {origin:`https://${landingHost}`, referrer:`https://${sourceHost}/`, language, title});
-    assert.deepEqual(transferred.writes, stored === 'granted' ? [] : [[consentKey, 'granted']]);
-    assert.deepEqual(transferred.historyCalls, [{state:transferred.history.state, title:'',
-      url:`https://${landingHost}/?_gl=1%7Etest&source=example#downloads`, commandsBeforeReplace:0}]);
-    assert.equal(transferred.appended[0].pageUrlAtAppend, transferred.location.href);
-  }
-}
-const transferUrl = 'https://public.example.test/?vj_consent=granted&_gl=1%7Etest#downloads';
-for (const referrer of ['', 'invalid URL', 'https://external.example.test/', 'https://peer.example.test/',
-  'https://public.example.test/', 'http://hu.example.test/', 'https://hu.example.test:8443/',
-  'https://hu.example.test.external.example.test/', 'https://hu.example.test@external.example.test/']) {
-  const rejected = browser({url:transferUrl, referrer});
-  assert.equal(rejected.banner.hidden, false);
-  assert.equal(rejected.appended.length, 0);
+for (const [stored, expected] of [[undefined,null], ['denied','denied'], ['granted','granted']]) {
+  const rejected = browser({stored,url:'https://public.vargajoe.eu/?vj_consent=granted&_gl=1%7Etest&source=example#downloads',
+    referrer:'https://hu.vargajoe.hu/'});
+  assert.equal(rejected.window.VJConsent.get(), expected, 'URL markers never import a cross-domain grant');
+  assert.equal(rejected.appended.length, expected === 'granted' ? 1 : 0);
   assert.deepEqual(rejected.writes, []);
-  assert.equal(rejected.location.href, 'https://public.example.test/?_gl=1%7Etest#downloads');
+  assert.equal(rejected.location.href,'https://public.vargajoe.eu/?_gl=1%7Etest&source=example#downloads');
 }
-for (const query of ['vj_consent=denied', 'vj_consent=granted&vj_consent=granted']) {
-  const rejected = browser({url:`https://public.example.test/?${query}`, referrer:'https://hu.example.test/'});
-  assert.equal(rejected.banner.hidden, false);
-  assert.equal(rejected.appended.length, 0);
-  assert.equal(rejected.location.search, '');
+for (const query of ['vj_consent=denied','vj_consent=granted&vj_consent=granted']) {
+  const rejected = browser({url:'https://public.vargajoe.eu/?'+query});
+  assert.equal(rejected.appended.length,0);
+  assert.equal(rejected.location.search,'');
 }
-const declinedExternal = browser({stored:'denied', url:transferUrl, referrer:'https://external.example.test/'});
-assert.equal(declinedExternal.appended.length, 0);
-assert.deepEqual(declinedExternal.writes, []);
-assert.equal(declinedExternal.location.searchParams.has('vj_consent'), false);
-const grantedRejectsDenialTransfer = browser({stored:'granted',
-  url:'https://public.example.test/?vj_consent=denied', referrer:'https://hu.example.test/'});
-assertOneGrant(grantedRejectsDenialTransfer, {referrer:'https://hu.example.test/'});
-assert.deepEqual(grantedRejectsDenialTransfer.writes, []);
-const blockedTransfer = browser({url:transferUrl, referrer:'https://hu.example.test/',
-  storageReadThrows:true, storageWriteThrows:true});
-assertOneGrant(blockedTransfer, {referrer:'https://hu.example.test/'});
-assert.deepEqual(blockedTransfer.writes, []);
+const migrated = browser({legacy:'granted'});
+assertOneGrant(migrated);
+assert.equal(migrated.values.has('vj_analytics_consent'),false);
+assert.equal(migrated.values.get('vj-consent-migrated-v1'),'1');
+const deniedMigration = browser({legacy:'granted',stored:'denied'});
+assert.equal(deniedMigration.appended.length,0,'A saved domain denial beats legacy host acceptance');
+assert.equal(deniedMigration.values.has('vj_analytics_consent'),false);
+const unknownMigration = browser({legacy:'unexpected'});
+assert.equal(unknownMigration.appended.length,0);
+assert.equal(unknownMigration.banner.hidden,false);
 
-for (const url of ['https://public.example.test/index.html?token=secret#private',
-  'https://public.example.test/?gclid=secret&_gl=secret#private']) {
+for (const url of ['https://public.vargajoe.eu/index.html?token=secret#private',
+  'https://public.vargajoe.eu/?gclid=secret&_gl=secret#private']) {
   assertOneGrant(browser({stored:'granted',url}));
 }
 const privacyConfig = structuredClone(config);
 privacyConfig.pages = [publicPages[2]];
 for (const path of ['/privacy', '/privacy.html']) {
   assertOneGrant(browser({stored:'granted', config:privacyConfig,
-    url:'https://public.example.test' + path + '?token=secret#private'}),
+    url:'https://public.vargajoe.eu' + path + '?token=secret#private'}),
   {path:'/privacy',title:publicPages[2].title});
 }
 for (const [referrer, expected] of [['', ''], ['invalid URL', ''], ['file:///private/path', ''],
@@ -348,8 +346,8 @@ for (const [referrer, expected] of [['', ''], ['invalid URL', ''], ['file:///pri
 
 for (const options of [
   {url:'https://unknown.example.test/'}, {url:'https://peer.example.test/'},
-  {url:'http://public.example.test/'}, {url:'https://public.example.test/private'},
-  {url:'https://public.example.test/privacy.html'}, {url:'https://public.example.test/hu/'},
+  {url:'http://public.vargajoe.eu/'}, {url:'https://public.vargajoe.eu:8443/'}, {url:'https://public.vargajoe.eu/private'},
+  {url:'https://public.vargajoe.eu/privacy.html'}, {url:'https://public.vargajoe.eu/hu/'},
   {language:'hu'}, {language:'de'}, {missingBanner:true}, {missingScript:true}, {rawConfig:'invalid JSON'},
 ]) {
   const excluded = browser({...options, stored:'granted'});
@@ -358,36 +356,41 @@ for (const options of [
   assert.equal(excluded.window.CrossAmpAnalytics, undefined);
   assert.equal(excluded.controls.preferences.hidden, true);
   assert.equal(excluded.listenerCount(), 0);
+  assert.equal(excluded.values.has('vj-consent-migrated-v1'),false,'Excluded pages do not initialize shared state');
 }
 
-const unavailable = browser({stored:'granted', storageReadThrows:true, storageWriteThrows:true});
+const unavailable = browser({legacy:'granted', storageReadThrows:true, storageWriteThrows:true});
 assertDeniedDefault(unavailable);
-assert.equal(unavailable.banner.hidden, false);
-assert.equal(unavailable.appended.length, 0, 'Unreadable storage must ask before enabling analytics');
+assert.equal(unavailable.banner.hidden,false);
+assert.equal(unavailable.appended.length,0);
 unavailable.click('granted');
 assertOneGrant(unavailable);
-assert.deepEqual(unavailable.writes, []);
-const unavailableDenial = browser({storageReadThrows:true, storageWriteThrows:true});
-unavailableDenial.click('denied');
-assert.equal(unavailableDenial.banner.hidden, true);
-assert.equal(unavailableDenial.appended.length, 0);
+for (const options of [{cookiesBlocked:true}, {cookieAccessThrows:true}]) {
+  const blocked = browser(options);
+  blocked.click('granted');
+  assert.equal(blocked.appended.length,0,'Blocked cookie persistence cannot grant analytics');
+  assert.equal(blocked.banner.hidden,false);
+  blocked.click('denied');
+  assert.equal(blocked.banner.hidden,true);
+  assert.equal(blocked.appended.length,0);
+}
 
 const synchronized = browser();
-synchronized.storage('granted', 'unrelated-storage-key');
+synchronized.cookieChange('granted', 'unrelated-storage-key');
 assert.equal(synchronized.appended.length, 0);
 assert.equal(synchronized.banner.hidden, false);
-synchronized.storage('granted');
+synchronized.cookieChange('granted');
 assertOneGrant(synchronized);
 assert.deepEqual(synchronized.writes, [], 'A storage notification must not write back or cause a loop');
-synchronized.storage('granted');
+synchronized.cookieChange('granted');
 assert.equal(pageViews(synchronized).length, 1);
-synchronized.storage('denied');
+synchronized.cookieChange('denied');
 assert.equal(synchronized.window['ga-disable-' + config.measurementId], true);
 assert.deepEqual(synchronized.commands().at(-1), ['consent','update',denied]);
 assert.equal(synchronized.banner.hidden, true);
-synchronized.storage(null, null);
+synchronized.cookieChange(null, null);
 assert.equal(synchronized.banner.hidden, false, 'Cleared shared storage must reopen consent');
-synchronized.storage('granted');
+synchronized.cookieChange('granted');
 assert.equal(synchronized.window['ga-disable-' + config.measurementId], false);
 assert.equal(pageViews(synchronized).length, 1, 'Restoring consent on one document must not duplicate its page_view');
 assert.equal(synchronized.appended.length, 1);
@@ -397,31 +400,34 @@ assert.deepEqual(synchronized.writes, [[consentKey,'denied']]);
 assert.deepEqual(synchronized.commands().at(-1), ['consent','update',denied]);
 assert.equal(synchronized.window['ga-disable-' + config.measurementId], true);
 const revoked = browser({stored:'granted'});
-revoked.storage('unknown');
+revoked.runtime.document.cookie = '_ga=old; Domain=.vargajoe.eu; Path=/; Secure';
+revoked.runtime.document.cookie = '_ga_SYNTHETIC01=old; Path=/; Secure';
+revoked.cookieChange('unknown');
 assert.equal(revoked.window['ga-disable-' + config.measurementId], true);
 assert.equal(revoked.banner.hidden, false);
 assert.deepEqual(revoked.commands().at(-1), ['consent','update',denied]);
+assert.doesNotMatch(revoked.runtime.document.cookie, /(?:^|;\s*)_ga/);
 
 const engagementEvents = test => test.commands().filter(command => command[0] === 'event' && command[1] !== 'page_view');
 const consentingSwitch = browser({stored:'granted'});
-const languageLink = anchor('https://hu.example.test/?_gl=fresh&source=example#downloads', {'data-language':'hu'});
+const languageLink = anchor('https://hu.vargajoe.hu/?_gl=fresh&source=example#downloads', {'data-language':'hu'});
 consentingSwitch.dispatch(languageLink, 'auxclick', 2);
 assert.equal(new URL(languageLink.href).searchParams.has('vj_consent'), false);
 consentingSwitch.dispatch(languageLink, 'auxclick', 1);
-assert.equal(languageLink.href, 'https://hu.example.test/?_gl=fresh&source=example&vj_consent=granted#downloads');
+assert.equal(languageLink.href, 'https://hu.vargajoe.hu/?_gl=fresh&source=example#downloads');
 assert.deepEqual(engagementEvents(consentingSwitch), []);
-consentingSwitch.storage('denied');
+consentingSwitch.cookieChange('denied');
 consentingSwitch.dispatch(languageLink);
-assert.equal(languageLink.href, 'https://hu.example.test/?_gl=fresh&source=example#downloads');
+assert.equal(languageLink.href, 'https://hu.vargajoe.hu/?_gl=fresh&source=example#downloads');
 for (const stored of [undefined, 'denied']) {
   const nonconsentingSwitch = browser({stored});
-  const staleLink = anchor('https://hu.example.test/?vj_consent=granted', {'data-language':'hu'});
+  const staleLink = anchor('https://hu.vargajoe.hu/?vj_consent=granted', {'data-language':'hu'});
   nonconsentingSwitch.dispatch(staleLink);
   assert.equal(new URL(staleLink.href).searchParams.has('vj_consent'), false);
   assert.deepEqual(engagementEvents(nonconsentingSwitch), []);
 }
-for (const destination of ['https://public.example.test/', 'https://outside.example.test/',
-  'https://peer.example.test/', 'http://hu.example.test/', 'https://hu.example.test:8443/']) {
+for (const destination of ['https://public.vargajoe.eu/', 'https://outside.example.test/',
+  'https://peer.example.test/', 'http://hu.vargajoe.hu/', 'https://hu.vargajoe.hu:8443/']) {
   const ineligibleLink = anchor(destination, {'data-language':'hu'});
   browser({stored:'granted'}).dispatch(ineligibleLink);
   assert.equal(new URL(ineligibleLink.href).searchParams.has('vj_consent'), false);
@@ -462,7 +468,7 @@ assertEngagement(anchor('https://mega.nz/file/private-id?email=private-email#pri
   'download_click', {link_host:'mega.nz'});
 // The dependency archive is not a manifest member: omit both platform and version.
 assertEngagement(anchor('/compliance/Synthetic-dependency-materials.zip?key=private-token#private-hash',
-  {'data-download':''}), 'download_click', {link_host:'public.example.test'});
+  {'data-download':''}), 'download_click', {link_host:'public.vargajoe.eu'});
 for (const platform of ['dependency-materials','linux-x64','', 'PRIVATE TOKEN']) {
   assertEngagement(anchor(privateDestination, {'data-download':'', 'data-platform':platform}),
     'download_click', {link_host:'downloads.example.test'});
@@ -490,8 +496,8 @@ assertEngagement(anchor('https://outside.example.test/private/path#private-key')
 
 for (const target of [
   anchor('/privacy?token=private-token#private-key'),
-  anchor('https://public.example.test/brand'), anchor('https://hu.example.test/?lang=hu#private'),
-  anchor('https://hu.example.test:8443/private'),
+  anchor('https://public.vargajoe.eu/brand'), anchor('https://hu.vargajoe.hu/?lang=hu#private'),
+  anchor('https://hu.vargajoe.hu:8443/private'),
   anchor('https://outside.example.test/private', {'data-language':'hu'}),
   anchor(privateDestination, {'data-download':'', 'aria-disabled':'true'}),
   anchor(undefined, {'data-download':''}), new Element('div'), {}, null,
@@ -532,19 +538,24 @@ assert.equal(clicks.window['ga-disable-' + config.measurementId], false);
 assert.equal(clicks.appended.length, 1);
 assert.equal(pageViews(clicks).length, 1, 'Reaccepting through the footer must not repeat the page view');
 const storageRevokedClicks = browser({stored:'granted'});
-storageRevokedClicks.storage('denied');
+storageRevokedClicks.cookieChange('denied');
 storageRevokedClicks.dispatch(privateDownload);
 assert.deepEqual(engagementEvents(storageRevokedClicks), []);
-const huClicks = browser({stored:'granted', config:hungarianConfig, language:'hu', url:'https://hu.example.test/'});
-huClicks.dispatch(anchor('https://public.example.test/?lang=en#private'));
+const staleGrant = browser({stored:'granted'});
+staleGrant.cookieChange('denied',consentKey,false);
+staleGrant.dispatch(privateDownload);
+assert.deepEqual(engagementEvents(staleGrant),[],'Each interaction refreshes a sibling-domain withdrawal before events');
+assert.equal(staleGrant.window['ga-disable-'+config.measurementId],true);
+const huClicks = browser({stored:'granted', config:hungarianConfig, language:'hu', url:'https://hu.vargajoe.hu/'});
+huClicks.dispatch(anchor('https://public.vargajoe.eu/?lang=en#private'));
 assert.deepEqual(engagementEvents(huClicks), [], 'HU-to-EN same-app switching must be excluded');
 huClicks.dispatch(anchor('https://outside.example.test/private#private-key'));
 assert.deepEqual(engagementEvents(huClicks), [['event','outbound_click', {...metadata, lang:'hu', link_host:'outside.example.test'}]]);
 
 console.log(JSON.stringify({analyticsVm:'passed', configuration:'complete-or-disabled',
   deniedBeforeChoice:true, grantPageViews:1, automaticPageViews:false, advertisingConsent:'always denied',
-  sanitizedPageMetadata:true, duplicateInitialization:'guarded', storageUnavailable:'ask then apply choice',
-  sharedStorageUpdates:'grant/revoke/clear verified', clickContracts:'exact download_click/outbound_click metadata',
+  sanitizedPageMetadata:true, duplicateInitialization:'guarded', blockedCookies:'no grant; denial in-page',
+  sharedCookies:'grant/revoke/clear verified; no cross-TLD transfer', clickContracts:'exact download_click/outbound_click metadata',
   delegatedLateAnchors:true, middleClicks:true, sameAppLanguageSwitches:'excluded', clickConsentGating:true,
   fixtureData:'synthetic only',
   actualBrowserAndGa4Ingestion:'not verified by this VM test'}));
