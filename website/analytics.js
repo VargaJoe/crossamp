@@ -7,30 +7,24 @@
   const banner = document.getElementById('analytics-consent');
   const preferences = document.getElementById('analytics-preferences');
   const path = location.pathname === '/index.html' ? '/' : location.pathname.replace(/\.html$/, '');
-  if (!banner || !config?.page || location.protocol !== 'https:' ||
+  const consent = window.VJConsent;
+  if (!banner || !config?.page || !consent?.isProductionDomain() || location.port ||
       !Object.hasOwn(config.appHosts, location.hostname) || config.appHosts[location.hostname] !== config.appName ||
       path !== config.page.path ||
       document.documentElement.lang !== config.page.lang) return;
   window.CrossAmpAnalytics = true;
-  const storageKey = 'vj_analytics_consent';
   const transferKey = 'vj_consent';
-  function isLanguagePeer(url) {
-    return url.protocol === 'https:' && !url.port && !url.username && !url.password &&
-      url.hostname !== location.hostname && Object.hasOwn(config.appHosts, url.hostname) &&
-      config.appHosts[url.hostname] === config.appName;
-  }
-  function readTransferredGrant() {
+  function stripTransferredGrant() {
     const incoming = new URL(location.href);
     const signals = incoming.searchParams.getAll(transferKey);
-    if (!signals.length) return false;
+    if (!signals.length) return;
     incoming.searchParams.delete(transferKey);
     // Leave the incoming Google linker intact for gtag to consume after grant.
     try {
       history.replaceState(history.state, '', incoming.href);
-      return signals.length === 1 && signals[0] === 'granted' && isLanguagePeer(new URL(document.referrer));
-    } catch { return false; }
+    } catch { /* Never import URL consent. */ }
   }
-  const transferredGrant = readTransferredGrant();
+  stripTransferredGrant();
   const denied = {analytics_storage:'denied', ad_storage:'denied', ad_user_data:'denied', ad_personalization:'denied'};
   window.dataLayer = window.dataLayer || [];
   function gtag() { window.dataLayer.push(arguments); }
@@ -79,6 +73,18 @@
       gtag('consent', 'update', {...denied});
     }
     active = false;
+    try {
+      for (const cookie of document.cookie.split(';')) {
+        const name = cookie.trim().split('=')[0];
+        if (!/^_ga(?:_|$)|^_gid$|^_gat(?:_|$)/.test(name)) continue;
+        const hosts = location.hostname.split('.');
+        for (let index = 0; index < hosts.length - 1; index++) {
+          const domain = hosts.slice(index).join('.');
+          document.cookie = `${name}=; Path=/; Max-Age=0; Secure; SameSite=Lax; Domain=.${domain}`;
+        }
+        document.cookie = `${name}=; Path=/; Max-Age=0; Secure; SameSite=Lax`;
+      }
+    } catch { /* Revocation still applies when cookie access is blocked. */ }
   }
   const acceptButton = banner.querySelector('[data-consent="granted"]');
   const declineButton = banner.querySelector('[data-consent="denied"]');
@@ -89,37 +95,31 @@
     if (accepted) grant(); else decline();
     acceptButton.setAttribute('aria-pressed', String(accepted));
     declineButton.setAttribute('aria-pressed', String(declined));
-    if (!openedFromFooter) banner.hidden = accepted || declined;
-  }
-  function choose(choice) {
-    try { localStorage.setItem(storageKey, choice); } catch { /* Applies to this page even if storage is blocked. */ }
-    applyChoice(choice);
-    banner.hidden = true;
-    if (openedFromFooter) {
+    banner.hidden = accepted || declined;
+    if (openedFromFooter && banner.hidden) {
       openedFromFooter = false;
       preferences.focus({preventScroll:true});
     }
+  }
+  function choose(choice) {
+    consent.set(choice);
   }
   acceptButton.addEventListener('click', () => choose('granted'));
   declineButton.addEventListener('click', () => choose('denied'));
   if (preferences) {
     preferences.addEventListener('click', event => {
       event.preventDefault();
+      consent.get();
       openedFromFooter = true;
       banner.hidden = false;
       acceptButton.focus({preventScroll:true});
     });
     preferences.hidden = false;
   }
-  let stored;
-  try { stored = localStorage.getItem(storageKey); } catch { /* Ask again if there is no valid transfer. */ }
-  if (transferredGrant && stored !== 'granted') choose('granted');
-  else applyChoice(stored);
-  window.addEventListener('storage', event => {
-    if (event.key !== storageKey && event.key !== null) return;
-    applyChoice(event.newValue);
-  });
+  consent.subscribe(applyChoice);
+  applyChoice(consent.get());
   function clicked(event) {
+    consent.get();
     if (event.type === 'auxclick' && event.button !== 1) return;
     const anchor = event.target instanceof Element && event.target.closest('a[href]');
     if (!anchor || anchor.getAttribute('aria-disabled') === 'true') return;
@@ -130,9 +130,7 @@
     const ownApp = Object.hasOwn(config.appHosts, destination.hostname) &&
       config.appHosts[destination.hostname] === config.appName;
     if (anchor.hasAttribute('data-language')) {
-      // Recompute at activation so revoked consent cannot reuse an old marker.
       destination.searchParams.delete(transferKey);
-      if (active && isLanguagePeer(destination)) destination.searchParams.set(transferKey, 'granted');
       if (anchor.href !== destination.href) anchor.href = destination.href;
       return;
     }

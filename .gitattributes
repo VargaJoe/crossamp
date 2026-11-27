@@ -9,3 +9,4 @@ tools/ffmpeg/source-lock.json -text
 tests/patches/projectm-4.1.8-no-pvr.json -text
 tests/patches/projectm-4.1.8-strict-shader-errors.patch text eol=lf
 assets/visualizations/licenses/SOIL2-NOTICE.txt -text whitespace=-blank-at-eol,-space-before-tab
+website/consent.js text eol=lf

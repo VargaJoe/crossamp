@@ -43,30 +43,30 @@ persisted Decline, the Google tag is not loaded and no collection request starts
 Accept grants only `analytics_storage`; advertising consent remains denied.
 Accept and Decline have equal button styling before a choice, with a link to `/privacy`.
 
-The choice uses `vj_analytics_consent=granted|denied` in localStorage, separately
-for each origin, without expiry. The footer's Cookie preferences link reopens
-the chooser and highlights the current choice. After acceptance, Decline sets
-the Google tag's disable flag and stops further measurement on that origin.
-Blocked storage retains the choice for the current page only. A storage event
-from another tab updates consent, including when all localStorage is cleared.
+The shared `/consent.js` module loads before the app analytics adapter.
+It stores a versioned `vj-consent` cookie plus an explicit-choice companion for
+180 days with Secure, SameSite=Lax, Path=/ and the current `.vargajoe.hu` or
+`.vargajoe.eu` domain. Participating sibling sites share that domain's choice.
+The `.hu` and `.eu` decisions remain separate; language links never transfer
+permission. Old `vj_consent` parameters are stripped defensively, preserving
+`_gl`, unrelated query values and fragments.
 
-An accepted choice carries over when a visitor activates a native language link
-to another host mapped to this same app. At activation, the script adds
-`vj_consent=granted`, preserving the Google `_gl` linker parameter. The receiving
-page accepts this marker only with an HTTPS referrer on the other configured
-same-app hostname, with no custom port. Missing, external, same-host, different-app
-or malformed referrers cannot grant consent. Duplicate or invalid markers are
-ignored. The marker is removed from the current URL with `history.replaceState`
-before consent initialization, while `_gl`, unrelated query values and the
-fragment remain available. Neither transfer nor URL cleanup sends an event.
+Host-local `vj_analytics_consent`/`vj-consent` localStorage values are imported
+once and removed. A saved domain choice takes precedence over a legacy grant.
+The fixed import sunset is 2027-05-24T00:00Z; imported cookie expiry is capped
+there so an unvisited legacy host cannot resurrect an expired permission.
+Cookie changes synchronize via lifecycle/input refresh, polling and Cookie Store
+where available. Every click refreshes the decision before measurement.
 
-The receiving domain saves a valid transferred acceptance as `granted`, even if
-it previously stored a decline. A decline applies only on the domain where it
-was given. On the other domain, a saved choice remains in effect and new visitors
-are prompted. Language-link activation removes stale markers when consent is
-absent or has been revoked. Normal query retention excludes incoming `vj_consent`
-and `_gl` values. Resetting both choices requires clearing site data for both
-domains.
+Cookie preferences reopens the chooser and highlights the current choice.
+Withdrawal immediately sets the Google disable flag, denies further analytics
+and clears accessible GA cookies. A fresh grant cannot enable measurement when
+cookies are blocked; denial still applies in-page. Local/preview hosts, ports,
+unconfigured app hosts, paths and HTML languages return before consent startup.
+The banner states the shared scope in HU and EN; the existing privacy page
+explains the 180-day expiry, separate parent domains and one-time import.
+
+The optional `vj-consent-legacy-denied` cookie preserves an imported denial against a racing legacy grant and expires at the fixed migration sunset. Explicit choices take precedence. Nonproduction cookies use isolated `vj-consent-local*` names, so HTTP or alternate-port local state cannot affect production cookies.
 
 The initialization order preserves the Hub's live-network duplicate-view fix:
 

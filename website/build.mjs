@@ -25,7 +25,7 @@ const outputName = siteOnly ? 'dist-site' : externalDownloads ? 'dist-external' 
 const dist = path.join(root, outputName);
 const publicRoot = path.join(root, 'public');
 const manifestPath = externalDownloads && args[2] ? path.resolve(root, '..', args[2]) : path.join(publicRoot, 'release-manifest.json');
-const sourceFiles = [...pageNames, 'styles.css', 'site.js', 'release-contract.mjs', 'analytics.js', 'analytics.css'];
+const sourceFiles = [...pageNames, 'styles.css', 'site.js', 'release-contract.mjs', 'consent.js', 'analytics.js', 'analytics.css'];
 const brandRoot = path.join(root, '..', 'assets', 'branding');
 // Public identity assets only. Concept/name archives and internal brand records
 // remain in the repository and never enter either website output mode.
