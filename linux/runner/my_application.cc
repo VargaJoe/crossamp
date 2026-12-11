@@ -1,3 +1,6 @@
+// CrossAmp - Copyright (c) 2026 VargaJoe
+// SPDX-License-Identifier: MPL-2.0
+
 #include "my_application.h"
 
 #include <flutter_linux/flutter_linux.h>

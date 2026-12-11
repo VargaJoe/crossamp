@@ -1,3 +1,6 @@
+// CrossAmp - Copyright (c) 2026 VargaJoe
+// SPDX-License-Identifier: MPL-2.0
+
 //! Local streaming audio. CPAL's device handle and rodio's player are created,
 //! used, and dropped on the owner thread, never in a Flutter bridge worker.
 use crate::api::player::{AudioOutputDevice, PlayerSnapshot};

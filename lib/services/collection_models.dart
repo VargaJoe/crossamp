@@ -1,3 +1,6 @@
+// CrossAmp - Copyright (c) 2026 VargaJoe
+// SPDX-License-Identifier: MPL-2.0
+
 /// User-owned collection data is stored separately from scanner tag snapshots.
 class ListeningStats {
   const ListeningStats(

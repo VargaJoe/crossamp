@@ -1,3 +1,6 @@
+// CrossAmp - Copyright (c) 2026 VargaJoe
+// SPDX-License-Identifier: MPL-2.0
+
 fn main() {
     // Android 15+ can use 16 KiB memory pages. Keep the Rust shared object
     // aligned independently of Cargokit's compiler environment.

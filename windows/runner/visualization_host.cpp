@@ -1,8 +1,12 @@
+// CrossAmp - Copyright (c) 2026 VargaJoe
+// SPDX-License-Identifier: MPL-2.0
+
 #include "visualization_host.h"
 #include <chrono>
 #include <cstring>
 #include <psapi.h>
 #include <vector>
+namespace crossamp {
 namespace {
 std::wstring Directory() {
   wchar_t buffer[32768]{};
@@ -300,3 +304,5 @@ flutter::EncodableMap VisualizationHost::State() {
                            "újranyithatod a vizualizációt."
                          : Utf8(status.error))}};
 }
+
+}  // namespace crossamp

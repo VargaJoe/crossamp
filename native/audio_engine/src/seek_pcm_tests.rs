@@ -1,3 +1,6 @@
+// CrossAmp - Copyright (c) 2026 VargaJoe
+// SPDX-License-Identifier: MPL-2.0
+
 //! Device-free seek probes through the real local decoder and prepared PCM stream.
 //! The expanded codec matrix intentionally requires ffmpeg; the WAV regression
 //! generates its own fixture and runs with the ordinary native test suite.

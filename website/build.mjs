@@ -122,6 +122,13 @@ for (const file of brandFiles) await regularFile(path.join(brandRoot, file));
 await regularDirectory(mediaRoot);
 for (const file of mediaFiles) await regularFile(path.join(mediaRoot, file));
 const mediaRights = JSON.parse(await fs.readFile(path.join(mediaRoot, 'rights.json'), 'utf8'));
+// The original preset and capture have their own MIT notice, independent of the application.
+const artworkLicense = path.join(root, '..', 'assets', 'visualizations', 'licenses', 'CrossAmp-MIT.txt');
+await regularFile(artworkLicense);
+const mitText = (await fs.readFile(artworkLicense, 'utf8')).replaceAll('\r\n', '\n').trim();
+if (!mitText.startsWith('MIT License\n\nCopyright (c) 2026 VargaJoe\n') || mediaRights.licenseText !== mitText) {
+  throw new Error('Runtime image MIT notice mismatch');
+}
 if (mediaRights.schemaVersion !== 1 || mediaRights.images?.length !== 1 ||
     mediaRights.images[0].file !== 'stereo-aurora.png' || mediaRights.images[0].license !== 'MIT' ||
     await digest(path.join(mediaRoot, 'stereo-aurora.png')) !== mediaRights.images[0].pngSha256) {
@@ -129,8 +136,17 @@ if (mediaRights.schemaVersion !== 1 || mediaRights.images?.length !== 1 ||
 }
 const escape = value => value.replaceAll('&', '&amp;').replaceAll('<', '&lt;').replaceAll('>', '&gt;');
 const renderedPages = [];
+const appSource = manifest?.supplements.find(entry => entry.kind === 'corresponding-source');
 for (const page of pageNames) {
   let template = await fs.readFile(path.join(root, page), 'utf8');
+  if (page === 'legal.html' && appSource) {
+    const url = escape(appSource.downloadPage ?? appSource.file).replaceAll('"', '&quot;');
+    const anchor = '<a class="text-link" href="' + url + '" data-download>CrossAmp-source.zip ↗</a>';
+    const notice = '<p data-i18n="mplSource">A kiadáshoz tartozó CrossAmp alkalmazáskód az MPL-2.0 licenc alatt érhető el.</p>';
+    const previous = /<p data-i18n="legalCodeCopy">[^<]*<\/p>/;
+    if (!previous.test(template)) throw new Error('Missing application source section');
+    template = template.replace(previous, () => notice + anchor + '<p>SHA-256: <code>' + appSource.sha256 + '</code></p>');
+  }
   if (page === 'legal.html' && dependency) {
     const link = `<a class="text-link" href="${escape(dependency.href).replaceAll('"', '&quot;')}" target="_blank" rel="noopener noreferrer" data-download data-i18n="dependencyMaterialsLink">Könyvtárak forrásai és licencei ↗</a><p>${escape(dependency.filename)} · ${dependency.bytes} B</p><p>SHA-256: <code>${dependency.sha256}</code></p>`;
     template = template.replace('<!-- dependency-materials -->', link);

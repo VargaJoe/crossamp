@@ -1,8 +1,8 @@
 """Prepare an explicit public beta upload set; never publish or deploy.
 
 The ordinary packager also writes private source evidence. This tool selects
-only the three application files, a freshly pinned dependency-only kit and its
-checksums. The complete artifacts/downloads directories are not public inputs.
+only the three application files, matching reviewed application sources,
+a separately pinned dependency-only kit and checksums.
 """
 import argparse
 from datetime import datetime, timezone
@@ -11,7 +11,8 @@ from pathlib import Path
 import shutil
 
 from package_dependency_materials import assemble
-from package_release import ROOT, OUT, sha, version, write_json
+from package_release import ROOT, OUT, require_new_release, run, sha, source_digest, version, write_json
+from release_inventory import APPLICATION_ARCHIVE, APPLICATION_LICENSE
 
 
 def checked_artifact(entry):
@@ -22,6 +23,26 @@ def checked_artifact(entry):
             sha(path) != entry['sha256']):
         raise RuntimeError('Changed or unsafe release artifact: ' + entry['filename'])
     return path
+
+
+def checked_application_source(manifest, verification):
+    for record in (manifest, verification):
+        if (record.get('applicationLicense') != APPLICATION_LICENSE or
+                record.get('applicationSourceRequired') != APPLICATION_ARCHIVE):
+            raise RuntimeError('Missing verified application licence/source declaration')
+    if (manifest['sourceCommit'] != verification.get('sourceCommit') or
+            manifest['sourceDigest'] != verification.get('sourceDigest') or
+            manifest['sourceCommit'] != run(['git', 'rev-parse', 'HEAD']) or
+            manifest['sourceDigest'] != source_digest()):
+        raise RuntimeError('Application source does not match the frozen binary build')
+    archive = ROOT / 'build/public-source' / APPLICATION_ARCHIVE
+    if not archive.is_file() or any(p.is_symlink() or p.is_junction() for p in [archive, *archive.parents]):
+        raise RuntimeError('Missing or linked application source: ' + APPLICATION_ARCHIVE)
+    from export_public_source import verify_archive
+    fingerprint = sha(archive)
+    verify_archive(archive)
+    return {'kind': 'corresponding-source', 'filename': archive.name,
+            'path': archive.relative_to(ROOT).as_posix(), 'bytes': archive.stat().st_size, 'sha256': fingerprint}
 
 
 def prepare(output):
@@ -70,6 +91,9 @@ def prepare(output):
     web_path = ROOT / 'website/releases' / (ver + '.json')
     if web_path.exists():
         raise RuntimeError('Versioned release manifest already exists; preserve its original bytes')
+    require_new_release(ver)
+    app_source = checked_application_source(manifest, verification)
+    selected.append(app_source)
     output.mkdir(parents=True)
     for entry in selected:
         shutil.copyfile(checked_artifact(entry), output / entry['filename'])
@@ -78,7 +102,6 @@ def prepare(output):
                    expected_input_sha256=source['sha256'], release_version=ver)
     metadata = {'schemaVersion': 1, 'version': ver, 'filename': kit_name,
                 'bytes': kit['bytes'], 'sha256': kit['sha256']}
-    write_json(ROOT / 'website/dependency-materials.json', metadata)
     stamp = datetime.now(timezone.utc).isoformat()
     artifacts, supplements = [], []
     for entry in selected:
@@ -91,33 +114,55 @@ def prepare(output):
         if entry['kind'] == 'installer':
             web['kind'] = 'windows-installer'
             supplements.append(web)
+        elif entry['kind'] == 'corresponding-source':
+            web['kind'] = 'corresponding-source'
+            web['evidence']['summary'] = {
+                'hu': 'A kiadáshoz ellenőrzött CrossAmp-forráskód (MPL-2.0).',
+                'en': 'Matching CrossAmp application source verified for this release (MPL-2.0).'}
+            supplements.append(web)
         else:
             web['platform'] = entry['platform']
             artifacts.append(web)
-    write_json(web_path, {'schemaVersion': 1, 'version': ver, 'channel': 'release-candidate',
-                          'qualification': 'qualified', 'generatedAt': stamp,
-                          'artifacts': artifacts, 'supplements': supplements})
     files = [*selected, {'kind': 'dependency-materials', 'filename': kit_name,
                         'bytes': kit['bytes'], 'sha256': kit['sha256']}]
     sums = ''.join(a['sha256'] + '  ' + a['filename'] + '\n' for a in files)
     (output / 'SHA256SUMS.txt').write_text(sums, encoding='utf8')
     expected = {a['filename'] for a in files} | {'SHA256SUMS.txt'}
     if {p.name for p in output.iterdir()} != expected:
-        raise RuntimeError('Public staging differs from the five-file allowlist')
+        raise RuntimeError('Public staging differs from the six-file allowlist')
     for entry in files:
         path = output / entry['filename']
         if path.stat().st_size != entry['bytes'] or sha(path) != entry['sha256']:
             raise RuntimeError('Public output changed: ' + entry['filename'])
+    write_json(ROOT / 'website/dependency-materials.json', metadata)
+    website_manifest = {'schemaVersion': 1, 'version': ver, 'channel': 'release-candidate',
+                        'applicationLicense': APPLICATION_LICENSE,
+                        'qualification': 'qualified', 'generatedAt': stamp,
+                        'artifacts': artifacts, 'supplements': supplements}
+    # A local preview uses the same reviewed application sources as the
+    # external manifest. Never copy a private audit companion into staging.
+    public = ROOT / 'website/public'
+    downloads = public / 'downloads'
+    for path in [public, downloads, public / 'release-manifest.json',
+                 *(downloads / entry['filename'] for entry in selected)]:
+        if path.is_symlink() or path.is_junction():
+            raise RuntimeError('Unexpected linked website staging path')
+    downloads.mkdir(parents=True, exist_ok=True)
+    for entry in selected:
+        shutil.copyfile(output / entry['filename'], downloads / entry['filename'])
+    write_json(public / 'release-manifest.json', website_manifest)
+    write_json(web_path, website_manifest)
     receipt = {'version': ver, 'androidVersionCode': android['versionCode'],
                'sourceCommit': manifest['sourceCommit'], 'sourceDigest': manifest['sourceDigest'],
-               'publication': 'not-published', 'applicationSource': 'private and excluded',
+               'publication': 'not-published', 'applicationLicense': APPLICATION_LICENSE,
+               'applicationSource': APPLICATION_ARCHIVE,
                'directory': output.relative_to(ROOT).as_posix(),
                'files': [{'filename': p.name, 'bytes': p.stat().st_size, 'sha256': sha(p)}
                          for p in sorted(output.iterdir())],
                'dependencyKit': kit, 'websiteManifest': web_path.relative_to(ROOT).as_posix(),
                'externalWebsiteNeeds': ['CROSSAMP_DOWNLOAD_WINDOWS_PORTABLE_URL',
                    'CROSSAMP_DOWNLOAD_WINDOWS_SETUP_URL', 'CROSSAMP_DOWNLOAD_ANDROID_APK_URL',
-                   'CROSSAMP_DEPENDENCY_MATERIALS_URL'],
+                   'CROSSAMP_DOWNLOAD_APP_SOURCE_URL', 'CROSSAMP_DEPENDENCY_MATERIALS_URL'],
                'remoteDownloadIdentityVerified': False}
     write_json(receipt_path, receipt)
     print(json.dumps(receipt, indent=2))

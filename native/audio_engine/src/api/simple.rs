@@ -1,3 +1,6 @@
+// CrossAmp - Copyright (c) 2026 VargaJoe
+// SPDX-License-Identifier: MPL-2.0
+
 /// Smoke-test: returns a greeting from Rust.
 /// Verifies the Flutter↔Rust bridge is wired up correctly.
 #[flutter_rust_bridge::frb(sync)]

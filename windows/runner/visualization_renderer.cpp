@@ -1,3 +1,6 @@
+// CrossAmp - Copyright (c) 2026 VargaJoe
+// SPDX-License-Identifier: MPL-2.0
+
 #include "visualization_ipc.h"
 #include <GL/glew.h>
 #include <algorithm>
@@ -12,7 +15,7 @@
 #include <thread>
 #include <vector>
 namespace {
-using namespace visualization;
+using namespace crossamp::visualization;
 Shared *shared = nullptr;
 HANDLE mutex = nullptr;
 HWND window = nullptr, owner = nullptr;

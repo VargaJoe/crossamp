@@ -1,3 +1,6 @@
+// CrossAmp - Copyright (c) 2026 VargaJoe
+// SPDX-License-Identifier: MPL-2.0
+
 #include "system_controls_host.h"
 
 #include <shellapi.h>
@@ -7,6 +10,7 @@
 
 #include "resource.h"
 
+namespace crossamp {
 namespace {
 constexpr UINT kTrayCallback = WM_APP + 52;
 constexpr UINT kTrayId = 1;
@@ -255,3 +259,5 @@ std::optional<LRESULT> SystemControlsHost::HandleMessage(
   }
   return std::nullopt;
 }
+
+}  // namespace crossamp

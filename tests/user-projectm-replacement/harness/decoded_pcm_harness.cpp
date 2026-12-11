@@ -14,7 +14,7 @@
 #include <vector>
 
 namespace fs = std::filesystem;
-using namespace visualization;
+using namespace crossamp::visualization;
 void Require(bool value, const std::string& message) {
   if (!value) throw std::runtime_error(message + " (Win32 " + std::to_string(GetLastError()) + ")");
 }

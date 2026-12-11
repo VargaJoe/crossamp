@@ -166,15 +166,16 @@ void main() {
       (tester) async {
     final session = await _host(tester);
     await _openPage(tester, 'mobile-about');
-    await tester.tap(find.text('CrossAmp MIT License'));
+    final license = find.text('CrossAmp · Mozilla Public License 2.0');
+    await tester.tap(license);
     await _frame(tester);
-    _expectPage(tester, 'CrossAmp MIT License');
+    _expectPage(tester, 'Mozilla Public License 2.0');
     expect(find.byType(BundledNoticePage), findsOneWidget);
     await tester.binding.handlePopRoute();
     await _frame(tester);
     expect(find.byType(BundledNoticePage, skipOffstage: false), findsNothing);
     expect(find.byType(CrossAmpAboutPage), findsOneWidget);
-    await tester.tap(find.text('CrossAmp MIT License'));
+    await tester.tap(license);
     await _frame(tester);
     await _home(tester);
     expect(find.byType(CrossAmpAboutPage, skipOffstage: false), findsNothing);

@@ -340,7 +340,13 @@ void main() {
 
   test('automatic shuffle requires visible active audio and an unlocked host',
       () async {
-    await service.initialize();
+    // Drive every poll explicitly. The periodic poll could otherwise shuffle
+    // while settings() is still writing the unlocked state to disk.
+    await runZoned(service.initialize,
+        zoneSpecification: ZoneSpecification(
+          createPeriodicTimer: (_, parent, zone, period, callback) =>
+              parent.createPeriodicTimer(zone, period, callback)..cancel(),
+        ));
     await service.settings(shuffle: true, pin: true);
     await service.open();
     // Public interval is zero only in this test to make the switch due now.
@@ -349,7 +355,6 @@ void main() {
     await service.poll();
     expect(service.current!.title, 'Alpha');
     await service.settings(pin: false);
-    service.interval = 0;
     nativeState['visible'] = false;
     await service.poll();
     expect(service.current!.title, 'Alpha');
@@ -364,6 +369,7 @@ void main() {
     await service.suspend(false);
     await service.poll();
     expect(service.current!.title, isNot('Alpha'));
+    expect((await readSettings())['selected'], service.selected);
   });
 
   test(

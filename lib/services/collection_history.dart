@@ -1,3 +1,6 @@
+// CrossAmp - Copyright (c) 2026 VargaJoe
+// SPDX-License-Identifier: MPL-2.0
+
 import 'dart:math' as math;
 
 /// A confirmed playback event. Queue identity is separate from library identity:

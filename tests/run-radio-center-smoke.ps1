@@ -1,6 +1,6 @@
 param(
     [int]$Port = 18835,
-    [string]$FixtureEncoder = 'C:/Users/varga/AppData/Local/Microsoft/WinGet/Links/ffmpeg.exe',
+    [string]$FixtureEncoder = 'ffmpeg',
     [string]$Output
 )
 $ErrorActionPreference = 'Stop'

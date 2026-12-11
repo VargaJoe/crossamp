@@ -1,3 +1,6 @@
+// CrossAmp - Copyright (c) 2026 VargaJoe
+// SPDX-License-Identifier: MPL-2.0
+
 import 'collection_file_editor.dart';
 import 'feature_rpc.dart';
 import 'media_library.dart';

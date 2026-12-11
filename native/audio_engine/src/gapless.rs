@@ -1,3 +1,6 @@
+// CrossAmp - Copyright (c) 2026 VargaJoe
+// SPDX-License-Identifier: MPL-2.0
+
 //! One continuous PCM source. Disk I/O, decode, resampling and lookahead run
 //! on a worker; the device callback consumes bounded, already prepared chunks.
 use crate::media_source::AudioDecoder;

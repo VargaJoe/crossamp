@@ -1,3 +1,6 @@
+// CrossAmp - Copyright (c) 2026 VargaJoe
+// SPDX-License-Identifier: MPL-2.0
+
 #ifndef RUNNER_FLUTTER_WINDOW_H_
 #define RUNNER_FLUTTER_WINDOW_H_
 
@@ -10,8 +13,10 @@
 
 #include "win32_window.h"
 
+namespace crossamp {
 class VisualizationHost;
 class SystemControlsHost;
+}  // namespace crossamp
 
 // A window that does nothing but host a Flutter view.
 class FlutterWindow : public Win32Window {
@@ -31,10 +36,10 @@ class FlutterWindow : public Win32Window {
   // The project to run.
   flutter::DartProject project_;
   std::unique_ptr<flutter::MethodChannel<flutter::EncodableValue>> lifecycle_channel_;
-  std::unique_ptr<SystemControlsHost> system_controls_;
+  std::unique_ptr<crossamp::SystemControlsHost> system_controls_;
   std::unique_ptr<flutter::MethodChannel<flutter::EncodableValue>> system_channel_;
 
-  std::unique_ptr<VisualizationHost> visualization_;
+  std::unique_ptr<crossamp::VisualizationHost> visualization_;
   std::unique_ptr<flutter::MethodChannel<flutter::EncodableValue>> visualization_channel_;
 
   // The Flutter instance hosted by this window.

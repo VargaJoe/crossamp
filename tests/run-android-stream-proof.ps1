@@ -2,7 +2,7 @@ param(
     [int]$Port = 18795,
     [int]$EmulatorPort = 5580,
     [string]$Avd = 'Pixel_4',
-    [string]$FixtureEncoder = 'C:/Users/varga/AppData/Local/Microsoft/WinGet/Links/ffmpeg.exe',
+    [string]$FixtureEncoder = 'ffmpeg',
     [string]$JniLibs,
     [switch]$JniProof,
     [string]$Output

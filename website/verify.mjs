@@ -101,7 +101,13 @@ for (const page of pages) {
   }
 }
 await assert.rejects(fs.access(path.join(dist, 'LICENSE.txt')), {code:'ENOENT'});
-assert.doesNotMatch(await fs.readFile(path.join(dist, 'legal.html'), 'utf8'), /project-license|permission is hereby granted/i);
+for (const language of ['en', 'hu']) {
+  const legal = await fs.readFile(path.join(dist, language, 'legal.html'), 'utf8');
+  assert.doesNotMatch(legal, /project-license|permission is hereby granted/i);
+  for (const key of ['legalBrandCopy', 'legalImageCopy']) {
+    assert.match(legal, new RegExp(`data-i18n="${key}">[^<]*MIT[^<]*VargaJoe`), `Missing ${language} artwork attribution for ${key}`);
+  }
+}
 const mediaNames = ['rights.json', 'stereo-aurora.png'];
 assert.deepEqual((await fs.readdir(path.join(dist, 'media'))).sort(), mediaNames);
 const rights = JSON.parse(await fs.readFile(path.join(dist, 'media', 'rights.json'), 'utf8'));
@@ -119,7 +125,13 @@ assert.equal(runtimeImage.readUInt32BE(16), imageRights.width);
 assert.equal(runtimeImage.readUInt32BE(20), imageRights.height);
 assert.equal(createHash('sha256').update(runtimeImage).digest('hex'), imageRights.pngSha256);
 assert.equal(await fs.readFile(path.join(dist, 'media', 'rights.json'), 'utf8'), await fs.readFile(path.join(root, 'media', 'rights.json'), 'utf8'));
-assert.equal(rights.licenseText, (await fs.readFile(path.join(root, '..', 'LICENSE'), 'utf8')).replaceAll('\r\n','\n').trim());
+const noticePath = path.join('assets', 'visualizations', 'licenses', 'CrossAmp-MIT.txt');
+const notice = await fs.readFile(path.join(root, '..', noticePath));
+const sources = JSON.parse(await fs.readFile(path.join(root, '..', path.dirname(noticePath), 'SOURCE_MANIFEST.json'), 'utf8'));
+const pinned = sources.find(entry => entry.file === 'licenses/CrossAmp-MIT.txt');
+assert.equal(pinned?.license, 'MIT');
+assert.equal(createHash('sha256').update(notice).digest('hex'), pinned.sha256);
+assert.equal(rights.licenseText, notice.toString('utf8').replaceAll('\r\n','\n').trim());
 // Inspect decoded strings: JSON-escaped newlines after a colon are not drive paths.
 function verifyPublicMetadata(value) {
   if (typeof value === 'string') {
@@ -264,7 +276,8 @@ try {
   for (const file of ['crossamp-mark.svg','crossamp-mark.png','crossamp-mark-mono.svg','crossamp-app-icon.svg','crossamp-app-icon.png','favicon.ico','apple-touch-icon.png','crossamp-social.svg','crossamp-social.png','brand-guide.md','rights-registry.md']) await fs.copyFile(path.join(root,'..','assets','branding',file),path.join(brand,file));
   await fs.mkdir(path.join(brand,'concepts'),{recursive:true});
   for (const file of ['crossflow.svg','dual-orbit.svg','signal-gate.svg']) await fs.copyFile(path.join(root,'..','assets','branding','concepts',file),path.join(brand,'concepts',file));
-  await fs.copyFile(path.join(root,'..','LICENSE'),path.join(temporary,'LICENSE'));
+  await fs.mkdir(path.join(temporary, path.dirname(noticePath)), {recursive:true});
+  await fs.writeFile(path.join(temporary, noticePath), notice);
   const staging = path.join(replica,'public','downloads');
   await fs.mkdir(staging, {recursive:true});
   const files = [
@@ -458,6 +471,26 @@ try {
   assert.equal(JSON.parse(allEnvServed).artifacts[0].downloadPage,allEnvPages.CROSSAMP_DOWNLOAD_WINDOWS_PORTABLE_URL);
   assert.equal(allEnvServed.includes('example.net/source'),false);
   assert.equal(allEnvServed.includes('example.net/notices'),false);
+  const mpl = structuredClone(manifestWithoutLinks);
+  mpl.applicationLicense = 'MPL-2.0';
+  mpl.qualification = 'qualified';
+  const mplArgs = ['--external-downloads','--manifest',linkedManifest];
+  await fs.writeFile(linkedManifest,JSON.stringify(mpl));
+  assert.notEqual((await runBuild(mplArgs,allEnvPages)).code,0, 'Reject the private companion');
+  const source = mpl.supplements.find(entry => entry.kind === 'corresponding-source');
+  Object.assign(source,{filename:'CrossAmp-source.zip',file:'downloads/CrossAmp-source.zip',qualification:'qualified'});
+  await fs.writeFile(linkedManifest,JSON.stringify(mpl));
+  assert.notEqual((await runBuild(mplArgs,allEnvPages)).code,0, 'Ignore the legacy source URL');
+  const sourcePage = 'https://example.net/reviewed-app-source';
+  const mplBuild = await runBuild(mplArgs,{...allEnvPages,CROSSAMP_DOWNLOAD_APP_SOURCE_URL:sourcePage});
+  assert.equal(mplBuild.code,0,mplBuild.errors);
+  for (const language of ['en','hu']) {
+    const html = await fs.readFile(path.join(externalOutput,language,'legal.html'),'utf8');
+    assert.ok(html.includes(sourcePage) && html.includes(source.sha256) && html.includes('MPL-2.0'));
+    assert.ok(!html.includes('legalCodeCopy') && !html.includes(allEnvPages.CROSSAMP_DOWNLOAD_SOURCE_URL));
+  }
+  await fs.writeFile(linkedManifest,JSON.stringify(manifestWithoutLinks));
+  assert.equal((await runBuild(mplArgs,allEnvPages)).code,0);
   const missingEnvPage = {...allEnvPages}; delete missingEnvPage.CROSSAMP_DOWNLOAD_WINDOWS_SETUP_URL;
   const missingEnvBuild = await runBuild(['--external-downloads','--manifest',linkedManifest],missingEnvPage);
   assert.notEqual(missingEnvBuild.code,0);
@@ -499,6 +532,12 @@ try {
   assert.match(rejected.errors,/Artifact hash mismatch/);
   fixture.supplements[0].sha256 = originalSupplementHash;
   await fs.writeFile(manifestFile,JSON.stringify(fixture));
+  const replicaRights = path.join(replicaMedia, 'rights.json');
+  await fs.writeFile(replicaRights, JSON.stringify({...rights, licenseText:'Mozilla Public License Version 2.0'}));
+  const rejectedLicense = await runBuild();
+  assert.notEqual(rejectedLicense.code,0);
+  assert.match(rejectedLicense.errors,/Runtime image MIT notice mismatch/);
+  await fs.copyFile(path.join(root, 'media', 'rights.json'), replicaRights);
   await fs.appendFile(path.join(replicaMedia, 'stereo-aurora.png'), 'tampered-image-fixture');
   const rejectedImage = await runBuild();
   assert.notEqual(rejectedImage.code,0);

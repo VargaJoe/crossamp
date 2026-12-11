@@ -82,9 +82,19 @@ Future<void> _capture(
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
   setUpAll(() async {
-    final path = _font == 'roboto'
-        ? 'C:/Users/varga/dev/flutter/engine/src/flutter/txt/third_party/fonts/Roboto-Regular.ttf'
-        : 'C:/Windows/Fonts/segoeui.ttf';
+    var path =
+        '${Platform.environment['WINDIR'] ?? 'C:/Windows'}/Fonts/segoeui.ttf';
+    if (_font == 'roboto') {
+      final config = File('.dart_tool/package_config.json');
+      final packages =
+          jsonDecode(await config.readAsString())['packages'] as List;
+      final flutter = packages.singleWhere((p) => p['name'] == 'flutter');
+      path = config.absolute.uri
+          .resolve("${flutter['rootUri']}/")
+          .resolve(
+              '../../engine/src/flutter/txt/third_party/fonts/Roboto-Regular.ttf')
+          .toFilePath();
+    }
     await (FontLoader('Segoe UI')
           ..addFont(File(path).readAsBytes().then(ByteData.sublistView)))
         .load();

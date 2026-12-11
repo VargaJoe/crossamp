@@ -1,3 +1,6 @@
+// CrossAmp - Copyright (c) 2026 VargaJoe
+// SPDX-License-Identifier: MPL-2.0
+
 /// Large licence aggregates keep one string; the view lays out visible chunks.
 class BundledNoticeDocument {
   BundledNoticeDocument(this.text) {

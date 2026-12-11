@@ -93,7 +93,7 @@ BEGIN
             VALUE "FileDescription", "CrossAmp" "\0"
             VALUE "FileVersion", VERSION_AS_STRING "\0"
             VALUE "InternalName", "cross_amp" "\0"
-            VALUE "LegalCopyright", "Copyright (C) 2026 VargaJoe. MIT License." "\0"
+            VALUE "LegalCopyright", "Copyright (C) 2026 VargaJoe. MPL-2.0." "\0"
             VALUE "OriginalFilename", "cross_amp.exe" "\0"
             VALUE "ProductName", "CrossAmp" "\0"
             VALUE "ProductVersion", VERSION_AS_STRING "\0"

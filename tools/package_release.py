@@ -5,6 +5,7 @@ deliberately distinct from package integrity. Unknown licence/device gates stay
 recorded separately, and --publishable requires a future explicit owner decision.
 """
 import argparse
+import gzip
 import hashlib
 import importlib.util
 import json
@@ -16,13 +17,17 @@ import struct
 import subprocess
 import sys
 import tempfile
+import uuid
 import zipfile
 from datetime import datetime, timezone
 import windows_crt
+from release_inventory import APPLICATION_ARCHIVE, APPLICATION_LICENSE, application_license
 
 ROOT = Path(__file__).resolve().parent.parent
 OUT = ROOT / 'build/release-readiness'
 NSIS_SHA = 'ba63dffc4410ee89193e1cb5a41989991bd77c61068da17e3156d136b7b0b3d8'
+BUILD_INPUTS = ['lib', 'native', 'android', 'windows', 'rust_builder', 'assets',
+                'pubspec.yaml', 'pubspec.lock', 'LICENSE', 'NOTICE.md']
 ACCEPTANCE_LIMITS = ['windows-human-acoustic-acceptance', 'actual-16kib-android-runtime',
                      'clean-machine-and-cross-version-install', 'extended-stress-reliability',
                      'private-signing-key-recovery-drill']
@@ -45,8 +50,7 @@ def version():
 
 
 def source_digest():
-    names = run(['git', 'ls-files', '--', 'lib', 'native', 'android', 'windows', 'assets',
-                 'pubspec.yaml', 'pubspec.lock']).splitlines()
+    names = run(['git', 'ls-files', '--', *BUILD_INPUTS]).splitlines()
     digest = hashlib.sha256()
     for name in sorted(names):
         path = ROOT / name
@@ -56,6 +60,36 @@ def source_digest():
         path = ROOT / name
         digest.update(name.encode() + b'\0' + bytes.fromhex(sha(path)))
     return digest.hexdigest()
+
+
+def require_new_release(ver):
+    if ver in {'0.1.0-rc.2', '0.1.0-rc.3'} or (ROOT / 'website/releases' / (ver + '.json')).exists():
+        raise RuntimeError('Frozen version: preserve its original artifacts and select a new version')
+
+
+def verify_application_notices(archive, kind):
+    license_text = application_license(ROOT)
+    if kind == 'portable':
+        if archive.read('LICENSE.txt') != license_text:
+            raise RuntimeError('Wrong Windows application licence')
+        terms = archive.read('RUNTIME_USE_TERMS.txt').decode('utf8')
+        if APPLICATION_LICENSE not in terms or APPLICATION_ARCHIVE not in terms:
+            raise RuntimeError('Missing Windows application licence or source notice')
+    prefix = 'data/' if kind == 'portable' else 'assets/'
+    if archive.read(prefix + 'flutter_assets/LICENSE') != license_text:
+        raise RuntimeError('Wrong licence in the About page: ' + kind)
+    flutter = gzip.decompress(archive.read(prefix + 'flutter_assets/NOTICES.Z'))
+    if not re.search(rb'(?m)^cross_amp\s+Mozilla Public License Version 2\.0', flutter):
+        raise RuntimeError('Stale CrossAmp licence in Flutter notices: ' + kind)
+    location = prefix + 'flutter_assets/assets/release-notices/'
+    for filename in ('THIRD_PARTY_NOTICES.txt', 'LICENSE_TEXTS.txt'):
+        data = archive.read(location + filename)
+        if data != (ROOT / 'assets/release-notices' / filename).read_bytes():
+            raise RuntimeError('Stale packaged offline notices: ' + kind)
+        if re.search(rb'(?m)^cross_amp\s+MIT License', data):
+            raise RuntimeError('Stale application grant in dependency notices: ' + kind)
+        if filename == 'LICENSE_TEXTS.txt' and license_text.replace(b'\r\n', b'\n') not in data.replace(b'\r\n', b'\n'):
+            raise RuntimeError('Missing full offline application licence: ' + kind)
 
 
 def write_json(path, value):
@@ -279,6 +313,8 @@ def release_assessment(audit):
                        'detail': 'Audited source materials or current replacement evidence are incomplete or changed'})
     complete = not blocks
     return {'qualification': 'qualified' if complete else 'partial',
+            'applicationLicense': APPLICATION_LICENSE,
+            'applicationSourceRequired': APPLICATION_ARCHIVE,
             'sourceCompleteness': 'complete-audited-scope' if complete else 'incomplete',
             'qualificationScope': 'Audited corresponding dependency sources, notices, artifact integrity and bounded library replacement',
             'publication': 'not-published', 'acceptance': 'awaiting-owner-acceptance',
@@ -321,6 +357,8 @@ def source_companion(artifacts, audit, ver, staged_sbom_path=None):
                         if ffmpeg_complete else 'Exact FFmpeg corresponding source remains incomplete.\n')
     (companion / 'README.txt').write_text(
         'CrossAmp ' + ver + ' source companion — ' + assessment['sourceCompleteness'] + '.\n'
+        f'Application code is {APPLICATION_LICENSE}. This audit companion includes only selected files.\n'
+        f'Supply matching {APPLICATION_ARCHIVE} separately with any binary release.\n'
         'Unpublished release candidate; final owner acceptance/publication is separate.\n'
         'Contains the verified clean no-PVR projectM archive, GLEW archive, strict patch,\n'
         'sanitizer/origin-hash provenance, Windows/Android recipes,\n'
@@ -393,7 +431,9 @@ def stage_windows(staging, audit):
     terms_name = 'licenses/' + runtime_terms.name
     copy_file(runtime_terms, staging / terms_name)
     copy_file(ROOT / 'licenses/windows-crt-provenance.json', staging / 'legal/windows-crt-provenance.json')
-    agreement = ('CrossAmp application code: MIT (LICENSE.txt).\n'
+    agreement = (f'CrossAmp application code: Mozilla Public License 2.0 ({APPLICATION_LICENSE}, LICENSE.txt).\n'
+                 f'Obtain its source in {APPLICATION_ARCHIVE} alongside this release.\n'
+                 'Separately licensed assets retain their own terms.\n'
                  'Third-party libraries retain their own licences and replacement rights.\n\n'
                  'The following Microsoft terms apply only to the VC runtime DLLs\n'
                  'listed in VC_RUNTIME.json. By installing or using those DLLs,\n'
@@ -415,7 +455,7 @@ def staged_sbom(staging, audit, ver):
     # it with every final Windows staged file, including injected release CRT.
     sbom = json.loads((audit / 'sbom.spdx.json').read_text(encoding='utf8'))
     sbom['name'] = 'CrossAmp ' + ver + ' dependency metadata and final Windows staging'
-    sbom['documentNamespace'] = 'https://github.com/VargaJoe/crossamp/spdx/staging/' + __import__('uuid').uuid4().hex
+    sbom['documentNamespace'] = uuid.uuid4().urn
     sbom['creationInfo']['comment'] = 'Original build artifact inventory plus explicitly named final Windows staging files; source assessment and owner acceptance are recorded separately.'
     crt = json.loads((staging / 'VC_RUNTIME.json').read_text())
     crt_id = 'SPDXRef-microsoft-vc143-crt'
@@ -494,8 +534,9 @@ def main():
         parser.error('--audit and --source-output are for --source-only')
     if args.publishable:
         raise RuntimeError('Explicit final owner acceptance and publication decision are required; this tool prepares unpublished candidates only')
-    OUT.mkdir(parents=True, exist_ok=True)
     ver = version()
+    require_new_release(ver)
+    OUT.mkdir(parents=True, exist_ok=True)
     receipt_file = OUT / 'build-receipt.json'
     artifact_inputs = [ROOT / 'build/windows/x64/runner/Release/data/app.so',
                        ROOT / 'build/app/outputs/flutter-apk/app-release.apk']
@@ -503,7 +544,7 @@ def main():
         'windows': verify_windows_projectm(ROOT / 'build/windows/x64/runner/Release'),
         'android': verify_android_projectm(artifact_inputs[1])}
     if args.record_build:
-        if run(['git', 'status', '--porcelain', '--', 'lib', 'native', 'android', 'windows', 'assets', 'pubspec.yaml', 'pubspec.lock']):
+        if run(['git', 'status', '--porcelain', '--', *BUILD_INPUTS]):
             raise RuntimeError('Commit reviewed application inputs before a frozen build receipt')
         write_json(receipt_file, {'version': ver, 'sourceCommit': run(['git', 'rev-parse', 'HEAD']),
                    'sourceDigest': source_digest(), 'entrypoint': 'lib/main.dart',
@@ -530,7 +571,9 @@ def main():
     if not (audit / 'THIRD_PARTY_NOTICES.txt').is_file():
         raise RuntimeError('Run tools/release_inventory.py before packaging')
     assessment = release_assessment(audit)
-    run_id = __import__('uuid').uuid4().hex
+    if (audit / 'notices/crossamp/LICENSE').read_bytes() != application_license(ROOT):
+        raise RuntimeError('Application licence audit is stale; rerun tools/release_inventory.py')
+    run_id = uuid.uuid4().hex
     staging = OUT / 'staging' / run_id / 'CrossAmp'
     artifacts = OUT / 'artifacts' / run_id
     artifacts.mkdir(parents=True)
@@ -562,26 +605,8 @@ def main():
                 'artifacts': entries,
                 'windowsCrtRedistribution': 'Unmodified compiler REDIST files and complete runtime terms verified in VC_RUNTIME.json'}
     write_json(OUT / 'release-manifest.json', manifest)
-    website_entries, supplements = [], []
-    for entry in entries:
-        copy_file(ROOT / entry['path'], ROOT / 'website/public/downloads' / entry['filename'])
-        web_entry = {'status': 'available', 'artifactVerified': True, 'qualification': assessment['qualification'],
-                     'file': 'downloads/' + entry['filename'], 'filename': entry['filename'],
-                     'bytes': entry['bytes'], 'sha256': entry['sha256'],
-                     'evidence': {'testedAt': datetime.now(timezone.utc).isoformat(),
-                         'summary': {'hu': 'Ellenőrzött kiadásjelölt; nincs publikálva. Végső tulajdonosi elfogadásra vár.',
-                                     'en': 'Verified release candidate; not published. Awaiting final owner acceptance.'}}}
-        if entry['kind'] in ('portable', 'apk'):
-            web_entry['platform'] = entry['platform']
-            website_entries.append(web_entry)
-        else:
-            web_entry['kind'] = {'installer': 'windows-installer', 'source-companion': 'corresponding-source',
-                                 'notices': 'third-party-notices'}[entry['kind']]
-            supplements.append(web_entry)
-    write_json(ROOT / 'website/public/release-manifest.json', {'schemaVersion': 1, 'version': ver,
-               'channel': 'release-candidate', **assessment,
-               'generatedAt': datetime.now(timezone.utc).isoformat(),
-               'artifacts': website_entries, 'supplements': supplements})
+    # Stage website downloads only after signature verification and source
+    # selection. The private companion and aggregate inventory never belong there.
     print(json.dumps(manifest, indent=2))
 
 

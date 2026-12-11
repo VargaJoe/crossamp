@@ -12,12 +12,15 @@ is planned to be free, without payment or donation systems.
 
 ## Artwork and type
 
+The [MIT license](../../visualizations/licenses/CrossAmp-MIT.txt) applies to
+the original artwork listed below.
+
 | Asset | Source / authorship | Rights record | Activation |
 | --- | --- | --- | --- |
-| Crossflow SVG | Original geometry created for this project | Editable vectors; project MIT terms, VargaJoe attribution | Review only |
-| Dual orbit SVG | Original geometry created for this project | Editable vectors; project MIT terms, VargaJoe attribution | Review only |
-| Signal gate SVG | Original geometry created for this project | Editable vectors; project MIT terms, VargaJoe attribution | Review only |
-| Website sound landscape | Original inline SVG created for this project | Project MIT terms, VargaJoe attribution | Decorative website artwork |
+| Crossflow SVG | Original geometry created for this project | Editable vectors; MIT, VargaJoe attribution | Review only |
+| Dual orbit SVG | Original geometry created for this project | Editable vectors; MIT, VargaJoe attribution | Review only |
+| Signal gate SVG | Original geometry created for this project | Editable vectors; MIT, VargaJoe attribution | Review only |
+| Website sound landscape | Original inline SVG created for this project | MIT, VargaJoe attribution | Decorative website artwork |
 | Website typography | Installed system-font stack: Segoe UI / Arial / sans-serif | No font file distributed or remotely fetched | Neutral working-name typography |
 
 No raster images, external fonts, copied Winamp lightning mark or third-party

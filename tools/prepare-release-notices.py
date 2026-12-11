@@ -3,6 +3,7 @@ from pathlib import Path
 import hashlib
 import json
 import sys
+from release_inventory import APPLICATION_ARCHIVE, APPLICATION_LICENSE, application_license
 
 root = Path(__file__).resolve().parent.parent
 audit = root / (sys.argv[1] if len(sys.argv) > 1 else 'build/release-readiness/audit')
@@ -10,9 +11,14 @@ destination = root / 'assets/release-notices'
 destination.mkdir(parents=True, exist_ok=True)
 evidence = json.loads((audit / 'source-obligations.json').read_text(encoding='utf8'))
 components = [item for item in evidence['components'] if 'runtime' in item['scopes']]
+if not any(item['id'] == 'crossamp' and item.get('declared_license') == APPLICATION_LICENSE
+           for item in components) or (audit / 'notices/crossamp/LICENSE').read_bytes() != application_license(root):
+    raise SystemExit('Regenerate the inventory for this MPL-2.0 source tree first.')
 # This index is independent of existing/final binary inventory, timestamps and
 # stale build blockers. The final companion separately reports artifact evidence.
-index = ['CrossAmp runtime dependency notices', '',
+index = [f'CrossAmp application: {APPLICATION_LICENSE}',
+         f'Application source: {APPLICATION_ARCHIVE} alongside the matching release.',
+         '', 'CrossAmp runtime dependency notices', '',
          'Licence evidence; this is not a compliance certification.',
          'Complete copied licence texts can be read offline in About.',
          'Exact library source/patch/build materials accompany the release separately.',
@@ -24,8 +30,13 @@ notice_paths = set()
 for item in components:
     index += [item['name'] + ' ' + item['version'],
               'Licence: ' + item.get('declared_license', 'NOASSERTION'),
-              'Origin: ' + item.get('source_url', 'unresolved')]
+              'Origin: ' + (APPLICATION_ARCHIVE + ' / ' + item['source_path']
+                            if item.get('first_party') else item.get('source_url', 'unresolved'))]
     for notice in item['notices']:
+        if notice['path'].startswith('notices/flutter-generated/'):
+            # A pre-build audit may describe the previous signed release.
+            # About opens the actual Flutter bundle's NOTICES.Z directly.
+            continue
         index.append('Full companion notice: ' + notice['path'])
         notice_paths.add(notice['path'])
     if item.get('source_material'):

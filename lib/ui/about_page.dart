@@ -1,3 +1,9 @@
+// CrossAmp - Copyright (c) 2026 VargaJoe
+// SPDX-License-Identifier: MPL-2.0
+
+import 'dart:convert';
+import 'dart:io';
+
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
@@ -36,7 +42,7 @@ class CrossAmpAboutPage extends StatelessWidget {
               ])),
         ]),
         const SizedBox(height: 8),
-        const Text('$crossAmpCopyright · MIT License'),
+        const Text('$crossAmpCopyright · MPL-2.0'),
         const SizedBox(height: 8),
         const Text('An independent hobby music player. CrossAmp is not '
             'affiliated with Winamp, MilkDrop or projectM. Their names and '
@@ -45,10 +51,12 @@ class CrossAmpAboutPage extends StatelessWidget {
         ListTile(
             contentPadding: EdgeInsets.zero,
             leading: const Icon(Icons.description_outlined),
-            title: const Text('CrossAmp MIT License'),
+            title: const Text('CrossAmp · Mozilla Public License 2.0'),
+            subtitle: const Text('Application source: CrossAmp-source.zip '
+                'alongside the matching release.'),
             trailing: const Icon(Icons.chevron_right),
-            onTap: () => _asset(context, 'CrossAmp MIT License',
-                'assets/visualizations/licenses/CrossAmp-MIT.txt')),
+            onTap: () =>
+                _asset(context, 'Mozilla Public License 2.0', 'LICENSE')),
         ListTile(
             contentPadding: EdgeInsets.zero,
             leading: const Icon(Icons.privacy_tip_outlined),
@@ -86,10 +94,9 @@ class CrossAmpAboutPage extends StatelessWidget {
             leading: const Icon(Icons.list_alt),
             title: const Text('Flutter & package licenses'),
             trailing: const Icon(Icons.chevron_right),
-            // The bundled document includes Flutter's generated notices and
-            // keeps legal navigation inside the same app-owned page frame.
-            onTap: () => _asset(context, 'Flutter & package licenses',
-                'assets/release-notices/LICENSE_TEXTS.txt')),
+            // Read the notices from this exact build, never a previous audit.
+            onTap: () =>
+                _asset(context, 'Flutter & package licenses', 'NOTICES.Z')),
       ])));
 }
 
@@ -186,6 +193,7 @@ class _NativeNoticesPage extends StatelessWidget {
   final bool android;
   static const notices = <(String, String)>[
     ('Distribution & asset notices', '../NOTICE.md'),
+    ('CrossAmp original presets · MIT', 'CrossAmp-MIT.txt'),
     ('projectM copyright & license', 'projectM-COPYING.txt'),
     ('GNU LGPL 2.1', 'projectM-LGPL-2.1.txt'),
     ('GNU LGPL 3', 'LGPL-3.0.txt'),
@@ -241,8 +249,16 @@ class BundledNoticePage extends StatefulWidget {
 }
 
 class _BundledNoticePageState extends State<BundledNoticePage> {
-  late final Future<BundledNoticeDocument> _document =
-      rootBundle.loadString(widget.asset).then(BundledNoticeDocument.new);
+  late final Future<BundledNoticeDocument> _document = _load();
+
+  Future<BundledNoticeDocument> _load() async {
+    if (widget.asset == 'NOTICES.Z') {
+      final bundle = await rootBundle.load(widget.asset);
+      final data = gzip.decode(Uint8List.sublistView(bundle));
+      return BundledNoticeDocument(utf8.decode(data));
+    }
+    return BundledNoticeDocument(await rootBundle.loadString(widget.asset));
+  }
 
   @override
   Widget build(BuildContext context) => CrossAmpPage(

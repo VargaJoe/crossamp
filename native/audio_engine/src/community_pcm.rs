@@ -1,3 +1,6 @@
+// CrossAmp - Copyright (c) 2026 VargaJoe
+// SPDX-License-Identifier: MPL-2.0
+
 //! Independent latest-frame lane for the native renderer. The audio producer
 //! only copies fixed storage under try_lock; it never waits for UI/IPC/GPU work.
 use std::sync::{

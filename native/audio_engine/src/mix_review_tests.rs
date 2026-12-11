@@ -1,3 +1,6 @@
+// CrossAmp - Copyright (c) 2026 VargaJoe
+// SPDX-License-Identifier: MPL-2.0
+
 //! Independent queue-edit regressions using real WAV decoding and Stream PCM.
 use super::*;
 use std::time::Instant;

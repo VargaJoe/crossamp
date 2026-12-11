@@ -9,14 +9,33 @@ import 'package:flutter_test/flutter_test.dart';
 import 'media_library_test.dart' show FixtureLibraryAccess, song, second;
 
 void main() {
-  Future<void> finishIo(WidgetTester tester, String button) async {
-    for (var i = 0; i < 200 && find.text(button).evaluate().isNotEmpty; i++) {
-      await tester.runAsync(
-          () => Future<void>.delayed(const Duration(milliseconds: 20)));
-      await tester.pump(const Duration(milliseconds: 20));
+  Future<void> pumpForIo(WidgetTester tester, Future<void> operation) async {
+    // Disk I/O runs on the real event loop, but its continuations from a tap
+    // need the widget clock. Awaiting flush inside runAsync can deadlock.
+    var completed = false;
+    Future<void> pumpUntilDone() async {
+      final elapsed = Stopwatch()..start();
+      while (!completed && elapsed.elapsed < const Duration(seconds: 10)) {
+        await tester.runAsync(
+            () => Future<void>.delayed(const Duration(milliseconds: 1)));
+        await tester.pump(const Duration(milliseconds: 16));
+      }
+      expect(completed, isTrue, reason: 'Collection operation did not finish');
     }
-    expect(find.text(button), findsNothing);
+
+    await Future.wait<void>([
+      operation.whenComplete(() => completed = true),
+      pumpUntilDone(),
+    ], eagerError: true);
+  }
+
+  Future<void> finishIo(
+      WidgetTester tester, Future<void> operation, String button) async {
+    // Rating and relinking write after the picker pops. The file editor
+    // starts its rescan later, so a flush at tap time can also be too early.
+    await pumpForIo(tester, operation);
     await tester.pumpAndSettle();
+    expect(find.text(button), findsNothing);
   }
 
   for (final (size, textScale) in [
@@ -40,6 +59,7 @@ void main() {
           await library.addSource(
               locator: 'fixture', name: 'Music', android: false);
         });
+        late Future<void> editing;
         await tester.pumpWidget(MaterialApp(
             builder: (context, child) => CrossAmpFeatureScope(
                 mobile: size.width < 400,
@@ -50,21 +70,22 @@ void main() {
             home: Builder(
                 builder: (context) => Scaffold(
                     body: TextButton(
-                        onPressed: () => editSmartPlaylist(context, library),
+                        onPressed: () =>
+                            editing = editSmartPlaylist(context, library),
                         child: const Text('Open editor'))))));
         await tester.tap(find.text('Open editor'));
         await tester.pumpAndSettle();
         expect(find.text('Match all rules'), findsOneWidget);
         await tester.tap(find.text('Save smart list'));
-        await finishIo(tester, 'Save smart list');
+        await finishIo(tester, editing, 'Save smart list');
         expect(library.smartLists.single.rules.length, 2);
         expect(library.smartLists.single.name, 'Highly rated');
         expect(tester.takeException(), isNull);
       } finally {
         await tester.pumpWidget(const SizedBox());
         library.dispose();
+        await pumpForIo(tester, library.flush());
         await tester.runAsync(() async {
-          await library.flush();
           await access.changesController.close();
           await dir.delete(recursive: true);
         });
@@ -100,6 +121,7 @@ void main() {
         access.files = [second];
         await library.rescan();
       });
+      late Future<void> rating, relinking;
       await tester.pumpWidget(MaterialApp(
           builder: (context, child) => CrossAmpFeatureScope(
               mobile: true,
@@ -112,14 +134,14 @@ void main() {
                       body: Column(children: [
                     TextButton(
                         onPressed: () =>
-                            rateLibraryTrack(context, library, song),
+                            rating = rateLibraryTrack(context, library, song),
                         child: const Text('Rate')),
                     TextButton(
                         onPressed: () => showListeningHistory(context, library,
                             trackId: song.id),
                         child: const Text('History')),
                     TextButton(
-                        onPressed: () =>
+                        onPressed: () => relinking =
                             relinkLibraryTrack(context, library, song),
                         child: const Text('Relink')),
                   ])))));
@@ -128,7 +150,7 @@ void main() {
       await tester.scrollUntilVisible(find.text('★★★★★ (5 / 5)'), 100,
           scrollable: find.byType(Scrollable).last);
       await tester.tap(find.text('★★★★★ (5 / 5)'));
-      await finishIo(tester, '★★★★★ (5 / 5)');
+      await finishIo(tester, rating, '★★★★★ (5 / 5)');
       expect(library.stats(song.id).rating, 5);
       await tester.tap(find.text('History'));
       await tester.pumpAndSettle();
@@ -156,7 +178,7 @@ void main() {
       await tester.pumpAndSettle();
       expect(tester.widget<FilledButton>(confirm).onPressed, isNotNull);
       await tester.tap(confirm);
-      await finishIo(tester, 'Use this replacement');
+      await finishIo(tester, relinking, 'Use this replacement');
       expect(library.track(song.id)!.locator, second.locator);
       expect(library.playlists.single.trackIds, [song.id]);
       expect(library.stats(song.id).rating, 5);
@@ -165,8 +187,8 @@ void main() {
     } finally {
       await tester.pumpWidget(const SizedBox());
       library.dispose();
+      await pumpForIo(tester, library.flush());
       await tester.runAsync(() async {
-        await library.flush();
         await access.changesController.close();
         await dir.delete(recursive: true);
       });
@@ -208,11 +230,13 @@ void main() {
             locator: 'fixture', name: 'Music', android: false);
         await library.setRating(song.id, 4);
       });
+      late Future<void> editing;
       await tester.pumpWidget(MaterialApp(
           home: Builder(
               builder: (context) => Scaffold(
                   body: TextButton(
-                      onPressed: () => editLibraryTags(context, library, song,
+                      onPressed: () => editing = editLibraryTags(
+                          context, library, song,
                           editor: editor),
                       child: const Text('Edit'))))));
       await tester.tap(find.text('Edit'));
@@ -221,7 +245,7 @@ void main() {
       await tester.enterText(
           find.widgetWithText(TextField, 'Title'), 'Edited fixture');
       await tester.tap(find.text('Save tags to file'));
-      await finishIo(tester, 'Save tags to file');
+      await finishIo(tester, editing, 'Save tags to file');
       expect(writes, 1);
       expect(library.track(song.id)!.title, 'Edited fixture');
       expect(library.stats(song.id).rating, 4);
@@ -229,8 +253,8 @@ void main() {
     } finally {
       await tester.pumpWidget(const SizedBox());
       library.dispose();
+      await pumpForIo(tester, library.flush());
       await tester.runAsync(() async {
-        await library.flush();
         await access.changesController.close();
         await dir.delete(recursive: true);
       });

@@ -1,3 +1,6 @@
+// CrossAmp - Copyright (c) 2026 VargaJoe
+// SPDX-License-Identifier: MPL-2.0
+
 #include "community_pcm.h"
 #include <EGL/egl.h>
 #include <GLES3/gl3.h>

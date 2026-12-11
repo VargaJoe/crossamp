@@ -1,3 +1,6 @@
+// CrossAmp - Copyright (c) 2026 VargaJoe
+// SPDX-License-Identifier: MPL-2.0
+
 //! Test-APK-only entry point proving the actual Rust -> JNI -> MediaCodec ->
 //! bounded Rust source path. No output device or application data is opened.
 use jni::{

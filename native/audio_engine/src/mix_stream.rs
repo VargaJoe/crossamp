@@ -1,3 +1,6 @@
+// CrossAmp - Copyright (c) 2026 VargaJoe
+// SPDX-License-Identifier: MPL-2.0
+
 //! Bounded rolling lookahead on the playback decoder. No second full-file decode,
 //! PCM cache, callback I/O, or decoder work is needed for an automatic boundary.
 use super::*;

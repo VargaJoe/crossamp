@@ -1,3 +1,6 @@
+// CrossAmp - Copyright (c) 2026 VargaJoe
+// SPDX-License-Identifier: MPL-2.0
+
 /// A bounded session log. Entries stay in memory and contain caller-provided text.
 class SystemLog {
   SystemLog({DateTime Function()? clock}) : _clock = clock ?? DateTime.now;

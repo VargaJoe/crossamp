@@ -4,7 +4,9 @@ Set-StrictMode -Version Latest
 $repo = Split-Path -Parent $PSScriptRoot
 Push-Location $repo
 try {
-    $dirty = git status --porcelain -- lib native android windows assets pubspec.yaml pubspec.lock tools
+    python -c "import sys; sys.path.insert(0, 'tools'); import package_release as r; r.require_new_release(r.version())"
+    if ($LASTEXITCODE -ne 0) { throw 'Use a new version before building MPL release artifacts.' }
+    $dirty = git status --porcelain -- lib native android windows rust_builder assets pubspec.yaml pubspec.lock tools LICENSE NOTICE.md
     if ($LASTEXITCODE -ne 0 -or $dirty) { throw 'Commit reviewed build inputs before running the frozen release build.' }
     flutter pub get --offline
     if ($LASTEXITCODE -ne 0) { throw 'Locked offline Flutter dependency resolution failed.' }
