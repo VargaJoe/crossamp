@@ -174,8 +174,7 @@ class LrclibClient {
     }
   }
 
-  static const userAgent =
-      'CrossAmp/0.1.0 (https://github.com/VargaJoe/crossamp)';
+  static const userAgent = 'CrossAmp/0.1.0 (https://crossamp.vargajoe.eu/)';
   static const maxResponseBytes = 4 * 1024 * 1024;
   static const maxSearchResults = 20;
   static const requestSpacing = Duration(milliseconds: 250);

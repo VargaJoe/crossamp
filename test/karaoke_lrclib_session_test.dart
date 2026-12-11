@@ -110,10 +110,14 @@ void main() {
     if (previewRelease?.isCompleted == false) previewRelease!.complete();
     if (!repository.release.isCompleted) repository.release.complete();
     await session.closeAll();
+    // closeAll bounds shutdown time. Join the player's serialized writes even
+    // if a slow disk outlasted that deadline, before deleting the fixture.
+    await player.save();
     session.dispose();
     player.dispose();
     await server.close(force: true);
     await directory.delete(recursive: true);
+    expect(player.error, isNull, reason: 'The player must finish saving');
   });
 
   Future<Map<String, dynamic>> preview() async {
