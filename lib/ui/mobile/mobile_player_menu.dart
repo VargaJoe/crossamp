@@ -9,8 +9,10 @@ import '../feature_chrome.dart';
 /// navigation and scrollable submenus. Commands are selected after the route
 /// closes so file pickers and dialogs use the player's live context.
 class MobilePlayerMenu extends StatefulWidget {
-  const MobilePlayerMenu({super.key, required this.menu});
+  const MobilePlayerMenu(
+      {super.key, required this.menu, this.title = 'Player menu'});
   final menus.Menu menu;
+  final String title;
 
   @override
   State<MobilePlayerMenu> createState() => _MobilePlayerMenuState();
@@ -37,7 +39,7 @@ class _MobilePlayerMenuState extends State<MobilePlayerMenu> {
         },
         child: CrossAmpPage(
             automaticallyImplyLeading: false,
-            title: _path.isEmpty ? 'Player menu' : _path.last.label!,
+            title: _path.isEmpty ? widget.title : _path.last.label!,
             body: SafeArea(
                 child: ListView(children: [
               for (final item in menu.items ?? <menus.MenuItem>[])

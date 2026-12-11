@@ -140,6 +140,7 @@ lib/ui/karaoke/karaoke_presentation_controller.dart
 lib/ui/karaoke/lrclib_search_dialog.dart
 lib/ui/main_window.dart
 lib/ui/media_library_page.dart
+lib/ui/mobile/mobile_navigation_shell.dart
 lib/ui/mobile/mobile_phone_proof_details.dart
 lib/ui/mobile/mobile_player_menu.dart
 lib/ui/mobile/mobile_route_guard.dart
@@ -329,7 +330,10 @@ test/media_library_session_test.dart
 test/media_library_smoke_guard_test.dart
 test/media_library_test.dart
 test/media_library_ui_test.dart
+test/mobile_more_actions_test.dart
+test/mobile_navigation_shell_test.dart
 test/mobile_settings_typography_test.dart
+test/mobile_shared_navigation_test.dart
 test/mobile_skin_composition_test.dart
 test/player_controller_test.dart
 test/player_startup_order_test.dart
@@ -349,6 +353,7 @@ test/source_add_mode_test.dart
 test/source_add_mode_ui_test.dart
 test/source_chooser_test.dart
 test/spectrum_analyzer_test.dart
+test/support/mobile_navigation_session.dart
 test/system_controls_test.dart
 test/system_log_test.dart
 test/system_logs_content_test.dart

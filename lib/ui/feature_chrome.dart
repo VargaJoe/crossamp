@@ -9,6 +9,7 @@ import '../services/skin_service.dart';
 import 'crossamp_theme.dart';
 import 'skin/classic_auxiliary_panel.dart';
 import 'skin/sprite_atlas.dart';
+import 'mobile/mobile_navigation_shell.dart';
 
 /// Feature chrome travels with Flutter's captured themes to dialog routes.
 class CrossAmpFeatureScope extends StatelessWidget {
@@ -130,6 +131,8 @@ class CrossAmpPage extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final style = CrossAmpFeatureScope.of(context);
+    final sharedNavigation =
+        style.mobile && MobileNavigationScope.maybeOf(context) != null;
     final canBack = automaticallyImplyLeading && Navigator.canPop(context);
     final close = onClose ??
         (canBack ? () => Navigator.maybePop(context) : style.onClose);
@@ -143,15 +146,17 @@ class CrossAmpPage extends StatelessWidget {
               _MobileHeader(
                   title: title,
                   style: style,
-                  leading: leading ??
-                      (close == null
-                          ? null
-                          : IconButton(
-                              tooltip: onClose == null ? 'Back' : 'Close',
-                              onPressed: close,
-                              icon: Icon(onClose == null
-                                  ? Icons.arrow_back
-                                  : Icons.close))),
+                  leading: sharedNavigation
+                      ? null
+                      : leading ??
+                          (close == null
+                              ? null
+                              : IconButton(
+                                  tooltip: onClose == null ? 'Back' : 'Close',
+                                  onPressed: close,
+                                  icon: Icon(onClose == null
+                                      ? Icons.arrow_back
+                                      : Icons.close))),
                   actions: actions),
               Expanded(child: content),
             ]))

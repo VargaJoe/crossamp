@@ -10,13 +10,19 @@ import 'package:flutter/material.dart';
 class MobileRouteGuard {
   final Object _zoneKey = Object();
   final Set<_MobileRouteLease> _leases = {};
+  Completer<void>? _idle;
+
+  bool get isTransitioning => _leases.any((lease) => lease.blocking);
+
+  Future<void> get whenIdle => _idle?.future ?? Future<void>.value();
 
   Future<T?> run<T>(Future<T> Function() action) async {
     final current = Zone.current[_zoneKey];
     if (current is _MobileRouteLease && current.active) {
       return await action();
     }
-    if (_leases.any((lease) => lease.blocking)) return null;
+    if (isTransitioning) return null;
+    if (_leases.isEmpty) _idle = Completer<void>();
     final lease = _MobileRouteLease();
     _leases.add(lease);
     try {
@@ -24,6 +30,10 @@ class MobileRouteGuard {
     } finally {
       lease.active = false;
       _leases.remove(lease);
+      if (_leases.isEmpty) {
+        _idle?.complete();
+        _idle = null;
+      }
     }
   }
 

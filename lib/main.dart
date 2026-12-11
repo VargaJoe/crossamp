@@ -17,6 +17,7 @@ import 'src/rust/frb_generated.dart';
 import 'ui/main_window.dart';
 import 'ui/crossamp_theme.dart';
 import 'ui/feature_chrome.dart';
+import 'ui/mobile/mobile_navigation_shell.dart';
 
 PlayerSession? activeSession;
 
@@ -118,14 +119,31 @@ Future<void> main([List<String> arguments = const []]) async {
   }
 }
 
-class CrossAmpApp extends StatelessWidget {
+class CrossAmpApp extends StatefulWidget {
   const CrossAmpApp({super.key, required this.session});
   final PlayerSession session;
+  @override
+  State<CrossAmpApp> createState() => _CrossAmpAppState();
+}
+
+class _CrossAmpAppState extends State<CrossAmpApp> {
+  final _mobileNavigation = MobileNavigationController();
+  PlayerSession get session => widget.session;
+
+  @override
+  void dispose() {
+    _mobileNavigation.dispose();
+    super.dispose();
+  }
+
   @override
   Widget build(BuildContext context) => MaterialApp(
       debugShowCheckedModeBanner: false,
       title: 'CrossAmp',
       theme: CrossAmpTheme.material,
+      navigatorKey: session.desktop ? null : _mobileNavigation.navigatorKey,
+      navigatorObservers:
+          session.desktop ? const [] : [_mobileNavigation.observer],
       builder: (context, child) => AnimatedBuilder(
           animation: session,
           child: child,
@@ -134,7 +152,12 @@ class CrossAmpApp extends StatelessWidget {
                 mobile: !session.desktop,
                 scale: session.scale,
                 onDrag: session.desktop ? windowManager.startDragging : null,
-                child: child!,
+                child: session.desktop
+                    ? child!
+                    : MobileNavigationShell(
+                        controller: _mobileNavigation, child: child!),
               )),
-      home: MainWindowPage(session: session));
+      home: MainWindowPage(
+          session: session,
+          mobileNavigation: session.desktop ? null : _mobileNavigation));
 }

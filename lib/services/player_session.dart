@@ -3369,6 +3369,42 @@ class PlayerSession extends ChangeNotifier with WindowListener {
     await menus.popUpContextualMenu(buildSourceMenu());
   }
 
+  /// Reused by the player menu and the mobile More entry point.
+  menus.Menu buildTransitionMenu() => menus.Menu(items: [
+        if (data['karaokeActive'] == true)
+          menus.MenuItem(
+              label: 'Karaoke uses Original (session override)',
+              disabled: true),
+        for (final mode in TransitionMode.values)
+          menus.MenuItem.checkbox(
+              label: mode.label,
+              toolTip: mode.description,
+              checked: transitionMode == mode,
+              onClick: (_) => command('transition', {'mode': mode.wire})),
+        menus.MenuItem.separator(),
+        menus.MenuItem.submenu(
+            label: 'Transition length',
+            submenu: menus.Menu(items: [
+              for (final duration in transitionDurationsMs)
+                menus.MenuItem.checkbox(
+                    label:
+                        duration == 0 ? 'Auto' : '${duration ~/ 1000} seconds',
+                    toolTip: duration == 0 ? autoTransitionDescription : null,
+                    checked: transitionDurationMs == duration,
+                    onClick: (_) =>
+                        command('transition', {'durationMs': duration})),
+            ])),
+      ]);
+
+  menus.Menu buildAppearanceMenu() => menus.Menu(items: [
+        menus.MenuItem(
+            label: 'Load Winamp skin...  Ctrl+K',
+            onClick: (_) => command('skin')),
+        menus.MenuItem(
+            label: 'Use CrossAmp default skin',
+            onClick: (_) => command('defaultSkin')),
+      ]);
+
   /// Menu state comes from the owner broadcast, including auxiliary windows.
   menus.Menu buildMenu() {
     item(String label, String op, [Map<String, dynamic> args = const {}]) =>
@@ -3391,37 +3427,9 @@ class PlayerSession extends ChangeNotifier with WindowListener {
         item('Last transition details...', 'lastTransitionNotice'),
       menus.MenuItem.separator(),
       menus.MenuItem.submenu(
-          label: 'Transition between tracks',
-          submenu: menus.Menu(items: [
-            if (data['karaokeActive'] == true)
-              menus.MenuItem(
-                  label: 'Karaoke uses Original (session override)',
-                  disabled: true),
-            for (final mode in TransitionMode.values)
-              menus.MenuItem.checkbox(
-                  label: mode.label,
-                  toolTip: mode.description,
-                  checked: transitionMode == mode,
-                  onClick: (_) => command('transition', {'mode': mode.wire})),
-            menus.MenuItem.separator(),
-            menus.MenuItem.submenu(
-                label: 'Transition length',
-                submenu: menus.Menu(items: [
-                  for (final duration in transitionDurationsMs)
-                    menus.MenuItem.checkbox(
-                        label: duration == 0
-                            ? 'Auto'
-                            : '${duration ~/ 1000} seconds',
-                        toolTip:
-                            duration == 0 ? autoTransitionDescription : null,
-                        checked: transitionDurationMs == duration,
-                        onClick: (_) =>
-                            command('transition', {'durationMs': duration})),
-                ])),
-          ])),
+          label: 'Transition between tracks', submenu: buildTransitionMenu()),
       menus.MenuItem.separator(),
-      item('Load Winamp skin...  Ctrl+K', 'skin'),
-      item('Use CrossAmp default skin', 'defaultSkin'),
+      ...buildAppearanceMenu().items!,
       menus.MenuItem.separator(),
       menus.MenuItem.checkbox(
           label: 'Equalizer',
