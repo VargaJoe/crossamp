@@ -1,27 +1,44 @@
 # CrossAmp bilingual beta download site
 
-## Application source for future MPL releases
+## GitHub Releases · 0.1.0-rc.4+19
 
-The current rc.3 downloads and the historical source policy below are unchanged.
-For a new MPL release use the versioned manifest from
-`tools/prepare_beta_release.py`, which marks the application licence and
-includes the verified `CrossAmp-source.zip`. Supply its separate public HTTPS
-URL as `CROSSAMP_DOWNLOAD_APP_SOURCE_URL` for external downloads.
-Local preview files under `website/public/` are staged by the verified beta
-selector, after binary verification and export checks. The ordinary private
-packager no longer populates this directory.
-The build requires the matching source for a marked release and links it
-with its hash from both language versions of the legal page.
-Never point this setting at a private source companion. The old
-`CROSSAMP_DOWNLOAD_SOURCE_URL` stays ignored. The dependency kit has its own URL.
+After `tools/prepare_beta_release.py` has prepared the verified release files,
+build and check the static site from the repository root.
 
-## Existing beta site
+```powershell
+node website/build.mjs --external-downloads --manifest website/releases/0.1.0-rc.4.json
+node website/verify.mjs --external-downloads
+node website/test-language-routing.mjs
+node website/test-release-ui.mjs --manifest website/dist-external/release-manifest.json
+node website/test-analytics.mjs
+```
 
+Only `website/dist-external/` is website output. The release selector supplies
+the qualified Windows portable ZIP, Windows installer, Android ARM64 APK and
+`CrossAmp-source.zip` metadata. It pins the third-party archive separately
+in `website/dependency-materials.json`. Release links use the exact filenames
+under `https://github.com/VargaJoe/crossamp/releases/download/v0.1.0-rc.4/`.
+The checksums link points to the selector's `SHA256SUMS.txt` for those five files.
+Legacy download settings, including the dependency URL, cannot override rc.4.
+
+Both language versions link the MPL 2.0 application source and its SHA-256
+on the legal page alongside the separate dependency archive. The home page
+links the source, checksums, release page, repository and history. The private
+audit companion stays outside both website modes. The rc.2 and rc.3 records
+retain their original licenses, file identities and historical link handling.
+
+For a local check before release artifacts exist, run the presentation build
+and `node website/verify.mjs --site-only`. The verifier exercises the GitHub
+build in a disposable replica beneath `website/.verify-*/`. It checks both
+languages, file selection and legacy settings without contacting GitHub.
+Before publishing, check anonymous access to the repository, release and
+all six assets, and compare the downloaded bytes to the release records.
+Local builds and tests do not establish remote availability.
 
 Optional consent-based web analytics is described in [analytics.md](analytics.md).
 It is disabled unless complete public build settings explicitly enable it.
 
-## Website copy — 2026-11-15
+## Historical rc.3 website copy — 2026-11-15
 
 The Hungarian and English presentation focuses on the player and the free beta.
 Image and brand licensing details live on `legal.html`, with direct links from
@@ -40,7 +57,7 @@ separate dependency URL, were retained. The local package and check receipts are
 referenced by ignored `build/website-copy-polish-20261115/handoff.json`;
 production publication remains an owner action.
 
-## Publication boundary — owner correction 2026-10-26
+## Historical rc.3 publication boundary
 
 The public website distributes only three application choices: Windows portable,
 Windows installer and Android APK. The rc.3 application source remains private
@@ -69,9 +86,7 @@ CrossAmp presets and Stereo Aurora capture retain their
 [MIT license](../assets/visualizations/licenses/CrossAmp-MIT.txt). Third-party
 materials keep their respective licenses.
 
-The following older release-tooling/manifest-format descriptions describe the
-historical private inventory. They do not authorize publishing those supplements;
-the application-only boundary above governs every website build.
+The historical private inventory is excluded from all website builds.
 
 
 Static HTML/CSS/ES modules, no dependency install or external fonts. The builder
@@ -95,7 +110,7 @@ names and internal brand records remain in `assets/branding/`; they are excluded
 from both website build modes and from the website archive. See
 `assets/branding/brand-guide.md` for accepted colors, provenance and export recipes.
 
-## rc.3 beta handoff and hosting
+## Historical rc.3 beta handoff and hosting
 
 This handoff prepares **0.1.0-rc.3+16** for the public site at
 [crossamp.vargajoe.eu](https://crossamp.vargajoe.eu/), following the first public
@@ -208,7 +223,7 @@ is ignored. Stop the owned preview with Ctrl+C.
 
 ## Local release build
 
-### External download pages
+### Legacy external download pages (rc.3)
 
 An available manifest entry may add `downloadPage`, an explicit public HTTPS
 page URL, while retaining its exact filename, byte count, SHA256 and qualification
@@ -283,7 +298,7 @@ limits, availability and privacy behavior belong to that external provider.
 To create a small local handoff ZIP, with no native payloads:
 
 ```powershell
-python -B tools/package_website.py --external-downloads --manifest website/releases/0.1.0-rc.3.json
+python -B tools/package_website.py --external-downloads --manifest website/releases/0.1.0-rc.4.json
 ```
 
 Each website archive and its receipt go into a fresh
@@ -324,13 +339,14 @@ separate loopback preview process is always stopped; it is not browser visual QA
 
 The home page includes a direct Windows-installer shortcut, separate installer
 and portable guidance, Android file-picker/local-copy behavior, data-preserving
-update instructions and the bilingual rc.3 changelog. The guide preserves the
+update instructions and the bilingual changelog for rc.4. The guide preserves the
 successful historical same-key Android build 2→4 retained-data trial on the
-tested moto g72 without presenting it as an rc.3 update trial or broader device
+tested moto g72 without presenting it as an rc.4 update trial or broader device
 coverage.
 Preset-folder import includes PNG/JPEG textures; Android's `.milk` file picker
-does not collect accompanying textures. The source companion covers the bundled native components and replacement
-materials for rc.3. It excludes application source.
+does not collect accompanying textures. The rc.4 dependency kit covers the
+bundled libraries and replacement materials. The matching CrossAmp application
+source is in a separate `CrossAmp-source.zip`.
 
 ## Release manifest contract
 
@@ -391,7 +407,7 @@ file. Supported unique kinds and suffixes:
 | Kind | File suffix | Purpose |
 | --- | --- | --- |
 | `windows-installer` | `.exe` | Separate Windows x64 installer |
-| `corresponding-source` | `.zip` / `.tar.gz` | Source and rebuild/relinking companion |
+| `corresponding-source` | `.zip` / `.tar.gz` | For MPL releases, only the qualified `CrossAmp-source.zip` application export |
 | `third-party-notices` | `.txt` / `.md` / `.json` / `.zip` | Licenses and attribution notices |
 
 These stay separate from the two primary platform rows. Their UI evidence identifies the tested scope for each file and the remaining
@@ -408,9 +424,10 @@ Unknown input fields are stripped from the served manifest, whose build-provenan
 is always `local-only`; that field records local generation, not live hosting status. Sample manifests, staging receipts and unlisted staging
 files are not included. Source/output/brand symlinks and output junctions are
 rejected before recursive output replacement.
-The browser additionally requires an HTTP HEAD response with matching
-Content-Length before enabling a link. A verified artifact is not a claim of
-complete release qualification. No-JavaScript rendering keeps downloads disabled.
+For local application files the browser checks the HTTP HEAD response and
+Content-Length before enabling a link. External files are requested only after
+a click. With JavaScript disabled the application cards remain disabled and
+the static release and license links are still available.
 
 ## Review checks
 

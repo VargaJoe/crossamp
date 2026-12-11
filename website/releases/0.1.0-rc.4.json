@@ -1,0 +1,80 @@
+{
+  "schemaVersion": 1,
+  "version": "0.1.0-rc.4",
+  "channel": "release-candidate",
+  "applicationLicense": "MPL-2.0",
+  "qualification": "qualified",
+  "generatedAt": "2026-12-11T23:15:45.488415+00:00",
+  "artifacts": [
+    {
+      "status": "available",
+      "artifactVerified": true,
+      "qualification": "qualified",
+      "file": "downloads/CrossAmp-0.1.0-rc.4-windows-x64-portable.zip",
+      "filename": "CrossAmp-0.1.0-rc.4-windows-x64-portable.zip",
+      "bytes": 57677136,
+      "sha256": "7f5cd77260a89a94ef53b678fedabc0983ebbbddacdf3246c98637ef5bae25d6",
+      "evidence": {
+        "testedAt": "2026-12-11T23:15:45.488415+00:00",
+        "summary": {
+          "hu": "A helyi béta csomagjának azonossága ellenőrzött. Letöltés után hasonlítsd össze az SHA-256 értéket; a szélesebb készülékes próba még nyitott.",
+          "en": "Local beta package identity verified. Compare SHA-256 after downloading; broader device acceptance remains open."
+        }
+      },
+      "platform": "windows-x64"
+    },
+    {
+      "status": "available",
+      "artifactVerified": true,
+      "qualification": "qualified",
+      "file": "downloads/CrossAmp-0.1.0-rc.4-android-arm64.apk",
+      "filename": "CrossAmp-0.1.0-rc.4-android-arm64.apk",
+      "bytes": 28522631,
+      "sha256": "003899a2eccf87f2585210683ec865efb44a083fe78aa74a772f387df7e8c764",
+      "evidence": {
+        "testedAt": "2026-12-11T23:15:45.488415+00:00",
+        "summary": {
+          "hu": "A helyi béta csomagjának azonossága ellenőrzött. Letöltés után hasonlítsd össze az SHA-256 értéket; a szélesebb készülékes próba még nyitott.",
+          "en": "Local beta package identity verified. Compare SHA-256 after downloading; broader device acceptance remains open."
+        }
+      },
+      "platform": "android-arm64"
+    }
+  ],
+  "supplements": [
+    {
+      "status": "available",
+      "artifactVerified": true,
+      "qualification": "qualified",
+      "file": "downloads/CrossAmp-0.1.0-rc.4-windows-x64-setup.exe",
+      "filename": "CrossAmp-0.1.0-rc.4-windows-x64-setup.exe",
+      "bytes": 51197276,
+      "sha256": "76625c08908897be77dc31dc6cf6ac99e09d115bf012a6b99df1baaefa3175b3",
+      "evidence": {
+        "testedAt": "2026-12-11T23:15:45.488415+00:00",
+        "summary": {
+          "hu": "A helyi béta csomagjának azonossága ellenőrzött. Letöltés után hasonlítsd össze az SHA-256 értéket; a szélesebb készülékes próba még nyitott.",
+          "en": "Local beta package identity verified. Compare SHA-256 after downloading; broader device acceptance remains open."
+        }
+      },
+      "kind": "windows-installer"
+    },
+    {
+      "status": "available",
+      "artifactVerified": true,
+      "qualification": "qualified",
+      "file": "downloads/CrossAmp-source.zip",
+      "filename": "CrossAmp-source.zip",
+      "bytes": 4363836,
+      "sha256": "08688f2bf8683fcb1ab67168992636d72632a326ae3cc384c87647c12872d695",
+      "evidence": {
+        "testedAt": "2026-12-11T23:15:45.488415+00:00",
+        "summary": {
+          "hu": "A kiadáshoz ellenőrzött CrossAmp-forráskód (MPL-2.0).",
+          "en": "Matching CrossAmp application source verified for this release (MPL-2.0)."
+        }
+      },
+      "kind": "corresponding-source"
+    }
+  ]
+}

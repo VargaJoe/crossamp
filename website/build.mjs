@@ -3,8 +3,8 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { createHash } from 'node:crypto';
 import { createReadStream } from 'node:fs';
-import { validateManifest } from './release-contract.mjs';
-import { applicationDownloads, applyDownloadPageEnvironment, DOWNLOAD_PAGE_ENV } from './release-config.mjs';
+import { publicDownloadPage } from './release-contract.mjs';
+import { applicationDownloads, applyDownloadPageEnvironment, DOWNLOAD_PAGE_ENV, githubRelease } from './release-config.mjs';
 import { siteRedirects } from './site-routing.mjs';
 import { localizePage, pageNames } from './localization.mjs';
 import { analyticsConfig, analyticsMarkup } from './analytics-config.mjs';
@@ -55,6 +55,7 @@ if (!siteOnly) try {
 }
 catch (error) { if (error.code !== 'ENOENT' || externalDownloads) throw error; }
 const availableFiles = [...(manifest?.artifacts ?? []), ...(manifest?.supplements ?? [])].filter(item => item.status === 'available');
+const github = githubRelease(manifest?.version);
 const missingPages = availableFiles.filter(item => !item.downloadPage);
 if (externalDownloads && (!availableFiles.length || missingPages.length)) {
   const missing = missingPages.map(item => DOWNLOAD_PAGE_ENV[item.platform ?? item.kind]).join(', ');
@@ -63,26 +64,21 @@ if (externalDownloads && (!availableFiles.length || missingPages.length)) {
 
 async function prepareDependencyMaterials() {
   if (!availableFiles.length) return null;
-  // Dependency sources are a separate legal obligation, never an application
-  // source release. A future build must supply the reviewed archive or its new
-  // public URL; legacy CROSSAMP_DOWNLOAD_SOURCE_URL is deliberately ignored.
+  // The dependency kit has its own reviewed metadata and download target.
   const metadata = JSON.parse(await fs.readFile(path.join(root, 'dependency-materials.json'), 'utf8'));
   if (metadata.schemaVersion !== 1 || metadata.version !== manifest.version ||
       !/^CrossAmp-[A-Za-z0-9.-]+-dependency-materials\.zip$/.test(metadata.filename) ||
       !Number.isSafeInteger(metadata.bytes) || metadata.bytes <= 0 || !/^[a-f0-9]{64}$/.test(metadata.sha256)) {
     throw new Error('Invalid reviewed dependency-materials metadata');
   }
-  const external = process.env.CROSSAMP_DEPENDENCY_MATERIALS_URL;
+  if (github && metadata.filename !== github.files['dependency-materials']) {
+    throw new Error('Expected the dependency-materials archive for this GitHub release');
+  }
+  const external = github ? github.download('dependency-materials') : process.env.CROSSAMP_DEPENDENCY_MATERIALS_URL;
   let href;
   let archive = null;
   if (external !== undefined) {
-    // Reuse the public-link credential/host/URL checks in the release contract.
-    validateManifest({...manifest, artifacts:[], supplements:[{
-      kind:'corresponding-source', status:'available', artifactVerified:true, qualification:'qualified',
-      file:'downloads/' + metadata.filename, filename:metadata.filename, bytes:metadata.bytes,
-      sha256:metadata.sha256, downloadPage:external,
-      evidence:{testedAt:manifest.generatedAt, summary:{hu:'Külső könyvtárak anyagai',en:'Third-party library materials'}}
-    }]});
+    if (!publicDownloadPage(external)) throw new Error('Invalid public dependency-materials URL');
     href = external;
   } else {
     archive = path.join(root, 'compliance', metadata.filename);
@@ -137,15 +133,25 @@ if (mediaRights.schemaVersion !== 1 || mediaRights.images?.length !== 1 ||
 const escape = value => value.replaceAll('&', '&amp;').replaceAll('<', '&lt;').replaceAll('>', '&gt;');
 const renderedPages = [];
 const appSource = manifest?.supplements.find(entry => entry.kind === 'corresponding-source');
+const sourceHref = appSource && escape(appSource.downloadPage ?? appSource.file).replaceAll('"', '&quot;');
+const historicalBuilds = {'0.1.0-rc.2':'0.1.0-rc.2+4', '0.1.0-rc.3':'0.1.0-rc.3+16'};
+const releaseLabel = github?.label ?? historicalBuilds[manifest?.version] ?? manifest?.version;
 for (const page of pageNames) {
   let template = await fs.readFile(path.join(root, page), 'utf8');
+  // Keep the GitHub downloads and MPL terms tied to the selected release.
+  // The presentation preview has neither a manifest nor release download links.
+  template = template.replace(/<!-- github -->([\s\S]*?)<!-- \/github -->/g, github ? '$1' : '');
+  if (page === 'index.html' && github) {
+    template = template.replace('data-release-link="source"', 'href="' + sourceHref + '"')
+      .replace('data-release-link="checksums"', 'href="' + github.download('checksums') + '"')
+      .replace('data-release-link="release"', 'href="' + github.tag + '"');
+  }
   if (page === 'legal.html' && appSource) {
-    const url = escape(appSource.downloadPage ?? appSource.file).replaceAll('"', '&quot;');
-    const anchor = '<a class="text-link" href="' + url + '" data-download>CrossAmp-source.zip ↗</a>';
+    const anchor = '<a class="text-link" href="' + sourceHref + '" data-download>CrossAmp-source.zip ↗</a>';
     const notice = '<p data-i18n="mplSource">A kiadáshoz tartozó CrossAmp alkalmazáskód az MPL-2.0 licenc alatt érhető el.</p>';
     const previous = /<p data-i18n="legalCodeCopy">[^<]*<\/p>/;
     if (!previous.test(template)) throw new Error('Missing application source section');
-    template = template.replace(previous, () => notice + anchor + '<p>SHA-256: <code>' + appSource.sha256 + '</code></p>');
+    template = template.replace(previous, () => notice + anchor + '<p>' + appSource.bytes + ' B · SHA-256: <code>' + appSource.sha256 + '</code></p>');
   }
   if (page === 'legal.html' && dependency) {
     const link = `<a class="text-link" href="${escape(dependency.href).replaceAll('"', '&quot;')}" target="_blank" rel="noopener noreferrer" data-download data-i18n="dependencyMaterialsLink">Könyvtárak forrásai és licencei ↗</a><p>${escape(dependency.filename)} · ${dependency.bytes} B</p><p>SHA-256: <code>${dependency.sha256}</code></p>`;
@@ -154,6 +160,7 @@ for (const page of pageNames) {
   const render = language => {
     const {head, banner, footer} = analyticsMarkup(analytics, page, language);
     return localizePage(template, page, language)
+      .replace('data-i18n="preparation">', releaseLabel ? '$&' + releaseLabel + ' · ' : '$&')
       .replace('</head>', head + '</head>')
       .replace('<div class="footer-links">', '$&' + footer)
       .replace('</body>', banner + '</body>');

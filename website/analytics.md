@@ -89,7 +89,7 @@ The `.html` forms and `/index.html` share their clean canonical page address.
 | Event | Trigger and parameters |
 | --- | --- |
 | `page_view` | One explicit event after consent on each approved public page: `page_location`, `page_title`, `page_referrer`, current `app_name`, `lang`. |
-| `download_click` | Application download CTA or an exact `mega.nz` destination: current `app_name`, `platform`, `version`, hostname-only `link_host`, `lang`. The three app platforms are `windows-x64`, `android-arm64`, `windows-installer`; version comes from the validated manifest. |
+| `download_click` | Links marked `data-download` report `app_name`, hostname-only `link_host` and `lang`. Application packages also include the validated `version` and `platform` (`windows-x64`, `android-arm64` or `windows-installer`). |
 | `outbound_click` | Other external HTTP(S) links: current `app_name`, hostname-only `link_host`, `lang`. |
 
 Delegation handles download links after the manifest has enabled them and middle
@@ -97,12 +97,11 @@ button clicks. Disabled/unavailable downloads do not produce events. Native
 language links and links to a host mapped to this same app are excluded from
 outbound events. There is no `hub_app_click`, `source_page`, `site_id` or custom
 `file_download` event on this app website. Full link URLs, queries, fragments,
-filenames and MEGA keys never enter the event payload.
+filenames and download keys never enter the event payload.
 
-The dependency-only ZIP on the legal page also uses `download_click`, with only
-`app_name`, `link_host` and `lang`. Both `platform` and `version` are omitted:
-this asset is not a member of the application-download manifest. No empty fields,
-extra platform value or application version are assigned to it.
+The static source ZIP, dependency ZIP and checksum links also use
+`download_click` with only `app_name`, `link_host` and `lang`. The GitHub
+repository, project history and release page use `outbound_click`.
 
 The stream must have Enhanced Measurement disabled, including automatic outbound
 clicks, file downloads, search, forms, history views, scroll and video events.

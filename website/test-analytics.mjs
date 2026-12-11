@@ -462,11 +462,13 @@ for (const platform of ['windows-x64','android-arm64','windows-installer']) {
   assertEngagement(new Element('span', {}, lateAnchor), 'download_click',
     {link_host:'downloads.example.test', platform, version:'1.2.3-test.1'});
 }
-assertEngagement(anchor('https://mega.nz/file/private-id#private-mega-key', {'data-platform':'android-arm64', 'data-version':'1.2.3-test.1'}),
-  'download_click', {link_host:'mega.nz', platform:'android-arm64', version:'1.2.3-test.1'});
-assertEngagement(anchor('https://mega.nz/file/private-id?email=private-email#private-mega-key'),
-  'download_click', {link_host:'mega.nz'});
-// The dependency archive is not a manifest member: omit both platform and version.
+// The static release file links deliberately omit platform and version.
+const releases = 'https://github.com/VargaJoe/crossamp/releases/';
+for (const name of ['CrossAmp-source.zip','CrossAmp-0.1.0-rc.4-dependency-materials.zip','SHA256SUMS.txt']) {
+  assertEngagement(anchor(releases + 'download/v0.1.0-rc.4/' + name, {'data-download':''}),
+    'download_click', {link_host:'github.com'});
+}
+assertEngagement(anchor(releases + 'tag/v0.1.0-rc.4'), 'outbound_click', {link_host:'github.com'});
 assertEngagement(anchor('/compliance/Synthetic-dependency-materials.zip?key=private-token#private-hash',
   {'data-download':''}), 'download_click', {link_host:'public.vargajoe.eu'});
 for (const platform of ['dependency-materials','linux-x64','', 'PRIVATE TOKEN']) {
@@ -486,7 +488,7 @@ assertEngagement(anchor('http://outside.example.test/private/path?key=private-to
   'outbound_click', {link_host:'outside.example.test'});
 assertEngagement(anchor('//outside.example.test/private/path#private-key'),
   'outbound_click', {link_host:'outside.example.test'});
-for (const host of ['sub.mega.nz', 'mega.nz.evil.example.test']) {
+for (const host of ['mega.nz', 'sub.mega.nz', 'mega.nz.evil.example.test']) {
   assertEngagement(anchor(`https://${host}/file/private-id#private-key`), 'outbound_click', {link_host:host});
 }
 assertEngagement(privateDownload, 'download_click', {link_host:'downloads.example.test', platform:'windows-x64', version:'1.2.3-test.1'},
