@@ -605,28 +605,8 @@ def main():
                 'artifacts': entries,
                 'windowsCrtRedistribution': 'Unmodified compiler REDIST files and complete runtime terms verified in VC_RUNTIME.json'}
     write_json(OUT / 'release-manifest.json', manifest)
-    website_entries, supplements = [], []
-    for entry in entries:
-        # The private audit companion is never a public application source archive.
-        if entry['kind'] == 'source-companion':
-            continue
-        copy_file(ROOT / entry['path'], ROOT / 'website/public/downloads' / entry['filename'])
-        web_entry = {'status': 'available', 'artifactVerified': True, 'qualification': assessment['qualification'],
-                     'file': 'downloads/' + entry['filename'], 'filename': entry['filename'],
-                     'bytes': entry['bytes'], 'sha256': entry['sha256'],
-                     'evidence': {'testedAt': datetime.now(timezone.utc).isoformat(),
-                         'summary': {'hu': 'Ellenőrzött kiadásjelölt; nincs publikálva. Végső tulajdonosi elfogadásra vár.',
-                                     'en': 'Verified release candidate; not published. Awaiting final owner acceptance.'}}}
-        if entry['kind'] in ('portable', 'apk'):
-            web_entry['platform'] = entry['platform']
-            website_entries.append(web_entry)
-        else:
-            web_entry['kind'] = {'installer': 'windows-installer', 'notices': 'third-party-notices'}[entry['kind']]
-            supplements.append(web_entry)
-    write_json(ROOT / 'website/public/release-manifest.json', {'schemaVersion': 1, 'version': ver,
-               'channel': 'release-candidate', **assessment,
-               'generatedAt': datetime.now(timezone.utc).isoformat(),
-               'artifacts': website_entries, 'supplements': supplements})
+    # Stage website downloads only after signature verification and source
+    # selection. The private companion and aggregate inventory never belong there.
     print(json.dumps(manifest, indent=2))
 
 

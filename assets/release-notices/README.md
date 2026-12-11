@@ -19,6 +19,5 @@ The matching companion release source/notice bundle must provide the referenced
 source materials; embedding the two text files does not embed those archives or
 resolve missing source evidence.
 
-See [release licences](../../docs/release-licenses.md) and
-[source and relinking](../../docs/release-source-relinking.md) for the full process
-and distribution gates. Missing evidence must remain explicit.
+See the [build instructions](../../README.md) and [licence index](../../licenses/README.md).
+Missing evidence must remain explicit.

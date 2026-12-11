@@ -1,6 +1,7 @@
 # Licence and source index
 
-CrossAmp's original source is covered by the repository [MIT licence](../LICENSE).
+CrossAmp application code in this tree is covered by the [Mozilla Public License 2.0](../LICENSE).
+See [NOTICE.md](../NOTICE.md) for attribution and scope.
 Third-party libraries, fonts, presets and other assets retain their own licences.
 
 The checked-in visualization notices and licence texts are under
@@ -8,10 +9,11 @@ The checked-in visualization notices and licence texts are under
 [`assets/visualizations/NOTICE.md`](../assets/visualizations/NOTICE.md). The source
 manifest pins upstream notice/preset hashes. It is not a complete application SBOM.
 
-Original branding and the approved website render are documented in the
-[brand rights registry](../assets/branding/rights-registry.md) and
-[website media provenance](../website/media/README.md), with their MIT attribution
-preserved. These records do not grant rights to imported community content.
+The original CrossAmp artwork and presets retain their
+[MIT licence](../assets/visualizations/licenses/CrossAmp-MIT.txt).
+For the full development repository's artwork provenance records, see
+`assets/branding/rights-registry.md` and `website/media/README.md`.
+These records do not grant rights to imported community content.
 
 Generate the dependency and artifact inventory from the repository root:
 
@@ -25,20 +27,14 @@ notices and verified corresponding-source materials in the final distribution;
 do not replace the full texts with this index. Generated evidence does not certify
 licence compliance or authorize a release.
 
-See [release licences](../docs/release-licenses.md),
-[source and relinking](../docs/release-source-relinking.md) and
-[privacy](../docs/privacy.md). New Windows builds carry the separately verified
-[FFmpeg source/build ZIP](../docs/ffmpeg-source-build.md); it does not cover the
-different Gyan executable in historical frozen RCs. The remaining PowerVR and
-projectM device/runtime gates require resolution before
-publication. Fresh-source rebuilds, changing ordinary-app framebuffer/PCM and
-Android rebuild/replacement/signing slices are recorded in the
-[validation ledger](../docs/release-validation.md). Device rendering, full visual
-capture and human acoustic acceptance remain separate.
-
-For newly staged Windows packages, [CRT evidence](../docs/windows-crt-redistribution.md)
-records the confirmed individual-project context, official full runtime terms,
-and checks for unmodified x64 release DLLs from the build compiler installation.
+The application source archive and third-party source materials are separate.
+Preserve the library modification, replacement and relinking materials with
+the relevant build. Windows FFmpeg builds use the qualified source recipe in
+`tools/ffmpeg/`. The Windows CRT terms are recorded in
+[Microsoft's runtime terms](Microsoft-Visual-Cpp-Runtime-2015-2022.txt)
+and [the provenance record](windows-crt-provenance.json).
+The development repository has separate release, privacy and validation
+guides under `docs/`. They refer to specific historical builds.
 
 ## Exact upstream evidence
 

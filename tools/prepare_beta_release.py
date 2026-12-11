@@ -135,10 +135,23 @@ def prepare(output):
         if path.stat().st_size != entry['bytes'] or sha(path) != entry['sha256']:
             raise RuntimeError('Public output changed: ' + entry['filename'])
     write_json(ROOT / 'website/dependency-materials.json', metadata)
-    write_json(web_path, {'schemaVersion': 1, 'version': ver, 'channel': 'release-candidate',
-                          'applicationLicense': APPLICATION_LICENSE,
-                          'qualification': 'qualified', 'generatedAt': stamp,
-                          'artifacts': artifacts, 'supplements': supplements})
+    website_manifest = {'schemaVersion': 1, 'version': ver, 'channel': 'release-candidate',
+                        'applicationLicense': APPLICATION_LICENSE,
+                        'qualification': 'qualified', 'generatedAt': stamp,
+                        'artifacts': artifacts, 'supplements': supplements}
+    # A local preview uses the same reviewed application sources as the
+    # external manifest. Never copy a private audit companion into staging.
+    public = ROOT / 'website/public'
+    downloads = public / 'downloads'
+    for path in [public, downloads, public / 'release-manifest.json',
+                 *(downloads / entry['filename'] for entry in selected)]:
+        if path.is_symlink() or path.is_junction():
+            raise RuntimeError('Unexpected linked website staging path')
+    downloads.mkdir(parents=True, exist_ok=True)
+    for entry in selected:
+        shutil.copyfile(output / entry['filename'], downloads / entry['filename'])
+    write_json(public / 'release-manifest.json', website_manifest)
+    write_json(web_path, website_manifest)
     receipt = {'version': ver, 'androidVersionCode': android['versionCode'],
                'sourceCommit': manifest['sourceCommit'], 'sourceDigest': manifest['sourceDigest'],
                'publication': 'not-published', 'applicationLicense': APPLICATION_LICENSE,
@@ -149,7 +162,7 @@ def prepare(output):
                'dependencyKit': kit, 'websiteManifest': web_path.relative_to(ROOT).as_posix(),
                'externalWebsiteNeeds': ['CROSSAMP_DOWNLOAD_WINDOWS_PORTABLE_URL',
                    'CROSSAMP_DOWNLOAD_WINDOWS_SETUP_URL', 'CROSSAMP_DOWNLOAD_ANDROID_APK_URL',
-                   'CROSSAMP_DOWNLOAD_SOURCE_URL', 'CROSSAMP_DEPENDENCY_MATERIALS_URL'],
+                   'CROSSAMP_DOWNLOAD_APP_SOURCE_URL', 'CROSSAMP_DEPENDENCY_MATERIALS_URL'],
                'remoteDownloadIdentityVerified': False}
     write_json(receipt_path, receipt)
     print(json.dumps(receipt, indent=2))

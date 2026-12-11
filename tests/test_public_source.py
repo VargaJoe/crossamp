@@ -1,5 +1,7 @@
 """Source provenance, release archive boundaries and cross-platform notices."""
 import io
+import posixpath
+import re
 from pathlib import Path
 import sys
 import tempfile
@@ -70,7 +72,16 @@ class PublicSourceTests(unittest.TestCase):
                              {"README.md", "SOURCE_REVISION"})
             self.assertEqual(archive.read("SOURCE_REVISION"), export.git("rev-parse", "HEAD"))
             self.assertEqual(archive.read("LICENSE"), (ROOT / "LICENSE").read_bytes())
-            self.assertNotIn("website/", archive.namelist())
+            files = set(archive.namelist())
+            for name in files:
+                if not name.endswith(".md"):
+                    continue
+                markdown = archive.read(name).decode()
+                for link in re.findall(r"\]\(([^)#]+)", markdown):
+                    if ":" not in link:
+                        target = posixpath.normpath(posixpath.join(posixpath.dirname(name), link))
+                        self.assertTrue(target in files or any(f.startswith(target + "/") for f in files),
+                                        f"Broken source link in {name}: {link}")
         with tempfile.TemporaryDirectory() as temp:
             path = Path(temp) / "source.zip"
             path.write_bytes(payload)

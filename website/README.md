@@ -7,6 +7,9 @@ For a new MPL release use the versioned manifest from
 `tools/prepare_beta_release.py`, which marks the application licence and
 includes the verified `CrossAmp-source.zip`. Supply its separate public HTTPS
 URL as `CROSSAMP_DOWNLOAD_APP_SOURCE_URL` for external downloads.
+Local preview files under `website/public/` are staged by the verified beta
+selector, after binary verification and export checks. The ordinary private
+packager no longer populates this directory.
 The build requires the matching source for a marked release and links it
 with its hash from both language versions of the legal page.
 Never point this setting at a private source companion. The old

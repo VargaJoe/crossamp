@@ -23,7 +23,7 @@ class PublicBetaSelectionTests(unittest.TestCase):
         self.out = self.root / 'build/audit'
         self.out.mkdir(parents=True)
         self.public = self.root / 'build/public.1'
-        self.ver = '0.1.0-rc.3'
+        self.ver = '0.2.0-rc.1'
         self.entries = []
         for kind, platform, suffix in (
                 ('portable', 'windows-x64', '-windows-x64-portable.zip'),
@@ -55,6 +55,33 @@ class PublicBetaSelectionTests(unittest.TestCase):
         for name, value in (('release-manifest.json', self.manifest),
                             ('verification.json', self.verification)):
             (self.out / name).write_text(json.dumps(value), encoding='utf8')
+
+    def test_selects_reviewed_source_for_both_delivery_modes(self):
+        import export_public_source as export
+        payload = export.snapshot()
+        archive = self.root / 'build/public-source/CrossAmp-source.zip'
+        archive.parent.mkdir(parents=True)
+        archive.write_bytes(payload)
+        for record in (self.verification, self.manifest):
+            record.update(applicationLicense='MPL-2.0', applicationSourceRequired=archive.name,
+                          sourceCommit=beta.run(['git', 'rev-parse', 'HEAD']), sourceDigest='fixture')
+        self.save()
+
+        def dependency_kit(source, dest, **kwargs):
+            dest.write_bytes(b'fixture')
+            return {'bytes': dest.stat().st_size, 'sha256': beta.sha(dest)}
+
+        with patch.object(beta, 'assemble', side_effect=dependency_kit), \
+                patch.object(beta, 'source_digest', return_value='fixture'), patch('builtins.print'):
+            beta.prepare(self.public)
+        staged = self.root / 'website/public'
+        self.assertEqual(len(list(self.public.iterdir())), 6)
+        for folder in (staged / 'downloads', self.public):
+            self.assertEqual((folder / archive.name).read_bytes(), payload)
+            self.assertFalse(any(folder.glob('*source-companion*')))
+        release = self.root / 'website/releases' / (self.ver + '.json')
+        self.assertEqual((staged / 'release-manifest.json').read_bytes(), release.read_bytes())
+        self.assertEqual(json.loads(release.read_text(encoding='utf8'))['applicationLicense'], 'MPL-2.0')
 
     def test_repackaged_manifest_cannot_reuse_previous_verification(self):
         self.manifest.pop('verification')
