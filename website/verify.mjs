@@ -54,7 +54,10 @@ async function verifyGithubRelease(directory, manifest, dependency) {
     }
     assert.match(home, /0\.1\.0-rc\.4\+19/);
     assert.match(home, language === 'hu' ? /navigációs sávot/ : /navigation bar/);
-    assert.match(home, /MPL 2\.0/);
+    const sourceSection = home.match(/<section\b[^>]*\bid="source"[^>]*>[\s\S]*?<\/section>/)?.[0];
+    assert.ok(sourceSection?.includes('href="/legal.html"'), 'Missing link to licences in the source section');
+    assert.match(sourceSection, language === 'hu' ? />Fejlesztés</ : />Development</);
+    assert.doesNotMatch(home, /\bMPL[ -]2\.0\b/);
     assert.match(legal, /MPL-2\.0/);
     assert.match(privacy, /GitHub Releases/);
     for (const document of ['LICENSE','NOTICE.md']) assert.ok(legal.includes(project + '/blob/v0.1.0-rc.4/' + document));
