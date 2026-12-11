@@ -1,3 +1,6 @@
+// CrossAmp - Copyright (c) 2026 VargaJoe
+// SPDX-License-Identifier: MPL-2.0
+
 // ai_engine/src/lib.rs
 // Stub – will be filled in Story 09 (Offline Voice Commands).
 

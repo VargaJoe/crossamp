@@ -1,3 +1,6 @@
+// CrossAmp - Copyright (c) 2026 VargaJoe
+// SPDX-License-Identifier: MPL-2.0
+
 #pragma once
 #include "visualization_ipc.h"
 #include <atomic>
@@ -6,6 +9,9 @@
 #include <string>
 #include <thread>
 #include <windows.h>
+
+namespace crossamp {
+
 class VisualizationHost {
 public:
   explicit VisualizationHost(HWND owner) : owner_(owner) {}
@@ -32,3 +38,5 @@ private:
   HWND surface_ = nullptr;
   int x_ = 0, y_ = 0, width_ = 640, height_ = 400;
 };
+
+}  // namespace crossamp

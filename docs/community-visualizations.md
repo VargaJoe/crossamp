@@ -168,7 +168,7 @@ Distribute the entire `build/windows/x64/runner/Release` directory, including
 `crossamp_visualizer.exe`, replaceable `projectM-4.dll` and `glew32.dll`, preset
 assets, `data/projectM` notices and the full `data/projectM-source` corresponding
 source/rebuild bundle. The ordinary FFmpeg packaging is unchanged. Keep Microsoft
-Visual C++ runtime requirements. CrossAmp code/original presets are MIT; library
+Visual C++ runtime requirements. CrossAmp application code is MPL-2.0. Original presets retain MIT terms. Library
 and component obligations are detailed in [the complete notice](../assets/visualizations/NOTICE.md).
 The combined SOIL2 Apache 2.0 component requires exercising projectM's LGPL 3 later
 version option; full LGPL 2.1/LGPL 3 / GPL 3 and component notices are supplied.

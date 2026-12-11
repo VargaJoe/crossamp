@@ -1,3 +1,6 @@
+// CrossAmp - Copyright (c) 2026 VargaJoe
+// SPDX-License-Identifier: MPL-2.0
+
 //! Original procedural fallback artwork. No third-party skin assets are bundled.
 use crate::assets::{SkinAsset, SkinBitmap};
 const INK: [u8; 4] = [166, 225, 150, 255];

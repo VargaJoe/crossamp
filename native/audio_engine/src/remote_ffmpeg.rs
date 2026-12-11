@@ -1,3 +1,6 @@
+// CrossAmp - Copyright (c) 2026 VargaJoe
+// SPDX-License-Identifier: MPL-2.0
+
 //! FFmpeg demuxes remote audio in a cancellable child process. Only bounded
 //! PCM crosses into our existing Rodio mixer; no network I/O on owner/callback.
 use anyhow::{Context, Result};

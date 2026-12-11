@@ -57,6 +57,7 @@ void main() {
         // The actual bundled files use real async IO, outside the fake clock.
         await tester.runAsync(() async {
           for (final asset in [
+            'LICENSE',
             'assets/visualizations/licenses/CrossAmp-MIT.txt',
             'assets/visualizations/NOTICE.md',
             'assets/visualizations/licenses/LGPL-3.0.txt',
@@ -69,8 +70,10 @@ void main() {
           }
           final fullLicenses = await rootBundle
               .loadString('assets/release-notices/LICENSE_TEXTS.txt');
+          expect(fullLicenses, isNot(contains('notices/flutter-generated/')));
+          expect(fullLicenses, contains('Mozilla Public License Version 2.0'));
           expect(fullLicenses,
-              contains('notices/flutter-generated/android-NOTICES.txt'));
+              isNot(matches(RegExp(r'\bcross_amp\s+MIT License'))));
         });
         await tester.pumpWidget(MaterialApp(
             builder: (context, child) => CrossAmpFeatureScope(
@@ -131,6 +134,9 @@ void main() {
                       matching: find.byType(Scrollable))
                   .first);
           await tester.pumpAndSettle();
+          if (label == 'CrossAmp · Mozilla Public License 2.0') {
+            expect(find.textContaining('CrossAmp-source.zip'), findsOneWidget);
+          }
           await tester.tap(entry.hitTestable());
           await tester.pump();
           await tester.runAsync(() async {
@@ -156,8 +162,8 @@ void main() {
           }
         }
 
-        await open('CrossAmp MIT License');
-        expect(find.textContaining('Permission is hereby granted'),
+        await open('CrossAmp · Mozilla Public License 2.0');
+        expect(find.textContaining('Mozilla Public License Version 2.0'),
             findsOneWidget);
         await back();
         await open('Privacy & local data');
@@ -180,6 +186,10 @@ void main() {
         await open('Native libraries & bundled assets');
         await open('Distribution & asset notices');
         expect(find.textContaining('# projectM visualization notices'),
+            findsOneWidget);
+        await back();
+        await open('CrossAmp original presets · MIT');
+        expect(find.textContaining('Permission is hereby granted'),
             findsOneWidget);
         await back();
         await open('GNU LGPL 3');
@@ -207,9 +217,8 @@ void main() {
         expect(find.byType(LicensePage), findsNothing);
         final page =
             tester.widget<BundledNoticePage>(find.byType(BundledNoticePage));
-        expect(page.asset, 'assets/release-notices/LICENSE_TEXTS.txt');
-        expect(find.textContaining('CrossAmp release dependency licence texts'),
-            findsOneWidget);
+        expect(page.asset, 'NOTICES.Z');
+        expect(find.byType(SelectableText), findsWidgets);
         await back();
         expect(find.byType(CrossAmpAboutPage), findsOneWidget);
         await back();

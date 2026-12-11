@@ -97,4 +97,4 @@ Windows packages also require the supported Microsoft Visual C++ runtime.
 
 ## CrossAmp original presets
 
-`CrossAmp - audio chroma.milk`, `CrossAmp - stereo aurora.milk`, `CrossAmp - texture lattice.milk` and `textures/crossamp_grid.png` are original CrossAmp contributions, copyright (c) 2026 VargaJoe, under the repository MIT License. The chroma preset has no time expression and proves actual audio-dependent final-framebuffer output. The texture is an original deterministic 32-pixel grid.
+`CrossAmp - audio chroma.milk`, `CrossAmp - stereo aurora.milk`, `CrossAmp - texture lattice.milk` and `textures/crossamp_grid.png` are original CrossAmp contributions, copyright (c) 2026 VargaJoe, under the [MIT License](licenses/CrossAmp-MIT.txt). The chroma preset has no time expression and proves actual audio-dependent final-framebuffer output. The texture is an original deterministic 32-pixel grid.

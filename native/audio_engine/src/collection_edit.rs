@@ -1,3 +1,6 @@
+// CrossAmp - Copyright (c) 2026 VargaJoe
+// SPDX-License-Identifier: MPL-2.0
+
 //! Explicit file edits. Work happens on a sibling; only verified results replace the source.
 use std::fs::{self, File};
 use std::io::{Read, Seek, SeekFrom};

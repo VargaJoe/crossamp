@@ -1,7 +1,9 @@
 # Generated release notices
 
 About embeds `THIRD_PARTY_NOTICES.txt` (dependency inventory and source locations)
-and `LICENSE_TEXTS.txt` (full copied dependency licence texts) for offline reading.
+and `LICENSE_TEXTS.txt` (copied dependency licence texts) for offline reading.
+The application licence is the root `LICENSE` asset. Flutter package notices
+are read from the current build's `NOTICES.Z` to avoid bundling old app grants.
 These two generated assets are ignored; do not commit an audit snapshot.
 
 From the repository root, generate current evidence:

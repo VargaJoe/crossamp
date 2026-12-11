@@ -1,3 +1,6 @@
+// CrossAmp - Copyright (c) 2026 VargaJoe
+// SPDX-License-Identifier: MPL-2.0
+
 //! Verified HTTP ingress for FFmpeg. The decoder only sees tokenized loopback
 //! routes; redirects and playlist resources remain inside the verified client.
 use anyhow::{bail, Context, Result};

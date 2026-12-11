@@ -1,3 +1,6 @@
+// CrossAmp - Copyright (c) 2026 VargaJoe
+// SPDX-License-Identifier: MPL-2.0
+
 //! Device discovery/opening is called only by the existing audio owner thread.
 //! Explicit endpoints never fall back to a different device. Rodio's fallback
 //! here only tries other supported stream formats on the same endpoint.

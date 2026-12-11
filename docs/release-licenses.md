@@ -8,7 +8,43 @@ Android streaming licenses and included by the release inventory. See
 [the decoder decision and reproducible dependency check](android-streaming.md#dependencies-and-notices).
 Historical frozen release packages retain their original inventory.
 
-CrossAmp's own source is MIT licensed. Dependencies keep their own terms. A build
+## Application source and attribution
+
+CrossAmp's original application code in this revision is [MPL-2.0](../LICENSE).
+See [NOTICE.md](../NOTICE.md) for scope, separate artwork and upstream terms.
+Keep the original licence terms with existing rc.2 and rc.3 binaries. The
+[MPL text](https://www.mozilla.org/en-US/MPL/2.0/) and [Mozilla FAQ](https://www.mozilla.org/en-US/MPL/2.0/FAQ/)
+describe the file-level requirements. Preserve applicable notices when editing
+files. Include a VargaJoe copyright line on original project code and
+`SPDX-License-Identifier: MPL-2.0` on new first-party source files.
+Do not add project authorship to external or generated files.
+
+Use a new version and build number for a future release. Update the displayed
+version in `lib/services/release_metadata.dart` with the pubspec. Commit the
+reviewed inputs first. Review new public files explicitly in
+`tools/public-source-files.txt`. The exporter reads committed blobs from HEAD,
+substitutes the [public README](public-source.md), and records SOURCE_REVISION.
+It omits all Git history, internal docs, release staging, website and signing
+configuration. Never publish an archive of the whole development checkout.
+
+```powershell
+python -B tools/export_public_source.py
+python -B tools/export_public_source.py --verify build/public-source/CrossAmp-source.zip
+python -B -m unittest discover -s tests -p test_public_source.py
+```
+
+Check the actual ZIP for secrets, notice completeness and a fresh extraction
+before distribution. The selector `tools/prepare_beta_release.py` requires
+an exact source export from the verified binary build commit. Ship all six
+files together: portable player, installer, APK, `CrossAmp-source.zip`,
+dependency materials and SHA256SUMS.txt. The private audit companion remains
+internal. Keep the matching sources accessible for each published version.
+See the [website instructions](../website/README.md). Local export does not
+publish files, alter repository visibility or authorize a release.
+
+## Dependency inventory
+
+Dependencies keep their own terms. A build
 that runs successfully is not evidence that its distribution obligations have
 been satisfied.
 

@@ -1,3 +1,6 @@
+// CrossAmp - Copyright (c) 2026 VargaJoe
+// SPDX-License-Identifier: MPL-2.0
+
 //! Media3/MediaCodec decodes on Android workers. JNI transfers bounded PCM
 //! blocks into the existing Rust decode worker; CPAL remains the sole output.
 use super::RemoteState;

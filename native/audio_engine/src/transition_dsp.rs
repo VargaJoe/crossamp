@@ -1,3 +1,6 @@
+// CrossAmp - Copyright (c) 2026 VargaJoe
+// SPDX-License-Identifier: MPL-2.0
+
 //! Bounded worker-side transition DSP. All positions use 48 kHz stereo PCM frames.
 //! No allocation, analysis, or time stretching belongs on the device callback.
 //! WSOLA algorithm background: Roelands & Verhelst, Eurospeech 1993,

@@ -1,3 +1,6 @@
+// CrossAmp - Copyright (c) 2026 VargaJoe
+// SPDX-License-Identifier: MPL-2.0
+
 #include "flutter_window.h"
 #include "visualization_host.h"
 #include "system_controls_host.h"
@@ -123,7 +126,7 @@ bool FlutterWindow::OnCreate() {
   system_channel_ = std::make_unique<flutter::MethodChannel<flutter::EncodableValue>>(
       flutter_controller_->engine()->messenger(), "crossamp/system",
       &flutter::StandardMethodCodec::GetInstance());
-  system_controls_ = std::make_unique<SystemControlsHost>(GetHandle(), [this](const char* op) {
+  system_controls_ = std::make_unique<crossamp::SystemControlsHost>(GetHandle(), [this](const char* op) {
     if (system_channel_)
       system_channel_->InvokeMethod("command", std::make_unique<flutter::EncodableValue>(
           flutter::EncodableMap{{flutter::EncodableValue("op"), flutter::EncodableValue(op)}}));
@@ -266,7 +269,7 @@ bool FlutterWindow::OnCreate() {
       result->NotImplemented();
     }
   });
-  visualization_ = std::make_unique<VisualizationHost>(GetHandle());
+  visualization_ = std::make_unique<crossamp::VisualizationHost>(GetHandle());
   visualization_channel_ = std::make_unique<flutter::MethodChannel<flutter::EncodableValue>>(
       flutter_controller_->engine()->messenger(), "crossamp/visualizations",
       &flutter::StandardMethodCodec::GetInstance());
@@ -299,7 +302,7 @@ bool FlutterWindow::OnCreate() {
       if(found != args->end()) { if(auto value=std::get_if<std::string>(&found->second)) { int size=MultiByteToWideChar(CP_UTF8,0,value->c_str(),-1,nullptr,0); if(size > 0 && size <= 32768) { path.resize(static_cast<size_t>(size)); MultiByteToWideChar(CP_UTF8,0,value->c_str(),-1,path.data(),size); path.pop_back(); } } }
       int op=number("op",0);
       uint32_t sequence = 0;
-      if(op < 1 || op > 8 || !visualization_->Send(static_cast<visualization::Op>(op),number("a",0),number("b",0),path,&sequence)) result->Error("busy","A vizualizáció nem érhető el vagy foglalt. Próbáld újra.");
+      if(op < 1 || op > 8 || !visualization_->Send(static_cast<crossamp::visualization::Op>(op),number("a",0),number("b",0),path,&sequence)) result->Error("busy","A vizualizáció nem érhető el vagy foglalt. Próbáld újra.");
       else result->Success(V(static_cast<int64_t>(sequence)));
     } else result->NotImplemented();
   });

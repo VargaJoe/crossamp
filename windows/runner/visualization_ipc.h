@@ -1,7 +1,10 @@
+// CrossAmp - Copyright (c) 2026 VargaJoe
+// SPDX-License-Identifier: MPL-2.0
+
 #pragma once
 #include <cstdint>
 #include <windows.h>
-namespace visualization {
+namespace crossamp::visualization {
 constexpr uint32_t kAbi = 1;
 struct Pcm {
   uint32_t abi, count, rate, playing;
@@ -45,4 +48,4 @@ struct Shared {
   int surfaceX, surfaceY, surfaceWidth, surfaceHeight;
   uint32_t surfaceRevision;
 };
-} // namespace visualization
+} // namespace crossamp::visualization

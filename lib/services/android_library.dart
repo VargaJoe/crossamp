@@ -1,3 +1,6 @@
+// CrossAmp - Copyright (c) 2026 VargaJoe
+// SPDX-License-Identifier: MPL-2.0
+
 import 'package:flutter/services.dart';
 
 /// Read-only Android SAF catalog and durable, on-demand queue copies.

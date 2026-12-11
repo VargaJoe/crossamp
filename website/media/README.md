@@ -2,9 +2,9 @@
 
 `stereo-aurora.png` is an unaltered 1280 × 720 Windows native-render capture of
 `CrossAmp - stereo aurora.milk`, captured on 2026-11-06 Budapest time. The preset
-is an original CrossAmp contribution, copyright (c) 2026 VargaJoe, under the MIT
-License (`assets/visualizations/NOTICE.md`, root `LICENSE`). It uses no external
-texture. No imported community content appears in this image.
+and capture retain the [MIT License](../../assets/visualizations/licenses/CrossAmp-MIT.txt),
+copyright (c) 2026 VargaJoe. The [original preset](../../assets/visualizations/NOTICE.md#crossamp-original-presets)
+uses no external texture. No imported community content appears in this image.
 
 The production `crossamp_visualizer.exe` rendered the unchanged preset through
 its existing native IPC API. It received active 48 kHz stereo PCM decoded by the

@@ -1,3 +1,6 @@
+// CrossAmp - Copyright (c) 2026 VargaJoe
+// SPDX-License-Identifier: MPL-2.0
+
 import 'package:flutter/material.dart';
 import '../../services/android_runtime.dart';
 

@@ -1,3 +1,6 @@
+// CrossAmp - Copyright (c) 2026 VargaJoe
+// SPDX-License-Identifier: MPL-2.0
+
 //! The application owns the JVM/context for the lifetime of the one Rust owner.
 use jni::{
     objects::{GlobalRef, JClass, JObject, JValue},

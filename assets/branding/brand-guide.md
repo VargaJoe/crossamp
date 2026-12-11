@@ -82,8 +82,9 @@ of the parent production build/manual acceptance, not a claim of the image expor
 
 ## Rights and publication status
 
-Original master/concepts and derived files use the repository MIT terms, with
-VargaJoe attribution unchanged. See `rights-registry.md` and the root `LICENSE`.
+The original master, concepts and derived artwork retain the
+[MIT license](../visualizations/licenses/CrossAmp-MIT.txt) with VargaJoe
+attribution. See the [rights registry](rights-registry.md) for the asset list.
 Known earlier CrossAmp uses remain documented; owner selection is not legal name
 clearance. The website stays local and candidate downloads remain qualified only
 to the explicit partial evidence in their generated manifest. Public support and

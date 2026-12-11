@@ -15,7 +15,7 @@ as a dependency. The full
 are retained in [the copied text](../licenses/Microsoft-Visual-Cpp-Runtime-2015-2022.txt).
 [Provenance](../licenses/windows-crt-provenance.json) records the official original
 DOCX URLs/hashes and the complete text extraction method. These terms apply only
-to Microsoft's runtime; the original CrossAmp code remains MIT and its LGPL
+to Microsoft's runtime; current CrossAmp application code is MPL-2.0 and its LGPL
 libraries retain their modification/replacement rights.
 
 The packager reads the actual build's `CMAKE_GENERATOR_INSTANCE`, then selects

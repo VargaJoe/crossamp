@@ -4,16 +4,18 @@ A Flutter + Rust music player rebuilding the classic Winamp 2.x desktop experien
 
 **CrossAmp — Classic player feel, new platforms.**
 
-The first public beta, **0.1.0-rc.2+4**, is available for Windows x64 and Android ARM64 at the [HU/EN download site](https://crossamp.vargajoe.eu/). It links to five MEGA packages: Windows installer, portable ZIP, Android APK, matching source companion and third-party notices, plus SHA-256 checksums. [Release scope](docs/release-readiness.md) · [Exact artifacts and validation](docs/release-validation.md) · [Licences](docs/release-licenses.md) · [Privacy](docs/privacy.md) · [Five-minute beta check](docs/beta-testing.md).
+[Download the public beta](https://crossamp.vargajoe.eu/) for Windows x64 or
+Android ARM64. The published rc.3 binaries predate the change to MPL-2.0.
+See the [licence and attribution notice](NOTICE.md), [documentation](docs/README.md)
+and [privacy notes](docs/privacy.md).
 
-Start with the [documentation index](docs/README.md) for the code map, build/test
-guides, current support and historical proof. Current feature status and open
-acceptance work: [Implementation roadmap](docs/implementation-tasks.md).
+## Source and attribution
 
-The repository remains **private**. Public distribution uses the selected binaries
-and matching source/notices on MEGA. The [redacted cleanup report](docs/repository-cleanup.md)
-retains the documentation, sensitive-content/history and GitHub audit; repository
-visibility and historical cleanup are separate from the public beta downloads.
+CrossAmp application code in this tree is under [MPL-2.0](LICENSE).
+Copyright (c) 2026 VargaJoe. Artwork, presets, libraries and earlier releases
+keep their respective terms. The development repository and its history
+remain private. The [source distribution guide](docs/release-licenses.md)
+describes the separate, history-free export for review and future releases.
 
 ## Current desktop milestone
 
@@ -25,7 +27,7 @@ visibility and historical cleanup are separate from the public beta downloads.
 - Shared Windows/Android [Radio center](docs/radio-center.md): open catalog search, manual stations, local favorites/history, logos, ICY now-playing and bounded cancellable reconnect.
 - [System controls](docs/system-controls.md): queue play-next/append/search/jump, Windows global/media keys, tray and output selection; shared sleep timer and Android media-session/system output controls.
 - [Device link](docs/device-link.md): explicitly enabled private-LAN pairing on Windows/Android, revocable remote controls, verified queue/track copies and playback handoff.
-- Unreleased [karaoke K1](docs/karaoke-k1.md): imported LRC/plain lyrics and optional
+- [Karaoke K1](docs/karaoke-k1.md): imported LRC/plain lyrics and optional
   LRCLIB search/preview/download directly on Windows and Android,
   per-recording correction and source-time stage; Windows operator/stage windows
   and Android fullscreen share the existing owner. Physical acceptance is pending.
@@ -58,6 +60,8 @@ flutter pub get
 python tools/build_ffmpeg_source.py --output build/ffmpeg-source --build --package
 powershell -File tests/setup-remote-backend.ps1
 powershell -File tests/setup-visualization-backend.ps1
+python tools/release_inventory.py --platform windows --output build/release-readiness/audit
+python tools/prepare-release-notices.py
 flutter run -d windows
 # Local build output includes the entire Release tree, not just the EXE:
 flutter build windows --release
@@ -106,7 +110,7 @@ same-key versionCode2→4 upgrade checks on the Motorola API33/4KiB phone; skin,
 queue, EQ, volume, balance and repeat were retained, and the owner confirmed
 hearing the normal candidate. The [release validation ledger](docs/release-validation.md)
 records these checks separately from earlier APKs in the [phone proof](docs/android-phone-proof.md).
-The frozen beta lacks Android remote audio. Unreleased A0 adds
+The rc.3 beta adds
 [HTTP/HTTPS, MP3/AAC/ICY and HLS streaming](docs/android-streaming.md) through
 the existing Rust PCM owner, with local emulator/JNI proof. Other phones, real 16 KiB devices, broader
 lifecycle/interruptions and arbitrary skin/preset compatibility remain

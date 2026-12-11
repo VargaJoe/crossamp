@@ -1,3 +1,6 @@
+// CrossAmp - Copyright (c) 2026 VargaJoe
+// SPDX-License-Identifier: MPL-2.0
+
 // audio_engine/src/lib.rs
 pub mod api;
 mod collection_edit;

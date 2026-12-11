@@ -1,3 +1,6 @@
+// CrossAmp - Copyright (c) 2026 VargaJoe
+// SPDX-License-Identifier: MPL-2.0
+
 // audio_engine/src/api/skin.rs
 // Flutter bridge API for the skin_engine crate.
 
@@ -37,18 +40,18 @@ pub struct SkinDataDto {
 /// Every missing asset slot is filled with a fallback so all expected bitmaps are always present.
 
 pub fn load_skin_from_file(path: String) -> Result<SkinDataDto> {
-    let skin = skin_engine::load_skin(&path).map_err(|e| anyhow::anyhow!(e))?;
+    let skin = crossamp_skin::load_skin(&path).map_err(|e| anyhow::anyhow!(e))?;
     Ok(skin_to_dto(skin))
 }
 
 /// Parse a `.wsz` skin from raw bytes.
 
 pub fn load_skin_from_bytes(data: Vec<u8>) -> Result<SkinDataDto> {
-    let skin = skin_engine::parser::parse_wsz_bytes(&data).map_err(|e| anyhow::anyhow!(e))?;
+    let skin = crossamp_skin::parser::parse_wsz_bytes(&data).map_err(|e| anyhow::anyhow!(e))?;
     Ok(skin_to_dto(skin))
 }
 
-fn bitmap_to_dto(bm: &skin_engine::SkinBitmap) -> BitmapDto {
+fn bitmap_to_dto(bm: &crossamp_skin::SkinBitmap) -> BitmapDto {
     BitmapDto {
         rgba: bm.rgba.clone(),
         width: bm.width,
@@ -56,8 +59,8 @@ fn bitmap_to_dto(bm: &skin_engine::SkinBitmap) -> BitmapDto {
     }
 }
 
-fn skin_to_dto(skin: skin_engine::SkinData) -> SkinDataDto {
-    use skin_engine::SkinAsset::*;
+fn skin_to_dto(skin: crossamp_skin::SkinData) -> SkinDataDto {
+    use crossamp_skin::SkinAsset::*;
     SkinDataDto {
         visualizer_colors: skin.visualizer_colors.clone(),
         playlist_normal: skin.playlist_normal,

@@ -7,17 +7,18 @@ or trademark-clearance status is claimed. The first hobby release is free.
 
 | Asset | Provenance / terms | Current use |
 | --- | --- | --- |
-| `crossamp-mark.svg` | Original concept 3, refined open frame/three bars for small size; repository MIT, VargaJoe | Canonical approved geometry |
-| `crossamp-mark.png`, app icon, ICO, Android vectors/PNGs | Generated from that same master; repository MIT, VargaJoe | App/About, Windows, Android, startup |
+| `crossamp-mark.svg` | Original concept 3, refined open frame/three bars for small size; MIT, VargaJoe | Canonical approved geometry |
+| `crossamp-mark.png`, app icon, ICO, Android vectors/PNGs | Generated from that same master; MIT, VargaJoe | App/About, Windows, Android, startup |
 | Website header/favicon/social artwork | Same master; original layout and system-font rasterized text | Local website preparation |
-| Crossflow / Dual orbit original SVGs | Original project vectors; repository MIT, VargaJoe | Archived, not active identities |
+| Crossflow / Dual orbit original SVGs | Original project vectors; MIT, VargaJoe | Archived, not active identities |
 | Original Signal gate concept SVG | Original project vector preserved unchanged | Archive/provenance for the approved refinement |
 | Type | Segoe UI / Arial / system sans-serif; no distributed font files | Website and rasterized review/social copy |
 
 No Winamp lightning path, external logo, copied skin bitmap, downloaded font,
 community preset or texture is incorporated in the brand exports. Original
-authorship does not prove that no similar mark exists. Copyright attribution in
-the root MIT license remains **VargaJoe**, independently of the publisher brand.
+authorship does not prove that no similar mark exists. The original artwork and
+its exports retain the [MIT license](../visualizations/licenses/CrossAmp-MIT.txt)
+with copyright attribution to **VargaJoe**, independently of the publisher brand.
 
 The earlier informal naming screen found existing CrossAmp uses in audio
 equipment and a historic Winamp crossfade utility. The owner selected CrossAmp

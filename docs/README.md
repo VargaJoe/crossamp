@@ -1,5 +1,7 @@
 # CrossAmp documentation
 
+For new releases, see the [MPL source distribution guide](release-licenses.md) and [snapshot README](public-source.md). The older beta records below refer to their original terms.
+
 Start with the [project README](../README.md) for setup and product scope.
 This index separates feature behavior, dated proof, future story targets and
 release qualification so a historical test result is not read as current

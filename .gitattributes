@@ -1,3 +1,10 @@
+LICENSE text eol=lf whitespace=-blank-at-eol
+# The brand export manifest checks exact bytes on every platform.
+assets/branding/*.svg text eol=lf
+android/app/src/main/res/drawable/crossamp_*.xml text eol=lf
+android/app/src/main/res/drawable/ic_launcher_*.xml text eol=lf
+android/app/src/main/res/mipmap-anydpi-*/ic_launcher.xml text eol=lf
+android/app/src/main/res/values/brand_colors.xml text eol=lf
 # Preserve exact upstream evidence bytes, including original trailing blank lines.
 licenses/evidence/** -text whitespace=-blank-at-eof
 assets/visualizations/licenses/PROJECTM_VENDORED_PROVENANCE.json -text

@@ -1,5 +1,20 @@
 # CrossAmp bilingual beta download site
 
+## Application source for future MPL releases
+
+The current rc.3 downloads and the historical source policy below are unchanged.
+For a new MPL release use the versioned manifest from
+`tools/prepare_beta_release.py`, which marks the application licence and
+includes the verified `CrossAmp-source.zip`. Supply its separate public HTTPS
+URL as `CROSSAMP_DOWNLOAD_APP_SOURCE_URL` for external downloads.
+The build requires the matching source for a marked release and links it
+with its hash from both language versions of the legal page.
+Never point this setting at a private source companion. The old
+`CROSSAMP_DOWNLOAD_SOURCE_URL` stays ignored. The dependency kit has its own URL.
+
+## Existing beta site
+
+
 Optional consent-based web analytics is described in [analytics.md](analytics.md).
 It is disabled unless complete public build settings explicitly enable it.
 
@@ -8,8 +23,8 @@ It is disabled unless complete public build settings explicitly enable it.
 The Hungarian and English presentation focuses on the player and the free beta.
 Image and brand licensing details live on `legal.html`, with direct links from
 the visualization caption and brand page. The image attribution manifest and
-dependency-only archive remain accessible. Application source stays private;
-this copy update preserves the existing repository and released-package licenses.
+dependency-only archive remain accessible. The rc.3 website distributes no
+application source. Its copy preserves the released-package licenses.
 Community import links describe optional player capabilities. Installation and
 update instructions describe the direct APK route and retaining existing app data.
 The compatibility table and release evidence retain the qualification limits.
@@ -25,8 +40,8 @@ production publication remains an owner action.
 ## Publication boundary — owner correction 2026-10-26
 
 The public website distributes only three application choices: Windows portable,
-Windows installer and Android APK. CrossAmp application source remains private;
-future collaborative source publication requires a separate owner decision.
+Windows installer and Android APK. The rc.3 application source remains private
+and stays outside the website build.
 `applicationDownloads()` removes all non-application supplements before applying
 environment URLs, copying files or generating the public release manifest. Old
 source/notices/checksum environment settings cannot put those links back.
@@ -44,11 +59,12 @@ bundled mode the builder verifies/copies the matching frozen archive into
 `compliance/`; missing or mismatched materials fail before replacing output.
 
 The website no longer exports the repository's `LICENSE` as `LICENSE.txt` or
-presents a general MIT grant for the application. This website change does not
-rewrite the private repository licence, existing downloaded beta licences, or
-third-party/artwork terms. That historical website policy correction did not
-change the then-frozen native binaries/hashes. Do not claim
-that changing a web page revokes rights already granted with earlier copies.
+presents a general MIT grant for the application. The root MPL-2.0 license
+applies to the current application source. The rc.3 packages retain their
+original terms and hashes. The [original artwork](../assets/branding/rights-registry.md),
+CrossAmp presets and Stereo Aurora capture retain their
+[MIT license](../assets/visualizations/licenses/CrossAmp-MIT.txt). Third-party
+materials keep their respective licenses.
 
 The following older release-tooling/manifest-format descriptions describe the
 historical private inventory. They do not authorize publishing those supplements;
@@ -83,9 +99,9 @@ This handoff prepares **0.1.0-rc.3+16** for the public site at
 beta **0.1.0-rc.2+4**. Preparation does not establish that rc.3 is already live.
 Netlify hosts only the generated static website. Its three application download
 links lead to the Windows portable ZIP, Windows installer and Android APK on
-MEGA. The separate legal-page archive contains dependency-only material; the
-application repository remains private. Anonymous MEGA downloads require fresh
-byte/hash checks against the exact rc.3 manifest before publication.
+MEGA. The separate legal-page archive contains only dependency materials.
+Anonymous MEGA downloads require fresh byte/hash checks against the exact
+rc.3 manifest before publication.
 
 The bilingual rc.3 copy covers the branded player and Windows component windows,
 Android HTTP/HTTPS/ICY/HLS audio, Radio center, media library, ratings/history and
@@ -292,14 +308,15 @@ Open `http://127.0.0.1:4173/` and `/brand.html`. Preview binds loopback,
 serves only generated `website/dist/`, rejects hidden/traversal/symlink paths,
 and sends a local-only content security policy. Stop the owned server with Ctrl+C.
 `dist/` is generated and ignored; the build replaces only that exact directory.
-It copies the original repository MIT license without changing VargaJoe attribution.
+The image provenance file carries the complete MIT text with VargaJoe attribution.
 The home gallery uses the approved, unaltered native Windows Stereo Aurora
 capture. Only `media/stereo-aurora.png` and its `media/rights.json` provenance are copied;
 `website/media/README.md` records lossless pixel identity and source/PNG hashes.
 Unlisted screenshots and gray fallback captures are excluded. The image is one
 verified frame from original CrossAmp MIT content, not universal compatibility.
-`verify.mjs` checks bilingual text coverage, generated local links, original
-license equality, unsafe manifest rejection and the preview HTTP boundary. Its
+`verify.mjs` checks bilingual text coverage, generated local links, the embedded
+MIT text against `assets/visualizations/licenses/CrossAmp-MIT.txt`, unsafe
+manifest rejection and the preview HTTP boundary. Its
 separate loopback preview process is always stopped; it is not browser visual QA.
 
 The home page includes a direct Windows-installer shortcut, separate installer
@@ -310,7 +327,7 @@ tested moto g72 without presenting it as an rc.3 update trial or broader device
 coverage.
 Preset-folder import includes PNG/JPEG textures; Android's `.milk` file picker
 does not collect accompanying textures. The source companion covers the bundled native components and replacement
-materials; the application repository remains private.
+materials for rc.3. It excludes application source.
 
 ## Release manifest contract
 

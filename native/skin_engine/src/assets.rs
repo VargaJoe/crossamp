@@ -1,3 +1,6 @@
+// CrossAmp - Copyright (c) 2026 VargaJoe
+// SPDX-License-Identifier: MPL-2.0
+
 use std::collections::HashMap;
 
 /// Bitmap sprite sheets used by classic Winamp skins.

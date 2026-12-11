@@ -1,3 +1,6 @@
+// CrossAmp - Copyright (c) 2026 VargaJoe
+// SPDX-License-Identifier: MPL-2.0
+
 package app.crossamp.player
 
 import io.flutter.embedding.android.FlutterActivity

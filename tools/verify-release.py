@@ -8,6 +8,8 @@ import struct
 import subprocess
 import zipfile
 import windows_crt
+from package_release import require_new_release, verify_application_notices
+from release_inventory import APPLICATION_LICENSE, APPLICATION_ARCHIVE
 
 ROOT = Path(__file__).resolve().parent.parent
 OUT = ROOT / 'build/release-readiness'
@@ -46,11 +48,13 @@ def elf_alignment(data):
     return alignments
 
 
-def check_archive(path):
+def check_archive(path, kind):
     with zipfile.ZipFile(path) as archive:
         bad = archive.testzip()
         if bad:
             raise RuntimeError('Corrupt archive entry: ' + bad)
+        if kind in ('portable', 'apk'):
+            verify_application_notices(archive, kind)
         for info in archive.infolist():
             name = info.filename
             if name.startswith(('/', '\\')) or '..' in Path(name).parts or '\\' in name:
@@ -64,13 +68,17 @@ def check_archive(path):
 
 
 manifest = json.loads((OUT / 'release-manifest.json').read_text(encoding='utf8'))
+require_new_release(manifest['version'])
+if (manifest.get('applicationLicense') != APPLICATION_LICENSE or
+        manifest.get('applicationSourceRequired') != APPLICATION_ARCHIVE):
+    raise RuntimeError('Missing current application licence/source declaration')
 crt = windows_crt.verify_staged(ROOT / manifest['stagingPath'])
 for entry in manifest['artifacts']:
     artifact = ROOT / entry['path']
     if artifact.stat().st_size != entry['bytes'] or sha(artifact) != entry['sha256']:
         raise RuntimeError('Artifact integrity mismatch: ' + entry['filename'])
     if artifact.suffix in ('.apk', '.zip'):
-        check_archive(artifact)
+        check_archive(artifact, entry['kind'])
 apk = ROOT / next(a['path'] for a in manifest['artifacts'] if a['kind'] == 'apk')
 sdk = Path(os.environ.get('ANDROID_SDK_ROOT') or os.environ.get('ANDROID_HOME') or
            Path(os.environ['LOCALAPPDATA']) / 'Android/Sdk')
@@ -94,6 +102,8 @@ with zipfile.ZipFile(apk) as archive:
 if 'lib/arm64-v8a/libprojectM-4.so' not in libraries:
     raise RuntimeError('projectM library missing')
 result = {'qualification': manifest['qualification'],
+          'applicationLicense': APPLICATION_LICENSE, 'applicationSourceRequired': APPLICATION_ARCHIVE,
+          'sourceCommit': manifest['sourceCommit'], 'sourceDigest': manifest['sourceDigest'],
           'artifactsSha256': {entry['filename']: entry['sha256'] for entry in manifest['artifacts']},
           'publication': manifest.get('publication', 'not-published'),
           'acceptance': manifest.get('acceptance', 'awaiting-owner-acceptance'),

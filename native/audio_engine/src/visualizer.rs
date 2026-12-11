@@ -1,3 +1,6 @@
+// CrossAmp - Copyright (c) 2026 VargaJoe
+// SPDX-License-Identifier: MPL-2.0
+
 //! Bounded PCM capture. The audio callback only fills fixed buffers and tries a
 //! mailbox copy; windowing and FFT run on the audio owner during bridge polling.
 use rodio::Source;

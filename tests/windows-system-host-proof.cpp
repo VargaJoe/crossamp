@@ -9,7 +9,7 @@
 #include <vector>
 
 namespace {
-SystemControlsHost* host = nullptr;
+crossamp::SystemControlsHost* host = nullptr;
 int failures = 0;
 void Check(bool valid, const char* name) {
   std::cout << (valid ? "PASS " : "FAIL ") << name << '\n';
@@ -64,7 +64,7 @@ int main() {
   ShowWindow(owner, SW_SHOWNOACTIVATE);
   ShowWindow(visible, SW_SHOWNOACTIVATE);
   std::vector<std::string> commands;
-  SystemControlsHost controls(owner, [&](const char* command) { commands.emplace_back(command); });
+  crossamp::SystemControlsHost controls(owner, [&](const char* command) { commands.emplace_back(command); });
   host = &controls;
   auto state = controls.Configure(false);
   Check(!state.hotkeys && !state.requested_hotkeys && state.registered_hotkeys.empty(),

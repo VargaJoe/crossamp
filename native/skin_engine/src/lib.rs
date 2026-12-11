@@ -1,3 +1,6 @@
+// CrossAmp - Copyright (c) 2026 VargaJoe
+// SPDX-License-Identifier: MPL-2.0
+
 // skin_engine/src/lib.rs
 pub mod assets;
 mod fallback;

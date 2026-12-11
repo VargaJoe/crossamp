@@ -30,6 +30,11 @@ from datetime import datetime, timezone
 
 TARGETS = {"windows": "x86_64-pc-windows-msvc", "android": "aarch64-linux-android"}
 MARKER = ".crossamp-license-inventory.json"
+APPLICATION_LICENSE = "MPL-2.0"
+APPLICATION_ARCHIVE = "CrossAmp-source.zip"
+LOCAL_CARGO = {"rust_lib_cross_amp": "native/audio_engine", "skin_engine": "native/skin_engine",
+               "ai_engine": "native/ai_engine"}
+LOCAL_PUB = {"cross_amp": ".", "rust_lib_cross_amp": "rust_builder"}
 
 
 def digest(data: bytes) -> str:
@@ -119,6 +124,15 @@ def license_files(root: Path, recursive: bool = False) -> list[Path]:
         r"(?:^|[._-])(licen[sc]e|copying|notice|copyright)(?:[._-]|$)", p.name, re.I))
 
 
+def application_license(root: Path) -> bytes:
+    data = (root / "LICENSE").read_bytes()
+    text = data.decode("utf-8")
+    if detect_license(text) != APPLICATION_LICENSE or not all(
+            marker in text for marker in ("3.2. Distribution of Executable Form", "Exhibit A", "Exhibit B")):
+        raise RuntimeError("CrossAmp requires the complete MPL-2.0 text in LICENSE")
+    return data
+
+
 def source_constants(path: Path) -> dict:
     result = {}
     def value(node):
@@ -165,8 +179,17 @@ class Inventory:
         self.components, self.blockers, self.files = {}, [], set()
         self.cargo_roots, self.extracted_licenses = {}, {}
         self.artifacts, self.assets, self.materials = [], [], []
-        self.commit = run(["git", "rev-parse", "HEAD"], root).strip()
-        self.dirty = bool(run(["git", "status", "--porcelain", "--untracked-files=normal"], root).strip())
+        revision = root / "SOURCE_REVISION"
+        if not (root / ".git").exists() and revision.is_file():
+            # A public export can be extracted inside an unrelated checkout.
+            # Never attribute it to the parent repository or certify a clean tree.
+            self.commit = revision.read_text(encoding="ascii").strip()
+            if not re.fullmatch(r"[a-f0-9]{40}", self.commit):
+                raise RuntimeError("Invalid source snapshot revision")
+            self.dirty = True
+        else:
+            self.commit = run(["git", "rev-parse", "HEAD"], root).strip()
+            self.dirty = bool(run(["git", "status", "--porcelain", "--untracked-files=normal"], root).strip())
         self.version = re.search(r"^version:\s*(\S+)", (root / "pubspec.yaml").read_text(), re.M)[1]
         self.prepare_output()
 
@@ -217,6 +240,19 @@ class Inventory:
             "version": version, "platforms": [], "scopes": [], "notices": [], "dependencies": []})
         item.update(fields)
         return item
+
+    def application_component(self, item: dict, package_root: Path):
+        # A local path alone is not evidence that we own a package.
+        paths = {"cargo": LOCAL_CARGO, "pub": LOCAL_PUB, None: {"CrossAmp": "."}}
+        relative = paths[item.get("ecosystem")].get(item["name"])
+        if not relative or package_root.resolve() != (self.root / relative).resolve():
+            raise RuntimeError("Unreviewed local package: " + item["name"])
+        if item.get("ecosystem") == "cargo" and item["declared_license"] != APPLICATION_LICENSE:
+            raise RuntimeError("Local Cargo licence disagrees with LICENSE: " + item["name"])
+        notice = self.write(f"notices/{item['id']}/LICENSE", application_license(self.root))
+        item.update(first_party=True, declared_license=APPLICATION_LICENSE, notices=[notice],
+                    license_evidence="CrossAmp LICENSE (application code only)", source_path=relative,
+                    source_obligation=f"Supply matching {APPLICATION_ARCHIVE} alongside the release")
 
     def notices(self, item: dict, root: Path, recursive: bool = False):
         sources = license_files(root, recursive)
@@ -274,8 +310,7 @@ class Inventory:
             self.cargo_roots[ids[ident]] = package_root
             item = self.component(ids[ident], p["name"], p["version"], ecosystem="cargo",
                 declared_license=license_expression(p.get("license")),
-                source_url=f"https://crates.io/api/v1/crates/{p['name']}/{p['version']}/download" if p["source"] else
-                    f"https://github.com/VargaJoe/crossamp/tree/{self.commit}/native/{package_root.name}",
+                source_url=f"https://crates.io/api/v1/crates/{p['name']}/{p['version']}/download" if p["source"] else "NOASSERTION",
                 checksum=checksums.get((p["name"], p["version"])),
                 purl=f"pkg:cargo/{p['name']}@{p['version']}" if p["source"] else None)
             if platform not in item["platforms"]:
@@ -284,9 +319,10 @@ class Inventory:
             if scope not in item["scopes"]:
                 item["scopes"].append(scope)
             item.setdefault("platform_scopes", {})[platform] = scope
-            if not item["notices"]:
-                self.notices(item, self.root if not p["source"] else package_root,
-                             recursive=bool(p["source"]))
+            if not p["source"]:
+                self.application_component(item, package_root)
+            elif not item["notices"]:
+                self.notices(item, package_root, recursive=True)
             if item["declared_license"] == "NOASSERTION" and item["notices"]:
                 texts = [self.output.joinpath(n["path"]).read_text(encoding="utf-8", errors="replace") for n in item["notices"]]
                 detected = {detect_license(t) for t in texts} - {"NOASSERTION"}
@@ -297,7 +333,7 @@ class Inventory:
                 self.block("unresolved-runtime-license", item["id"], "Licence expression requires review", platform)
             item["dependencies"] = sorted(set(item["dependencies"]) | {ids[d["pkg"]] for d in nodes[ident]["deps"]
                 if d["pkg"] in ids and any(k["kind"] is None for k in d["dep_kinds"])})
-            if scope == "runtime" and "MPL-2.0" in item["declared_license"] and not item.get("source_material"):
+            if p["source"] and scope == "runtime" and "MPL-2.0" in item["declared_license"] and not item.get("source_material"):
                 cached = package_root.parents[2] / "cache" / package_root.parent.name / f"{p['name']}-{p['version']}.crate"
                 if cached.is_file() and digest(cached.read_bytes()) == item["checksum"]:
                     item["source_material"] = self.copy(cached, f"source/materials/cargo/{cached.name}")
@@ -342,12 +378,16 @@ class Inventory:
             url = (f"https://github.com/flutter/flutter/tree/{sdk_version['engineRevision']}/engine/src/flutter/lib/ui" if name == "sky_engine" else
                    f"https://pub.dev/api/archives/{name}-{p['version']}.tar.gz" if source == "hosted" else
                    f"https://github.com/flutter/flutter/tree/{sdk_version['frameworkRevision']}/packages/{name}" if source == "sdk" else
-                   f"https://github.com/VargaJoe/crossamp/tree/{self.commit}/" + ("rust_builder" if name == "rust_lib_cross_amp" else ""))
+                   "NOASSERTION")
             item = self.component("pub-" + name, name, version, ecosystem="pub", source_url=url,
                 checksum=entry.get("sha256"), platforms=self.platforms[:],
                 scopes=["runtime" if name in runtime else "development"],
                 purl=f"pkg:pub/{name}@{p['version']}" if source == "hosted" else None)
-            notice_root = package_root if license_files(package_root) else sdk if source == "sdk" else self.root if source in {None, "path"} else package_root
+            item["dependencies"] = ["pub-" + n for n in p.get("dependencies", []) if n in all_packages]
+            if source in {None, "path"}:
+                self.application_component(item, package_root)
+                continue
+            notice_root = sdk if source == "sdk" and not license_files(package_root) else package_root
             self.notices(item, notice_root)
             texts = [self.output.joinpath(n["path"]).read_text(encoding="utf-8", errors="replace") for n in item["notices"]]
             detected = {detect_license(t) for t in texts} - {"NOASSERTION"}
@@ -359,7 +399,6 @@ class Inventory:
                 item["distribution_origin"] = f"https://storage.googleapis.com/flutter_infra_release/flutter/{sdk_version['engineRevision']}/sky_engine.zip"
                 self.aggregate_license(item, "LicenseRef-Flutter-SkyEngine-Aggregate",
                     "Official sky_engine distribution aggregate; retained complete, not simplified to one licence")
-            item["dependencies"] = ["pub-" + n for n in p.get("dependencies", []) if n in all_packages]
             repository = re.search(r"^repository:\s*[\"']?([^\s\"']+)", (package_root / "pubspec.yaml").read_text(encoding="utf-8"), re.M)
             if repository:
                 self.pub_repository_notes.append((repository[1].rstrip("/").removesuffix(".git"), p["version"], item))
@@ -450,7 +489,7 @@ class Inventory:
                     standard["extracted_from"] = notice["path"]
                     break
         for item in self.components.values():
-            if item.get("ecosystem") == "cargo" and item.get("declared_license") == "MPL-2.0" and standard:
+            if item.get("ecosystem") == "cargo" and not item.get("first_party") and item.get("declared_license") == "MPL-2.0" and standard:
                 item["notices"].append(standard)
                 item["license_evidence"] = "standard MPL2 text from cached engine notice; crate source retains contributor headers"
         self.blockers = [b for b in self.blockers if b["code"] != "missing-license-text"
@@ -885,15 +924,20 @@ class Inventory:
             item = {"path": "assets/visualizations/" + relative, "sha256": digest(data), "bytes": len(data),
                     "kind": "preset" if file.suffix == ".milk" else "texture" if file.suffix == ".png" else "notice"}
             if entry:
-                item["source_url"] = entry["source"]
-                item["declared_license"] = "LGPL-2.1-or-later" if file.suffix == ".milk" else "NOASSERTION"
+                # The manifest includes both projectM examples and the original
+                # MIT presets. Their file extensions are identical.
+                if entry.get("source") == "CrossAmp original contribution" and entry.get("license") == "MIT":
+                    item.update(declared_license="MIT", copyright=entry["attribution"],
+                                source_path=item["path"], license_evidence="assets/visualizations/NOTICE.md")
+                else:
+                    item["source_url"] = entry["source"]
+                    item["declared_license"] = ("LGPL-2.1-or-later" if entry.get("license", "").startswith(
+                        "LGPL-2.1-or-later ") else "NOASSERTION")
                 item["manifest_hash_matches"] = item["sha256"] == entry["sha256"]
                 if not item["manifest_hash_matches"]:
                     self.block("bundled-asset-hash-mismatch", relative, "Asset differs from its provenance manifest")
-            elif relative.startswith("presets/CrossAmp - ") or relative == "presets/textures/crossamp_grid.png" or relative == "licenses/CrossAmp-MIT.txt":
-                item.update(declared_license="MIT", copyright="Copyright (c) 2026 VargaJoe",
-                    source_url=f"https://github.com/VargaJoe/crossamp/blob/{self.commit}/assets/visualizations/{quote(relative)}",
-                    license_evidence="assets/visualizations/NOTICE.md; not listed in original SOURCE_MANIFEST.json")
+            if item["kind"] in {"preset", "texture"} and item.get("declared_license", "NOASSERTION") == "NOASSERTION":
+                self.block("unresolved-asset-license", relative, "Check the visualization source manifest")
             self.assets.append(item)
         self.copy(folder / "NOTICE.md", "notices/visualizations/NOTICE.md")
         # Inventory other configured asset directories without assuming rights
@@ -909,7 +953,7 @@ class Inventory:
                 name = file.relative_to(self.root).as_posix()
                 self.assets.append({"path": name, "kind": "configured-source-asset", "sha256": digest(file.read_bytes()),
                     "bytes": file.stat().st_size, "declared_license": "NOASSERTION",
-                    "source_url": f"https://github.com/VargaJoe/crossamp/blob/{self.commit}/{quote(name)}",
+                    "source_path": name,
                     "license_evidence": "Asset declaration/provenance requires maintainer review"})
                 seen.add(name)
 
@@ -926,6 +970,8 @@ class Inventory:
                     "Scopes: " + ",".join(item["scopes"]) + "; platforms: " + ",".join(item["platforms"])}
             if item.get("checksum"):
                 package["checksums"] = [{"algorithm": "SHA256", "checksumValue": item["checksum"]}]
+            if item.get("first_party"):
+                package["sourceInfo"] = item["source_obligation"] + " (path: " + item["source_path"] + ")"
             if item.get("purl"):
                 package["externalRefs"] = [{"referenceCategory": "PACKAGE-MANAGER", "referenceType": "purl", "referenceLocator": item["purl"]}]
             packages.append(package)
@@ -938,12 +984,14 @@ class Inventory:
             files.append({"SPDXID": ident, "fileName": "./" + item.get("platform", "source") + "/" + item["path"],
                 "checksums": [{"algorithm": "SHA256", "checksumValue": item["sha256"]}],
                 "licenseConcluded": "NOASSERTION", "copyrightText": "NOASSERTION"})
+            if item.get("manifest_hash_matches") and item.get("declared_license") == "MIT":
+                files[-1].update(licenseConcluded="MIT", copyrightText=item["copyright"])
             component = item.get("component")
             relationships.append({"spdxElementId": spdx_id(component) if component in self.components else "SPDXRef-DOCUMENT",
                                   "relationshipType": "CONTAINS", "relatedSpdxElement": ident})
         stamp = datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
         sbom = {"spdxVersion": "SPDX-2.3", "dataLicense": "CC0-1.0", "SPDXID": "SPDXRef-DOCUMENT",
-            "name": "CrossAmp release evidence", "documentNamespace": "https://github.com/VargaJoe/crossamp/spdx/" + str(uuid.uuid4()),
+            "name": "CrossAmp release evidence", "documentNamespace": uuid.uuid4().urn,
             "creationInfo": {"creators": ["Tool: CrossAmp-release-inventory"], "created": stamp},
             "packages": packages, "files": files, "relationships": relationships}
         if self.extracted_licenses:
@@ -953,14 +1001,17 @@ class Inventory:
             "commit": self.commit, "worktree_dirty": self.dirty, "platforms": self.platforms,
             "components": components, "artifacts": self.artifacts, "assets": self.assets,
             "blockers": self.blockers, "generated_files": sorted(self.files | {"sbom.spdx.json", "source-obligations.json", "THIRD_PARTY_NOTICES.txt"})}
-        lines = ["CrossAmp third-party notices", "", "Evidence generated for commit " + self.commit,
+        lines = ["CrossAmp application and third-party notices", "", "Evidence generated for commit " + self.commit,
+            f"CrossAmp application code: {APPLICATION_LICENSE}. Obtain {APPLICATION_ARCHIVE} alongside this release.",
+            "Third-party components and separately licensed assets retain their own terms.",
             "This inventory is not a licence-compliance certification.",
             "Runtime, build and development scopes are reported separately in source-obligations.json.",
             "Full copied licence texts are supplied in the companion notices/ directory.", ""]
         for item in components:
             lines.extend([item["name"] + " " + item["version"],
                 "Licence evidence: " + item.get("declared_license", "NOASSERTION"),
-                "Scope: " + ", ".join(item["scopes"]), "Source: " + item.get("source_url", "unresolved")])
+                "Scope: " + ", ".join(item["scopes"]), "Source: " + (
+                    APPLICATION_ARCHIVE + " / " + item["source_path"] if item.get("first_party") else item.get("source_url", "unresolved"))])
             lines.extend("Full notice: " + notice["path"] for notice in item["notices"])
             if item.get("source_material"):
                 lines.append("Source material: " + item["source_material"]["path"])
@@ -983,10 +1034,9 @@ def main():
     if not (root / "native/Cargo.toml").is_file() or not (root / "pubspec.yaml").is_file():
         raise RuntimeError("Run from the CrossAmp repository root")
     inventory = Inventory(root, args.output.resolve(), list(TARGETS) if args.platform == "all" else [args.platform])
-    inventory.component("crossamp", "CrossAmp", inventory.version, declared_license="MIT", platforms=inventory.platforms[:], scopes=["runtime"],
-        source_url=f"https://github.com/VargaJoe/crossamp/tree/{inventory.commit}")
-    inventory.notices(inventory.components["crossamp"], root)
     try:
+        inventory.application_component(inventory.component("crossamp", "CrossAmp", inventory.version,
+            platforms=inventory.platforms[:], scopes=["runtime"]), root)
         for platform in inventory.platforms:
             inventory.cargo(platform)
         inventory.dart()

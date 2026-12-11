@@ -1,3 +1,6 @@
+// CrossAmp - Copyright (c) 2026 VargaJoe
+// SPDX-License-Identifier: MPL-2.0
+
 #ifndef RUNNER_SYSTEM_CONTROLS_HOST_H_
 #define RUNNER_SYSTEM_CONTROLS_HOST_H_
 
@@ -8,6 +11,8 @@
 #include <optional>
 #include <string>
 #include <vector>
+
+namespace crossamp {
 
 // The main engine owns this host. Its callback only forwards commands to Dart;
 // playback and application shutdown stay on the existing owner command path.
@@ -62,5 +67,7 @@ class SystemControlsHost {
   WINDOWPLACEMENT owner_placement_{sizeof(WINDOWPLACEMENT)};
   std::vector<SavedWindow> panels_;
 };
+
+}  // namespace crossamp
 
 #endif  // RUNNER_SYSTEM_CONTROLS_HOST_H_

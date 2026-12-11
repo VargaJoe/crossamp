@@ -1,7 +1,7 @@
 param(
     [int]$EmulatorPort = 5586,
     [string]$Avd = 'Pixel_4',
-    [string]$Flutter = 'C:/Users/varga/dev/flutter/bin/flutter.bat',
+    [string]$Flutter = (Get-Command flutter -CommandType Application -ErrorAction Stop).Source,
     [string]$AndroidSdk,
     [string]$Output,
     [string]$PreparedRun,

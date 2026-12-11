@@ -1,3 +1,6 @@
+// CrossAmp - Copyright (c) 2026 VargaJoe
+// SPDX-License-Identifier: MPL-2.0
+
 /// Maps request/response samples onto one Dart monotonic clock. Native and Dart
 /// epochs are never subtracted. This estimates source presentation, not speakers.
 class SourceTimeline {

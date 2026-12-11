@@ -33,10 +33,8 @@ ANDROID_RECIPE = "tests/setup_android_visualization_backend.py"
 WINDOWS_RECIPE = "tests/setup_visualization_backend.py"
 NOTICE = "assets/visualizations/NOTICE.md"
 SOURCE_NOTICE_MANIFEST = "assets/visualizations/licenses/SOURCE_MANIFEST.json"
-OWN_NOTICE_GROUPS = {
-    "cargo-rust_lib_cross_amp-0.1.0", "cargo-skin_engine-0.1.0", "crossamp",
-    "pub-cross_amp", "pub-rust_lib_cross_amp", "flutter-generated",
-}
+LEGACY_VERSIONS = {"0.1.0-rc.2", "0.1.0-rc.3"}
+OWN_NOTICE_GROUPS = {"crossamp", "pub-cross_amp", "pub-rust_lib_cross_amp", "flutter-generated"}
 EXACT_FILES = {
     PROJECTM_ARCHIVE, GLEW_ARCHIVE,
     "docs/ffmpeg-source-build.md",
@@ -103,7 +101,9 @@ def selected(name: str) -> bool:
     if name.startswith("assets/visualizations/licenses/"):
         return True
     if name.startswith("notices/"):
-        return name.split("/")[1] not in OWN_NOTICE_GROUPS
+        group = name.split("/")[1]
+        return group not in OWN_NOTICE_GROUPS and not re.fullmatch(
+            r"cargo-(rust_lib_cross_amp|skin_engine|ai_engine)-\d.*", group)
     if name.startswith(("source/materials/cargo/symphonia", "source/materials/ffmpeg/",
                         "source/materials/evidence/")):
         return True
@@ -152,7 +152,7 @@ def scan_archive(data: bytes, name: str, depth: int = 0) -> list[dict]:
     return records
 
 
-def android_library_only(data: bytes) -> bytes:
+def android_library_only(data: bytes, *, legacy: bool = False) -> bytes:
     """Remove the application's JNI build, keeping the library configuration exact."""
     text = data.decode("utf-8")
     removals = [
@@ -169,7 +169,8 @@ def android_library_only(data: bytes) -> bytes:
             raise ValueError("Android library-only derivation no longer matches its pinned recipe")
         text = text.replace(removal, "")
     old = '    print("Compiled ARM64 projectM GLES and JNI renderer; device/GPU playback checks remain separate")'
-    new = '    print("Compiled ARM64 projectM GLES library only; application renderer is private and excluded")'
+    status = "private and excluded" if legacy else "excluded"
+    new = f'    print("Compiled ARM64 projectM GLES library only; application renderer is {status}")'
     if text.count(old) != 1:
         raise ValueError("Unexpected Android build status text")
     return text.replace(old, new).encode("utf-8")
@@ -226,15 +227,24 @@ if __name__ == "__main__":
 '''
 
 
-README = """# CrossAmp 0.1.0-rc.2 dependency source and replacement materials
-
-This package supplies third-party library sources, their modifications, notices,
+# Retain the exact old wording only for the historical kit recipes.
+LEGACY_INTRO = """This package supplies third-party library sources, their modifications, notices,
 and build/replacement utilities. CrossAmp application implementation and original
 art/presets are private and are excluded. The old application MIT licence and
 aggregate inventories asserting that licence are not part of this package.
 Library patches and the utilities necessary to build/replace the libraries remain
 available for the applicable dependency modification and replacement rights.
-This does not grant a general licence over the private CrossAmp application.
+This does not grant a general licence over the private CrossAmp application."""
+
+INTRO = """This package supplies third-party sources, notices, modifications and
+build/replacement utilities under their applicable terms. Application code and
+original art/presets are excluded. Obtain the matching CrossAmp application code
+(MPL-2.0) in CrossAmp-source.zip alongside this release. The dependency kit
+does not replace that archive or change any dependency's licence."""
+
+README = """# CrossAmp {version} dependency source and replacement materials
+
+{intro}
 This is a bounded technical source-material audit, not legal certification.
 
 ## What is included
@@ -245,7 +255,7 @@ This is a bounded technical source-material audit, not legal certification.
   llvm-mingw sources, build configuration, runtime notices and build recipe.
 * Exact ten Symphonia 0.5.5 MPL .crate source archives and MPL text.
 * Individual third-party notices. Own CrossAmp notices and generated Flutter
-  aggregate notices containing the old own MIT grant are excluded.
+  aggregate notices{legacy_mit} are excluded.
 * Standalone parser/regression tests needed by the Windows dependency recipe.
   They test modified libraries and do not contain the product renderer.
 
@@ -270,7 +280,7 @@ Windows requires CMake 3.21+ and Visual Studio 2022 C++ x64 tools. Output:
 Android requires NDK 27.0.12077973, CMake 3.22+ and Ninja; ARM64/API29/GLES,
 shared C++ runtime and 16KiB maximum/common page sizes are retained. Output:
 `build/android-projectm-4.1.8/arm64-v8a/install/lib/libprojectM-4.so`.
-The Android recipe builds this library only. It does not compile the private JNI
+The Android recipe builds this library only. It does not compile the {legacy_private}JNI
 renderer. The unchanged Windows recipe copies only supplied dependency materials.
 
 Strict baseline recipes intentionally reject edited source. For your modified
@@ -285,7 +295,7 @@ The source patches and build scripts are library material, not application sourc
 Extract `source/materials/ffmpeg/ffmpeg-source.zip` separately and follow its
 `README.txt`; it has an independent build entrypoint and pinned toolchain. See
 `docs/ffmpeg-source-build.md`. Symphonia sources are supplied in their original
-crate form; no private Rust application build or relink is necessary for the
+crate form; no {legacy_private}Rust application build or relink is necessary for the
 shared-projectM replacement route documented here.
 
 ## Windows DLL replacement
@@ -330,6 +340,13 @@ passing source preparation alone do not establish every distribution obligation.
 """
 
 
+def dependency_readme(version: str) -> str:
+    legacy = version in LEGACY_VERSIONS
+    return README.format(version=version, intro=LEGACY_INTRO if legacy else INTRO,
+                         legacy_mit=" containing the old own MIT grant" if legacy else "",
+                         legacy_private="private " if legacy else "")
+
+
 def assemble(input_path: Path, output_path: Path, *,
              expected_input_sha256: str = INPUT_SHA256,
              release_version: str = "0.1.0-rc.2") -> dict:
@@ -364,7 +381,7 @@ def assemble(input_path: Path, output_path: Path, *,
             data = archive.read(info)
             original_hash = sha256(data)
             if name == ANDROID_RECIPE:
-                data = android_library_only(data)
+                data = android_library_only(data, legacy=release_version in LEGACY_VERSIONS)
             elif name in (NOTICE, "notices/visualizations/NOTICE.md"):
                 text = data.decode().replace("\r\n", "\n")
                 marker = "## CrossAmp original presets\n"
@@ -391,12 +408,12 @@ def assemble(input_path: Path, output_path: Path, *,
     for name, data in payload.items():
         nested.extend(scan_archive(data, name))
     payload["build_dependencies.py"] = ENTRYPOINT.encode()
-    payload["README.md"] = README.replace("0.1.0-rc.2", release_version).encode()
+    payload["README.md"] = dependency_readme(release_version).encode()
     manifest = {
         "schema_version": 1,
         "kind": "dependency-sources-and-replacement-materials",
         "qualified_input": {"filename": input_path.name, "sha256": expected_input_sha256},
-        "application_source": "private and excluded",
+        "application_source": "private and excluded" if release_version in LEGACY_VERSIONS else "excluded; see CrossAmp-source.zip",
         "legal_certification": False,
         "selected_qualified_inputs": sorted(name for name in payload
                                              if name not in ("README.md", "build_dependencies.py")),

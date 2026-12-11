@@ -1,6 +1,6 @@
 # Dependency-only source materials
 
-CrossAmp application implementation is private. Public dependency source material
+The rc.2 and rc.3 application sources were private. The [MPL export](release-licenses.md) for newer releases is separate. Public dependency source material
 must not accidentally carry application source, original presets/art or the old
 own MIT licence. `tools/package_dependency_materials.py` assembles a separate,
 reviewable ZIP from the immutable qualified RC.2 source companion with SHA-256

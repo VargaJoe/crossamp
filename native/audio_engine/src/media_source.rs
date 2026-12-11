@@ -1,3 +1,6 @@
+// CrossAmp - Copyright (c) 2026 VargaJoe
+// SPDX-License-Identifier: MPL-2.0
+
 //! Typed source identity at the bridge boundary. Remote wire keys are private
 //! queue identities, never passed as protocols to the network decoder.
 use anyhow::{bail, Result};
