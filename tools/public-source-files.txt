@@ -1,8 +1,12 @@
 .gitattributes
 .gitignore
 .metadata
+CONTRIBUTING.md
+HISTORY.md
 LICENSE
 NOTICE.md
+README.md
+SECURITY.md
 analysis_options.yaml
 android/.gitignore
 android/app/build.gradle.kts
@@ -84,6 +88,9 @@ assets/visualizations/presets/CrossAmp - stereo aurora.milk
 assets/visualizations/presets/CrossAmp - texture lattice.milk
 assets/visualizations/presets/textures/crossamp_grid.png
 docs/public-source.md
+docs/screenshots/android-player.png
+docs/screenshots/windows-queue.png
+docs/screenshots/windows-radio.png
 flutter_rust_bridge.yaml
 integration_test/simple_test.dart
 integration_test/skin_validation_test.dart

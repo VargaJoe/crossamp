@@ -23,7 +23,8 @@ Use a new version and build number for a future release. Update the displayed
 version in `lib/services/release_metadata.dart` with the pubspec. Commit the
 reviewed inputs first. Review new public files explicitly in
 `tools/public-source-files.txt`. The exporter reads committed blobs from HEAD,
-substitutes the [public README](public-source.md), and records SOURCE_REVISION.
+includes the [project README](../README.md), the [build guide](public-source.md)
+and the reviewed public documentation, and records SOURCE_REVISION.
 It omits all Git history, internal docs, release staging, website and signing
 configuration. Never publish an archive of the whole development checkout.
 

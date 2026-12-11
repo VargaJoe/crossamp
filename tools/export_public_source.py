@@ -15,8 +15,10 @@ from release_inventory import APPLICATION_ARCHIVE
 ROOT = Path(__file__).resolve().parents[1]
 DEFAULT = ROOT / "build/public-source" / APPLICATION_ARCHIVE
 MANIFEST = "tools/public-source-files.txt"
-README = "docs/public-source.md"
 APP_DIRS = {"android", "lib", "linux", "native", "rust_builder", "windows"}
+PUBLIC_DOCS = {"README.md", "CONTRIBUTING.md", "HISTORY.md", "SECURITY.md",
+               "docs/public-source.md", "docs/screenshots/android-player.png",
+               "docs/screenshots/windows-queue.png", "docs/screenshots/windows-radio.png"}
 ROOT_FILES = {".gitattributes", ".gitignore", ".metadata", "LICENSE", "NOTICE.md",
               "analysis_options.yaml", "flutter_rust_bridge.yaml", "pubspec.yaml", "pubspec.lock"}
 PRIVATE = re.compile(r"(?i)(?:^|/)(?:\.env[^/]*|\.git|signing|local\.properties|key\.properties|"
@@ -36,14 +38,14 @@ def check_paths(entries: dict[str, str], selected: list[str]) -> None:
         p = PurePosixPath(path)
         if (p.is_absolute() or ".." in p.parts or "\\" in path or ":" in path
                 or str(p) != path or PRIVATE.search(path)
-                or (path not in ROOT_FILES | {README} and
+                or (path not in ROOT_FILES | PUBLIC_DOCS and
                     p.parts[0] not in APP_DIRS | {"assets", "licenses", "tests", "test",
                                                  "tools", "tool", "integration_test", "test_driver"})):
             raise ValueError("Unsafe or private path in public source list: " + path)
         if entries.get(path) not in {"100644", "100755"}:
             raise ValueError("Expected a committed regular file: " + path)
     needed = {p for p in entries if p.split("/")[0] in APP_DIRS | {"licenses"} or
-              p.startswith("assets/visualizations/")} | ROOT_FILES | {README, "assets/branding/crossamp-mark.png"}
+              p.startswith("assets/visualizations/")} | ROOT_FILES | PUBLIC_DOCS | {"assets/branding/crossamp-mark.png"}
     missing = needed.difference(selected)
     if missing:
         raise ValueError("Review missing application inputs: " + ", ".join(sorted(missing)))
@@ -80,7 +82,7 @@ def snapshot() -> bytes:
             if blobs.read(1) != b"\n":
                 raise ValueError("Truncated source blob: " + path)
             check_content(path, payload)
-            entry = zipfile.ZipInfo("README.md" if path == README else path)
+            entry = zipfile.ZipInfo(path)
             entry.create_system = 3
             entry.external_attr = int(files[path][0], 8) << 16
             archive.writestr(entry, payload)

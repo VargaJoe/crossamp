@@ -1,22 +1,13 @@
-# CrossAmp
+# Build CrossAmp from source
 
-CrossAmp is a Flutter and Rust music player for Windows and Android. It
-plays local files and internet radio, supports classic WSZ skins and
-MilkDrop presets, and can transfer playback between paired devices on a LAN.
+Use the repository root or the directory extracted from an official
+`CrossAmp-source.zip`. Each release archive records the source commit in
+`SOURCE_REVISION`. It includes the [licence](../LICENSE) and
+[component notices](../NOTICE.md). Native dependencies are built separately.
 
-[Project website](https://crossamp.vargajoe.eu/) · [Hungarian website](https://crossamp.vargajoe.hu/)
+## Windows
 
-## Source and licence
-
-Copyright (c) 2026 VargaJoe. Read [NOTICE.md](NOTICE.md) and the
-[Mozilla Public License 2.0](LICENSE) for the application terms.
-Artwork and dependencies carry separate terms. The revision is recorded in
-`SOURCE_REVISION`. This is a source snapshot, without Git history, local
-media, signing credentials or prebuilt native libraries.
-
-## Build from the snapshot
-
-Start in the extracted directory on Windows x64. The reference environment
+Use Windows x64. The reference environment
 uses Flutter 3.32.1 with Dart 3.8.1, Rust 1.96, Visual Studio 2022 with the
 C++ desktop workload, CMake, Python 3.12 and PowerShell 7. Use Docker with
 Linux containers for the pinned Windows FFmpeg build. For Android add the
@@ -35,6 +26,8 @@ python tools/release_inventory.py --platform windows --output build/release-read
 python tools/prepare-release-notices.py
 flutter build windows --debug
 ```
+
+## Android
 
 For Android, prepare the Windows visualization source first as above,
 then run these additional commands.

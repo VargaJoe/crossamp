@@ -33,7 +33,8 @@ class PublicSourceTests(unittest.TestCase):
     def test_rejects_nonregular_unreviewed_or_sensitive_inputs(self):
         names = (ROOT / export.MANIFEST).read_text().splitlines()
         regular = dict.fromkeys(names, "100644")
-        for path in ["website/public/private.zip", "lib/../notes", "android/key.properties",
+        for path in ["website/public/private.zip", "docs/development.md", "docs/screenshots/unreviewed.png",
+                     "lib/../notes", "android/key.properties",
                      "android/app/.env", "test/debug.jks", "tools/key.clixml", "lib/Main.dart"]:
             with self.subTest(path=path), self.assertRaises(ValueError):
                 export.check_paths({**regular, path: "100644"}, [*names, path])
@@ -62,14 +63,21 @@ class PublicSourceTests(unittest.TestCase):
                 self.assertEqual(audit.commit, "a" * 40)
                 self.assertTrue(audit.dirty)
 
+    def test_public_readme_and_screenshots_are_required(self):
+        names = (ROOT / export.MANIFEST).read_text().splitlines()
+        entries = dict.fromkeys(names, "100644")
+        for path in export.PUBLIC_DOCS:
+            with self.subTest(path=path), self.assertRaisesRegex(ValueError, "missing application inputs"):
+                export.check_paths(entries, [p for p in names if p != path])
+
     def test_export_of_committed_tree(self):
         if export.git("ls-tree", "HEAD", export.MANIFEST) == b"":
             self.skipTest("Exporter not yet committed")
         payload = export.snapshot()
         with ZipFile(io.BytesIO(payload)) as archive:
             names = (ROOT / export.MANIFEST).read_text().splitlines()
-            self.assertEqual(set(archive.namelist()), (set(names) - {export.README}) |
-                             {"README.md", "SOURCE_REVISION"})
+            self.assertEqual(set(archive.namelist()), set(names) | {"SOURCE_REVISION"})
+            self.assertEqual(archive.read("README.md"), export.git("show", "HEAD:README.md"))
             self.assertEqual(archive.read("SOURCE_REVISION"), export.git("rev-parse", "HEAD"))
             self.assertEqual(archive.read("LICENSE"), (ROOT / "LICENSE").read_bytes())
             files = set(archive.namelist())
@@ -77,7 +85,9 @@ class PublicSourceTests(unittest.TestCase):
                 if not name.endswith(".md"):
                     continue
                 markdown = archive.read(name).decode()
-                for link in re.findall(r"\]\(([^)#]+)", markdown):
+                links = re.findall(r"\]\(([^)#]+)", markdown)
+                links += re.findall(r'<img\s+[^>]*src="([^"]+)"', markdown)
+                for link in links:
                     if ":" not in link:
                         target = posixpath.normpath(posixpath.join(posixpath.dirname(name), link))
                         self.assertTrue(target in files or any(f.startswith(target + "/") for f in files),
