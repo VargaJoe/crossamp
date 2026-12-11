@@ -12,8 +12,7 @@ switch between them from one row of controls.
 [Download the beta](https://crossamp.vargajoe.eu/) · [Magyar oldal](https://crossamp.vargajoe.hu/) · [Build from source](docs/public-source.md) · [Project history](HISTORY.md)
 
 Development began on **29 June 2026**. The first public beta shipped on
-**25 October 2026**. The current source uses [MPL 2.0](LICENSE).
-The downloadable rc.3 beta predates that change.
+**25 October 2026**.
 
 <table>
   <tr>
