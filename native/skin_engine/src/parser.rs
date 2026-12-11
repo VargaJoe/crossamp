@@ -36,11 +36,11 @@ pub fn parse_wsz_bytes(data: &[u8]) -> Result<SkinData, String> {
         if file.is_dir() {
             continue;
         }
+        let filename = file
+            .name()
+            .map_err(|e| format!("Cannot read skin entry {i} name: {e}"))?;
         if file.size() > MAX_ENTRY_BYTES {
-            return Err(format!(
-                "Skin entry '{}' exceeds the 8 MiB limit",
-                file.name()
-            ));
+            return Err(format!("Skin entry '{filename}' exceeds the 8 MiB limit"));
         }
         expanded = expanded
             .checked_add(file.size())
@@ -48,7 +48,7 @@ pub fn parse_wsz_bytes(data: &[u8]) -> Result<SkinData, String> {
         if expanded > MAX_EXPANDED_BYTES {
             return Err("Skin archive exceeds the 64 MiB expanded limit".into());
         }
-        let normalized = file.name().replace('\\', "/");
+        let normalized = filename.replace('\\', "/");
         let depth = normalized.matches('/').count();
         let name = normalized
             .rsplit('/')
@@ -123,7 +123,10 @@ fn read_entry(
     let file = archive
         .by_index(index)
         .map_err(|e| format!("Cannot open skin entry {index}: {e}"))?;
-    let name = file.name().to_string();
+    let name = file
+        .name()
+        .map_err(|e| format!("Cannot read skin entry {index} name: {e}"))?
+        .into_owned();
     if file.size() > limit {
         return Err(format!(
             "Skin entry '{name}' exceeds its {limit}-byte limit"

@@ -10,7 +10,7 @@ name = "crossamp_skin"
 crate-type = ["lib"]
 
 [dependencies]
-zip = { version = "2", default-features = false, features = ["deflate"] }
+zip = { version = "9.0.5", default-features = false, features = ["deflate"] }
 image = { version = "0.25", default-features = false, features = ["bmp"] }
 log = "0.4"
 
