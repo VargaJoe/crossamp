@@ -1,5 +1,57 @@
 # Android original asset proof — Motorola handoff
 
+## Shared mobile navigation — 2026-11-19
+
+The normal mobile pages share one nine-button navigation row. Settings, About
+and its internal legal/privacy pages use the same row and page-title style.
+Their separate app Back arrows are removed. Main player returns directly to the
+root panel view; Android Back still returns one level, including menu subpages.
+More can switch settings without leaving a hidden stack of previous pages.
+
+Selecting Playlist or Equalizer from settings opens that panel; tapping it again
+in the root view toggles it normally. Visualization and Karaoke select their root
+view when entered from settings. More is highlighted while an internal page is
+open. All three fullscreen views hide the row; returning restores the normal
+safe-area geometry and exactly one row. Dialog barriers cover the row until the
+dialog is dismissed.
+
+Manual smoke: open each More page and check the single row, title and lack of
+Back arrow. Open About then Privacy: Android Back returns to About, while Main
+player goes straight home. Repeat with Transition length. Switch settings using
+More, open Playlist/EQ from a settings page, and check the second tap toggles the
+panel in the root. Launch each fullscreen view from settings and use Android
+Back; check that a settings page does not reappear behind it. Try 320 dp/2x text,
+landscape, a short viewport and a text field with the keyboard visible.
+
+The previous build17 phone update below predates this shared navigation layer;
+its install/launch evidence does not qualify the new layer's physical behavior.
+
+## Direct Android view icons — 2026-11-16
+
+The current normal phone toolbar shows nine actions in this order: Main player,
+Fullscreen player, Playlist, Equalizer, Visualization, Fullscreen visualizer,
+Karaoke, Fullscreen karaoke, More. More contains Visualization settings, Karaoke
+settings, System controls, Device link, Transition between tracks, Skins, System
+logs and About CrossAmp. Transitions and skins reuse the existing player-menu
+commands in dedicated mobile menu pages; the other entries open their existing
+mobile pages. This supersedes the earlier five-button toolbar and its six More
+actions. Player fullscreen uses a plain frame; visualizer and karaoke
+fullscreen add a sparkle or lyrics badge. All nine buttons share one 48 dp-high
+row, including narrow portrait screens. The icon size stays unchanged; button
+widths share the available space without extra horizontal padding or wrapping.
+The settings routes and shared
+EQ/playlist state keep their existing behavior.
+
+Manual smoke: check all nine icons in portrait, tap Playlist and Equalizer twice
+and compare their skin indicators, then open each fullscreen view directly and
+return using Android Back. Check visualization and karaoke switch to their
+respective root view. Open every More entry; use the transition-length submenu,
+choose a transition mode, and check both skin actions. Use Android Back to
+return from each page, then reopen another More entry. At large text size, scroll
+the More menu to About CrossAmp. Rotate to landscape and check the icon order
+and complete player fit. This change has no physical-device
+acceptance yet; no Android device was connected during local verification.
+
 ## Mobile toolbar follow-up — 2026-10-29
 
 The normal phone view always shows all eight toolbar actions. Controls wrap onto

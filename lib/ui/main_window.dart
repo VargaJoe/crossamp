@@ -24,11 +24,14 @@ import 'karaoke/karaoke_content.dart';
 import 'karaoke/karaoke_presentation_controller.dart';
 import 'mobile/mobile_route_guard.dart';
 import 'mobile/mobile_skin_composition.dart';
+import 'mobile/mobile_navigation_shell.dart';
 import '../src/rust/api/player.dart' as native;
 
 class MainWindowPage extends StatefulWidget {
-  const MainWindowPage({super.key, required this.session});
+  const MainWindowPage(
+      {super.key, required this.session, this.mobileNavigation});
   final PlayerSession session;
+  final MobileNavigationController? mobileNavigation;
   @override
   State<MainWindowPage> createState() => _MainWindowPageState();
 }
@@ -160,15 +163,36 @@ class _MainWindowPageState extends State<MainWindowPage>
     await _runMobileRoute(_openMobileMenuNow);
   }
 
-  Future<void> _openMobileMenuNow() async {
+  Future<void> _openMobileMenuNow(
+      {menus.Menu? menu, String title = 'Player menu'}) async {
     if (!mounted) return;
     final selected = await s.withReadableDialog(() async {
       final route = MaterialPageRoute<menus.MenuItem>(
-          builder: (_) => MobilePlayerMenu(menu: s.buildMenu()));
+          builder: (_) =>
+              MobilePlayerMenu(menu: menu ?? s.buildMenu(), title: title));
       return await _pushRoute(route);
     });
     if (mounted && selected != null) await _selectMenuItem(selected);
   }
+
+  Future<void> _openMobileMoreAction(String action) =>
+      _runMobileRoute(() async {
+        switch (action) {
+          case 'transitions':
+            await _openMobileMenuNow(
+                menu: s.buildTransitionMenu(),
+                title: 'Transition between tracks');
+          case 'skins':
+            await _openMobileMenuNow(
+                menu: s.buildAppearanceMenu(), title: 'Skins');
+          case 'systemLogs':
+            await s.showAuxiliary('systemLogs');
+          case 'systemControls':
+          case 'deviceLink':
+          case 'about':
+            await _command(action);
+        }
+      });
 
   Future<void> _about() async {
     if (s.desktop) return s.showAuxiliary('about');
@@ -239,6 +263,10 @@ class _MainWindowPageState extends State<MainWindowPage>
             }
             if (!mounted) return;
             requestFullscreen = await _pushRoute<bool>(MaterialPageRoute(
+                settings: fullscreen
+                    ? const RouteSettings(
+                        name: MobileNavigationController.fullscreenRouteName)
+                    : null,
                 builder: (routeContext) => KaraokePage(
                     session: s,
                     stageOnly: fullscreen,
@@ -340,6 +368,8 @@ class _MainWindowPageState extends State<MainWindowPage>
       RepaintBoundary(
           key: s.captureKey,
           child: MobileSkinComposition(
+              navigationController: widget.mobileNavigation,
+              showNavigation: widget.mobileNavigation == null,
               routeGuard: _mobileRoutes,
               animation: s,
               playerBuilder: (_) => _main(),
@@ -362,6 +392,7 @@ class _MainWindowPageState extends State<MainWindowPage>
               onKaraokeVisibility: s.setMobileKaraokeVisible,
               onKaraokeSettings: () => s.showAuxiliary('karaoke'),
               onKaraokeFullscreen: () => _showMobileAuxiliary('karaokeStage'),
+              onMoreAction: _openMobileMoreAction,
               visualizationReady: _mobileVisualizationReady,
               eqVisible: s.flag('eqVisible'),
               playlistVisible: s.flag('playlistVisible'),
