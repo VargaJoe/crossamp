@@ -160,7 +160,7 @@ def prepare(output):
                'files': [{'filename': p.name, 'bytes': p.stat().st_size, 'sha256': sha(p)}
                          for p in sorted(output.iterdir())],
                'dependencyKit': kit, 'websiteManifest': web_path.relative_to(ROOT).as_posix(),
-               'externalWebsiteNeeds': ['CROSSAMP_DOWNLOAD_WINDOWS_PORTABLE_URL',
+               'externalWebsiteNeeds': [] if ver == '0.1.0-rc.4' else ['CROSSAMP_DOWNLOAD_WINDOWS_PORTABLE_URL',
                    'CROSSAMP_DOWNLOAD_WINDOWS_SETUP_URL', 'CROSSAMP_DOWNLOAD_ANDROID_APK_URL',
                    'CROSSAMP_DOWNLOAD_APP_SOURCE_URL', 'CROSSAMP_DEPENDENCY_MATERIALS_URL'],
                'remoteDownloadIdentityVerified': False}

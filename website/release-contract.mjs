@@ -7,7 +7,7 @@ const privateMarkers = /(?:[A-Za-z]:[\\/]|\\\\[^\\\s]+\\|\/(?:Users|home|mnt|pri
 const validTime = value => typeof value === 'string' && isoTime.test(value) && Number.isFinite(Date.parse(value));
 const publicSummary = value => typeof value === 'string' && value.trim().length > 0 && value.length <= 1200 && !privateMarkers.test(value);
 
-function publicDownloadPage(value) {
+export function publicDownloadPage(value) {
   if (typeof value !== 'string' || value.length > 2048) return false;
   try {
     const url = new URL(value);
@@ -74,6 +74,7 @@ export function validateManifest(input) {
     return normalizeEntry(item, {kind:item.kind}, extensions[item.kind], usedFiles);
   });
   return { schemaVersion: 1, version: input.version, channel: input.channel,
+    ...(input.applicationLicense === 'MPL-2.0' ? {applicationLicense:'MPL-2.0'} : {}),
     qualification: input.qualification, generatedAt: input.generatedAt,
     publication: 'local-only', artifacts, supplements };
 }

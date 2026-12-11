@@ -33,7 +33,8 @@ for (const language of ['en','hu']) {
   // The browser starts with already localized HTML. Conflicting legacy queries
   // must not override the language selected by that document.
   const activeManifest = structuredClone(manifest);
-  const entries = [...activeManifest.artifacts,...activeManifest.supplements];
+  // Source and checksums are static links, outside the three application cards.
+  const entries = [...activeManifest.artifacts,...activeManifest.supplements.filter(entry => entry.kind === 'windows-installer')];
   const cards = entries.map(entry => {
     const children = Object.fromEntries(parts.map(name => [`[data-${name}]`,new Element()]));
     return {dataset:entry.platform ? {platform:entry.platform} : {supplement:entry.kind},
@@ -63,6 +64,7 @@ for (const language of ['en','hu']) {
     'https://crossamp.vargajoe.hu/?source=smoke#downloads',
   ],'Language enhancement keeps unrelated query values and the section without copying incoming consent or linker markers');
   assert.deepEqual(calls,[{url:'/release-manifest.json',method:'GET'}]);
+  assert.ok(status.textContent.includes(entries.length + (language === 'hu' ? ' alkalmazáscsomag' : ' application package')));
   for (const [n,card] of cards.entries()) {
     const link = card.children['[data-download]'];
     assert.equal(link.href,entries[n].downloadPage);
@@ -70,7 +72,11 @@ for (const language of ['en','hu']) {
     assert.equal(link.target,'_blank'); assert.equal(link.rel,'noopener noreferrer');
     assert.equal(link.getAttribute('data-platform'), entries[n].platform ?? entries[n].kind);
     assert.equal(link.getAttribute('data-version'), manifest.version);
-    assert.ok(card.children['[data-download-label]'].textContent.startsWith(language === 'hu' ? 'Letöltési oldal' : 'Download page'));
+    const direct = entries[n].downloadPage.startsWith('https://github.com/VargaJoe/crossamp/releases/download/');
+    const expected = direct ? (language === 'hu' ? 'Letöltés a GitHubról' : 'Download from GitHub')
+      : (language === 'hu' ? 'Letöltési oldal' : 'Download page');
+    assert.ok(card.children['[data-download-label]'].textContent.startsWith(expected));
+    if (direct) assert.doesNotMatch(card.children['[data-artifact-evidence]'].textContent, /external page|külső oldalon/i);
     assert.equal(card.children['[data-artifact-hash]'].textContent,entries[n].sha256);
     assert.ok(card.children['[data-artifact-evidence]'].textContent.includes(entries[n].evidence.summary[language]));
   }
@@ -103,7 +109,7 @@ for (const language of ['en','hu']) {
     assert.equal(link.attributes.get('aria-disabled'),'true');
   }
 }
-console.log(JSON.stringify({uiLogicVm:'passed',externalButtons:manifest.artifacts.length + manifest.supplements.length,externalBackgroundRequests:0,
+console.log(JSON.stringify({uiLogicVm:'passed',externalButtons:manifest.artifacts.length + manifest.supplements.filter(entry => entry.kind === 'windows-installer').length,externalBackgroundRequests:0,
   filenamesAndHashesRetained:true,freshHuEnDocuments:true,rootManifestAndLocalFilePaths:true,
   brokenLocalFileDisabled:true,verifiedLocalFileEnabled:true,staleLinksCleared:true,
   actualBrowserQa:'not performed by this VM test'}));

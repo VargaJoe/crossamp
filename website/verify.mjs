@@ -1,11 +1,13 @@
 import fs from 'node:fs/promises';
 import path from 'node:path';
 import assert from 'node:assert/strict';
-import { spawn } from 'node:child_process';
+import { execFile, spawn } from 'node:child_process';
+import { promisify } from 'node:util';
 import { fileURLToPath } from 'node:url';
 import { once } from 'node:events';
 import { createHash } from 'node:crypto';
-import { validateManifest, SUPPLEMENT_KINDS } from './release-contract.mjs';
+import { validateManifest } from './release-contract.mjs';
+import { applicationDownloads, DOWNLOAD_PAGE_ENV } from './release-config.mjs';
 import { languageRedirects, siteRedirects } from './site-routing.mjs';
 import { english, pageNames } from './localization.mjs';
 import { analyticsConfig } from './analytics-config.mjs';
@@ -24,11 +26,51 @@ async function verifyRedirects(directory, expected) {
   else await assert.rejects(fs.access(path.join(directory, '_redirects')), {code:'ENOENT'});
 }
 await verifyRedirects(dist, siteOnly ? '' : siteRedirects(process.env));
+async function verifyGithubRelease(directory, manifest, dependency) {
+  const project = 'https://github.com/VargaJoe/crossamp';
+  const base = project + '/releases/download/v0.1.0-rc.4/';
+  const source = manifest.supplements.find(item => item.kind === 'corresponding-source');
+  const entries = [...manifest.artifacts, ...manifest.supplements];
+  assert.equal(manifest.applicationLicense, 'MPL-2.0');
+  assert.deepEqual(applicationDownloads(manifest), manifest);
+  assert.equal(source?.filename, 'CrossAmp-source.zip');
+  assert.equal(dependency.filename, 'CrossAmp-0.1.0-rc.4-dependency-materials.zip');
+  assert.ok(entries.every(entry => entry.downloadPage === base + entry.filename));
+  assert.deepEqual(entries.filter(entry => entry.platform || entry.kind === 'windows-installer')
+    .map(entry => entry.filename).sort(), ['CrossAmp-0.1.0-rc.4-android-arm64.apk',
+    'CrossAmp-0.1.0-rc.4-windows-x64-portable.zip','CrossAmp-0.1.0-rc.4-windows-x64-setup.exe']);
+  await assert.rejects(fs.access(path.join(directory, 'compliance')), {code:'ENOENT'});
+  for (const language of ['en','hu']) {
+    const [home, legal, privacy] = await Promise.all(['index','legal','privacy'].map(page =>
+      fs.readFile(path.join(directory, language, page + '.html'), 'utf8')));
+    assert.doesNotMatch(home + legal + privacy, /mega\.(?:nz|io)|\bMEGA\b|source-companion|data-release-link=|0\.1\.0-rc\.3\+16/);
+    for (const href of [project, project + '/blob/main/HISTORY.md', project + '/releases/tag/v0.1.0-rc.4',
+        base + 'CrossAmp-source.zip', base + 'SHA256SUMS.txt', '/legal.html#dependency-materials']) {
+      assert.ok(home.includes('href="' + href + '"'), 'Missing GitHub release information: ' + href);
+    }
+    for (const file of [source, dependency]) {
+      assert.ok(legal.includes('href="' + base + file.filename + '"') && legal.includes(file.sha256)
+        && legal.includes(file.bytes + ' B'), 'Missing legal metadata: ' + file.filename);
+    }
+    assert.match(home, /0\.1\.0-rc\.4\+19/);
+    assert.match(home, language === 'hu' ? /navigációs sávot/ : /navigation bar/);
+    assert.match(home, /MPL 2\.0/);
+    assert.match(legal, /MPL-2\.0/);
+    assert.match(privacy, /GitHub Releases/);
+    for (const document of ['LICENSE','NOTICE.md']) assert.ok(legal.includes(project + '/blob/v0.1.0-rc.4/' + document));
+  }
+  const ui = await promisify(execFile)(process.execPath, [path.join(root, 'test-release-ui.mjs'),
+    '--manifest', path.join(directory, 'release-manifest.json')], {windowsHide:true});
+  assert.equal(JSON.parse(ui.stdout).externalButtons, 3);
+}
 if (externalDownloads) {
   await assert.rejects(fs.access(path.join(dist,'downloads')),{code:'ENOENT'});
   const externalManifest = validateManifest(JSON.parse(await fs.readFile(path.join(dist,'release-manifest.json'),'utf8')));
   const entries = [...externalManifest.artifacts,...externalManifest.supplements].filter(item=>item.status === 'available');
   assert.ok(entries.length && entries.every(item=>item.downloadPage));
+  if (externalManifest.version === '0.1.0-rc.4') {
+    await verifyGithubRelease(dist, externalManifest, JSON.parse(await fs.readFile(path.join(root, 'dependency-materials.json'), 'utf8')));
+  }
 }
 if (siteOnly) {
   await assert.rejects(fs.access(path.join(dist,'downloads')),{code:'ENOENT'});
@@ -515,6 +557,55 @@ try {
   console.log(JSON.stringify({externalDownloadBuild:'passed',localBinariesNotRequired:true,
     binaryDownloadsExcluded:true,publicUrlFragmentsPreserved:true,privateReceiptFieldsStripped:true,
     incompleteExternalManifestRejectedBeforeOutputChange:true},null,2));
+
+  // Build an isolated GitHub release. Hash only the fixture payloads here and
+  // leave the real manifests, dependency metadata and staged downloads untouched.
+  const version = '0.1.0-rc.4';
+  const metadata = filename => {
+    const bytes = Buffer.from('Isolated GitHub release test: ' + filename);
+    return {filename, bytes:bytes.length, sha256:createHash('sha256').update(bytes).digest('hex')};
+  };
+  const releaseFile = (identity, filename) => ({...identity, ...metadata(filename), file:'downloads/' + filename,
+    status:'available', qualification:'qualified', artifactVerified:true, evidence:good.evidence});
+  const githubFixture = {...base, version, applicationLicense:'MPL-2.0', qualification:'qualified',
+    artifacts:[releaseFile({platform:'windows-x64'},'CrossAmp-0.1.0-rc.4-windows-x64-portable.zip'),
+      releaseFile({platform:'android-arm64'},'CrossAmp-0.1.0-rc.4-android-arm64.apk')],
+    supplements:[releaseFile({kind:'windows-installer'},'CrossAmp-0.1.0-rc.4-windows-x64-setup.exe'),
+      releaseFile({kind:'corresponding-source'},'CrossAmp-source.zip')]};
+  const pinned = {schemaVersion:1, version, ...metadata('CrossAmp-0.1.0-rc.4-dependency-materials.zip')};
+  const pinnedPath = path.join(replica, 'dependency-materials.json');
+  const priorMetadata = await fs.readFile(pinnedPath);
+  const oldSettings = Object.fromEntries([...Object.values(DOWNLOAD_PAGE_ENV), 'CROSSAMP_DOWNLOAD_SOURCE_URL',
+    'CROSSAMP_DEPENDENCY_MATERIALS_URL'].map(name => [name,'https://mega.nz/file/old#never-use']));
+  await fs.writeFile(linkedManifest,JSON.stringify(githubFixture));
+  await fs.writeFile(pinnedPath,JSON.stringify(pinned));
+  const githubBuild = await runBuild(mplArgs,oldSettings);
+  assert.equal(githubBuild.code,0,githubBuild.errors);
+  const githubOutput = await fs.readFile(path.join(externalOutput, 'release-manifest.json'), 'utf8');
+  await verifyGithubRelease(externalOutput, JSON.parse(githubOutput), pinned);
+  for (const mutate of [
+    input => delete input.applicationLicense,
+    input => input.artifacts.pop(),
+    input => input.artifacts[0].qualification = 'partial',
+    input => input.supplements.pop(),
+    input => input.supplements.push(releaseFile({kind:'checksums'},'SHA256SUMS.txt')),
+    input => input.supplements[1] = releaseFile({kind:'corresponding-source'}, 'CrossAmp-source-companion.zip'),
+    input => input.artifacts[1] = releaseFile({platform:'android-arm64'}, 'CrossAmp-0.1.0-rc.3-android-arm64.apk'),
+    input => input.artifacts[0].downloadPage = 'https://mega.nz/file/old#never-use',
+    input => input.supplements.push(releaseFile({kind:'third-party-notices'},'unlisted.txt')),
+  ]) {
+    const bad = structuredClone(githubFixture);
+    mutate(bad);
+    assert.throws(() => applicationDownloads(bad));
+  }
+  await fs.writeFile(pinnedPath,JSON.stringify({...pinned,filename:'CrossAmp-0.1.0-rc.3-dependency-materials.zip'}));
+  const staleKit = await runBuild(mplArgs,oldSettings);
+  assert.notEqual(staleKit.code,0);
+  assert.match(staleKit.errors,/dependency-materials/);
+  assert.equal(await fs.readFile(path.join(externalOutput,'release-manifest.json'),'utf8'),githubOutput);
+  await fs.writeFile(pinnedPath,priorMetadata);
+  console.log(JSON.stringify({githubReleaseFixture:'passed',legacyDownloadSettingsIgnored:true,
+    directDownloads:6,applicationCards:3,externalRequests:0,wrongVersionOrMissingSourceRejected:true}));
   // Presentation builds must not even parse the private local release staging.
   await fs.writeFile(manifestFile,'Deliberately invalid private staging fixture');
   const siteWithoutManifest = await runBuild(['--site-only']);

@@ -90,7 +90,8 @@ if not certificate or certificate[1] != sha(OUT / 'android-release-cert.der') or
 run([build_tools / 'zipalign.exe', '-c', '-P', '16', '4', apk])
 badging = run([build_tools / 'aapt2.exe', 'dump', 'badging', apk])
 identity = re.search(r"package: name='([^']+)' versionCode='([^']+)' versionName='([^']+)'", badging)
-if not identity or identity[1] != 'app.crossamp.player' or identity[3] != manifest['version']:
+if (not identity or identity[1] != 'app.crossamp.player' or identity[3] != manifest['version'] or
+        f"version: {identity[3]}+{identity[2]}" not in (ROOT / 'pubspec.yaml').read_text(encoding='utf8').splitlines()):
     raise RuntimeError('APK identity/version mismatch')
 libraries = {}
 with zipfile.ZipFile(apk) as archive:

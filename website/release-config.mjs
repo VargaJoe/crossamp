@@ -1,5 +1,25 @@
 import {validateManifest} from './release-contract.mjs';
 
+// Opt in each release explicitly. Older records keep their original hosting,
+// licence and artifact selection even if built with today's configuration.
+export function githubRelease(version) {
+  if (version !== '0.1.0-rc.4') return null;
+  const repository = 'https://github.com/VargaJoe/crossamp';
+  const prefix = 'CrossAmp-' + version;
+  const files = {
+    'windows-x64': prefix + '-windows-x64-portable.zip',
+    'windows-installer': prefix + '-windows-x64-setup.exe',
+    'android-arm64': prefix + '-android-arm64.apk',
+    'corresponding-source': 'CrossAmp-source.zip',
+    'dependency-materials': prefix + '-dependency-materials.zip',
+    checksums: 'SHA256SUMS.txt',
+  };
+  return {
+    files, label: version + '+19', tag: repository + '/releases/tag/v' + version,
+    download: kind => repository + '/releases/download/v' + version + '/' + files[kind],
+  };
+}
+
 export const DOWNLOAD_PAGE_ENV = Object.freeze({
   'windows-x64': 'CROSSAMP_DOWNLOAD_WINDOWS_PORTABLE_URL',
   'android-arm64': 'CROSSAMP_DOWNLOAD_ANDROID_APK_URL',
@@ -13,15 +33,36 @@ export const DOWNLOAD_PAGE_ENV = Object.freeze({
 // and their legacy URL must never be treated as application source.
 export function applicationDownloads(input) {
   const manifest = validateManifest(input);
-  const mpl = input.applicationLicense === 'MPL-2.0';
+  const mpl = manifest.applicationLicense === 'MPL-2.0';
+  const github = githubRelease(manifest.version);
+  if (github && !mpl) throw new Error('GitHub release requires the MPL-2.0 application licence');
   const source = manifest.supplements.find(entry => entry.kind === 'corresponding-source');
   if (mpl && (['0.1.0-rc.2','0.1.0-rc.3'].includes(manifest.version) ||
       manifest.qualification !== 'qualified' || source?.qualification !== 'qualified' ||
       source.filename !== 'CrossAmp-source.zip')) {
     throw new Error('MPL-2.0 requires the reviewed application source for this release');
   }
-  manifest.supplements = manifest.supplements.filter(entry =>
-    entry.kind === 'windows-installer' || (mpl && entry === source));
+  if (github) {
+    const entries = [...manifest.artifacts, ...manifest.supplements];
+    const required = ['windows-x64','android-arm64','windows-installer','corresponding-source'];
+    if (entries.length !== required.length) throw new Error('Unexpected GitHub release manifest size');
+    for (const kind of required) {
+      if (!entries.some(entry => (entry.platform ?? entry.kind) === kind)) {
+        throw new Error('Missing GitHub release file: ' + kind);
+      }
+    }
+    for (const entry of entries) {
+      const kind = entry.platform ?? entry.kind;
+      if (entry.status !== 'available' || entry.qualification !== 'qualified' ||
+          entry.filename !== github.files[kind] ||
+          (entry.downloadPage !== undefined && entry.downloadPage !== github.download(kind))) {
+        throw new Error('Unexpected GitHub release file or URL: ' + kind);
+      }
+    }
+  } else {
+    manifest.supplements = manifest.supplements.filter(entry =>
+      entry.kind === 'windows-installer' || (mpl && entry === source));
+  }
   return manifest;
 }
 
@@ -36,8 +77,13 @@ export function applyDownloadPageEnvironment(input, environment) {
     }
   }
   const manifest = applicationDownloads(input);
+  const github = githubRelease(manifest.version);
   for (const entry of [...manifest.artifacts, ...manifest.supplements]) {
     if (entry.status !== 'available') continue;
+    if (github) {
+      entry.downloadPage = github.download(entry.platform ?? entry.kind);
+      continue;
+    }
     const key = DOWNLOAD_PAGE_ENV[entry.platform ?? entry.kind];
     if (!Object.hasOwn(environment, key)) continue;
     if (typeof environment[key] !== 'string' || !environment[key].trim()) {

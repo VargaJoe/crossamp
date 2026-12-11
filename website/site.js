@@ -7,12 +7,14 @@ const dynamic = {
   hu: { missing:'Részleges előkészítés: nincs elérhető kiadási jegyzék. A letöltések le vannak tiltva.', invalid:'Részleges előkészítés: a kiadási jegyzék vagy a fájl ellenőrzése sikertelen. Az érintett letöltések le vannak tiltva.',
     pending:'Minősítésre vár', partial:'Részben minősített', qualified:'Minősített tesztkör', available:'Ellenőrzött fájl', unavailable:'Letöltés még nem elérhető', download:'Letöltés',
     external:'Külső letöltési oldal', externalDownload:'Letöltési oldal', externalInfo:'A külső oldalon indítható a letöltés. Ellenőrizd a fájl nevét és az SHA-256 összeget.',
-    release:(version, qualification, count) => `${version} · ${qualification} · ${count} letöltési lehetőség. Nyilvános béta.`,
+    direct:'Letöltés a GitHubról',
+    release:(version, qualification, count) => `${version} · ${qualification} · ${count} alkalmazáscsomag. Nyilvános béta.`,
     evidence:(qualification, text) => `${qualification}: ${text}`, localSupplement:'Kiegészítő fájl a kiadásjelölthöz.' },
   en: { missing:'Partial preparation: no release manifest is available. Downloads are disabled.', invalid:'Partial preparation: release-manifest or file verification failed. Affected downloads are disabled.',
     pending:'Qualification pending', partial:'Partly qualified', qualified:'Qualified test scope', available:'Verified file', unavailable:'Download not available yet', download:'Download',
     external:'External download page', externalDownload:'Download page', externalInfo:'Start the download on the external page. Check the filename and SHA-256 checksum.',
-    release:(version, qualification, count) => `${version} · ${qualification} · ${count} download option(s). Public beta.`,
+    direct:'Download from GitHub',
+    release:(version, qualification, count) => `${version} · ${qualification} · ${count} application package${count === 1 ? '' : 's'}. Public beta.`,
     evidence:(qualification, text) => `${qualification}: ${text}`, localSupplement:'Supplementary release-candidate file.' }
 };
 
@@ -23,15 +25,21 @@ function renderRelease() {
   if (releaseState.state === 'loading') status.textContent = language === 'hu' ? 'A kiadási jegyzék ellenőrzése…' : 'Checking the release manifest…';
   else if (releaseState.state === 'missing') status.textContent = copy.missing;
   else if (releaseState.state === 'invalid') status.textContent = copy.invalid;
-  else status.textContent = copy.release(releaseState.manifest.version, copy[releaseState.manifest.qualification], releaseState.artifacts.size + releaseState.supplements.size) + (releaseState.fileError ? ` ${copy.invalid}` : '');
+  else {
+    const packages = releaseState.artifacts.size + Number(releaseState.supplements.has('windows-installer'));
+    status.textContent = copy.release(releaseState.manifest.version, copy[releaseState.manifest.qualification], packages) + (releaseState.fileError ? ` ${copy.invalid}` : '');
+  }
   for (const card of document.querySelectorAll('article[data-platform], article[data-supplement]')) {
     const artifact = card.dataset.platform ? releaseState.artifacts.get(card.dataset.platform) : releaseState.supplements.get(card.dataset.supplement);
     const link = card.querySelector('[data-download]');
     const state = card.querySelector('[data-artifact-state]');
-    state.textContent = artifact ? (artifact.downloadPage ? copy.external : copy.available) : copy.pending;
+    const direct = artifact?.downloadPage?.startsWith('https://github.com/VargaJoe/crossamp/releases/download/');
+    const landingPage = artifact?.downloadPage && !direct;
+    state.textContent = artifact ? (landingPage ? copy.external : copy.available) : copy.pending;
     state.classList.toggle('available', Boolean(artifact));
     const extension = artifact?.filename.toLowerCase().endsWith('.tar.gz') ? 'TAR.GZ' : artifact?.filename.split('.').at(-1).toUpperCase();
-    card.querySelector('[data-download-label]').textContent = artifact ? `${artifact.downloadPage ? copy.externalDownload : copy.download} · ${extension}` : copy.unavailable;
+    const label = direct ? copy.direct : landingPage ? copy.externalDownload : copy.download;
+    card.querySelector('[data-download-label]').textContent = artifact ? `${label} · ${extension}` : copy.unavailable;
     card.querySelector('[data-artifact-info]').hidden = !artifact;
     if (!artifact) {
       link.removeAttribute('href'); link.removeAttribute('download'); link.removeAttribute('target'); link.removeAttribute('rel'); link.removeAttribute('data-platform'); link.removeAttribute('data-version'); link.setAttribute('aria-disabled', 'true'); link.setAttribute('tabindex', '-1');
@@ -51,7 +59,7 @@ function renderRelease() {
     const size = new Intl.NumberFormat(language === 'hu' ? 'hu-HU' : 'en-GB', {maximumFractionDigits:1}).format(artifact.bytes / divisor);
     card.querySelector('[data-artifact-meta]').textContent = `${releaseState.manifest.version} · ${size} ${unit} · ${artifact.filename}`;
     card.querySelector('[data-artifact-hash]').textContent = artifact.sha256;
-    card.querySelector('[data-artifact-evidence]').textContent = (artifact.downloadPage ? `${copy.externalInfo} ` : '') + (card.dataset.supplement ? `${copy.localSupplement} ` : '') + copy.evidence(copy[artifact.qualification], artifact.evidence.summary[language]);
+    card.querySelector('[data-artifact-evidence]').textContent = (landingPage ? `${copy.externalInfo} ` : '') + (card.dataset.supplement ? `${copy.localSupplement} ` : '') + copy.evidence(copy[artifact.qualification], artifact.evidence.summary[language]);
   }
 }
 
