@@ -9,10 +9,10 @@ const textValues = html => new Map([...html.matchAll(/<([a-z][a-z0-9]*)\b[^>]*\b
   .map(([, , key, text]) => [key, text]));
 const attribute = (tag, name) => new RegExp(`\\b${name}="([^"]*)"`).exec(tag)?.[1];
 const languageHosts = {en:'crossamp.vargajoe.eu',hu:'crossamp.vargajoe.hu'};
-const languageUrl = (language,page) => `https://${languageHosts[language]}/${page === 'index.html' ? '' : page}`;
+const languageUrl = (language,page) => `https://${languageHosts[language]}/${page === 'index.html' ? '' : page.slice(0,-5)}`;
 const titles = {
-  en: ['CrossAmp — Classic player feel, new platforms.', 'CrossAmp — Privacy', 'CrossAmp — Licenses & legal information', 'CrossAmp — Brand'],
-  hu: ['CrossAmp — Klasszikus lejátszóélmény, új platformokon.', 'CrossAmp — Adatkezelés', 'CrossAmp — Licencek és jogi tudnivalók', 'CrossAmp — Arculat'],
+  en: ['CrossAmp – Cross-platform music player', 'CrossAmp — Privacy', 'CrossAmp — Licenses & legal information', 'CrossAmp — Brand'],
+  hu: ['CrossAmp – Többplatformos zenelejátszó', 'CrossAmp — Adatkezelés', 'CrossAmp — Licencek és jogi tudnivalók', 'CrossAmp — Arculat'],
 };
 assert.deepEqual(pageNames,['index.html','privacy.html','legal.html','brand.html']);
 let localizedElements = 0;
@@ -56,10 +56,47 @@ for (const [index, page] of pageNames.entries()) {
       assert.match(value,/^(?:\/|#|https?:)/,`${language}/${page} root-absolute URL`);
       if (value.startsWith('/')) assert.doesNotMatch(value,/^\/(?:en|hu)\/(?:styles\.css|site\.js|brand\/|media\/|downloads\/|compliance\/)/);
     }
-    assert.match(html,/<meta name="description" content="[^\"]+"/);
-    assert.match(html,/<meta property="og:title" content="[^\"]+"/);
-    assert.match(html,/<meta property="og:description" content="[^\"]+"/);
-    assert.match(html,/<meta property="og:image" content="\/brand\/crossamp-social.png"/);
+    const url = languageUrl(language,page);
+    const image = `https://${languageHosts[language]}/brand/crossamp-social-${language}.png`;
+    const head = html.split('</head>')[0];
+    const tags = [...head.matchAll(/<meta (?:name|property)="([^"]+)" content="([^"]+)">/g)];
+    const meta = Object.fromEntries(tags.map(([,key,value]) => [key,decodeHtml(value)]));
+    assert.equal(Object.keys(meta).length,tags.length,'Duplicate metadata');
+    assert.deepEqual([...head.matchAll(/<link rel="canonical" href="([^"]+)"/g)].map(m=>m[1]),[url]);
+    assert.deepEqual([...head.matchAll(/<link rel="alternate" hreflang="([^"]+)" href="([^"]+)"/g)].map(m=>m.slice(1)),
+      ['en','hu','x-default'].map(lang=>[lang,languageUrl(lang === 'hu' ? 'hu' : 'en',page)]));
+    assert.equal(meta['og:url'],url);
+    assert.equal(meta['og:type'],'website');
+    assert.equal(meta['og:locale'],language === 'en' ? 'en_US' : 'hu_HU');
+    assert.equal(meta['og:locale:alternate'],language === 'hu' ? 'en_US' : 'hu_HU');
+    assert.equal(meta['og:image:type'],'image/png');
+    assert.equal(meta['og:image:width'],'1200');
+    assert.equal(meta['og:image:height'],'630');
+    assert.equal(meta['twitter:card'],'summary_large_image');
+    assert.ok(meta.description?.length > 40);
+    for (const prefix of ['og','twitter']) {
+      assert.equal(meta[prefix + ':title'],titles[language][index]);
+      assert.equal(meta[prefix + ':description'],meta.description);
+      assert.equal(meta[prefix + ':image'],image);
+      assert.match(meta[prefix + ':image:alt'],language === 'hu' ? /hangszínszabályzó/ : /equalizer/);
+    }
+    const schemas = [...head.matchAll(/<script type="application\/ld\+json">([^<]+)<\/script>/g)];
+    assert.equal(schemas.length,page === 'index.html' ? 1 : 0);
+    if (page === 'index.html') {
+      const app = JSON.parse(schemas[0][1]);
+      assert.equal(app['@context'],'https://schema.org');
+      assert.equal(app['@type'],'SoftwareApplication');
+      assert.equal(app.name,'CrossAmp');
+      assert.equal(app.url,url);
+      assert.equal(app.image,image);
+      assert.equal(app.description,meta.description);
+      assert.deepEqual(app.operatingSystem,['Windows x64','Android ARM64']);
+      assert.equal(app.offers.price,0);
+      assert.equal(app.offers.url,url + '#downloads');
+      assert.doesNotMatch(schemas[0][1],/"(?:aggregateRating|ratingValue|review|reviewRating)"\s*:/i);
+      const headings = [...html.matchAll(/<h1>(.*?)<\/h1>/g)].map(m=>m[1].replace(/<[^>]+>/g,''));
+      assert.deepEqual(headings,[titles[language][index].replace(' – ',' ')]);
+    }
   }
   const en = documents.get(`en/${page}`), hu = documents.get(`hu/${page}`);
   for (const selector of ['name="description"','property="og:title"','property="og:description"']) {
@@ -68,11 +105,12 @@ for (const [index, page] of pageNames.entries()) {
   }
 }
 const enHome = documents.get('en/index.html'), huHome = documents.get('hu/index.html');
-assert.ok(textValues(enHome).get('heroIntro').includes('The old Winamp feel on today’s devices.'));
+assert.match(textValues(enHome).get('heroIntro'),/CrossAmp is a cross-platform music player.*Winamp/);
 assert.equal(textValues(enHome).get('heroOrigin'),'CrossAmp was written from scratch. No original Winamp source code was used.');
-assert.ok(textValues(huHome).get('heroIntro').includes('A régi Winamp-élmény mai eszközökön.'));
+assert.match(textValues(huHome).get('heroIntro'),/A CrossAmp többplatformos zenelejátszó.*Winamp/);
 assert.equal(textValues(huHome).get('heroOrigin'),'A CrossAmp az alapoktól készült. Az eredeti Winamp alkalmazás forráskódját nem használtuk fel.');
 for (const html of [enHome,huHome]) {
+  assert.match(textValues(html).get('heroNote'),/Windows x64.*Android ARM64/);
   assert.deepEqual([...html.matchAll(/data-platform="([^"]+)"/g)].map(match=>match[1]),['windows-x64','android-arm64']);
   assert.deepEqual([...html.matchAll(/data-supplement="([^"]+)"/g)].map(match=>match[1]),['windows-installer']);
   assert.match(html,/src="\/media\/stereo-aurora.png"/);
@@ -194,7 +232,22 @@ for (const host of ['crossamp.vargajoe.eu','crossamp.vargajoe.hu']) {
         routingCases++;
       }
     }
-    for (const asset of ['/styles.css','/site.js','/release-manifest.json','/brand/crossamp-mark.svg','/media/stereo-aurora.png','/downloads/public.zip','/compliance/materials.zip']) {
+    for (const file of ['sitemap.xml','robots.txt']) {
+      const result = resolve(`${scheme}://${host}/${file}`,rules);
+      assert.equal(result.redirects,0);
+      if (host.endsWith('.hu')) {
+        assert.equal(result.matched.kind,'rewrite');
+        assert.equal(result.matched.destination.pathname,'/hu/' + file);
+      } else assert.equal(result.matched,null);
+      routingCases++;
+    }
+    if (scheme === 'https') for (const ext of ['png','svg']) {
+      const result = resolve(`https://${host}/brand/crossamp-social.${ext}`,rules);
+      assert.equal(result.redirects,1);
+      assert.equal(result.url.href,`https://${host}/brand/crossamp-social-${host.endsWith('.hu') ? 'hu' : 'en'}.${ext}`);
+      routingCases++;
+    }
+    for (const asset of ['/styles.css','/site.js','/release-manifest.json','/brand/crossamp-mark.svg','/brand/crossamp-social-en.png','/brand/crossamp-social-hu.png','/media/stereo-aurora.png','/downloads/public.zip','/compliance/materials.zip']) {
       for (const query of ['', '?lang=en', '?lang=hu']) {
         const url = new URL(`${asset}${query}`,`${scheme}://${host}`);
         assert.equal(route(url,rules),null,`${url} shared resource`);

@@ -1,12 +1,14 @@
-import { languageOrigins } from './site-routing.mjs';
+import { pageNames, pagePath, pageUrl } from './site-routing.mjs';
+import { pageMetadata } from './seo.mjs';
+export { pageNames };
 
 export const english = {
   skip:'Skip to content', preparation:"Public beta · Free download",
   menu:'Menu', navigation:'Main navigation', language:'Language', homeLink:'CrossAmp home', navDownloads:'Downloads', navCompatibility:'Compatibility', navImport:'Import', navInstall:'Install',
-  heroEyebrow:'Classic player feel, new platforms.', heroLine1:'Classic.', heroLine2:'Back.', heroLine3:'With you.',
-  heroIntro:"The old Winamp feel on today’s devices. Your own music, a look you can make your own and visualizations that move with the music — on Windows and Android.",
+  heroEyebrow:'Classic player feel, new platforms.', heroLine1:'Cross-platform', heroLine2:'music player',
+  heroIntro:'CrossAmp is a cross-platform music player with a classic Winamp feel. Pick a skin, play an album or tune in to your favorite radio station.',
   heroOrigin:'CrossAmp was written from scratch. No original Winamp source code was used.',
-  heroAction:'Release & downloads', heroSecondary:'What to expect', heroNote:"Free public beta · Windows x64 and Android ARM64.",
+  heroAction:'Release & downloads', heroSecondary:'What to expect', heroNote:'Free beta · Windows x64 and Android ARM64',
   artLocal:'YOUR MUSIC', artSkins:'CLASSIC SKINS', artVisuals:'VISUALIZATIONS', introDivider:'Start with what you already love.',
   featuresEyebrow:'The player', featuresTitle:'Familiar roots. Room to explore.',
   featureLocalTitle:'Your own music library', featureLocalCopy:'MP3, FLAC, WAV and OGG Vorbis. Browse artists and albums, save favorites, playlists and rule-based smart lists. Ten-band EQ and selectable track transitions.', featureLocalTag:'LOCAL FILES',
@@ -114,19 +116,6 @@ export const english = {
   brandLicense:"For information about using the brand files:", brandLegalLink:'Licenses and legal information ↗'
 };
 
-export const pageNames = ['index.html', 'privacy.html', 'legal.html', 'brand.html'];
-const titles = {
-  'index.html':'CrossAmp — Classic player feel, new platforms.',
-  'privacy.html':'CrossAmp — Privacy',
-  'legal.html':'CrossAmp — Licenses & legal information',
-  'brand.html':'CrossAmp — Brand',
-};
-const descriptions = {
-  'index.html':'CrossAmp — your music, classic skins and music visualizations. Free public beta for Windows and Android.',
-  'privacy.html':'Privacy information for the CrossAmp website and music player.',
-  'legal.html':'CrossAmp application source policy, third-party licenses, attribution and independence.',
-  'brand.html':'The CrossAmp name, Signal gate mark and downloadable identity assets.',
-};
 const escape = value => value.replaceAll('&', '&amp;').replaceAll('<', '&lt;')
   .replaceAll('>', '&gt;').replaceAll('"', '&quot;');
 
@@ -139,13 +128,13 @@ function translation(key) {
 // its final language at build time; the browser never has to translate it.
 export function localizePage(template, page, language) {
   if (!pageNames.includes(page) || !['en', 'hu'].includes(language)) throw new Error('Unknown website page or language');
+  if (template.split('<!-- page metadata -->').length !== 2) throw new Error(`Expected one metadata placeholder in ${page}`);
   let html = template.replace('<html lang="hu">', `<html lang="${language}">`);
   if (language === 'en') {
     let translated = 0;
     html = html.replace(/<([a-z][\w-]*)\b([^>]*\bdata-i18n="([^"]+)"[^>]*)>([^<]*)<\/\1>/g,
       (_match, tag, attributes, key) => { translated++; return `<${tag}${attributes}>${translation(key)}</${tag}>`; });
     if (translated !== [...template.matchAll(/\bdata-i18n="/g)].length) throw new Error(`Untranslated markup in ${page}`);
-    html = html.replace(/<title>[^<]*<\/title>/, `<title>${escape(titles[page])}</title>`);
   }
   return html.replace(/<[a-z][^>]*>/g, tag => {
     if (language === 'en') {
@@ -153,26 +142,20 @@ export function localizePage(template, page, language) {
         const key = new RegExp(`data-i18n-${marker}="([^"]+)"`).exec(tag)?.[1];
         if (key) tag = tag.replace(new RegExp(`${attribute}="[^"]*"`), `${attribute}="${translation(key)}"`);
       }
-      if (/^<meta\b/.test(tag)) {
-        const value = /property="og:title"/.test(tag) ? titles[page]
-          : /(?:name="description"|property="og:description")/.test(tag) ? descriptions[page] : null;
-        if (value) tag = tag.replace(/content="[^"]*"/, `content="${escape(value)}"`);
-      }
     }
     const selectedLanguage = /data-language="(en|hu)"/.exec(tag)?.[1];
     if (selectedLanguage) {
-      const destination = `${languageOrigins[selectedLanguage]}/${page === 'index.html' ? '' : page}`;
+      const destination = pageUrl(selectedLanguage, page);
       tag = tag.replace(/href="[^"]*"/, `href="${destination}"`);
       if (selectedLanguage === language) tag = tag.replace(/>$/, ' aria-current="page">');
       return tag;
     }
     tag = tag.replace(/\b(href|src)="([^"]+)"/g, (_match, attribute, value) => {
       if (/^(?:https?:|#|\/)/.test(value)) return `${attribute}="${value}"`;
-      return `${attribute}="/${value}"`;
+      const [file] = value.split('#');
+      const target = pageNames.includes(file) ? pagePath(file) + value.slice(file.length) : '/' + value;
+      return `${attribute}="${target}"`;
     });
-    if (/^<meta\b/.test(tag) && /property="og:image"/.test(tag)) {
-      tag = tag.replace(/content="(?!\/|https?:)([^"]+)"/, 'content="/$1"');
-    }
     return tag;
-  });
+  }).replace('<!-- page metadata -->', () => pageMetadata(page, language));
 }

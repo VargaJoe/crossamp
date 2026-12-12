@@ -38,6 +38,24 @@ Local builds and tests do not establish remote availability.
 Optional consent-based web analytics is described in [analytics.md](analytics.md).
 It is disabled unless complete public build settings explicitly enable it.
 
+## Search and sharing
+
+`site-routing.mjs` defines the public paths and language origins.
+`seo.mjs` renders page-specific titles, descriptions, canonical and reciprocal
+language links, Open Graph and X cards, and home page application data.
+English is the default for other languages. The public paths are `/`,
+`/privacy`, `/legal` and `/brand` on each host. Each sitemap lists only its
+own host. As with the pages, the English crawler files are at the output
+root. The Hungarian host rewrites `/robots.txt` and `/sitemap.xml` to the
+corresponding files in `hu/`. The loopback preview serves these files directly.
+
+Regenerate the [sharing images](../assets/branding/brand-guide.md) with
+`node assets/branding/export-brand.mjs` and check them with
+`node assets/branding/verify-brand.mjs`. Only the two language variants go
+into the site. The GitHub repository preview uses `crossamp-github.png`
+separately. After publication check both hosts' crawler files, page source
+and image URLs against the local build.
+
 ## Historical rc.3 website copy — 2026-11-15
 
 The Hungarian and English presentation focuses on the player and the free beta.

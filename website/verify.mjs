@@ -45,7 +45,7 @@ async function verifyGithubRelease(directory, manifest, dependency) {
       fs.readFile(path.join(directory, language, page + '.html'), 'utf8')));
     assert.doesNotMatch(home + legal + privacy, /mega\.(?:nz|io)|\bMEGA\b|source-companion|data-release-link=|0\.1\.0-rc\.3\+16/);
     for (const href of [project, project + '/blob/main/HISTORY.md', project + '/releases/tag/v0.1.0-rc.4',
-        base + 'CrossAmp-source.zip', base + 'SHA256SUMS.txt', '/legal.html#dependency-materials']) {
+        base + 'CrossAmp-source.zip', base + 'SHA256SUMS.txt', '/legal#dependency-materials']) {
       assert.ok(home.includes('href="' + href + '"'), 'Missing GitHub release information: ' + href);
     }
     for (const file of [source, dependency]) {
@@ -55,7 +55,7 @@ async function verifyGithubRelease(directory, manifest, dependency) {
     assert.match(home, /0\.1\.0-rc\.4\+19/);
     assert.match(home, language === 'hu' ? /navigációs sávot/ : /navigation bar/);
     const sourceSection = home.match(/<section\b[^>]*\bid="source"[^>]*>[\s\S]*?<\/section>/)?.[0];
-    assert.ok(sourceSection?.includes('href="/legal.html"'), 'Missing link to licences in the source section');
+    assert.ok(sourceSection?.includes('href="/legal"'), 'Missing link to licences in the source section');
     assert.match(sourceSection, language === 'hu' ? />Fejlesztés</ : />Development</);
     assert.doesNotMatch(home, /\bMPL[ -]2\.0\b/);
     assert.match(legal, /MPL-2\.0/);
@@ -80,7 +80,8 @@ if (siteOnly) {
   await assert.rejects(fs.access(path.join(dist,'release-manifest.json')),{code:'ENOENT'});
 }
 const pages = pageNames.flatMap(page => [page, `en/${page}`, `hu/${page}`]);
-const archivedBrandPaths = ['brand-concepts.html', 'brand/concepts', 'brand/brand-guide.md', 'brand/rights-registry.md'];
+const archivedBrandPaths = ['brand-concepts.html', 'brand/concepts', 'brand/brand-guide.md', 'brand/rights-registry.md',
+  'brand/crossamp-github.png', 'brand/crossamp-social.png', 'brand/crossamp-social.svg'];
 async function verifyPublicBrand(directory) {
   for (const file of archivedBrandPaths) await assert.rejects(fs.access(path.join(directory, file)), {code:'ENOENT'});
   for (const file of [...pages, 'site.js']) {
@@ -94,11 +95,30 @@ async function verifyPublicBrand(directory) {
   }
 }
 await verifyPublicBrand(dist);
+for (const language of ['en','hu']) {
+  const folder = language === 'hu' ? 'hu' : '';
+  const origin = language === 'hu' ? 'https://crossamp.vargajoe.hu' : 'https://crossamp.vargajoe.eu';
+  const robots = await fs.readFile(path.join(dist,folder,'robots.txt'),'utf8');
+  assert.equal(robots,`User-agent: *\nAllow: /\n\nSitemap: ${origin}/sitemap.xml\n`);
+  const sitemap = await fs.readFile(path.join(dist,folder,'sitemap.xml'),'utf8');
+  assert.ok(sitemap.includes('<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">'));
+  assert.deepEqual([...sitemap.matchAll(/<loc>(.*?)<\/loc>/g)].map(m=>m[1]),
+    ['/','/privacy','/legal','/brand'].map(route=>origin + route));
+  for (const ext of ['png','svg']) {
+    const file = `crossamp-social-${language}.${ext}`;
+    assert.deepEqual(await fs.readFile(path.join(dist,'brand',file)),
+      await fs.readFile(path.join(root,'..','assets','branding',file)));
+  }
+}
 let translationCount = 0;
 for (const page of pages) {
   const html = await fs.readFile(path.join(dist, page), 'utf8');
   const language = page.startsWith('hu/') ? 'hu' : 'en';
   const publicPath = path.basename(page) === 'index.html' ? '/' : '/' + path.basename(page, '.html');
+  const origin = language === 'hu' ? 'https://crossamp.vargajoe.hu' : 'https://crossamp.vargajoe.eu';
+  assert.ok(html.includes(`<link rel="canonical" href="${origin}${publicPath}">`));
+  assert.ok(html.includes(`<meta property="og:image" content="${origin}/brand/crossamp-social-${language}.png">`));
+  assert.doesNotMatch(html, /href="\/(?:index|legal|brand|privacy)\.html/);
   const measured = !!analytics?.pages.some(candidate => candidate.path === publicPath && candidate.lang === language);
   if (measured) assert.match(html, /src="\/consent\.js" defer><\/script><script src="\/analytics\.js"/);
   else assert.doesNotMatch(html, /<script src="\/(?:consent|analytics)\.js"/,
@@ -109,7 +129,7 @@ for (const page of pages) {
   const languageLinks = [...html.matchAll(/<a\b([^>]*\bdata-language="(en|hu)"[^>]*)>/g)];
   assert.equal(languageLinks.length, 2, `Native language links missing in ${page}`);
   for (const [, attributes, targetLanguage] of languageLinks) {
-    const targetPage = path.basename(page) === 'index.html' ? '' : path.basename(page);
+    const targetPage = path.basename(page) === 'index.html' ? '' : path.basename(page, '.html');
     const targetHost = targetLanguage === 'hu' ? 'crossamp.vargajoe.hu' : 'crossamp.vargajoe.eu';
     assert.ok(attributes.includes(`href="https://${targetHost}/${targetPage}"`), `Wrong language destination in ${page}`);
     assert.equal(attributes.includes('aria-current="page"'), targetLanguage === language, `Wrong active language in ${page}`);
@@ -261,7 +281,8 @@ try {
   assert.equal((await fetch(`${origin}/.git/config`)).status, 404);
   assert.equal((await fetch(`${origin}/%2e%2e%2fREADME.md`)).status, 404);
   assert.equal((await fetch(`${origin}/`, {method:'POST'})).status, 405);
-  for (const file of [...pages, 'en/', 'hu/', 'brand/crossamp-mark.svg', 'brand/crossamp-mark.png', 'brand/crossamp-mark-mono.svg', 'brand/crossamp-app-icon.png']) {
+  for (const file of [...pages, 'en/', 'hu/', 'robots.txt', 'hu/robots.txt', 'sitemap.xml', 'hu/sitemap.xml',
+    'brand/crossamp-social-en.png', 'brand/crossamp-social-hu.png', 'brand/crossamp-mark.svg', 'brand/crossamp-mark.png', 'brand/crossamp-mark-mono.svg', 'brand/crossamp-app-icon.png']) {
     assert.equal((await fetch(`${origin}/${file}`)).status, 200, file);
   }
   for (const page of ['privacy', 'legal', 'brand']) {
@@ -306,7 +327,7 @@ const runBuild = (args = [], overrides = {}, inherited = process.env) => new Pro
 });
 try {
   await fs.mkdir(replica, {recursive:true});
-  for (const file of ['build.mjs','release-contract.mjs','release-config.mjs','site-routing.mjs','localization.mjs','analytics-config.mjs','consent.js','analytics.js','analytics.css','index.html','privacy.html','legal.html','brand.html','styles.css','site.js']) {
+  for (const file of ['build.mjs','release-contract.mjs','release-config.mjs','site-routing.mjs','seo.mjs','localization.mjs','analytics-config.mjs','consent.js','analytics.js','analytics.css','index.html','privacy.html','legal.html','brand.html','styles.css','site.js']) {
     await fs.copyFile(path.join(root,file), path.join(replica,file));
   }
   const dependencyFixture = JSON.parse(await fs.readFile(path.join(root, 'dependency-materials.json'), 'utf8'));
@@ -318,7 +339,7 @@ try {
   await fs.writeFile(path.join(replicaMedia, 'README.md'), 'Source documentation; must not be copied');
   const brand = path.join(temporary,'assets','branding');
   await fs.mkdir(brand, {recursive:true});
-  for (const file of ['crossamp-mark.svg','crossamp-mark.png','crossamp-mark-mono.svg','crossamp-app-icon.svg','crossamp-app-icon.png','favicon.ico','apple-touch-icon.png','crossamp-social.svg','crossamp-social.png','brand-guide.md','rights-registry.md']) await fs.copyFile(path.join(root,'..','assets','branding',file),path.join(brand,file));
+  for (const file of ['crossamp-mark.svg','crossamp-mark.png','crossamp-mark-mono.svg','crossamp-app-icon.svg','crossamp-app-icon.png','favicon.ico','apple-touch-icon.png','crossamp-social-en.svg', 'crossamp-social-en.png', 'crossamp-social-hu.svg', 'crossamp-social-hu.png','brand-guide.md','rights-registry.md']) await fs.copyFile(path.join(root,'..','assets','branding',file),path.join(brand,file));
   await fs.mkdir(path.join(brand,'concepts'),{recursive:true});
   for (const file of ['crossflow.svg','dual-orbit.svg','signal-gate.svg']) await fs.copyFile(path.join(root,'..','assets','branding','concepts',file),path.join(brand,'concepts',file));
   await fs.mkdir(path.join(temporary, path.dirname(noticePath)), {recursive:true});

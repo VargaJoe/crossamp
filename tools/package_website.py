@@ -21,7 +21,7 @@ dist = ROOT / 'website' / ('dist-external' if args.external_downloads else 'dist
 manifest = json.loads((dist / 'release-manifest.json').read_text(encoding='utf8'))
 expected = set(('index.html', 'privacy.html', 'legal.html', 'brand.html',
                 'styles.css', 'site.js', 'release-contract.mjs', 'consent.js', 'analytics.js', 'analytics.css',
-                'release-manifest.json'))
+                'release-manifest.json', 'sitemap.xml', 'robots.txt', 'hu/sitemap.xml', 'hu/robots.txt'))
 expected.update(f'{language}/{page}' for language in ('en', 'hu')
                 for page in ('index.html', 'privacy.html', 'legal.html', 'brand.html'))
 dependency = json.loads((ROOT / 'website/dependency-materials.json').read_text(encoding='utf8'))
@@ -39,7 +39,7 @@ for entry in manifest.get('supplements', []):
 expected.update('brand/' + name for name in (
     'crossamp-mark.svg', 'crossamp-mark.png', 'crossamp-mark-mono.svg',
     'crossamp-app-icon.svg', 'crossamp-app-icon.png', 'favicon.ico',
-    'apple-touch-icon.png', 'crossamp-social.svg', 'crossamp-social.png'))
+    'apple-touch-icon.png', 'crossamp-social-en.svg', 'crossamp-social-en.png', 'crossamp-social-hu.svg', 'crossamp-social-hu.png'))
 expected.update(('media/stereo-aurora.png', 'media/rights.json'))
 # Admit only the exact routing file derived from validated build configuration.
 # Capture these public values; do not print environment contents to the console.

@@ -89,6 +89,11 @@
       "sha256": "dfc4689eef07a3336fea8fed178483dfbca91eb8a713030d97a8e4052cd2f927"
     },
     {
+      "file": "assets/branding/crossamp-github.png",
+      "bytes": 169900,
+      "sha256": "ec3992b743245d8f7b6012734fbc27ac6f8124605bf7741cf9a2fb66dab52382"
+    },
+    {
       "file": "assets/branding/crossamp-mark-mono.svg",
       "bytes": 324,
       "sha256": "3edd1ac22488e1f66b3d73782d1a7d404b67639ad4628fa18db8f9df8a753992"
@@ -99,14 +104,24 @@
       "sha256": "6baf6b3a9fa3755693a47a996460b4f1028b5f2344dd717623c0ea07bea84496"
     },
     {
-      "file": "assets/branding/crossamp-social.png",
-      "bytes": 43205,
-      "sha256": "bdab1fb442cb19b9976b8a800d634932a02f8d700bada0f6177a6e7eca82e9dd"
+      "file": "assets/branding/crossamp-social-en.png",
+      "bytes": 141812,
+      "sha256": "ef3d65a0092a11115ab8d6905bb342ed45b45ddd7c91d6540b14bb30f48d50b3"
     },
     {
-      "file": "assets/branding/crossamp-social.svg",
-      "bytes": 1312,
-      "sha256": "54905947546a58a5673818804a8c84efd44f66fc7054c7009cf7d4aeb8b09232"
+      "file": "assets/branding/crossamp-social-en.svg",
+      "bytes": 46724,
+      "sha256": "9aa6d88d236ac8e7aa361ac4e7cf0f5403dadbdab3f60766cc183ef46b7eefb8"
+    },
+    {
+      "file": "assets/branding/crossamp-social-hu.png",
+      "bytes": 143139,
+      "sha256": "c8b666b216d5fcabcad5d3b5b923d7823b35cba472307365851898472ecd1749"
+    },
+    {
+      "file": "assets/branding/crossamp-social-hu.svg",
+      "bytes": 46728,
+      "sha256": "c220f75accb353d5359f463155fe93a0e0a0598078e9e8e71e525a370e1c43f1"
     },
     {
       "file": "assets/branding/exports/crossamp-icon-128.png",

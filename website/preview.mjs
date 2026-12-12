@@ -12,7 +12,7 @@ const root = path.join(path.dirname(fileURLToPath(import.meta.url)), siteOnly ? 
 const port = Number(process.argv[2] ?? 4173);
 if (!Number.isSafeInteger(port) || port < 1024 || port > 65535) throw new Error('Use an unprivileged port from 1024 to 65535');
 await fs.access(path.join(root, 'index.html'));
-const types = {'.html':'text/html; charset=utf-8','.css':'text/css; charset=utf-8','.js':'text/javascript; charset=utf-8','.mjs':'text/javascript; charset=utf-8','.json':'application/json; charset=utf-8','.svg':'image/svg+xml','.png':'image/png','.ico':'image/x-icon','.md':'text/plain; charset=utf-8','.txt':'text/plain; charset=utf-8','.zip':'application/zip','.apk':'application/vnd.android.package-archive','.exe':'application/vnd.microsoft.portable-executable','.gz':'application/gzip'};
+const types = {'.xml':'application/xml; charset=utf-8','.html':'text/html; charset=utf-8','.css':'text/css; charset=utf-8','.js':'text/javascript; charset=utf-8','.mjs':'text/javascript; charset=utf-8','.json':'application/json; charset=utf-8','.svg':'image/svg+xml','.png':'image/png','.ico':'image/x-icon','.md':'text/plain; charset=utf-8','.txt':'text/plain; charset=utf-8','.zip':'application/zip','.apk':'application/vnd.android.package-archive','.exe':'application/vnd.microsoft.portable-executable','.gz':'application/gzip'};
 const server = http.createServer(async (request, response) => {
   response.setHeader('X-Content-Type-Options', 'nosniff');
   response.setHeader('Cache-Control', 'no-store');
