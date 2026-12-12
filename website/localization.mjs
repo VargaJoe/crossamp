@@ -5,7 +5,7 @@ export { pageNames };
 export const english = {
   skip:'Skip to content', preparation:"Public beta · Free download",
   menu:'Menu', navigation:'Main navigation', language:'Language', homeLink:'CrossAmp home', navDownloads:'Downloads', navCompatibility:'Compatibility', navImport:'Import', navInstall:'Install',
-  heroEyebrow:'Classic player feel, new platforms.', heroLine1:'Cross-platform', heroLine2:'music player',
+  heroEyebrow:'Classic player feel, new platforms.', heroLine1:'Classic.', heroLine2:'Back.', heroLine3:'With you.',
   heroIntro:'CrossAmp is a cross-platform music player with a classic Winamp feel. Pick a skin, play an album or tune in to your favorite radio station.',
   heroOrigin:'CrossAmp was written from scratch. No original Winamp source code was used.',
   heroAction:'Release & downloads', heroSecondary:'What to expect', heroNote:'Free beta · Windows x64 and Android ARM64',

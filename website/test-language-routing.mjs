@@ -94,8 +94,11 @@ for (const [index, page] of pageNames.entries()) {
       assert.equal(app.offers.price,0);
       assert.equal(app.offers.url,url + '#downloads');
       assert.doesNotMatch(schemas[0][1],/"(?:aggregateRating|ratingValue|review|reviewRating)"\s*:/i);
-      const headings = [...html.matchAll(/<h1>(.*?)<\/h1>/g)].map(m=>m[1].replace(/<[^>]+>/g,''));
-      assert.deepEqual(headings,[titles[language][index].replace(' – ',' ')]);
+      // The visible three-line slogan is distinct from the descriptive page title.
+      const headings = [...html.matchAll(/<h1>(.*?)<\/h1>/g)];
+      assert.equal(headings.length,1);
+      const lines = [...textValues(headings[0][1]).values()];
+      assert.deepEqual(lines,language === 'hu' ? ['Klasszikus.', 'Újra.', 'Veled.'] : ['Classic.', 'Back.', 'With you.']);
     }
   }
   const en = documents.get(`en/${page}`), hu = documents.get(`hu/${page}`);
