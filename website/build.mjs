@@ -5,6 +5,7 @@ import { createHash } from 'node:crypto';
 import { createReadStream } from 'node:fs';
 import { publicDownloadPage } from './release-contract.mjs';
 import { applicationDownloads, applyDownloadPageEnvironment, DOWNLOAD_PAGE_ENV, githubRelease } from './release-config.mjs';
+import { crawlerFiles } from './seo.mjs';
 import { siteRedirects } from './site-routing.mjs';
 import { localizePage, pageNames } from './localization.mjs';
 import { analyticsConfig, analyticsMarkup } from './analytics-config.mjs';
@@ -29,7 +30,7 @@ const sourceFiles = [...pageNames, 'styles.css', 'site.js', 'release-contract.mj
 const brandRoot = path.join(root, '..', 'assets', 'branding');
 // Public identity assets only. Concept/name archives and internal brand records
 // remain in the repository and never enter either website output mode.
-const brandFiles = ['crossamp-mark.svg','crossamp-mark.png','crossamp-mark-mono.svg','crossamp-app-icon.svg','crossamp-app-icon.png','favicon.ico','apple-touch-icon.png','crossamp-social.svg','crossamp-social.png'];
+const brandFiles = ['crossamp-mark.svg','crossamp-mark.png','crossamp-mark-mono.svg','crossamp-app-icon.svg','crossamp-app-icon.png','favicon.ico','apple-touch-icon.png','crossamp-social-en.svg', 'crossamp-social-en.png', 'crossamp-social-hu.svg', 'crossamp-social-hu.png'];
 const mediaRoot = path.join(root, 'media');
 const mediaFiles = ['stereo-aurora.png', 'rights.json'];
 async function regularFile(file) {
@@ -177,6 +178,11 @@ await fs.mkdir(dist, {recursive:true});
 for (const language of ['en', 'hu']) await fs.mkdir(path.join(dist, language));
 for (const file of sourceFiles.filter(file => !pageNames.includes(file))) await fs.copyFile(path.join(root, file), path.join(dist, file));
 for (const [file, html] of renderedPages) await fs.writeFile(path.join(dist, file), html);
+for (const language of ['en', 'hu']) {
+  for (const [name, content] of Object.entries(crawlerFiles(language))) {
+    await fs.writeFile(path.join(dist, language === 'hu' ? 'hu' : '', name), content);
+  }
+}
 // Copy only manifest-listed verified artifacts, never unrelated ignored data or
 // stale/unqualified files that happen to be present in the staging directory.
 for (const artifact of externalDownloads ? [] : availableFiles) {

@@ -7,10 +7,11 @@ export const languageOrigins = {
   hu: 'https://crossamp.vargajoe.hu',
 };
 
-const pageRoutes = [
-  ['/', ''], ['index.html', 'index.html'],
-  ...['privacy', 'legal', 'brand'].flatMap(page => [[page, `${page}.html`], [`${page}.html`, `${page}.html`]]),
-].map(([route, target]) => [route.startsWith('/') ? route : `/${route}`, target]);
+export const pageNames = ['index.html', 'privacy.html', 'legal.html', 'brand.html'];
+export const pagePath = page => page === 'index.html' ? '/' : '/' + page.replace(/\.html$/, '');
+export const pageUrl = (language, page) => languageOrigins[language] + pagePath(page);
+
+const pageRoutes = pageNames.flatMap(page => [[pagePath(page), page], ['/' + page, page]]);
 
 export function languageRedirects() {
   // Old shared links move to their language's domain, never a visible locale path.
@@ -24,13 +25,17 @@ export function languageRedirects() {
   const explicit = pageRoutes.flatMap(([route, page]) => ['en', 'hu'].flatMap(language => {
     const opposite = languageOrigins[language === 'en' ? 'hu' : 'en'];
     return ['http', 'https'].map(scheme =>
-      `${opposite.replace('https:', `${scheme}:`)}${route} lang=${language} ${languageOrigins[language]}/${page === 'index.html' ? '' : page} 302!\n`);
+      `${opposite.replace('https:', `${scheme}:`)}${route} lang=${language} ${pageUrl(language, page)} 302!\n`);
   }));
   // A server-side rewrite selects fully translated HTML while leaving the
   // requested .hu URL intact, including the root, without needing JavaScript.
-  const hungarian = pageRoutes.flatMap(([route, page]) => ['http', 'https'].map(scheme =>
-    `${scheme}://crossamp.vargajoe.hu${route} /hu/${page || 'index.html'} 200!\n`));
-  return [...legacy, ...explicit, ...hungarian].join('');
+  const localized = [...pageRoutes, ['/sitemap.xml', 'sitemap.xml'], ['/robots.txt', 'robots.txt']];
+  const hungarian = localized.flatMap(([route, file]) => ['http', 'https'].map(scheme =>
+    `${scheme}://crossamp.vargajoe.hu${route} /hu/${file} 200!\n`));
+  // Keep old inbound image links usable after switching to language-specific files.
+  const oldCards = Object.entries(languageOrigins).flatMap(([language, origin]) =>
+    ['png', 'svg'].map(ext => `${origin}/brand/crossamp-social.${ext} /brand/crossamp-social-${language}.${ext} 301!\n`));
+  return [...legacy, ...explicit, ...hungarian, ...oldCards].join('');
 }
 
 function invalid(key) {

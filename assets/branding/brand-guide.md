@@ -52,11 +52,15 @@ translation. Platform masks/backgrounds may differ; the signal geometry does not
 | Android 31+ startup | Safe-inset static mark, dark system splash, day/night styles |
 | Website header | `crossamp-mark.svg`, with system-font CrossAmp wordmark |
 | Website favicon | 16/32/48px `favicon.ico`, SVG icon and 180px touch icon |
-| Social preview | `crossamp-social.png`, 1200 × 630px, both approved taglines |
+| Website previews | `crossamp-social-en.png` and `crossamp-social-hu.png`, 1200 × 630px, plus self-contained SVGs |
+| GitHub social preview | `crossamp-github.png`, 1280 × 640px, English, under 1 MB |
 | Review evidence | `brand-preview.png`, including primary/mono and small-size views |
 
-The touch icon is a web asset, not an iOS application release. Windows and Android
-are the current candidate targets; Linux, iOS and macOS remain future-only.
+The public beta downloads are for Windows x64 and Android ARM64. The touch
+icon is a web asset. The cards use the player and equalizer from the
+[sample Flutter render](../../docs/screenshots/android-player.png) shown in
+the README. `social-cards.mjs` pins the source hash and crop. Review both
+panels and the sample title before accepting a new render.
 
 ## Reproduce and verify
 
@@ -86,6 +90,5 @@ The original master, concepts and derived artwork retain the
 [MIT license](../visualizations/licenses/CrossAmp-MIT.txt) with VargaJoe
 attribution. See the [rights registry](rights-registry.md) for the asset list.
 Known earlier CrossAmp uses remain documented; owner selection is not legal name
-clearance. The website stays local and candidate downloads remain qualified only
-to the explicit partial evidence in their generated manifest. Public support and
-hosting details are still pending.
+clearance. The [website build guide](../../website/README.md) covers the public
+beta downloads. Running the brand export only updates local assets.

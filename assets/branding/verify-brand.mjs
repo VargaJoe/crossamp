@@ -32,7 +32,22 @@ const mark=await png('assets/branding/crossamp-mark.png',512,512);
 assert.equal(mark[25],6,'Transparent UI mark requires RGBA PNG');
 await png('assets/branding/crossamp-app-icon.png',512,512);
 await png('assets/branding/apple-touch-icon.png',180,180);
-await png('assets/branding/crossamp-social.png',1200,630);
+const cards = new Set();
+for (const language of ['en', 'hu']) {
+  const base = `assets/branding/crossamp-social-${language}`;
+  assert.ok(seen.has(base + '.svg') && seen.has(base + '.png'));
+  const svg = await fs.readFile(path.join(repo,base + '.svg'),'utf8');
+  assert.ok(svg.includes(master.match(/<g id="crossamp-mark"[\s\S]*?<\/g>/)[0]));
+  assert.match(svg, /xlink:href="data:image\/png;base64,/);
+  assert.doesNotMatch(svg, /release preparation|<script|href="(?:https?:|file:)/i);
+  assert.match(svg, language === 'en' ? /Cross-platform[\s\S]*music player/ : /Többplatformos[\s\S]*zenelejátszó/);
+  assert.match(svg, /Windows x64\s+\/\s+Android ARM64/);
+  cards.add(digest(await png(base + '.png',1200,630)));
+}
+assert.equal(cards.size,2,'Each language needs a distinct card');
+assert.ok(seen.has('assets/branding/crossamp-github.png'));
+const github = await png('assets/branding/crossamp-github.png',1280,640);
+assert.ok(github.length < 1_000_000,'GitHub preview must be smaller than 1 MB');
 for(const size of [16,24,32,48,64,128,256])await png(`assets/branding/exports/crossamp-icon-${size}.png`,size,size);
 for(const [density,size]of Object.entries({mdpi:48,hdpi:72,xhdpi:96,xxhdpi:144,xxxhdpi:192}))await png(`android/app/src/main/res/mipmap-${density}/ic_launcher.png`,size,size);
 async function ico(relative,sizes){
