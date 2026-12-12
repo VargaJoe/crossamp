@@ -11,8 +11,8 @@ const attribute = (tag, name) => new RegExp(`\\b${name}="([^"]*)"`).exec(tag)?.[
 const languageHosts = {en:'crossamp.vargajoe.eu',hu:'crossamp.vargajoe.hu'};
 const languageUrl = (language,page) => `https://${languageHosts[language]}/${page === 'index.html' ? '' : page.slice(0,-5)}`;
 const titles = {
-  en: ['CrossAmp – Cross-platform music player', 'CrossAmp — Privacy', 'CrossAmp — Licenses & legal information', 'CrossAmp — Brand'],
-  hu: ['CrossAmp – Többplatformos zenelejátszó', 'CrossAmp — Adatkezelés', 'CrossAmp — Licencek és jogi tudnivalók', 'CrossAmp — Arculat'],
+  en: ['CrossAmp — Classic player feel, new platforms.', 'CrossAmp — Privacy', 'CrossAmp — Licenses & legal information', 'CrossAmp — Brand'],
+  hu: ['CrossAmp — Klasszikus lejátszóélmény, új platformokon.', 'CrossAmp — Adatkezelés', 'CrossAmp — Licencek és jogi tudnivalók', 'CrossAmp — Arculat'],
 };
 assert.deepEqual(pageNames,['index.html','privacy.html','legal.html','brand.html']);
 let localizedElements = 0;
@@ -94,7 +94,7 @@ for (const [index, page] of pageNames.entries()) {
       assert.equal(app.offers.price,0);
       assert.equal(app.offers.url,url + '#downloads');
       assert.doesNotMatch(schemas[0][1],/"(?:aggregateRating|ratingValue|review|reviewRating)"\s*:/i);
-      // The visible three-line slogan is distinct from the descriptive page title.
+      // Check the three-line slogan independently of the page title.
       const headings = [...html.matchAll(/<h1>(.*?)<\/h1>/g)];
       assert.equal(headings.length,1);
       const lines = [...textValues(headings[0][1]).values()];

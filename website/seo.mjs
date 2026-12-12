@@ -2,9 +2,9 @@ import { languageOrigins, pageNames, pageUrl } from './site-routing.mjs';
 
 const pages = {
   'index.html': {
-    en: ['CrossAmp – Cross-platform music player',
+    en: ['CrossAmp — Classic player feel, new platforms.',
       'Play your music library and internet radio with CrossAmp. Try classic skins, music visualizations and karaoke in the free beta for Windows and Android.'],
-    hu: ['CrossAmp – Többplatformos zenelejátszó',
+    hu: ['CrossAmp — Klasszikus lejátszóélmény, új platformokon.',
       'Saját zenék, internetes rádió, klasszikus skinek, vizualizációk és karaoke egy lejátszóban. A CrossAmp ingyenes bétája Windowsra és Androidra tölthető le.'],
   },
   'privacy.html': {
