@@ -1,0 +1,202 @@
+{
+  "schema_version": 1,
+  "identity": "crossamp-projectm-4.1.8-no-pvr-v1",
+  "upstream_commit": "4967dc003e5206d7df3ff447287f7609c47d2343",
+  "source_archive": {
+    "filename": "libprojectM-4.1.8.tar.gz",
+    "directory": "libprojectM-4.1.8",
+    "url": "https://github.com/projectM-visualizer/projectm/releases/download/v4.1.8/libprojectM-4.1.8.tar.gz",
+    "sha256": "f72135e8b8e5fd807f908537255b41ac7ba4830309265e830cb756535487239e",
+    "tree_sha256": "28ac4bb60b9100bfd8c8fce84c782cfb62770800c6ec484bb1ce8aa70a8b04ee",
+    "file_count": 669
+  },
+  "cleaned_archive": {
+    "filename": "libprojectM-4.1.8-crossamp-no-pvr-v1.tar.gz",
+    "directory": "libprojectM-4.1.8-crossamp-no-pvr-v1",
+    "sha256": "1d58c6891f60e7e8d62b0c589feddefbf24775d59b6a832257ea0896aafd74fc",
+    "tree_sha256": "bb59f3efd92c53acd9a1fa8b0d106bdf35df6d6024e118ad582c5cd5023a6a8b",
+    "file_count": 666
+  },
+  "authorization": {
+    "date": "2026-10-25",
+    "owner_decision": "Remove unused PVR support while preserving current CrossAmp functions; continue the packages.",
+    "reason": "Exclude the legacy PVR decoder and helper whose redistribution permission has not been established.",
+    "scope": "PVR decode, detection, API declarations, direct GPU upload, capability probes, flags and build references are removed. All non-PVR decoder code is retained; existing enum values remain explicit. The earlier pixel-changing MIT replacement is not used."
+  },
+  "derivation": {
+    "order": "Original release -> PVR removal -> independent strict-shader patch",
+    "tree_hash_algorithm": "SHA256 of compact sorted JSON mapping relative POSIX path to file SHA256, UTF-8",
+    "archive_encoding": "Sorted file-only PAX tar entries; uid/gid/mtime 0; empty owner names; mode 0644; gzip level 9, empty filename, mtime 0",
+    "recipe": "tests/projectm_no_pvr.py",
+    "removed_code_policy": "No removed implementation or original archive is included in the distributable. This manifest stores hashes, source line ranges and provenance only.",
+    "strict_tree_hash_algorithm": "SHA256 of sorted relative POSIX path UTF-8 + NUL + raw file SHA256 digest records"
+  },
+  "files": [
+    {
+      "file": "vendor/SOIL2/CMakeLists.txt",
+      "action": "edit",
+      "original_sha256": "19e10507e40fd795a96eeaed163ea2c736f02ec67fe2c649203866b4bef42bcc",
+      "sanitized_sha256": "477399abeef4b76cd0e9dd27783fa1d3144804e27da9ea917b46a9992025ec38",
+      "removed_line_ranges": [
+        [
+          9,
+          9
+        ],
+        [
+          20,
+          21
+        ]
+      ],
+      "replacement_lines": []
+    },
+    {
+      "file": "vendor/SOIL2/SOIL2.c",
+      "action": "edit",
+      "original_sha256": "26da238a6e2872d29193cb6285d25cfb503b56041e39ee968d3af579b9ad5276",
+      "sanitized_sha256": "3a610bf274166d7c9f33cfbc8f042e27c31d2eaec3eec7a85d06ec8e009e4392",
+      "removed_line_ranges": [
+        [
+          81,
+          89
+        ],
+        [
+          104,
+          106
+        ],
+        [
+          119,
+          119
+        ],
+        [
+          175,
+          178
+        ],
+        [
+          182,
+          186
+        ],
+        [
+          396,
+          405
+        ],
+        [
+          532,
+          543
+        ],
+        [
+          1007,
+          1016
+        ],
+        [
+          1111,
+          1122
+        ],
+        [
+          2286,
+          2602
+        ],
+        [
+          2880,
+          2925
+        ]
+      ],
+      "replacement_lines": [
+        2712
+      ]
+    },
+    {
+      "file": "vendor/SOIL2/SOIL2.h",
+      "action": "edit",
+      "original_sha256": "c9b159aa0f368e7437be695a29ae6c6ca781c5882c8ae4b599a995e0dc77a204",
+      "sanitized_sha256": "857656b344e03b2a49e75dd7d90e87d9fd9216d6b46704385aa0cc994a5afac5",
+      "removed_line_ranges": [
+        [
+          99,
+          99
+        ],
+        [
+          113,
+          113
+        ],
+        [
+          470,
+          484
+        ]
+      ],
+      "replacement_lines": [
+        485,
+        490
+      ]
+    },
+    {
+      "file": "vendor/SOIL2/pvr_helper.h",
+      "action": "delete",
+      "original_sha256": "af692dfd7ce27eac515e070b82f79412f062fd13f23bad4c1afd4a552ca51ffe",
+      "sanitized_sha256": null
+    },
+    {
+      "file": "vendor/SOIL2/stb_image.h",
+      "action": "edit",
+      "original_sha256": "0b91cc0d5e522aabaa5347a3c20b4b6d7b09fcd9b30d0879ab6901517a1943c9",
+      "sanitized_sha256": "84b8393cc5470555a4a6b6793690996b5155f1338f1e83e95e5ef3e134ee2d0f",
+      "removed_line_ranges": [
+        [
+          513,
+          515
+        ],
+        [
+          906,
+          910
+        ],
+        [
+          998,
+          1000
+        ],
+        [
+          6375,
+          6378
+        ]
+      ],
+      "replacement_lines": []
+    },
+    {
+      "file": "vendor/SOIL2/stbi_ext.h",
+      "action": "edit",
+      "original_sha256": "d0f60f12a9f1514d3e058cc3db84585824fe793f7f5ee957a2fbf1a33d2b8df0",
+      "sanitized_sha256": "c771c49c3d395d490e9e92446175ac498bacfec182fedba2f080ee0fc37d85c5",
+      "removed_line_ranges": [
+        [
+          15,
+          15
+        ]
+      ],
+      "replacement_lines": []
+    },
+    {
+      "file": "vendor/SOIL2/stbi_ext_c.h",
+      "action": "edit",
+      "original_sha256": "9af1f1e1bfeaac1a0901f1026cc5de31f52d3b165c87d64a72f26a24549fc14c",
+      "sanitized_sha256": "5425b6e061350a63f298337ec0c40747265c5ffe0ab8d7c033c7b334c04fdb42",
+      "removed_line_ranges": [
+        [
+          28,
+          30
+        ]
+      ],
+      "replacement_lines": []
+    },
+    {
+      "file": "vendor/SOIL2/stbi_pvr.h",
+      "action": "delete",
+      "original_sha256": "20ced33431bb075b254bbaa033b9c3952f3d9c93c7f3b94a4899bfac80c492e2",
+      "sanitized_sha256": null
+    },
+    {
+      "file": "vendor/SOIL2/stbi_pvr_c.h",
+      "action": "delete",
+      "original_sha256": "aeea702600c5765824de3bff71fee088bbb3f4ce7ed0fb5bee2a6eec98a90df4",
+      "sanitized_sha256": null
+    }
+  ],
+  "strict_tree_sha256": "bcf7d643a760b24bd47245cb6e282d88ae88873e2213e7793206fe2a230f3c28"
+}

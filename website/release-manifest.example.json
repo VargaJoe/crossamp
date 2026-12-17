@@ -1,0 +1,16 @@
+{
+  "schemaVersion": 1,
+  "version": "0.1.0-rc.1",
+  "channel": "release-candidate",
+  "qualification": "pending",
+  "generatedAt": "2026-10-11T00:00:00Z",
+  "artifacts": [
+    { "platform": "windows-x64", "status": "pending" },
+    { "platform": "android-arm64", "status": "pending" }
+  ],
+  "supplements": [
+    { "kind": "windows-installer", "status": "pending" },
+    { "kind": "corresponding-source", "status": "pending" },
+    { "kind": "third-party-notices", "status": "pending" }
+  ]
+}

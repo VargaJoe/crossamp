@@ -1,0 +1,6 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" fill="none" role="img" aria-labelledby="title desc">
+  <title id="title">CrossAmp concept 01 — Crossflow</title>
+  <desc id="desc">Two rounded audio paths cross through an open square.</desc>
+  <path d="M13 10h15c14 0 23 9 23 23v18" stroke="currentColor" stroke-width="9" stroke-linecap="round"/>
+  <path d="M10 51V36c0-14 9-23 23-23h18" stroke="currentColor" stroke-width="9" stroke-linecap="round"/>
+</svg>

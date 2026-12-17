@@ -1,0 +1,15 @@
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MEDIA_PLAYBACK" />
+    <uses-permission android:name="android.permission.WAKE_LOCK" />
+    <application android:name="app.crossamp.player.CrossAmpApplication" android:theme="@android:style/Theme.Material.Light.NoActionBar" android:label="CrossAmp system proof">
+        <uses-library android:name="android.test.runner" />
+        <activity android:name="app.crossamp.player.MainActivity" android:exported="true">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity>
+        <service android:name="app.crossamp.player.CrossAmpMediaService" android:exported="false" android:foregroundServiceType="mediaPlayback" />
+    </application>
+</manifest>

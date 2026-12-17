@@ -1,0 +1,23 @@
+licenses/CrossAmp-artwork.txt text eol=lf
+LICENSE text eol=lf whitespace=-blank-at-eol
+# The brand export manifest checks exact bytes on every platform.
+assets/branding/*.svg text eol=lf
+android/app/src/main/res/drawable/crossamp_*.xml text eol=lf
+android/app/src/main/res/drawable/ic_launcher_*.xml text eol=lf
+android/app/src/main/res/mipmap-anydpi-*/ic_launcher.xml text eol=lf
+android/app/src/main/res/values/brand_colors.xml text eol=lf
+# Preserve exact upstream evidence bytes, including original trailing blank lines.
+licenses/evidence/** -text whitespace=-blank-at-eof
+assets/visualizations/licenses/PROJECTM_VENDORED_PROVENANCE.json -text
+assets/visualizations/licenses/** -text
+assets/visualizations/presets/**/*.milk -text
+licenses/Microsoft-Visual-Cpp-Runtime-2015-2022.txt -text whitespace=-blank-at-eol
+tools/ffmpeg/build-source.sh text eol=lf
+tools/ffmpeg/source-lock.json -text
+tests/patches/projectm-4.1.8-no-pvr.json -text
+tests/patches/projectm-4.1.8-strict-shader-errors.patch text eol=lf
+assets/visualizations/licenses/SOIL2-NOTICE.txt -text whitespace=-blank-at-eol,-space-before-tab
+website/consent.js text eol=lf
+extras/showcase/*.milk text eol=lf
+extras/night-shift/*.wsz binary
+website/media/*.mp4 binary

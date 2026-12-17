@@ -1,0 +1,9 @@
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+    <queries>
+        <provider android:authorities="app.crossamp.libraryproof.test.documents" />
+        <provider android:authorities="app.crossamp.libraryproof.test.control" />
+    </queries>
+    <application android:label="CrossAmp library proof">
+        <activity android:name=".ProofActivity" android:exported="true" />
+    </application>
+</manifest>

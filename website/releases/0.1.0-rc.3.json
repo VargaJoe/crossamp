@@ -1,0 +1,62 @@
+{
+  "schemaVersion": 1,
+  "version": "0.1.0-rc.3",
+  "channel": "release-candidate",
+  "qualification": "qualified",
+  "generatedAt": "2026-11-05T22:05:50.601014+00:00",
+  "artifacts": [
+    {
+      "status": "available",
+      "artifactVerified": true,
+      "qualification": "qualified",
+      "file": "downloads/CrossAmp-0.1.0-rc.3-windows-x64-portable.zip",
+      "filename": "CrossAmp-0.1.0-rc.3-windows-x64-portable.zip",
+      "bytes": 57623949,
+      "sha256": "9513d92661079d2f6913e7dd9382995e5870c48dc45693288f2c00e3d9eae650",
+      "evidence": {
+        "testedAt": "2026-11-05T22:05:50.601014+00:00",
+        "summary": {
+          "hu": "A helyi béta csomagjának azonossága ellenőrzött. Letöltés után hasonlítsd össze az SHA-256 értéket; a szélesebb készülékes próba még nyitott.",
+          "en": "Local beta package identity verified. Compare SHA-256 after downloading; broader device acceptance remains open."
+        }
+      },
+      "platform": "windows-x64"
+    },
+    {
+      "status": "available",
+      "artifactVerified": true,
+      "qualification": "qualified",
+      "file": "downloads/CrossAmp-0.1.0-rc.3-android-arm64.apk",
+      "filename": "CrossAmp-0.1.0-rc.3-android-arm64.apk",
+      "bytes": 28489824,
+      "sha256": "a991ee7cf0837fce7f4153cba9128bacbb83869c16699efd2c361ead170b4d4d",
+      "evidence": {
+        "testedAt": "2026-11-05T22:05:50.601014+00:00",
+        "summary": {
+          "hu": "A helyi béta csomagjának azonossága ellenőrzött. Letöltés után hasonlítsd össze az SHA-256 értéket; a szélesebb készülékes próba még nyitott.",
+          "en": "Local beta package identity verified. Compare SHA-256 after downloading; broader device acceptance remains open."
+        }
+      },
+      "platform": "android-arm64"
+    }
+  ],
+  "supplements": [
+    {
+      "status": "available",
+      "artifactVerified": true,
+      "qualification": "qualified",
+      "file": "downloads/CrossAmp-0.1.0-rc.3-windows-x64-setup.exe",
+      "filename": "CrossAmp-0.1.0-rc.3-windows-x64-setup.exe",
+      "bytes": 51137824,
+      "sha256": "a4b2742e5539c0c857ea127482a33cea99f2228d6a1b9a684e58980d19020a8b",
+      "evidence": {
+        "testedAt": "2026-11-05T22:05:50.601014+00:00",
+        "summary": {
+          "hu": "A helyi béta csomagjának azonossága ellenőrzött. Letöltés után hasonlítsd össze az SHA-256 értéket; a szélesebb készülékes próba még nyitott.",
+          "en": "Local beta package identity verified. Compare SHA-256 after downloading; broader device acceptance remains open."
+        }
+      },
+      "kind": "windows-installer"
+    }
+  ]
+}

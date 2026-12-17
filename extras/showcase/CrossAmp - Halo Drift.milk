@@ -1,0 +1,34 @@
+MILKDROP_PRESET_VERSION=201
+PSVERSION_WARP=0
+PSVERSION_COMP=2
+[preset00]
+fDecay=0
+fWaveAlpha=0
+warp=0
+comp_1=`shader_body
+comp_2=`{
+comp_3=`float2 p = (uv - 0.5) * aspect.xy * 2.0 / min(aspect.x,aspect.y);
+comp_4=`float r = length(p);
+comp_5=`float a = atan2(p.y,p.x);
+comp_6=`float kick = saturate(bass_att*0.36);
+comp_7=`float ring = 0.44 + kick*0.14;
+comp_8=`float3 light = float3(0.008,0.017,0.042) + float3(0.008,0.045,0.075)/(1.0+12.0*abs(r-ring));
+comp_9=`float turns = a*3.0 - time*0.94;
+comp_10=`float crest = sin(turns + sin(5.0*a + time*0.81)*0.63);
+comp_11=`float shimmer = 0.016*sin(18.0*a+time*2.6)*saturate(treb*0.45);
+comp_12=`float3 mint = float3(0.10,1.0,0.69);
+comp_13=`float3 iris = float3(0.40,0.15,1.0);
+comp_14=`for (int i=0; i<16; i++)
+comp_15=`{
+comp_16=`float f = float(i)/15.0;
+comp_17=`float s = turns + f*2.1;
+comp_18=`float ribbon = ring + 0.094*crest + shimmer + 0.075*cos(2.0*a+time+f*3.0) + f*0.072;
+comp_19=`float gap = abs(r-ribbon-0.037*sin(s*2.0+time*1.35));
+comp_20=`float3 hue = lerp(iris,mint,0.5+0.5*cos(a+time*0.42+f*2.8));
+comp_21=`float edge = 1.0/(1.0+gap*gap*180000.0);
+comp_22=`light += hue * (edge*0.52 + 0.029/(1.0+gap*gap*500.0)) * (0.72+kick*0.85);
+comp_23=`}
+comp_24=`float spark = pow(saturate(cos(a*2.0-time*1.5)),22.0);
+comp_25=`light += float3(0.94,1.0,0.41)*spark*0.27/(1.0+130.0*abs(r-ring-0.23));
+comp_26=`ret = light;
+comp_27=`}

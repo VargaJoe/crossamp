@@ -1,0 +1,14 @@
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+    <application>
+        <uses-library android:name="android.test.runner" />
+        <provider android:name="app.crossamp.libraryproof.FixtureDocumentsProvider"
+            android:authorities="app.crossamp.libraryproof.test.documents"
+            android:exported="true" android:grantUriPermissions="true"
+            android:permission="android.permission.MANAGE_DOCUMENTS">
+            <intent-filter><action android:name="android.content.action.DOCUMENTS_PROVIDER" /></intent-filter>
+        </provider>
+        <provider android:name="app.crossamp.libraryproof.FixtureControlProvider"
+            android:authorities="app.crossamp.libraryproof.test.control" android:exported="true" />
+        <activity android:name="app.crossamp.libraryproof.GrantActivity" android:exported="true" />
+    </application>
+</manifest>

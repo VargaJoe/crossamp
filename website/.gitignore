@@ -1,0 +1,6 @@
+/dist/
+/dist-site/
+/dist-external/
+/public/release-manifest.json
+/public/downloads/
+/.verify-*/

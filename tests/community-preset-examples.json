@@ -1,0 +1,96 @@
+{
+  "schema_version": 1,
+  "purpose": "External local validation inputs; no preset assets bundled.",
+  "candidates": [
+    {
+      "id": "cream-spectrum",
+      "category": "waveform",
+      "repository": "https://github.com/projectM-visualizer/presets-cream-of-the-crop",
+      "commit": "0180df21f5e0bd39b9060cc5de420ed2f1f9e509",
+      "repository_path": "Waveform/Spectrum/Jc - Flow with the Go.milk",
+      "sha256": "2cccc542322518eddb34cafc84b3ab4ca6c6c4569449f2508e47f46da80d8dc1",
+      "source_url": "https://raw.githubusercontent.com/projectM-visualizer/presets-cream-of-the-crop/0180df21f5e0bd39b9060cc5de420ed2f1f9e509/Waveform/Spectrum/Jc%20-%20Flow%20with%20the%20Go.milk",
+      "active_shader_stages": [
+        "warp",
+        "comp"
+      ],
+      "dependencies": []
+    },
+    {
+      "id": "cream-geometry",
+      "category": "geometry",
+      "repository": "https://github.com/projectM-visualizer/presets-cream-of-the-crop",
+      "commit": "0180df21f5e0bd39b9060cc5de420ed2f1f9e509",
+      "repository_path": "Geometric/Cathedral/Martin - underwater cathedral.milk",
+      "sha256": "5a3522a66a4cf6a43300ccb9a93feb922e9dcc6143bf1a5cfca302a597ffd10f",
+      "source_url": "https://raw.githubusercontent.com/projectM-visualizer/presets-cream-of-the-crop/0180df21f5e0bd39b9060cc5de420ed2f1f9e509/Geometric/Cathedral/Martin%20-%20underwater%20cathedral.milk",
+      "active_shader_stages": [
+        "warp",
+        "comp"
+      ],
+      "dependencies": []
+    },
+    {
+      "id": "cream-particles",
+      "category": "particles",
+      "repository": "https://github.com/projectM-visualizer/presets-cream-of-the-crop",
+      "commit": "0180df21f5e0bd39b9060cc5de420ed2f1f9e509",
+      "repository_path": "Particles/Blobby/Stahlregen - Treb Spectre PS2 nz+ gorgeous germinalth.milk",
+      "sha256": "b6ff79cecb128240e2ae1a797e2121f88776eaa5b2eb8f2e4d9812713bee801c",
+      "source_url": "https://raw.githubusercontent.com/projectM-visualizer/presets-cream-of-the-crop/0180df21f5e0bd39b9060cc5de420ed2f1f9e509/Particles/Blobby/Stahlregen%20-%20Treb%20Spectre%20PS2%20nz%2B%20gorgeous%20germinalth.milk",
+      "active_shader_stages": [
+        "warp",
+        "comp"
+      ],
+      "dependencies": []
+    },
+    {
+      "id": "cream-textured-candidate",
+      "category": "internal-texturing",
+      "repository": "https://github.com/projectM-visualizer/presets-cream-of-the-crop",
+      "commit": "0180df21f5e0bd39b9060cc5de420ed2f1f9e509",
+      "repository_path": "Waveform/Spectrum/LuX_exi, Redi Jedi + Geiss - dual random textured tokamak b.milk",
+      "sha256": "88055d234a589e255eebfe36af9d244beacb8ed5364fb04ba8cf9d6ff381086b",
+      "source_url": "https://raw.githubusercontent.com/projectM-visualizer/presets-cream-of-the-crop/0180df21f5e0bd39b9060cc5de420ed2f1f9e509/Waveform/Spectrum/LuX_exi%2C%20Redi%20Jedi%20%2B%20Geiss%20-%20dual%20random%20textured%20tokamak%20b.milk",
+      "active_shader_stages": [
+        "warp",
+        "comp"
+      ],
+      "dependencies": []
+    },
+    {
+      "id": "en-d-spectrum",
+      "category": "spectrum",
+      "repository": "https://github.com/projectM-visualizer/presets-en-d",
+      "commit": "fff71ea81223109f3558351667eef851f2781c96",
+      "repository_path": "MD Episode 1 - New Millenium/Presets/En D + Martin - Perfect Simple Spectrum .milk",
+      "sha256": "e7b038bd3f4c776357fa082264db0aa1e282dc039e7217993a7623f77cec5a8d",
+      "source_url": "https://raw.githubusercontent.com/projectM-visualizer/presets-en-d/fff71ea81223109f3558351667eef851f2781c96/MD%20Episode%201%20-%20New%20Millenium/Presets/En%20D%20%2B%20Martin%20-%20Perfect%20Simple%20Spectrum%20.milk",
+      "active_shader_stages": [
+        "warp",
+        "comp"
+      ],
+      "dependencies": []
+    },
+    {
+      "id": "en-d-texture",
+      "category": "external-jpeg",
+      "repository": "https://github.com/projectM-visualizer/presets-en-d",
+      "commit": "fff71ea81223109f3558351667eef851f2781c96",
+      "repository_path": "MD Episode 2 - out of Da club into da head/Presets/En D - Wild Why At the Artist Development center.milk",
+      "sha256": "df2b3fac6c2ff2720d8ba14a36b85255476335f07cf9deeddb66b57749f08b59",
+      "source_url": "https://raw.githubusercontent.com/projectM-visualizer/presets-en-d/fff71ea81223109f3558351667eef851f2781c96/MD%20Episode%202%20-%20out%20of%20Da%20club%20into%20da%20head/Presets/En%20D%20-%20Wild%20Why%20At%20the%20Artist%20Development%20center.milk",
+      "active_shader_stages": [
+        "comp"
+      ],
+      "dependencies": [
+        {
+          "repository_path": "MD Episode 2 - out of Da club into da head/Textures/ADC.JPG",
+          "source_url": "https://raw.githubusercontent.com/projectM-visualizer/presets-en-d/fff71ea81223109f3558351667eef851f2781c96/MD%20Episode%202%20-%20out%20of%20Da%20club%20into%20da%20head/Textures/ADC.JPG",
+          "sha256": "c05d710d3c7f978689e2ad04376765be86b70933d11a00be01ac9b531d050691",
+          "sampler": "adc"
+        }
+      ]
+    }
+  ]
+}

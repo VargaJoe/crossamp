@@ -1,0 +1,86 @@
+{
+  "schemaVersion": 1,
+  "origin": "Original CrossAmp artwork, player captures and music. Sources and methods are recorded per item.",
+  "scope": "Stereo Aurora gallery frame and the player showcase. No external skin, preset, texture, recording or album art.",
+  "limitations": "The gallery frame is a native rendering example. The showcase combines separate captures. The Android view uses sample data. No general device or release qualification.",
+  "licenseNotice": "Original CrossAmp artwork, presets, showcase and music are covered by the license in licenseText. Earlier copies retain their original terms.",
+  "licenseText": "CrossAmp Artwork, Skins and Visualizations License 1.0\n\nCopyright (c) 2026 VargaJoe.\nAll rights reserved except as stated below.\n\n1. Scope\n\nThese terms cover the project's original creative materials\nsupplied under this license, including:\n\n- Application artwork, logos, icons and branding.\n- Original player, equalizer, playlist and interface graphics.\n- Skin designs, configurations, graphical elements and assets.\n- Visualization presets, visual compositions and their\n  associated creative configurations.\n- Textures, patterns, illustrations and graphical resources.\n- Original promotional artwork, screenshots, animations,\n  demonstration videos and music.\n\nThese terms also apply to separately distributed CrossAmp\nskin and visualization packages that include this license\nor explicitly refer to it.\n\n2. Personal use\n\nYou may use these materials and make copies and modifications\nfor your own personal use.\n\nYou may create personal variations of the original skins,\nvisualizations and artwork for use on your own devices.\n\n3. Redistribution\n\nSharing or distributing the original materials or modified\nversions, separately or as part of another package,\napplication, skin collection or visualization collection,\nrequires prior permission from the rights holder.\n\nThis applies to both free and paid distribution.\n\nYou may redistribute complete, unmodified official CrossAmp\nreleases free of charge, provided that all included materials,\nlicenses, copyright notices and attribution notices are\npreserved intact.\n\nThis permission does not extend to extracting, repackaging\nor redistributing the protected materials separately or\nincluding them in modified applications.\n\n4. Separate rights\n\nThese terms do not restrict the separately licensed source\ncode, third-party materials, fonts, external skins,\nexternal visualization presets or your own independently\ncreated contributions.\n\nThe software engines used to load, interpret, render or\ndisplay these materials remain subject to their own licenses.\n\nNo trademark rights are granted.\n\n5. Warranty and liability\n\nTo the extent permitted by applicable law, these materials\nare provided as is, without warranties of any kind.\n\nNothing here limits rights or remedies that applicable law\nmakes mandatory.",
+  "images": [
+    {
+      "file": "stereo-aurora.png",
+      "preset": "CrossAmp - stereo aurora.milk",
+      "copyright": "Copyright (c) 2026 VargaJoe",
+      "license": "LicenseRef-CrossAmp-Artwork-1.0",
+      "source": "build/website-stereo-aurora/diagnostic-playing-06.bmp",
+      "sourceModifiedUtc": "2026-11-05T23:37:54.096252+00:00",
+      "sourceBmpSha256": "fe9ae58b4555933270ed7c384d2df204e523cd40a7c15316cd7daf474748d1f9",
+      "pngSha256": "a192217bef3e06fa9508db85a26325b6a8e4642800653c043267d7ae04c55acf",
+      "rgbPixelSha256": "b376f7c80b836c5bbb954dd14884bd596ce3135432529cce1f420fe9e7b95798",
+      "width": 1280,
+      "height": 720,
+      "conversion": "Lossless BMP to PNG; decoded RGB pixels unchanged.",
+      "captureMethod": "Production Windows native renderer IPC; active 48 kHz stereo PCM from FFmpeg-decoded original generated multitone/beat test WAV; direct default-framebuffer readback.",
+      "captureEvidence": "build/website-stereo-aurora/capture-receipt.json",
+      "presetLicenseSource": "assets/visualizations/NOTICE.md"
+    }
+  ],
+  "showcase": {
+    "windows-player.png": {
+      "license": "LicenseRef-CrossAmp-Artwork-1.0",
+      "copyright": "Copyright (c) 2026 VargaJoe",
+      "source": "Windows playback of Overdrive with Night Shift. Captured by tool/showcase_capture.dart --still. Player and EQ on the left, full-height playlist with 13 original mixes on the right. All three native panel captures are joined without resampling.",
+      "sha256": "e505739ecdc5f105461778574caaf8794c830a42c716a3d84be70cddf1598580",
+      "width": 1100,
+      "height": 464
+    },
+    "android-player.png": {
+      "license": "LicenseRef-CrossAmp-Artwork-1.0",
+      "copyright": "Copyright (c) 2026 VargaJoe",
+      "source": "docs/screenshots/android-player.png",
+      "sha256": "afbee519cf8a6e6c8b099cbdb90467a112af967383691daf48feb81554c32c35",
+      "width": 780,
+      "height": 1472,
+      "method": "CrossAmp Flutter view with fictional sample tracks, rendered for the project README. No physical device capture."
+    },
+    "crossamp.mp4": {
+      "license": "LicenseRef-CrossAmp-Artwork-1.0",
+      "copyright": "Copyright (c) 2026 VargaJoe",
+      "source": "Windows player panels and native projectM renderer captures. Original score and edit in extras/showcase. Signal gate mark from assets/branding. No third-party skin, preset, texture, recording or album art.",
+      "sha256": "2623f3a41d0252e6991ccc45fce0ebd7a286673d0d61ce2aff76f4a2720523ed",
+      "width": 1280,
+      "height": 720,
+      "durationSeconds": 20,
+      "frames": 500,
+      "score": "Overdrive",
+      "soundtrackWavSha256": "82cee04003d09146faa1a59ced04c5ec42a85da3769c11549b7c076a42099fcf",
+      "limits": "Edited Windows app and renderer takes. The panel positions come from measured Windows bounds with scripted move events. The soundtrack is the original stereo master. Optional imports are separate from the beta."
+    },
+    "night-shift.wsz": {
+      "license": "LicenseRef-CrossAmp-Artwork-1.0",
+      "copyright": "Copyright (c) 2026 VargaJoe",
+      "source": "extras/night-shift/CrossAmp - Night Shift.wsz",
+      "sha256": "360fb8cc34cb64571c01673f1cf7b9d0c604b40e8490b412c156075a85995e8a"
+    },
+    "halo-drift.milk": {
+      "license": "LicenseRef-CrossAmp-Artwork-1.0",
+      "copyright": "Copyright (c) 2026 VargaJoe",
+      "source": "extras/showcase/CrossAmp - Halo Drift.milk",
+      "sha256": "937a3615313e62e5354567042d121fa597307e6b35c14be32a4ef5f1cea55e5b"
+    },
+    "silkwave.milk": {
+      "license": "LicenseRef-CrossAmp-Artwork-1.0",
+      "copyright": "Copyright (c) 2026 VargaJoe",
+      "source": "extras/showcase/CrossAmp - Silkwave.milk",
+      "sha256": "a98dc85ec43a12ced9fd21390334e488a595070d80074029ea48365ef72d5386"
+    },
+    "silkwave.webp": {
+      "license": "LicenseRef-CrossAmp-Artwork-1.0",
+      "copyright": "Copyright (c) 2026 VargaJoe",
+      "source": "Windows native render of CrossAmp - Silkwave.milk with Overdrive stereo input. Scaled to 800 x 450 for the illustrative monitor background.",
+      "width": 800,
+      "height": 450,
+      "sourceBmpSha256": "3182d0ee435e8f82bbf1b81ada2337da8c95219d9cdf7080017a6480fed3367a",
+      "sha256": "4197047646fe8582ed1bd4d9f8193e437d9b7cf1fdeb953be3d59652b0c42174"
+    }
+  }
+}

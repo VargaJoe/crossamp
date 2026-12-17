@@ -1,0 +1,93 @@
+{
+  "schema": 1,
+  "scope": "Exact PVR-free vendored SOIL2/ETC1 source and notice evidence",
+  "projectmCommit": "4967dc003e5206d7df3ff447287f7609c47d2343",
+  "archive": {
+    "file": "libprojectM-4.1.8-crossamp-no-pvr-v1.tar.gz",
+    "url": "https://github.com/projectM-visualizer/projectm/releases/download/v4.1.8/libprojectM-4.1.8.tar.gz",
+    "sha256": "1d58c6891f60e7e8d62b0c589feddefbf24775d59b6a832257ea0896aafd74fc",
+    "kind": "CrossAmp deterministic PVR-free derivation; upstream URL supplies original input only, not this archive"
+  },
+  "strictPatchChangesSOIL2": false,
+  "files": {
+    "vendor/SOIL2/CMakeLists.txt": "477399abeef4b76cd0e9dd27783fa1d3144804e27da9ea917b46a9992025ec38",
+    "vendor/SOIL2/SOIL2.c": "3a610bf274166d7c9f33cfbc8f042e27c31d2eaec3eec7a85d06ec8e009e4392",
+    "vendor/SOIL2/SOIL2.h": "857656b344e03b2a49e75dd7d90e87d9fd9216d6b46704385aa0cc994a5afac5",
+    "vendor/SOIL2/etc1_utils.c": "3a668a0bcb1ec10b7b6b8d131332e54dc717c93de6af4a4216e404ccf2ef8f52",
+    "vendor/SOIL2/etc1_utils.h": "85819550e267234b027f20dae36263e2152924ac73c6506c876040200218b27b",
+    "vendor/SOIL2/image_DXT.c": "0b6aeed6184d6d385197da0f814b74549888d3de1a8887caaff11b7363d2e72f",
+    "vendor/SOIL2/image_DXT.h": "6017536a387578abad20d2c10d1afbbfa6eb0ad83af966ff0c354c3289b158a1",
+    "vendor/SOIL2/image_helper.c": "32a815a9ab732664ec2e01023392da23d49b0b6acd690a752e7a30a1f47cf559",
+    "vendor/SOIL2/image_helper.h": "8e9b2de703648c5dcf28eaa9a5c9fad4a05f12d5a8079d96d02f262749542f6d",
+    "vendor/SOIL2/pkm_helper.h": "63d5b9e2b99870289a580be93e103dbab5037305072958784ce25a1fe0612290",
+    "vendor/SOIL2/stb_image.h": "84b8393cc5470555a4a6b6793690996b5155f1338f1e83e95e5ef3e134ee2d0f",
+    "vendor/SOIL2/stb_image_write.h": "5a857f4eb4b88d349f26401b56aaffd85c867dbfc5160c1472c75234fbc825a9",
+    "vendor/SOIL2/stbi_DDS.h": "e15e1da58813e4ccecb9a8bbd7a24fcaf5b673ed4fc503a39564ebd9ce08fbd0",
+    "vendor/SOIL2/stbi_DDS_c.h": "06c8c6c3eb344bcdeba7c9d78a47e0a464fa3123e30507592d9d130a8051fe71",
+    "vendor/SOIL2/stbi_ext.h": "c771c49c3d395d490e9e92446175ac498bacfec182fedba2f080ee0fc37d85c5",
+    "vendor/SOIL2/stbi_ext_c.h": "5425b6e061350a63f298337ec0c40747265c5ffe0ab8d7c033c7b334c04fdb42",
+    "vendor/SOIL2/stbi_pkm.h": "de31bcc610d1a6f7abb5913a9ed6b7d44d5247819b1f4afbdfb78a975f056f05",
+    "vendor/SOIL2/stbi_pkm_c.h": "0bd5dc495c40ff6c6669573e17fbe7488c85392c3982f48ece6eac8eec128115"
+  },
+  "primaryProjectmByteComparisons": [
+    {
+      "source": "https://raw.githubusercontent.com/projectM-visualizer/projectm/4967dc003e5206d7df3ff447287f7609c47d2343/vendor/SOIL2/etc1_utils.c",
+      "sha256": "3a668a0bcb1ec10b7b6b8d131332e54dc717c93de6af4a4216e404ccf2ef8f52",
+      "matchesReleaseArchive": true
+    },
+    {
+      "source": "https://raw.githubusercontent.com/projectM-visualizer/projectm/4967dc003e5206d7df3ff447287f7609c47d2343/vendor/SOIL2/etc1_utils.h",
+      "sha256": "85819550e267234b027f20dae36263e2152924ac73c6506c876040200218b27b",
+      "matchesReleaseArchive": true
+    },
+    {
+      "source": "https://raw.githubusercontent.com/projectM-visualizer/projectm/4967dc003e5206d7df3ff447287f7609c47d2343/vendor/SOIL2/image_helper.c",
+      "sha256": "32a815a9ab732664ec2e01023392da23d49b0b6acd690a752e7a30a1f47cf559",
+      "matchesReleaseArchive": true
+    }
+  ],
+  "historicalPowerVR": {
+    "status": "Excluded entirely from this cleaned archive and derived library; historical frozen artifacts retain their own source identities",
+    "original_decoder_file_sha256": "aeea702600c5765824de3bff71fee088bbb3f4ce7ed0fb5bee2a6eec98a90df4",
+    "original_helper_sha256": "af692dfd7ce27eac515e070b82f79412f062fd13f23bad4c1afd4a552ca51ffe"
+  },
+  "preservedNotices": {
+    "SOIL2-NOTICE.txt": "b8a1d598e23c0d55fcf6973b077b13f9e0617263af2d03cd778fbc9ffcf6d8c1",
+    "SOIL2-image-helper-MIT.txt": "bc4a7631be0841eb75284e530e7a01da2a417f35a2c57d8c1962c9e3b0f51871",
+    "Apache-2.0.txt": "cfc7749b96f63bd31c3c42b5c471bf756814053e847c10f3eb003417bc523d30",
+    "projectM-COPYING.txt": "ffc0dee05d3fd4ecd0defe7fc6684c5d5d64f2125c7329208706128997bbbcf9",
+    "projectM-LGPL-2.1.txt": "0fecfb1582cb164c14e948a4f28447689b3fbf2866d03c09a353c9c5fc93610d",
+    "LGPL-3.0.txt": "e3a994d82e644b03a792a930f574002658412f62407f5fee083f2555c5f23118",
+    "GPL-3.0.txt": "3972dc9744f6499f0f9b2dbf76696f2ae7ad8af9b23dde66d6af86c9dfb36986"
+  },
+  "releaseBlocker": null,
+  "details": "docs/projectm-vendored-sources.md",
+  "sourceNoticeByteComparisons": {
+    "COPYING": {
+      "notice": "projectM-COPYING.txt",
+      "sha256": "ffc0dee05d3fd4ecd0defe7fc6684c5d5d64f2125c7329208706128997bbbcf9"
+    },
+    "LICENSE.txt": {
+      "notice": "projectM-LGPL-2.1.txt",
+      "sha256": "0fecfb1582cb164c14e948a4f28447689b3fbf2866d03c09a353c9c5fc93610d"
+    }
+  },
+  "upstreamArchive": {
+    "file": "libprojectM-4.1.8.tar.gz",
+    "url": "https://github.com/projectM-visualizer/projectm/releases/download/v4.1.8/libprojectM-4.1.8.tar.gz",
+    "sha256": "f72135e8b8e5fd807f908537255b41ac7ba4830309265e830cb756535487239e"
+  },
+  "derivation": {
+    "recipe": "tests/projectm_no_pvr.py",
+    "manifest": "tests/patches/projectm-4.1.8-no-pvr.json",
+    "revision_suffix": "+crossamp-strict-shaders-v4-no-pvr-v1",
+    "strict_tree_sha256": "bcf7d643a760b24bd47245cb6e282d88ae88873e2213e7793206fe2a230f3c28",
+    "removedSupport": "PVR detection, raw/PVRTC software decode, direct GPU upload, related helper/API declarations",
+    "owner_authorized": "2026-10-25; current PNG/JPEG/TGA and other used functions must remain"
+  },
+  "excludedFiles": [
+    "vendor/SOIL2/pvr_helper.h",
+    "vendor/SOIL2/stbi_pvr.h",
+    "vendor/SOIL2/stbi_pvr_c.h"
+  ]
+}
