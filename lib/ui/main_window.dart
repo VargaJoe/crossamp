@@ -835,6 +835,10 @@ class _MainWindowPageState extends State<MainWindowPage>
                       () => _command('equalizer'),
                   const SingleActivator(LogicalKeyboardKey.keyL, control: true):
                       () => _command('playlist'),
+                  if (s.visualizations != null && s.desktop)
+                    const SingleActivator(LogicalKeyboardKey.keyV,
+                        control: true,
+                        shift: true): () => _command('visualization'),
                   const SingleActivator(LogicalKeyboardKey.space): () =>
                       _command(
                           s.playback.status == 'playing' ? 'pause' : 'play'),

@@ -1119,7 +1119,8 @@ class PlayerSession extends ChangeNotifier with WindowListener {
         if (!_disposed) systemLog.add('library', '$error', level: 'error');
       }));
       if (_disposed) return;
-      if ((desktop && Platform.isWindows) || Platform.isAndroid) {
+      if ((desktop && (Platform.isWindows || _linuxVisualizations)) ||
+          Platform.isAndroid) {
         // Android's app-owned support path can have a storage alias. The
         // library deliberately rejects noncanonical paths, so normalize this
         // trusted base before constructing its managed roots. User-selected
@@ -1174,6 +1175,11 @@ class PlayerSession extends ChangeNotifier with WindowListener {
     }
     _notify();
   }
+
+  bool get _linuxVisualizations =>
+      Platform.isLinux &&
+      (Platform.environment['DISPLAY']?.isNotEmpty ?? false) &&
+      Platform.environment['GDK_BACKEND'] != 'wayland';
 
   Future<Directory> _androidBundledPresets(Directory support) async {
     final target =
@@ -1404,7 +1410,7 @@ class PlayerSession extends ChangeNotifier with WindowListener {
   }
 
   Future<Map?> _monitorWorkArea() async {
-    if (!Platform.isWindows) return null;
+    if (!Platform.isWindows && !Platform.isLinux) return null;
     return const MethodChannel('crossamp/lifecycle')
         .invokeMethod<Map>('workArea');
   }
@@ -1436,7 +1442,11 @@ class PlayerSession extends ChangeNotifier with WindowListener {
         await command('hide', {'panel': 'visualization'});
         break;
       case 'fullscreen':
-        await v.command(2, a: -1);
+        if (Platform.isLinux) {
+          await panels['visualization']?.invokeMethod('toggleFullscreen');
+        } else {
+          await v.command(2, a: -1);
+        }
         break;
       case 'select':
         await v.select(args['id'] as String);
@@ -1679,6 +1689,7 @@ class PlayerSession extends ChangeNotifier with WindowListener {
 
   Future<void> _persistAuxiliarySize() async {
     if (!_started || !_canResizeAuxiliary || _auxResizeOrigin != null) return;
+    if (Platform.isLinux && await windowManager.isFullScreen()) return;
     final ticket = _auxResizeTicket;
     await _resizeAuxiliarySafely(() async {
       final size = await windowManager.getSize();
@@ -1895,14 +1906,18 @@ class PlayerSession extends ChangeNotifier with WindowListener {
             scale);
     // Release the previous fixed bounds first; otherwise switching from 2x to
     // 1x can leave the old minimum larger than the new maximum.
-    await windowManager.setResizable(false);
+    // GTK pins a non-resizable window to its initial size (1280x720 for a
+    // secondary engine). Use matching min/max bounds for fixed panels instead.
+    if (!Platform.isLinux) await windowManager.setResizable(false);
     await windowManager.setMinimumSize(const Size(1, 1));
     await windowManager.setMaximumSize(
         const Size(maximumPlaylistHeight * 2, maximumPlaylistHeight * 2));
     await windowManager.setSize(size);
     await windowManager.setMinimumSize(minimum);
     await windowManager.setMaximumSize(maximum);
-    await windowManager.setResizable(canResizeVertically);
+    if (!Platform.isLinux) {
+      await windowManager.setResizable(canResizeVertically);
+    }
     if (isMain) frames['main'] = await windowManager.getBounds();
   }
 
@@ -1936,7 +1951,7 @@ class PlayerSession extends ChangeNotifier with WindowListener {
           _visibility[entry.key] = false;
         }
       }
-      await windowManager.setResizable(false);
+      if (!Platform.isLinux) await windowManager.setResizable(false);
       await windowManager.setMinimumSize(const Size(1, 1));
       await windowManager.setMaximumSize(const Size(8192, 8192));
       await windowManager.setSize(const Size(560, 360));
@@ -2388,6 +2403,12 @@ class PlayerSession extends ChangeNotifier with WindowListener {
         return true;
       case 'surfaceInfo':
         return _surfaceInfo();
+      case 'toggleFullscreen':
+        if (kind != 'visualization' || !Platform.isLinux) {
+          throw MissingPluginException();
+        }
+        await windowManager.setFullScreen(!await windowManager.isFullScreen());
+        return true;
       case 'focusAuxiliary':
         if (!auxiliary) throw MissingPluginException();
         if (!_closing && !_minimized && _dialogDepth == 0) {
@@ -2644,6 +2665,16 @@ class PlayerSession extends ChangeNotifier with WindowListener {
   void onWindowMoved() {
     _moveTimer?.cancel();
     unawaited(_reportMoved(snap: true));
+  }
+
+  @override
+  void onWindowResize() {
+    // GTK sends resize events without a separate end-of-resize notification.
+    if (!Platform.isLinux) return;
+    if (kind == 'visualization') {
+      unawaited(_reportVisualizationSurfaceChanged());
+    }
+    onWindowResized();
   }
 
   @override
@@ -3439,7 +3470,7 @@ class PlayerSession extends ChangeNotifier with WindowListener {
           label: 'Playlist',
           checked: flag('playlistVisible'),
           onClick: (_) => command('playlist')),
-      if (Platform.isWindows || Platform.isAndroid) ...[
+      if (Platform.isWindows || _linuxVisualizations || Platform.isAndroid) ...[
         menus.MenuItem.checkbox(
             label: 'Visualisation',
             checked: (data['auxVisible'] as Map?)?['visualization'] == true,
@@ -3551,7 +3582,7 @@ class PlayerSession extends ChangeNotifier with WindowListener {
               ?.close()
               .timeout(const Duration(seconds: 3)));
     } finally {
-      if (desktop && Platform.isWindows) {
+      if (desktop && (Platform.isWindows || Platform.isLinux)) {
         await const MethodChannel('crossamp/lifecycle')
             .invokeMethod('shutdown');
       } else if (desktop) {

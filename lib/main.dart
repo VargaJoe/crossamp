@@ -62,8 +62,9 @@ Future<void> main([List<String> arguments = const []]) async {
             titleBarStyle: TitleBarStyle.hidden,
             windowButtonVisibility: false), () async {
       await windowManager.setAsFrameless();
-      await windowManager.setHasShadow(false);
-      await windowManager.setResizable(false);
+      // window_manager only implements shadow control on macOS and Windows.
+      if (!Platform.isLinux) await windowManager.setHasShadow(false);
+      if (!Platform.isLinux) await windowManager.setResizable(false);
       await windowManager.setMaximizable(false);
       await windowManager.setPreventClose(true);
       await windowManager
@@ -84,7 +85,9 @@ Future<void> main([List<String> arguments = const []]) async {
       final directory = testSupport.isEmpty
           ? explicitDirectory ??
               await playerSupportDirectory(
-                  await getApplicationSupportDirectory(),
+                  Platform.isLinux
+                      ? linuxPlayerDirectory(Platform.environment)
+                      : await getApplicationSupportDirectory(),
                   legacyWindows: Platform.isWindows &&
                           Platform.environment['APPDATA'] != null
                       ? Directory(p.join(Platform.environment['APPDATA']!,

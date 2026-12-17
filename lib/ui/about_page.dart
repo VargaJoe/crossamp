@@ -37,6 +37,8 @@ class CrossAmpAboutPage extends StatelessWidget {
                   children: [
                 Text('CrossAmp $crossAmpVersion',
                     style: Theme.of(context).textTheme.titleLarge),
+                if (!android && Platform.isLinux)
+                  const Text('Linux · local beta'),
                 const SizedBox(height: 8),
                 const Text(crossAmpTagline),
               ])),
@@ -52,8 +54,9 @@ class CrossAmpAboutPage extends StatelessWidget {
             contentPadding: EdgeInsets.zero,
             leading: const Icon(Icons.description_outlined),
             title: const Text('CrossAmp Code License 1.0'),
-            subtitle: const Text('Application source: CrossAmp-source.zip '
-                'alongside the matching release.'),
+            subtitle: Text(!android && Platform.isLinux
+                ? 'Linux source checkout · See dependency notices for the source revision.'
+                : 'Application source: CrossAmp-source.zip alongside the matching release.'),
             trailing: const Icon(Icons.chevron_right),
             onTap: () =>
                 _asset(context, 'CrossAmp Code License 1.0', 'LICENSE')),
@@ -114,17 +117,25 @@ class _ReleaseNoticesPage extends StatelessWidget {
             'and corresponding-source locations are listed in the release '
             'dependency notices.'),
         const SizedBox(height: 12),
-        const SelectableText('The notice paths refer to the companion release '
-            'source and notice bundle. The application embeds the notice index '
-            'and full copied licence texts, not the corresponding-source '
-            'archives. Source materials are only partially collected for this '
-            'release candidate; unresolved distribution obligations are listed '
-            'in the inventory.'),
-        const SizedBox(height: 12),
-        const SelectableText(
-            'CrossAmp $crossAmpVersion is a release candidate. '
-            'The inventory records available evidence and remaining release '
-            'checks; it is not a licence-compliance certification.'),
+        if (!android && Platform.isLinux)
+          const SelectableText('This local Linux beta includes the dependency '
+              'index and license texts. The source revision is listed in the '
+              'index. Dependency paths refer to build/linux/notices in the '
+              'build tree. Run bash tools/linux/build.sh to regenerate them.')
+        else ...[
+          const SelectableText(
+              'The notice paths refer to the companion release '
+              'source and notice bundle. The application embeds the notice index '
+              'and full copied licence texts, not the corresponding-source '
+              'archives. Source materials are only partially collected for this '
+              'release candidate; unresolved distribution obligations are listed '
+              'in the inventory.'),
+          const SizedBox(height: 12),
+          const SelectableText(
+              'CrossAmp $crossAmpVersion is a release candidate. '
+              'The inventory records available evidence and remaining release '
+              'checks; it is not a licence-compliance certification.'),
+        ],
         const SizedBox(height: 12),
         for (final (title, filename) in [
           (
@@ -166,9 +177,13 @@ class _PrivacyPage extends StatelessWidget {
                 'are copied into app-managed storage for later use. Imported '
                 'audio, skins, presets and images can remain there after an '
                 'entry is removed from the playlist.'
-            : 'On Windows, local audio and skin files are read from the '
-                'locations you choose. Imported visualization presets and '
-                'images are copied into app-managed storage.'),
+            : Platform.isLinux
+                ? 'On Linux, CrossAmp reads local audio and skins from the '
+                    'locations you choose. Settings are stored in the XDG '
+                    'data directory. Playback uses the default audio output.'
+                : 'On Windows, local audio and skin files are read from the '
+                    'locations you choose. Imported visualization presets and '
+                    'images are copied into app-managed storage.'),
         const SizedBox(height: 16),
         const SelectableText('Playing HTTP media or live streams contacts the '
             'URL you provide and may follow redirects or fetch playlist '

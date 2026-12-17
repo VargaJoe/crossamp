@@ -197,6 +197,10 @@ linux/runner/CMakeLists.txt
 linux/runner/main.cc
 linux/runner/my_application.cc
 linux/runner/my_application.h
+linux/runner/visualization.cc
+linux/runner/visualization.h
+linux/runner/visualization_ipc.h
+linux/runner/visualization_renderer.cc
 native/Cargo.lock
 native/Cargo.toml
 native/ai_engine/Cargo.toml
@@ -418,6 +422,9 @@ tools/build_ffmpeg_source.py
 tools/ffmpeg/build-source.sh
 tools/ffmpeg/qualified-build.json
 tools/ffmpeg/source-lock.json
+tools/linux/build.sh
+tools/linux/package-deb.sh
+tools/linux/projectm.sh
 tools/prepare-release-notices.py
 tools/release_inventory.py
 tools/setup_ffmpeg_backend.py

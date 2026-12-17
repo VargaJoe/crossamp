@@ -2,33 +2,99 @@ MILKDROP_PRESET_VERSION=201
 PSVERSION_WARP=0
 PSVERSION_COMP=2
 [preset00]
+// SPDX-License-Identifier: LicenseRef-CrossAmp-Artwork-1.0
+// CrossAmp - Halo Drift | Copyright (c) 2026 VargaJoe | licenses/CrossAmp-artwork.txt
 fDecay=0
 fWaveAlpha=0
+fWaveScale=1
 warp=0
+// An invisible custom wave measures one stereo window. reg00 is the absolute
+// level, reg01 the stereo difference. Each sine/cosine pair keeps both the
+// strength and the phase of a different bend in the actual waveform.
+wavecode_0_enabled=1
+wavecode_0_samples=480
+wavecode_0_bSpectrum=0
+wavecode_0_scaling=1
+wavecode_0_smoothing=0.42
+wavecode_0_a=0
+wave_0_per_point1=theta=6.2831853*sample; v=(value1+value2)*0.5;
+wave_0_per_point2=reg00=reg00+0.5*(abs(value1)+abs(value2)); reg01=reg01+abs(value1-value2);
+wave_0_per_point3=reg02=reg02+v*cos(theta); reg03=reg03+v*sin(theta);
+wave_0_per_point4=reg04=reg04+v*cos(2*theta); reg05=reg05+v*sin(2*theta);
+wave_0_per_point5=reg06=reg06+v*cos(4*theta); reg07=reg07+v*sin(4*theta);
+wave_0_per_point6=reg08=reg08+v*cos(8*theta); reg09=reg09+v*sin(8*theta);
+wave_0_per_point7=reg10=reg10+above(sample,0)*(abs(value1-prevl)+abs(value2-prevr)); prevl=value1; prevr=value2;
+// The frame stage runs before the wave. Read the previous window and let
+// the signed bends respond quickly, even when the average level stays high.
+per_frame_1=dt=min(0.1,max(0,time-last)); last=time; follow=1-exp(-18*dt); gain=1/(12+reg00);
+per_frame_2=lc=lc+follow*(reg02*gain-lc); ls=ls+follow*(reg03*gain-ls);
+per_frame_3=mc=mc+follow*(reg04*gain-mc); ms=ms+follow*(reg05*gain-ms);
+per_frame_4=hc=hc+follow*(reg06*gain-hc); hs=hs+follow*(reg07*gain-hs);
+per_frame_5=tc=tc+follow*(reg08*gain-tc); ts=ts+follow*(reg09*gain-ts);
+per_frame_6=level=min(1,reg00/90); env=env+follow*(level-env); side=side+follow*(min(1,reg01*gain)-side);
+// Track bass strength independently of phase. Sharp changes in the sample
+// differences also catch snares and hats over a compressed bass line.
+per_frame_7=bottom=sqrt(reg02*reg02+reg03*reg03); weight=weight+follow*(min(1,bottom/45)-weight);
+per_frame_8=attack=max((reg00-avg)/(16+avg),(bottom-base)/(20+base));
+per_frame_9=attack=max(attack,(reg10-noise)/(5+noise)); slow=1-exp(-8*dt);
+per_frame_10=avg=avg+slow*(reg00-avg); base=base+slow*(bottom-base); noise=noise+slow*(reg10-noise);
+// Drive the rotation from a sustained envelope, note density and spectral activity.
+// The fast envelope adds a short kick. No audio leaves the original spin intact.
+per_frame_11=sharp=min(1,noise/13); grit=min(1,(abs(reg04)+abs(reg05)+abs(reg06)+abs(reg07)+abs(reg08)+abs(reg09))/38);
+per_frame_12=reg00=0; reg01=0; reg02=0; reg03=0; reg04=0; reg05=0; reg06=0; reg07=0; reg08=0; reg09=0; reg10=0;
+per_frame_13=hit=above(attack,0.19)*above(age,0.15)*above(level,0.08); age=if(hit,0,min(1,age+dt));
+per_frame_14=peak=if(hit,min(1,2.4*attack)*min(1,2*level),peak*exp(-6*dt)); pulse=pulse+follow*(peak-pulse);
+per_frame_15=density=min(1,density*exp(-1.45*dt)+0.33*hit);
+per_frame_16=power=min(1,max(0,(env-0.065)*1.32)); textureenergy=textureenergy+slow*(grit-textureenergy);
+per_frame_17=target=min(1,power*(0.19+0.44*density+0.29*sharp+0.21*textureenergy+0.23*weight));
+per_frame_18=drive=drive+(1-exp(-if(above(target,drive),7.5,2.4)*dt))*(target-drive);
+per_frame_19=speed=1+3.48*drive+1.86*pulse;
+per_frame_20=speed=min(6,speed); spin=spin+dt*speed*(0.94/3);
+per_frame_21=weave=weave+dt*(1-0.82*min(1,drive*1.6));
+// q1..8: waveform. q9..12: level, width, impulse, age. q13..16: body and detail.
+// q17 is the accumulated angle, q18 is the independent slow weave.
+per_frame_22=q1=lc; q2=ls; q3=mc; q4=ms; q5=hc; q6=hs; q7=tc; q8=ts;
+per_frame_23=q9=env; q10=side; q11=pulse; q12=age; q13=weight;
+per_frame_24=q14=env*min(1,bass*0.65); q15=env*min(1,treb*0.6); q16=env*min(1,mid*0.6);
+per_frame_25=q17=spin; q18=weave; q19=drive;
 comp_1=`shader_body
 comp_2=`{
 comp_3=`float2 p = (uv - 0.5) * aspect.xy * 2.0 / min(aspect.x,aspect.y);
 comp_4=`float r = length(p);
-comp_5=`float a = atan2(p.y,p.x);
-comp_6=`float kick = saturate(bass_att*0.36);
-comp_7=`float ring = 0.44 + kick*0.14;
-comp_8=`float3 light = float3(0.008,0.017,0.042) + float3(0.008,0.045,0.075)/(1.0+12.0*abs(r-ring));
-comp_9=`float turns = a*3.0 - time*0.94;
-comp_10=`float crest = sin(turns + sin(5.0*a + time*0.81)*0.63);
-comp_11=`float shimmer = 0.016*sin(18.0*a+time*2.6)*saturate(treb*0.45);
-comp_12=`float3 mint = float3(0.10,1.0,0.69);
-comp_13=`float3 iris = float3(0.40,0.15,1.0);
-comp_14=`for (int i=0; i<16; i++)
-comp_15=`{
-comp_16=`float f = float(i)/15.0;
-comp_17=`float s = turns + f*2.1;
-comp_18=`float ribbon = ring + 0.094*crest + shimmer + 0.075*cos(2.0*a+time+f*3.0) + f*0.072;
-comp_19=`float gap = abs(r-ribbon-0.037*sin(s*2.0+time*1.35));
-comp_20=`float3 hue = lerp(iris,mint,0.5+0.5*cos(a+time*0.42+f*2.8));
-comp_21=`float edge = 1.0/(1.0+gap*gap*180000.0);
-comp_22=`light += hue * (edge*0.52 + 0.029/(1.0+gap*gap*500.0)) * (0.72+kick*0.85);
-comp_23=`}
-comp_24=`float spark = pow(saturate(cos(a*2.0-time*1.5)),22.0);
-comp_25=`light += float3(0.94,1.0,0.41)*spark*0.27/(1.0+130.0*abs(r-ring-0.23));
-comp_26=`ret = light;
-comp_27=`}
+comp_5=`float a = atan2(p.y,p.x) - q17;
+comp_6=`float turns = a*3.0;
+comp_7=`float crest = sin(turns + sin(5.0*a + q18*2.376667)*(0.63-0.33*q19));
+comp_8=`float low = q1*cos(a) + q2*sin(a);
+comp_9=`float body = q3*cos(2.0*a) + q4*sin(2.0*a);
+comp_10=`float high = q5*cos(4.0*a) + q6*sin(4.0*a);
+comp_11=`float air = q7*cos(8.0*a) + q8*sin(8.0*a);
+comp_12=`float ripple = q11*sin(7.0*a-29.0*q12)*cos(2.0*a+q18);
+comp_13=`float ring = 0.46 + 0.085*q14 + 0.147*q11 + (0.094+0.108*q13+0.035*q19)*crest;
+comp_14=`ring += (0.55+0.51*q9)*(0.25*low + 0.34*body + 0.32*high + 0.21*air) + 0.25*ripple;
+comp_15=`float shimmer = (0.038*q15+0.07*air)*sin(18.0*a+q18*8.24);
+comp_16=`float glow = clamp(ring,0.2,0.74);
+comp_17=`float3 light = float3(0.008,0.017,0.042) + float3(0.008,0.045,0.075)/(1.0+12.0*abs(r-glow));
+comp_18=`float3 mint = float3(0.10,1.0,0.69);
+comp_19=`float3 iris = float3(0.40,0.15,1.0);
+comp_20=`float beam = pow(saturate(0.5+0.5*cos(a-0.55)),18.0);
+comp_21=`for (int i=0; i<16; i++)
+comp_22=`{
+comp_23=`float f = float(i)/15.0;
+comp_24=`float s = turns + f*(2.1+2.0*q10);
+comp_25=`float ribbon = ring + shimmer + (0.075+0.074*q16)*cos(2.0*a+1.626667*q18+f*3.0+2.0*low) + f*0.072;
+comp_26=`ribbon += (0.037+0.064*q11)*sin(s*2.0+q18*1.35+3.5*body);
+comp_27=`float offset = ribbon-0.52;
+comp_28=`float excess = max(0.0,abs(offset)-0.22);
+comp_29=`ribbon -= sign(offset)*excess*excess/(0.20+excess);
+comp_30=`float gap = abs(r-ribbon);
+comp_31=`float3 hue = lerp(iris,mint,0.5+0.5*cos(a+q18*0.733333+f*2.8+high*2.0));
+comp_32=`hue = lerp(hue,float3(0.76,1.0,0.89),beam*(0.23+0.40*q19));
+comp_33=`float edge = 1.0/(1.0+gap*gap*180000.0);
+comp_34=`light += hue * (edge*0.52 + 0.029/(1.0+gap*gap*500.0)) * (0.72+q9*0.53+q11*0.48+beam*0.25);
+comp_35=`}
+comp_36=`float spark = pow(saturate(cos(a*2.0-q18*0.873333)),22.0);
+comp_37=`light += float3(0.94,1.0,0.41)*spark*(0.16+0.35*q15)/(1.0+130.0*abs(r-glow-0.19));
+comp_38=`float wake = abs(r-0.60-0.28*min(1.0,q12*3.6)-0.075*crest);
+comp_39=`light += float3(0.34,0.90,1.0)*q11*(0.13+0.65*beam)/(1.0+6400.0*wake*wake);
+comp_40=`ret = light;
+comp_41=`}

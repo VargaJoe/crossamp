@@ -4,9 +4,22 @@ import 'package:cross_amp/services/app_storage.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 void main() {
+  test('Linux always uses the application ID under an absolute XDG root', () {
+    expect(linuxPlayerDirectory({'XDG_DATA_HOME': '/data path'}).path,
+        '/data path/app.crossamp.player');
+    for (final data in ['', 'relative']) {
+      expect(
+          linuxPlayerDirectory({'XDG_DATA_HOME': data, 'HOME': '/user'}).path,
+          '/user/.local/share/app.crossamp.player');
+    }
+    expect(() => linuxPlayerDirectory({'HOME': '.'}),
+        throwsA(isA<FileSystemException>()));
+  });
+
   test('explicit profile requires one absolute Windows folder and fails closed',
       () {
-    final root = Directory.systemTemp.path;
+    // This parser test always uses Windows syntax, including on Linux hosts.
+    const root = r'C:\CrossAmp Test\profile';
     expect(explicitPlayerDirectory([], windows: true), isNull);
     expect(explicitPlayerDirectory(['--data-dir=$root'], windows: true)?.path,
         root);

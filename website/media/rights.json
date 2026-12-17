@@ -46,7 +46,7 @@
       "license": "LicenseRef-CrossAmp-Artwork-1.0",
       "copyright": "Copyright (c) 2026 VargaJoe",
       "source": "Windows player panels and native projectM renderer captures. Original score and edit in extras/showcase. Signal gate mark from assets/branding. No third-party skin, preset, texture, recording or album art.",
-      "sha256": "2623f3a41d0252e6991ccc45fce0ebd7a286673d0d61ce2aff76f4a2720523ed",
+      "sha256": "a43bdfe64985ba0505750e578eccc8c1ecdd58f86143a2ae392f8c08d4fa172b",
       "width": 1280,
       "height": 720,
       "durationSeconds": 20,
@@ -65,18 +65,18 @@
       "license": "LicenseRef-CrossAmp-Artwork-1.0",
       "copyright": "Copyright (c) 2026 VargaJoe",
       "source": "extras/showcase/CrossAmp - Halo Drift.milk",
-      "sha256": "937a3615313e62e5354567042d121fa597307e6b35c14be32a4ef5f1cea55e5b"
+      "sha256": "838a789d9eb0862d07aec6ff65a83656c5c9887a41aedca58142043c0abfba3e"
     },
     "silkwave.milk": {
       "license": "LicenseRef-CrossAmp-Artwork-1.0",
       "copyright": "Copyright (c) 2026 VargaJoe",
       "source": "extras/showcase/CrossAmp - Silkwave.milk",
-      "sha256": "a98dc85ec43a12ced9fd21390334e488a595070d80074029ea48365ef72d5386"
+      "sha256": "063113894246ac9dfbf299f45770dda12a8201a2b92f314dbcbf1f6baa63e3cb"
     },
     "silkwave.webp": {
       "license": "LicenseRef-CrossAmp-Artwork-1.0",
       "copyright": "Copyright (c) 2026 VargaJoe",
-      "source": "Windows native render of CrossAmp - Silkwave.milk with Overdrive stereo input. Scaled to 800 x 450 for the illustrative monitor background.",
+      "source": "Windows native render of CrossAmp - Silkwave.milk from commit 518dbb8 with Overdrive stereo input. Scaled to 800 x 450 for the illustrative monitor background.",
       "width": 800,
       "height": 450,
       "sourceBmpSha256": "3182d0ee435e8f82bbf1b81ada2337da8c95219d9cdf7080017a6480fed3367a",

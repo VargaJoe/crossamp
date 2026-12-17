@@ -1,7 +1,7 @@
 # Story 04 – Basic Audio Playback
 
 **Phase:** 1 – Classic Foundation (MVP)  
-**Status:** Partial — Windows playback validated; Linux validation pending
+**Status:** Partial — Windows and Linux virtual playback validated
 **Priority:** Critical  
 **Depends on:** Story 01, Story 03
 
@@ -12,12 +12,18 @@
 
 ---
 
-## Verified state — 2026-09-19
+## Verified state — 2026-12-13
 
 **Implemented:** Real MP3/FLAC/WAV/OGG playback, file picking, transport, seeking, output volume and time display are implemented; Windows device/E2E and Release evidence is recorded.
 
-**Remaining / scope:** Linux playback and physical input/audio checks there remain
-unvalidated. The September 19 slice used filename titles. The later [local
+**Linux:** The [virtual desktop test](../public-source.md#isolated-linux-test-from-a-git-checkout)
+clicks the release player's play, pause, resume, next and stop controls. It
+samples the private PulseAudio monitor after each click and checks 440 Hz
+from a local WAV, silence, 440 Hz again, 880 Hz from a loopback MP3 stream
+and silence. The radio continues after the MilkDrop window closes.
+
+**Remaining / scope:** Physical Linux input and audio checks are open.
+The September 19 slice used filename titles. The later [local
 library milestone](story05-local-library-management.md) added native tag/duration
 probing in `native/audio_engine/src/metadata.rs`, with filename fallback for
 missing tags.
@@ -108,7 +114,7 @@ Use `CustomPaint` or `ClipRect`+`Positioned` to extract sprites.
 - [x] 4.8: Native file picker action
 - [x] 4.9: 250-ms status polling for time/seek UI
 - [x] 4.10: Windows device/Release and user-confirmed recovery checks
-- [ ] 4.11: Linux playback validation (validation pending)
+- [ ] 4.11: Linux playback validation (virtual output passed, physical output pending)
 
 ---
 

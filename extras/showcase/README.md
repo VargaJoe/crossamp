@@ -9,14 +9,41 @@ player's preset import. Each file works independently. Neither needs textures.
 Both use projectM composite shaders. Results depend on the graphics driver
 and device. We checked these imports and renders on Windows.
 
-- **Halo Drift** draws sixteen fine ribbons around a moving ring. The bass
-  opens the ring and treble puts ripples on its edge.
+- **Halo Drift** keeps sixteen ribbons turning around a ring. The audio
+  bends its rim and drum hits send ripples around the moving lobes.
 - **Silkwave** layers twenty-four lines of indigo, violet and amber.
-  Bass changes the height of the swells and midrange bends the lines.
+  A continuous swell carries the folds. Stereo audio changes their spacing. Sudden
+  accents send waves from the middle towards the edges.
 - **Overdrive** is an original deep house instrumental at 120 BPM. The
   [score and synthesizer](overdrive.py) generate its pulsing bass, electric
   keys, percussion and short echoing phrases from oscillators and seeded
   noise. The playlist also contains three mixes rendered from the same score.
+
+## Checking the response
+
+Each file uses a transparent custom wave to measure 480 stereo samples.
+It projects the channel average onto sine and cosine pairs at 1, 2, 4 and 8
+cycles per window. On the next frame the preset smooths these measurements
+and passes them to the composite shader. The stereo difference controls
+ribbon spacing. In silence the ring and ribbons move at their original pace.
+Sustained energy, frequent attacks and activity across the frequency bands
+increase the speed. Each hit adds a short push. Each frame advances the
+angle or distance by the current speed times elapsed time. The smaller
+folds slow down relative to the main motion as the music gets busier.
+Audio adds more displacement at higher levels. The preset watches the
+overall level, the first harmonic and the sample-to-sample differences
+separately so a new kick or snare can stand out over sustained bass.
+
+To check the shape at a fixed level, play one second each of silence,
+100 Hz, 400 Hz, silence, 800 Hz, 200 Hz and silence at 48 kHz. Use the same
+sine amplitude for all four tones (0.18 peak in both channels). The higher
+tones should produce finer bends even at the same volume. During silence
+the extra ripples should fade while the ring keeps turning and the ribbons
+keep drifting. Play the same drum passage quietly and at full input level.
+Follow a bright spot on the ring or a crest on the ribbons. It should
+move faster through the loud, dense passage and ease back to its original
+pace during the pause. Look for larger bends and short travelling waves.
+The player volume control is downstream of this analysis.
 
 ## What the camera shows
 
@@ -92,7 +119,7 @@ For the visualization takes, the Windows renderer received 48 kHz stereo
 float PCM decoded from the WAV via FFmpeg. The recording harness used the
 [renderer IPC](../../windows/runner/visualization_ipc.h) to load each file,
 wait for rendering and active audio, and capture the framebuffer to BMP.
-The edition in this repository uses 110 Halo Drift and 131 Silkwave source
+The edition in this repository uses 248 Halo Drift and 223 Silkwave source
 frames, sampled at the nearest timestamp for the 25 fps cut. The
 [renderer](../../windows/runner/visualization_renderer.cpp) handles the
 preset, audio analysis and rendering. Capture timing varies with hardware.
@@ -113,6 +140,9 @@ node extras/showcase/assemble.mjs $take build/demo-visuals "$take/Overdrive.wav"
 
 The original music, graphics, Halo Drift and Silkwave presets and demo media
 are © 2026 VargaJoe under the [artwork license](../../licenses/CrossAmp-artwork.txt).
-The [code license](../../LICENSE) covers the editing scripts.
+Each standalone preset identifies `LicenseRef-CrossAmp-Artwork-1.0` in its
+header. The website serves those files unchanged. Its [media manifest](../../website/media/rights.json)
+includes their SHA-256 hashes and the full artwork license.
+The [code license](../../LICENSE) (`LicenseRef-CrossAmp-1.0`) covers the editing scripts.
 See [media provenance](../../website/media/README.md) for final hashes and
 the scope of the Android sample view.

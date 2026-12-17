@@ -5,6 +5,21 @@ import 'dart:io';
 
 import 'package:path/path.dart' as p;
 
+/// Keep one XDG profile whether or not the system has the unversioned
+/// libgio development symlink used by path_provider_linux to read the app ID.
+Directory linuxPlayerDirectory(Map<String, String> environment) {
+  final data = environment['XDG_DATA_HOME'] ?? '';
+  final home = environment['HOME'] ?? '';
+  if (p.posix.isAbsolute(data)) {
+    return Directory(p.posix.join(data, 'app.crossamp.player'));
+  }
+  if (!p.posix.isAbsolute(home)) {
+    throw const FileSystemException('No absolute XDG data or home directory');
+  }
+  return Directory(
+      p.posix.join(home, '.local', 'share', 'app.crossamp.player'));
+}
+
 /// An explicit Windows profile keeps portable trials separate from user state.
 /// Invalid explicit input fails startup instead of falling back to user data.
 Directory? explicitPlayerDirectory(List<String> arguments,

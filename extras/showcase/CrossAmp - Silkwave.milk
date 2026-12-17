@@ -2,31 +2,93 @@ MILKDROP_PRESET_VERSION=201
 PSVERSION_WARP=0
 PSVERSION_COMP=2
 [preset00]
+// SPDX-License-Identifier: LicenseRef-CrossAmp-Artwork-1.0
+// CrossAmp - Silkwave | Copyright (c) 2026 VargaJoe | licenses/CrossAmp-artwork.txt
 fDecay=0
 fWaveAlpha=0
+fWaveScale=1
 warp=0
+// An invisible custom wave measures one stereo window. reg00 is the absolute
+// level, reg01 the stereo difference. Each sine/cosine pair keeps both the
+// strength and the phase of a different bend in the actual waveform.
+wavecode_0_enabled=1
+wavecode_0_samples=480
+wavecode_0_bSpectrum=0
+wavecode_0_scaling=1
+wavecode_0_smoothing=0.42
+wavecode_0_a=0
+wave_0_per_point1=theta=6.2831853*sample; v=(value1+value2)*0.5;
+wave_0_per_point2=reg00=reg00+0.5*(abs(value1)+abs(value2)); reg01=reg01+abs(value1-value2);
+wave_0_per_point3=reg02=reg02+v*cos(theta); reg03=reg03+v*sin(theta);
+wave_0_per_point4=reg04=reg04+v*cos(2*theta); reg05=reg05+v*sin(2*theta);
+wave_0_per_point5=reg06=reg06+v*cos(4*theta); reg07=reg07+v*sin(4*theta);
+wave_0_per_point6=reg08=reg08+v*cos(8*theta); reg09=reg09+v*sin(8*theta);
+wave_0_per_point7=reg10=reg10+above(sample,0)*(abs(value1-prevl)+abs(value2-prevr)); prevl=value1; prevr=value2;
+// The frame stage runs before the wave. Read the previous window and let
+// the signed bends respond quickly, even when the average level stays high.
+per_frame_1=dt=min(0.1,max(0,time-last)); last=time; follow=1-exp(-18*dt); gain=1/(12+reg00);
+per_frame_2=lc=lc+follow*(reg02*gain-lc); ls=ls+follow*(reg03*gain-ls);
+per_frame_3=mc=mc+follow*(reg04*gain-mc); ms=ms+follow*(reg05*gain-ms);
+per_frame_4=hc=hc+follow*(reg06*gain-hc); hs=hs+follow*(reg07*gain-hs);
+per_frame_5=tc=tc+follow*(reg08*gain-tc); ts=ts+follow*(reg09*gain-ts);
+per_frame_6=level=min(1,reg00/90); env=env+follow*(level-env); side=side+follow*(min(1,reg01*gain)-side);
+// Track bass strength independently of phase. Sharp changes in the sample
+// differences also catch snares and hats over a compressed bass line.
+per_frame_7=bottom=sqrt(reg02*reg02+reg03*reg03); weight=weight+follow*(min(1,bottom/45)-weight);
+per_frame_8=attack=max((reg00-avg)/(16+avg),(bottom-base)/(20+base));
+per_frame_9=attack=max(attack,(reg10-noise)/(5+noise)); slow=1-exp(-8*dt);
+per_frame_10=avg=avg+slow*(reg00-avg); base=base+slow*(bottom-base); noise=noise+slow*(reg10-noise);
+// Drive the drift from a sustained envelope, note density and spectral activity.
+// The fast envelope adds a short kick. No audio leaves the original drift intact.
+per_frame_11=sharp=min(1,noise/13); grit=min(1,(abs(reg04)+abs(reg05)+abs(reg06)+abs(reg07)+abs(reg08)+abs(reg09))/38);
+per_frame_12=reg00=0; reg01=0; reg02=0; reg03=0; reg04=0; reg05=0; reg06=0; reg07=0; reg08=0; reg09=0; reg10=0;
+per_frame_13=hit=above(attack,0.19)*above(age,0.15)*above(level,0.08); age=if(hit,0,min(1,age+dt));
+per_frame_14=peak=if(hit,min(1,2.4*attack)*min(1,2*level),peak*exp(-6*dt)); pulse=pulse+follow*(peak-pulse);
+per_frame_15=density=min(1,density*exp(-1.45*dt)+0.33*hit);
+per_frame_16=power=min(1,max(0,(env-0.065)*1.32)); textureenergy=textureenergy+slow*(grit-textureenergy);
+per_frame_17=target=min(1,power*(0.19+0.44*density+0.29*sharp+0.21*textureenergy+0.23*weight));
+per_frame_18=drive=drive+(1-exp(-if(above(target,drive),7.5,2.4)*dt))*(target-drive);
+per_frame_19=speed=1+3.48*drive+1.86*pulse;
+per_frame_20=speed=min(6,speed); travel=travel+dt*speed*0.375;
+per_frame_21=weave=weave+dt*(1-0.82*min(1,drive*1.6));
+// q1..8: waveform. q9..12: level, width, impulse, age. q13..16: body and detail.
+// q17 is the accumulated horizontal travel, q18 is the independent slow weave.
+per_frame_22=q1=lc; q2=ls; q3=mc; q4=ms; q5=hc; q6=hs; q7=tc; q8=ts;
+per_frame_23=q9=env; q10=side; q11=pulse; q12=age; q13=weight;
+per_frame_24=q14=env*min(1,bass*0.65); q15=env*min(1,treb*0.6); q16=env*min(1,mid*0.6);
+per_frame_25=q17=travel; q18=weave;
+// Express each phase in the moving frame. At idle, 0.375 units per second
+// gives the original rates, e.g. 2.9075 - 5.3 * 0.375 = 0.92.
 comp_1=`shader_body
 comp_2=`{
 comp_3=`float2 p = (uv - 0.5) * aspect.xy * 1.65 / min(aspect.x,aspect.y);
-comp_4=`float x = p.x;
+comp_4=`float x = p.x - q17;
 comp_5=`float y = p.y;
-comp_6=`float thump = saturate(0.4*bass_att);
-comp_7=`float breeze = saturate(0.33*mid_att);
-comp_8=`float3 col = float3(0.02,0.012,0.064);
-comp_9=`float crest = 0.19*sin(3.2*x-time*1.2) + 0.1*cos(5.3*x+time*0.92);
-comp_10=`float3 violet = float3(0.31,0.10,1.0);
-comp_11=`float3 fire = float3(1.0,0.36,0.062);
-comp_12=`for (int i=0; i<24; i++)
-comp_13=`{
-comp_14=`float z = float(i)/23.0;
-comp_15=`float path = 0.19 - z*0.43 + crest*(0.6+thump);
-comp_16=`path += (0.13+0.085*breeze)*sin(2.7*x+5.0*z+time*0.84+0.7*cos(2.2*x-time));
-comp_17=`path += 0.038*cos(7.5*x+z*13.0-time*1.31);
-comp_18=`float d = abs(y-path);
-comp_19=`float3 hue = lerp(violet,fire,smoothstep(0.12,0.85,z+0.26*sin(x*2.0-time*0.7)));
-comp_20=`float node = pow(saturate(0.5+0.5*sin(2.0*x-time*1.6+z*7.0)),6.0);
-comp_21=`float weight = (0.24+0.74*node+thump*0.19)/(1.0+d*d*220000.0);
-comp_22=`col += hue*(weight+0.043/(1.0+d*d*280.0));
-comp_23=`}
-comp_24=`ret = col * (1.0 - 0.3*saturate(dot(p,p)*0.5));
-comp_25=`}
+comp_6=`float u = x*(6.2831853/1.65)*min(aspect.x,aspect.y)/aspect.x;
+comp_7=`float low = q1*cos(u) + q2*sin(u);
+comp_8=`float body = q3*cos(2.0*u) + q4*sin(2.0*u);
+comp_9=`float high = q5*cos(4.0*u) + q6*sin(4.0*u);
+comp_10=`float air = q7*cos(8.0*u) + q8*sin(8.0*u);
+comp_11=`float crest = 0.19*sin(3.2*x) + 0.1*cos(5.3*x+q18*2.9075);
+comp_12=`float front = sqrt(p.x*p.x+0.006);
+comp_13=`float ripple = q11*sin(10.0*front-36.0*q12)/(1.0+3.0*abs(front-3.5*q12));
+comp_14=`float3 col = float3(0.02,0.012,0.064);
+comp_15=`float3 violet = float3(0.31,0.10,1.0);
+comp_16=`float3 fire = float3(1.0,0.36,0.062);
+comp_17=`for (int i=0; i<24; i++)
+comp_18=`{
+comp_19=`float z = float(i)/23.0;
+comp_20=`float path = 0.19 - z*0.43 + crest*(0.76+0.56*q14+0.38*q13);
+comp_21=`path += (0.52+0.66*q9)*((0.58+0.22*z)*low + (0.74-0.38*z)*body + (0.26+0.41*z)*high + 0.32*air);
+comp_22=`path += (0.13+0.15*q16)*sin(2.7*x+(5.0+2.0*q10)*z+q18*1.8525+0.7*cos(2.2*x-0.175*q18)+1.4*low);
+comp_23=`path += (0.038+0.065*q15)*cos(7.5*x+z*13.0+1.5025*q18+4.0*high) + (0.54-0.24*z)*ripple;
+comp_24=`float excess = max(0.0,abs(path)-0.49);
+comp_25=`path -= sign(path)*excess*excess/(0.31+excess);
+comp_26=`float d = abs(y-path);
+comp_27=`float3 hue = lerp(violet,fire,smoothstep(0.12,0.85,z+0.26*sin(x*2.0+0.05*q18)));
+comp_28=`float node = pow(saturate(0.5+0.5*sin(2.0*x-0.85*q18+z*7.0+body*5.0)),6.0);
+comp_29=`float weight = (0.24+0.74*node+q9*0.17+q11*0.12)/(1.0+d*d*220000.0);
+comp_30=`col += hue*(weight+0.043/(1.0+d*d*280.0));
+comp_31=`}
+comp_32=`ret = col * (1.0 - 0.3*saturate(dot(p,p)*0.5));
+comp_33=`}

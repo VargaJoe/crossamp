@@ -74,7 +74,7 @@ SOURCES = (
 )
 
 
-def source_archive(filename, directory, url, expected):
+def source_archive(filename, directory, url, expected, *, extract=True):
     """Verify both the downloaded archive and existing immutable source cache."""
     archive = ROOT / filename
     if filename == SOURCES[0][0]:
@@ -101,6 +101,9 @@ def source_archive(filename, directory, url, expected):
         raise RuntimeError(f"SHA256 mismatch for {filename}: {actual}; cache preserved")
     if not archive.exists():
         archive.write_bytes(data)
+    if not extract:
+        # Linux builds only the verified derived tree written by strict_source().
+        return
     with tarfile.open(archive) as package:
         # No cache deletion or replacement. Missing members can be recovered safely;
         # altered cached sources fail rather than silently changing the pinned build.

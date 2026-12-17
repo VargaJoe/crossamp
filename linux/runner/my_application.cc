@@ -2,11 +2,9 @@
 // SPDX-License-Identifier: LicenseRef-CrossAmp-1.0
 
 #include "my_application.h"
+#include "visualization.h"
 
 #include <flutter_linux/flutter_linux.h>
-#ifdef GDK_WINDOWING_X11
-#include <gdk/gdkx.h>
-#endif
 
 #include "flutter/generated_plugin_registrant.h"
 #include "desktop_multi_window/desktop_multi_window_plugin.h"
@@ -19,40 +17,58 @@ struct _MyApplication {
 
 G_DEFINE_TYPE(MyApplication, my_application, GTK_TYPE_APPLICATION)
 
+// Keep auxiliary windows on the monitor that contains the player. GTK and
+// window_manager both report these bounds in logical (scale-adjusted) units.
+static void register_lifecycle(FlView* view, GtkWindow* window) {
+  g_autoptr(FlStandardMethodCodec) codec = fl_standard_method_codec_new();
+  g_autoptr(FlMethodChannel) channel = fl_method_channel_new(
+      fl_engine_get_binary_messenger(fl_view_get_engine(view)),
+      "crossamp/lifecycle", FL_METHOD_CODEC(codec));
+  fl_method_channel_set_method_call_handler(
+      channel,
+      [](FlMethodChannel*, FlMethodCall* call, gpointer data) {
+        if (g_strcmp0(fl_method_call_get_name(call), "shutdown") == 0) {
+          // Dart has finished saving and stopping playback. End the GTK loop
+          // as a unit, without removing individual engines' implicit views.
+          auto* app = gtk_window_get_application(GTK_WINDOW(data));
+          fl_method_call_respond_success(call, nullptr, nullptr);
+          g_application_quit(G_APPLICATION(app));
+          return;
+        }
+        if (g_strcmp0(fl_method_call_get_name(call), "workArea") != 0) {
+          fl_method_call_respond_not_implemented(call, nullptr);
+          return;
+        }
+        GdkWindow* surface = gtk_widget_get_window(GTK_WIDGET(data));
+        auto* monitor = surface ? gdk_display_get_monitor_at_window(
+                                      gdk_window_get_display(surface), surface)
+                                : nullptr;
+        if (!monitor) {
+          fl_method_call_respond_success(call, nullptr, nullptr);
+          return;
+        }
+        GdkRectangle area;
+        gdk_monitor_get_workarea(monitor, &area);
+        g_autoptr(FlValue) result = fl_value_new_map();
+        fl_value_set_string_take(result, "x", fl_value_new_int(area.x));
+        fl_value_set_string_take(result, "y", fl_value_new_int(area.y));
+        fl_value_set_string_take(result, "w", fl_value_new_int(area.width));
+        fl_value_set_string_take(result, "h", fl_value_new_int(area.height));
+        fl_method_call_respond_success(call, result, nullptr);
+      },
+      window, nullptr);
+}
+
 // Implements GApplication::activate.
 static void my_application_activate(GApplication* application) {
   MyApplication* self = MY_APPLICATION(application);
   GtkWindow* window =
       GTK_WINDOW(gtk_application_window_new(GTK_APPLICATION(application)));
 
-  // Use a header bar when running in GNOME as this is the common style used
-  // by applications and is the setup most users will be using (e.g. Ubuntu
-  // desktop).
-  // If running on X and not using GNOME then just use a traditional title bar
-  // in case the window manager does more exotic layout, e.g. tiling.
-  // If running on Wayland assume the header bar will work (may need changing
-  // if future cases occur).
-  gboolean use_header_bar = TRUE;
-#ifdef GDK_WINDOWING_X11
-  GdkScreen* screen = gtk_window_get_screen(window);
-  if (GDK_IS_X11_SCREEN(screen)) {
-    const gchar* wm_name = gdk_x11_screen_get_window_manager_name(screen);
-    if (g_strcmp0(wm_name, "GNOME Shell") != 0) {
-      use_header_bar = FALSE;
-    }
-  }
-#endif
-  if (use_header_bar) {
-    GtkHeaderBar* header_bar = GTK_HEADER_BAR(gtk_header_bar_new());
-    gtk_widget_show(GTK_WIDGET(header_bar));
-    gtk_header_bar_set_title(header_bar, "cross_amp");
-    gtk_header_bar_set_show_close_button(header_bar, TRUE);
-    gtk_window_set_titlebar(window, GTK_WIDGET(header_bar));
-  } else {
-    gtk_window_set_title(window, "cross_amp");
-  }
-
-  gtk_window_set_default_size(window, 1280, 720);
+  // The skin provides the title bar and window controls from the first frame.
+  gtk_window_set_title(window, "CrossAmp");
+  gtk_window_set_decorated(window, FALSE);
+  gtk_window_set_default_size(window, 275, 116);
   gtk_widget_show(GTK_WIDGET(window));
 
   g_autoptr(FlDartProject) project = fl_dart_project_new();
@@ -63,11 +79,14 @@ static void my_application_activate(GApplication* application) {
   gtk_container_add(GTK_CONTAINER(window), GTK_WIDGET(view));
 
   fl_register_plugins(FL_PLUGIN_REGISTRY(view));
+  register_lifecycle(view, window);
+  register_visualization_host(view);
   desktop_multi_window_plugin_set_window_created_callback([](FlPluginRegistry* registry) {
-    g_autoptr(FlPluginRegistrar) multi = fl_plugin_registry_get_registrar_for_plugin(registry, "DesktopMultiWindowPlugin");
-    desktop_multi_window_plugin_register_with_registrar(multi);
+    // desktop_multi_window registers its own channels with the child ID.
+    // contextual_menu has a process-global callback owned by the main window.
     g_autoptr(FlPluginRegistrar) manager = fl_plugin_registry_get_registrar_for_plugin(registry, "WindowManagerPlugin");
     window_manager_plugin_register_with_registrar(manager);
+    register_visualization_surface(registry);
   });
 
   gtk_widget_grab_focus(GTK_WIDGET(view));
@@ -128,6 +147,11 @@ static void my_application_class_init(MyApplicationClass* klass) {
 static void my_application_init(MyApplication* self) {}
 
 MyApplication* my_application_new() {
+  // Docking needs global window coordinates. Prefer X11 (including XWayland)
+  // when available, while respecting the user's explicit backend selection.
+  if (g_getenv("DISPLAY") && !g_getenv("GDK_BACKEND")) {
+    gdk_set_allowed_backends("x11,*");
+  }
   // Set the program name to the application ID, which helps various systems
   // like GTK and desktop environments map this running application to its
   // corresponding .desktop file. This ensures better integration by allowing

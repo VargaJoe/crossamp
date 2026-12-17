@@ -3,7 +3,8 @@ from pathlib import Path
 import hashlib
 import json
 import sys
-from release_inventory import APPLICATION_ARCHIVE, APPLICATION_LICENSE, ARTWORK_PATH, application_license, checked_license
+from release_inventory import (APPLICATION_ARCHIVE, APPLICATION_LICENSE, ARTWORK_LICENSE,
+                               ARTWORK_PATH, application_license, application_source, checked_license)
 
 root = Path(__file__).resolve().parent.parent
 audit = root / (sys.argv[1] if len(sys.argv) > 1 else 'build/release-readiness/audit')
@@ -29,11 +30,20 @@ index = [f'CrossAmp application: {APPLICATION_LICENSE}',
          'source/materials/cargo/ in the companion. projectM source/recipes are included.',
          'The source companion and final artifact qualification are recorded separately.',
          'See the matching release inventory for unresolved distribution obligations.', '']
+source = application_source(evidence['platforms'], evidence['commit'])
+if evidence['platforms'] == ['linux']:
+    index = [f'CrossAmp application: {APPLICATION_LICENSE}',
+             f'CrossAmp artwork, skins and visualizations: {ARTWORK_LICENSE}',
+             f'Artwork license: {artwork_notice}',
+             f'Local Linux build based on {source}',
+             '', 'CrossAmp runtime dependency notices', '',
+             'Local dependency inventory. System libraries and FFmpeg are supplied by the distribution.',
+             'Run bash tools/linux/build.sh in the matching checkout to regenerate build/linux/notices.', '']
 notice_paths = {artwork_notice}
 for item in components:
     index += [item['name'] + ' ' + item['version'],
               'Licence: ' + item.get('declared_license', 'NOASSERTION'),
-              'Origin: ' + (APPLICATION_ARCHIVE + ' / ' + item['source_path']
+              'Origin: ' + (source + ' / ' + item['source_path']
                             if item.get('first_party') else item.get('source_url', 'unresolved'))]
     for notice in item['notices']:
         if notice['path'].startswith('notices/flutter-generated/'):
@@ -49,14 +59,14 @@ for item in components:
 parts = ['CrossAmp release dependency licence texts\n\n']
 seen = set()
 for name in sorted(notice_paths):
-    source = audit / name
-    if source.is_file():
-        data = source.read_bytes()
+    notice_file = audit / name
+    if notice_file.is_file():
+        data = notice_file.read_bytes()
         fingerprint = hashlib.sha256(data).hexdigest()
         if fingerprint in seen:
             continue
         seen.add(fingerprint)
-        parts += ['\n' + '=' * 72 + '\n' + source.relative_to(audit).as_posix() + '\n' + '=' * 72 + '\n',
-                  source.read_text(encoding='utf8', errors='replace'), '\n']
+        parts += ['\n' + '=' * 72 + '\n' + notice_file.relative_to(audit).as_posix() + '\n' + '=' * 72 + '\n',
+                  notice_file.read_text(encoding='utf8', errors='replace'), '\n']
 (destination / 'LICENSE_TEXTS.txt').write_text(''.join(parts), encoding='utf8')
 print('Generated two offline notice assets; no source archives or credentials embedded.')

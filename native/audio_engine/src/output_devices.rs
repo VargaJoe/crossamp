@@ -5,7 +5,9 @@
 //! Explicit endpoints never fall back to a different device. Rodio's fallback
 //! here only tries other supported stream formats on the same endpoint.
 use crate::api::player::AudioOutputDevice;
-use anyhow::{anyhow, bail, Context, Result};
+#[cfg(windows)]
+use anyhow::anyhow;
+use anyhow::{bail, Context, Result};
 use rodio::{DeviceSinkBuilder, MixerDeviceSink};
 use std::sync::{Arc, Mutex};
 

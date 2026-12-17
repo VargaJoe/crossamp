@@ -11,12 +11,14 @@
 
 ---
 
-## Verified state — 2026-09-19
+## Verified state — 2026-12-13
 
 **Implemented:** Flutter targets, three Rust crates, bridge ping and Windows build/test workflow exist.
 
-**Remaining / scope:** Linux launch and clean-clone validation across the original
-targets are not evidenced. The initial Android scaffold did not qualify an app;
+**Linux follow-up:** The [local beta](../public-source.md#linux-local-beta)
+builds from a Git source snapshot and starts in a Debian 12 amd64 Xvfb session.
+Clean-clone validation across every original target remains open.
+The initial Android scaffold did not qualify an app;
 the later [Android milestone](story11-android-mobile-port.md) records bounded
 older physical-device proof, with current v3 acceptance still unrun.
 
@@ -65,7 +67,7 @@ Acceptance criteria below retain the original target; a working Windows core doe
 - [x] 1.3: Flutter Rust Bridge integration
 - [x] 1.4: Rust/Flutter ping smoke test
 - [x] 1.5: Document build/test commands
-- [ ] 1.6: Linux launch and original-target clean-clone validation (validation pending)
+- [ ] 1.6: Linux launch verified under Xvfb. Complete original-target clean-clone validation.
 
 ---
 

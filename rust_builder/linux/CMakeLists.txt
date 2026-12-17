@@ -8,7 +8,9 @@ set(PROJECT_NAME "rust_lib_cross_amp")
 project(${PROJECT_NAME} LANGUAGES CXX)
 
 include("../cargokit/cmake/cargokit.cmake")
-apply_cargokit(${PROJECT_NAME} ../../native\audio_engine rust_lib_cross_amp "")
+# Resolve from the runner, outside Flutter's ephemeral plugin symlink tree.
+get_filename_component(RUST_LIB_MANIFEST_DIR "${CMAKE_SOURCE_DIR}/../native/audio_engine" ABSOLUTE)
+apply_cargokit(${PROJECT_NAME} "${RUST_LIB_MANIFEST_DIR}" rust_lib_cross_amp "")
 
 # List of absolute paths to libraries that should be bundled with the plugin.
 # This list could contain prebuilt libraries, or libraries created by an

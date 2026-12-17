@@ -13,6 +13,8 @@ assets/visualizations/licenses/** -text
 assets/visualizations/presets/**/*.milk -text
 licenses/Microsoft-Visual-Cpp-Runtime-2015-2022.txt -text whitespace=-blank-at-eol
 tools/ffmpeg/build-source.sh text eol=lf
+rust_builder/cargokit/run_build_tool.sh text eol=lf
+tools/linux/*.sh text eol=lf
 tools/ffmpeg/source-lock.json -text
 tests/patches/projectm-4.1.8-no-pvr.json -text
 tests/patches/projectm-4.1.8-strict-shader-errors.patch text eol=lf

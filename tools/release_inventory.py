@@ -29,6 +29,8 @@ import windows_crt
 from datetime import datetime, timezone
 
 TARGETS = {"windows": "x86_64-pc-windows-msvc", "android": "aarch64-linux-android"}
+# Keep local development evidence out of the qualified release target set.
+BUILD_TARGETS = {**TARGETS, "linux": "x86_64-unknown-linux-gnu"}
 MARKER = ".crossamp-license-inventory.json"
 APPLICATION_LICENSE = "LicenseRef-CrossAmp-1.0"
 ARTWORK_LICENSE = "LicenseRef-CrossAmp-Artwork-1.0"
@@ -41,6 +43,13 @@ APPLICATION_ARCHIVE = "CrossAmp-source.zip"
 LOCAL_CARGO = {"rust_lib_cross_amp": "native/audio_engine", "skin_engine": "native/skin_engine",
                "ai_engine": "native/ai_engine"}
 LOCAL_PUB = {"cross_amp": ".", "rust_lib_cross_amp": "rust_builder"}
+
+
+def application_source(platforms: list[str], commit: str) -> str:
+    # A local Linux build can contain changes absent from the published ZIP.
+    if platforms == ["linux"]:
+        return f"https://github.com/VargaJoe/crossamp/tree/{commit}"
+    return APPLICATION_ARCHIVE
 
 
 def digest(data: bytes) -> str:
@@ -264,7 +273,9 @@ class Inventory:
         notice = self.write(f"notices/{item['id']}/LICENSE", body)
         item.update(first_party=True, declared_license=APPLICATION_LICENSE, notices=[notice],
                     license_evidence="CrossAmp LICENSE (application code only)", source_path=relative,
-                    source_obligation=f"Supply matching {APPLICATION_ARCHIVE} alongside the release")
+                    source_obligation=(
+                        f"Keep the matching Linux checkout and any local changes. Base: {application_source(self.platforms, self.commit)}"
+                        if self.platforms == ["linux"] else f"Supply matching {APPLICATION_ARCHIVE} alongside the release"))
 
     def notices(self, item: dict, root: Path, recursive: bool = False):
         sources = license_files(root, recursive)
@@ -296,7 +307,7 @@ class Inventory:
 
     def cargo(self, platform: str):
         metadata = json.loads(run(["cargo", "metadata", "--locked", "--offline", "--format-version", "1",
-            "--manifest-path", "native/Cargo.toml", "--filter-platform", TARGETS[platform]], self.root))
+            "--manifest-path", "native/Cargo.toml", "--filter-platform", BUILD_TARGETS[platform]], self.root))
         packages = {p["id"]: p for p in metadata["packages"]}
         nodes = {n["id"]: n for n in metadata["resolve"]["nodes"]}
         app = next(p["id"] for p in packages.values() if p["name"] == "rust_lib_cross_amp")
@@ -420,8 +431,10 @@ class Inventory:
             ecosystem="native", declared_license="NOASSERTION", platforms=self.platforms[:], scopes=["runtime"],
             source_url=f"https://github.com/flutter/flutter/tree/{sdk_version['engineRevision']}/engine/src/flutter")
         for platform in self.platforms:
-            folder = sdk / "bin/cache/artifacts/engine" / ("windows-x64" if platform == "windows" else "android-arm64-release")
-            for source in sorted(folder.glob("license*.md")):
+            folder = sdk / "bin/cache/artifacts/engine" / {
+                "windows": "windows-x64", "android": "android-arm64-release",
+                "linux": "linux-x64-release"}[platform]
+            for source in sorted(folder.glob("LICENSE*.md" if platform == "linux" else "license*.md")):
                 engine["notices"].append(self.copy(source, f"notices/flutter-engine/{platform}-{source.name}"))
         if engine["notices"]:
             self.aggregate_license(engine, "LicenseRef-Flutter-Engine-Aggregate",
@@ -1027,8 +1040,11 @@ class Inventory:
             "commit": self.commit, "worktree_dirty": self.dirty, "platforms": self.platforms,
             "components": components, "artifacts": self.artifacts, "assets": self.assets,
             "blockers": self.blockers, "generated_files": sorted(self.files | {"sbom.spdx.json", "source-obligations.json", "THIRD_PARTY_NOTICES.txt"})}
+        source = application_source(self.platforms, self.commit)
         lines = ["CrossAmp application and third-party notices", "", "Evidence generated for commit " + self.commit,
-            f"CrossAmp application code: {APPLICATION_LICENSE}. Obtain {APPLICATION_ARCHIVE} alongside this release.",
+            f"CrossAmp application code: {APPLICATION_LICENSE}. " + (
+                f"Local Linux build based on {source}" if self.platforms == ["linux"]
+                else f"Obtain {APPLICATION_ARCHIVE} alongside this release."),
             "Third-party components and separately licensed assets retain their own terms.",
             "This inventory is not a licence-compliance certification.",
             "Runtime, build and development scopes are reported separately in source-obligations.json.",
@@ -1037,7 +1053,7 @@ class Inventory:
             lines.extend([item["name"] + " " + item["version"],
                 "Licence evidence: " + item.get("declared_license", "NOASSERTION"),
                 "Scope: " + ", ".join(item["scopes"]), "Source: " + (
-                    APPLICATION_ARCHIVE + " / " + item["source_path"] if item.get("first_party") else item.get("source_url", "unresolved"))])
+                    source + " / " + item["source_path"] if item.get("first_party") else item.get("source_url", "unresolved"))])
             lines.extend("Full notice: " + notice["path"] for notice in item["notices"])
             if item.get("source_material"):
                 lines.append("Source material: " + item["source_material"]["path"])
@@ -1054,7 +1070,8 @@ class Inventory:
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--output", type=Path, default=Path("build/release-readiness/audit"))
-    parser.add_argument("--platform", choices=["windows", "android", "all"], default="all")
+    parser.add_argument("--platform", choices=[*BUILD_TARGETS, "all"], default="all",
+                        help="all covers Windows and Android. Linux is a separate development inventory.")
     args = parser.parse_args()
     root = Path.cwd().resolve()
     if not (root / "native/Cargo.toml").is_file() or not (root / "pubspec.yaml").is_file():
@@ -1068,12 +1085,16 @@ def main():
         inventory.dart()
         inventory.android_streaming()
         inventory.resolve_shared_license_evidence()
+        if args.platform == "linux":
+            inventory.block("local-linux-build", "crossamp",
+                            "Development notices only. System libraries and Linux package evidence require review.", "linux")
         inventory.native()
         inventory.components["crossamp"]["dependencies"] = sorted(c["id"] for c in inventory.components.values()
             if c["id"] in {"pub-cross_amp", "projectm", "glew", "ffmpeg", "flutter-engine", "android-libcxx", "microsoft-vc143-crt"}
             or c.get("ecosystem") == "cargo" and c["name"] == "rust_lib_cross_amp"
             or c.get("ecosystem") == "maven")
-        inventory.packaged_artifacts()
+        if args.platform != "linux":
+            inventory.packaged_artifacts()
         inventory.bundled_assets()
         inventory.finish()
     except Exception:

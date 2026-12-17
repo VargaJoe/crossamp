@@ -47,6 +47,23 @@ class ApplicationLicenseTests(unittest.TestCase):
             with self.assertRaisesRegex(RuntimeError, 'Unreviewed local package'):
                 audit.application_component({'name': 'third_party', 'ecosystem': 'pub'}, ROOT)
 
+    def test_linux_build_references_its_checkout_and_both_offline_licenses(self):
+        with tempfile.TemporaryDirectory() as folder:
+            output = Path(folder)
+            audit = inventory.Inventory(ROOT, output, ['linux'])
+            app = audit.component('crossamp', 'CrossAmp', audit.version, scopes=['runtime'])
+            audit.application_component(app, ROOT)
+            audit.bundled_assets()
+            audit.finish()
+            revision = 'https://github.com/VargaJoe/crossamp/tree/' + audit.commit
+            for name in ('THIRD_PARTY_NOTICES.txt', 'sbom.spdx.json', 'source-obligations.json'):
+                data = (output / name).read_text(encoding='utf8')
+                self.assertIn(revision, data)
+                self.assertNotIn(inventory.APPLICATION_ARCHIVE, data)
+            for path in ('LICENSE', inventory.ARTWORK_PATH):
+                notice = output / 'notices/crossamp' / Path(path).name
+                self.assertEqual(notice.read_bytes(), (ROOT / path).read_bytes())
+
     def test_skin_embeds_current_artwork_terms(self):
         with ZipFile(ROOT / 'extras/night-shift/CrossAmp - Night Shift.wsz') as skin:
             self.assertEqual(skin.read('LICENSE.txt'), (ROOT / inventory.ARTWORK_PATH).read_bytes())

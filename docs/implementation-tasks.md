@@ -70,10 +70,10 @@ broader acceptance targets.
 
 | Story | Current status | Main remaining work |
 |---|---|---|
-| [Story 01 – Project Scaffolding](stories/story01-project-scaffolding.md) | Scaffold implemented; validation pending | Linux launch and clean-clone platform checks |
+| [Story 01 – Project Scaffolding](stories/story01-project-scaffolding.md) | Linux release-mode executable starts under Xvfb | Clean-clone checks across original targets |
 | [Story 02 – WSZ Skin Parser](stories/story02-wsz-skin-parser.md) | Parser implemented; acceptance checks pending | Parser timing, warning-log criterion; bounded compatibility |
-| [Story 03 – Main Window Layout](stories/story03-main-window-layout.md) | Windows UI implemented; validation pending | Exact reference comparison; Linux UI |
-| [Story 04 – Basic Audio Playback](stories/story04-basic-audio-playback.md) | Windows playback validated; Linux pending | Linux playback |
+| [Story 03 – Main Window Layout](stories/story03-main-window-layout.md) | Windows and virtual Linux desktop checked | Exact reference comparison and physical Linux desktop |
+| [Story 04 – Basic Audio Playback](stories/story04-basic-audio-playback.md) | Windows and Linux virtual output checked | Physical Linux playback |
 | [Story 05 – Local Library Management](stories/story05-local-library-management.md) | Done — Windows | Other platforms unvalidated |
 | [Story 06 – Gapless Playback & 10-Band Equalizer](stories/story06-gapless-playback-equalizer.md) | Partial: three transition modes, EQ and named presets implemented | Physical music listening and broader performance qualification; other platforms unvalidated |
 | [Story 07 – Spectrum Analyzer Visualizer](stories/story07-spectrum-analyzer.md) | Done — Windows | Other platforms outside validated scope |
@@ -87,7 +87,7 @@ broader acceptance targets.
 | Platform | Evidence / status |
 |---|---|
 | Windows | Recovery playback/window integration, Story07 spectrum and Story06 native gapless Release checks; final rc.2 portable playback/renderer and local per-user install/reinstall/uninstall retained-data checks passed. Clean machine and cross-version installer update remain unrun. See [release validation](release-validation.md). |
-| Linux | Runner source exists; current runtime/audio validation pending. |
+| Linux | Local Debian 12 amd64 beta. See [build and virtual desktop checks](public-source.md#linux-local-beta). Physical device and desktop acceptance remain open. |
 | macOS | No validated current build/runtime. |
 | Android | Final rc.2+4 no-PVR APK accepted on moto g72 / Android 13 / API33 / 4KiB / Mali-G57 MC2 GLES3.2: audible local playback, texture rendering, pause/fullscreen/system Back and same-key code2→4 retained skin/queue/EQ/volume/balance/repeat. Earlier original-skin, SAF, notification/focus and landscape checks keep their dated scope in the [handoff](android-phone-proof.md). Small title/focus comfort, broader lifecycle, actual 16KiB devices and other phones remain pending. |
 
@@ -105,7 +105,7 @@ The bounded Windows–Motorola result is accepted for the public beta. Wider ori
 
 Flutter targets, three Rust crates, bridge ping and Windows build/test workflow exist.
 
-**Remaining:** Linux launch and clean-clone validation across the original targets are not evidenced. Android now has the bounded physical-device proof documented in [Story 11](stories/story11-android-mobile-port.md); broader platform validation remains open.
+**Remaining:** The Linux release bundle starts under Xvfb from a Git source snapshot. Clean-clone validation across all original targets is still open. Android has the bounded physical-device proof documented in [Story 11](stories/story11-android-mobile-port.md).
 
 | # | Task | Status |
 |---|---|---|
@@ -114,7 +114,7 @@ Flutter targets, three Rust crates, bridge ping and Windows build/test workflow 
 | 1.3 | Flutter Rust Bridge integration | ✅ |
 | 1.4 | Rust/Flutter ping smoke test | ✅ |
 | 1.5 | Document build/test commands | ✅ |
-| 1.6 | Linux launch and original-target clean-clone validation | 🔎 |
+| 1.6 | Linux launch verified under Xvfb. Original-target clean-clone validation remains open | 🔎 |
 
 ### Story 02 – WSZ Skin Parser
 
@@ -141,12 +141,12 @@ Bounded WSZ decoding, generated sprite fallbacks, Flutter image cache/provider a
 
 [Story specification](stories/story03-main-window-layout.md)
 
-**Status:** Partial — Windows UI implemented; reference/Linux validation pending
+**Status:** Partial — Windows and virtual Linux desktop checked
 
 Classic main/EQ/playlist windows, sprites, transport regions, marquee, shade and 1x/2x scale are implemented and tested on Windows.
 
-**Remaining:** Six-skin visual inspection is recorded, but exact Winamp-reference
-comparison and Linux rendering validation remain open. The original separate
+**Remaining:** Six-skin visual inspection is recorded. Exact Winamp-reference
+comparison and physical Linux desktop validation remain open. The original separate
 O/A/I/D/V clutter-control criterion is not implemented in `ClassicMainPanel`;
 the recovered panel provides **Player menu**.
 
@@ -160,18 +160,18 @@ the recovered panel provides **Player menu**.
 | 3.6 | Sprite digit time display | ✅ |
 | 3.7 | Track title marquee | ✅ |
 | 3.8 | Exact Winamp reference comparison | 🔎 |
-| 3.9 | Linux desktop rendering validation | 🔎 |
+| 3.9 | Night Shift, docking, panel visibility and shade verified under Xvfb/Openbox. Physical desktop pending | 🔎 |
 
 ### Story 04 – Basic Audio Playback
 
 [Story specification](stories/story04-basic-audio-playback.md)
 
-**Status:** Partial — Windows playback validated; Linux validation pending
+**Status:** Partial — Windows and Linux virtual playback validated
 
 Real MP3/FLAC/WAV/OGG playback, file picking, transport, seeking, output volume and time display are implemented; Windows device/E2E and Release evidence is recorded.
 
-**Remaining:** Linux playback and physical input/audio checks there remain
-unvalidated. The initial audio slice used filename titles; the later [local
+**Remaining:** Physical Linux input and audio checks remain open. The initial
+audio slice used filename titles. The later [local
 library milestone](stories/story05-local-library-management.md) added native
 title/artist/album/duration probing with filename fallback for missing tags.
 
@@ -187,7 +187,7 @@ title/artist/album/duration probing with filename fallback for missing tags.
 | 4.8 | Native file picker action | ✅ |
 | 4.9 | 250-ms status polling for time/seek UI | ✅ |
 | 4.10 | Windows device/Release and user-confirmed recovery checks | ✅ |
-| 4.11 | Linux playback validation | 🔎 |
+| 4.11 | Local WAV and loopback MP3 radio measured through a private PulseAudio monitor. Physical output pending | 🔎 |
 
 ### Story 05 – Local Library Management
 

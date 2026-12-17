@@ -1,7 +1,7 @@
 # Story 03 – Main Window Layout
 
 **Phase:** 1 – Classic Foundation (MVP)  
-**Status:** Partial — Windows UI implemented; reference/Linux validation pending
+**Status:** Partial — Windows and virtual Linux desktop checked
 **Priority:** Critical  
 **Depends on:** Story 01, Story 02
 
@@ -12,12 +12,18 @@
 
 ---
 
-## Verified state — 2026-09-19
+## Verified state — 2026-12-13
 
 **Implemented:** Classic main/EQ/playlist windows, sprites, transport regions, marquee, shade and 1x/2x scale are implemented and tested on Windows.
 
-**Remaining / scope:** Six-skin visual inspection is recorded, but exact
-Winamp-reference comparison and Linux rendering validation remain open. The
+**Linux:** The [virtual desktop test](../public-source.md#isolated-linux-test-from-a-git-checkout)
+starts the release executable with Night Shift on Debian 12 amd64. Xvfb and
+Openbox report 275 × 116 for the main and EQ windows, and 275 × 232 for the
+playlist. All three move together. The test hides and reopens the playlist,
+enables EQ and toggles the main window between heights 14 and 116.
+
+**Remaining / scope:** Six-skin visual inspection is recorded. Exact
+Winamp-reference comparison and physical Linux desktop validation remain open. The
 original separate O/A/I/D/V clutter-control criterion is not implemented in
 `ClassicMainPanel`; its current functional menu entry is **Player menu**.
 
@@ -92,7 +98,7 @@ MainWindow (275×116 Stack)
 - [x] 3.6: Sprite digit time display
 - [x] 3.7: Track title marquee
 - [ ] 3.8: Exact Winamp reference comparison (validation pending)
-- [ ] 3.9: Linux desktop rendering validation (validation pending)
+- [ ] 3.9: Linux desktop rendering validation (virtual X11 passed, physical desktop pending)
 
 ---
 

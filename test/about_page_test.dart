@@ -1,3 +1,4 @@
+import 'dart:io';
 import 'dart:ui' as ui;
 
 import 'package:cross_amp/services/skin_service.dart';
@@ -139,7 +140,13 @@ void main() {
                       matching: find.byType(Scrollable))
                   .first);
           await tester.pumpAndSettle();
-          if (label == 'CrossAmp Code License 1.0') {
+          if (label == 'CrossAmp Code License 1.0' &&
+              !android &&
+              Platform.isLinux) {
+            expect(
+                find.textContaining('Linux source checkout'), findsOneWidget);
+            expect(find.textContaining('CrossAmp-source.zip'), findsNothing);
+          } else if (label == 'CrossAmp Code License 1.0') {
             expect(find.textContaining('CrossAmp-source.zip'), findsOneWidget);
           }
           await tester.tap(entry.hitTestable());
@@ -217,7 +224,11 @@ void main() {
         await open('Release dependency notices');
         expect(find.textContaining('Symphonia components use MPL-2.0'),
             findsOneWidget);
-        expect(find.textContaining('only partially collected'), findsOneWidget);
+        expect(
+            find.textContaining(!android && Platform.isLinux
+                ? 'build/linux/notices'
+                : 'only partially collected'),
+            findsOneWidget);
         await open('Dependency inventory & source locations');
         expect(find.textContaining('CrossAmp runtime dependency notices'),
             findsOneWidget);

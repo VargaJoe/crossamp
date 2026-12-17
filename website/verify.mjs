@@ -1,3 +1,5 @@
+// CrossAmp - Copyright (c) 2026 VargaJoe
+// SPDX-License-Identifier: LicenseRef-CrossAmp-1.0
 import fs from 'node:fs/promises';
 import path from 'node:path';
 import assert from 'node:assert/strict';
@@ -244,7 +246,10 @@ for (const [file, record] of Object.entries(rights.showcase)) {
   } else if (file.endsWith('.mp4')) {
     assert.equal(bytes.toString('ascii', 4, 8), 'ftyp');
   } else if (file.endsWith('.milk')) {
-    assert.match(bytes.toString(), /\[preset00\]/);
+    const preset = bytes.toString();
+    assert.match(preset, /\[preset00\]/);
+    const licenses = preset.split(/\r?\n/).filter(line => line.includes('SPDX-License-Identifier:'));
+    assert.deepEqual(licenses, [`// SPDX-License-Identifier: ${record.license}`], file);
   } else {
     assert.equal(bytes.toString('ascii', 0, 2), 'PK');
   }
