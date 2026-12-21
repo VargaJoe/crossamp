@@ -260,7 +260,7 @@ void main() {
             width: 275, height: 232, child: MainWindowPage(session: session)),
     ])));
     await tester.pump();
-    await tester.tap(find.text('Hiba · részletek').last);
+    await tester.tap(find.text('Error · details').last);
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 400));
     expect(playlist.forwarded, contains('messageDetails'));
@@ -271,7 +271,7 @@ void main() {
     expect(root.shownAuxiliary, contains('systemLogs'));
     expect(player.error, isNull);
     await tester.pump();
-    expect(find.text('Hiba · részletek'), findsNothing);
+    expect(find.text('Error · details'), findsNothing);
     await tester.pumpWidget(const SizedBox());
     root.dispose();
     playlist.dispose();
@@ -294,7 +294,7 @@ void main() {
             width: 275, height: 232, child: MainWindowPage(session: session)),
     ])));
     await tester.pump();
-    await tester.tap(find.text('Hiba · részletek'));
+    await tester.tap(find.text('Error · details'));
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 400));
     expect(find.byType(MessageDetailsDialog), findsNothing);
@@ -302,7 +302,7 @@ void main() {
     expect(root.shownAuxiliary, contains('systemLogs'));
     await tester.pump();
     expect(playlist.skinError, isNull);
-    expect(find.text('Hiba · részletek'), findsNothing);
+    expect(find.text('Error · details'), findsNothing);
     await tester.pumpWidget(const SizedBox());
     root.dispose();
     playlist.dispose();

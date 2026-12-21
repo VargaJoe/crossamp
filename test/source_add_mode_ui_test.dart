@@ -132,8 +132,12 @@ void main() {
           expect(owner.additions, isEmpty);
           expect(picker.filesOpened + picker.foldersOpened, beforePickers);
           final items = (opened!['menu'] as Map)['items'] as List;
-          expect(items.skip(2).map((item) => (item as Map)['label']),
-              SourceAddMode.values.map((mode) => mode.label));
+          expect(items.skip(2).map((item) => (item as Map)['label']), [
+            'Replace queue and play',
+            'Append and play',
+            'Append, keep playback',
+            'Play next (Shuffle off)',
+          ]);
           final selected = items[mode.index + 2] as Map;
           await messenger.handlePlatformMessage(
               channel.name,
@@ -265,7 +269,7 @@ void main() {
       await tester.pump(const Duration(milliseconds: 300));
       expect(session.shaded, isFalse);
       expect(tester.takeException(), isNull);
-      await tester.tap(find.text('Mégse'));
+      await tester.tap(find.text('Cancel'));
       await tester.pump();
       await tester.pump(const Duration(milliseconds: 300));
       await adding;

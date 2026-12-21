@@ -248,9 +248,9 @@ void main() {
     await tester.tap(find.text('Open'));
     await tester.pumpAndSettle();
     expect(find.byType(SelectableText), findsOneWidget);
-    expect(find.text('Bezárás'), findsOneWidget);
+    expect(find.text('Close'), findsOneWidget);
     expect(tester.takeException(), isNull);
-    await tester.tap(find.text('Bezárás'));
+    await tester.tap(find.text('Close'));
     await tester.pumpAndSettle();
   });
 }

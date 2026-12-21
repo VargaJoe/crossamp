@@ -307,9 +307,9 @@ enum SourceAddMode {
   bool get replacesQueue => this == replaceAndPlay;
   bool get startsPlayback => this == replaceAndPlay || this == appendAndPlay;
   String get label => switch (this) {
-        replaceAndPlay => 'Sor cseréje és lejátszás',
-        appendAndPlay => 'Hozzáfűzés és lejátszás',
-        appendKeepState => 'Hozzáfűzés, állapot megtartása',
+        replaceAndPlay => 'Replace queue and play',
+        appendAndPlay => 'Append and play',
+        appendKeepState => 'Append, keep playback',
         playNext => 'Play next (Shuffle off)',
       };
 

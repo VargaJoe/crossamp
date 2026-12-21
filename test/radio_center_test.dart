@@ -99,7 +99,7 @@ void main() {
       for (final mode in SourceAddMode.values) {
         await tester.tap(find.byTooltip('Add station to queue'));
         await tester.pumpAndSettle();
-        await tester.tap(find.text(radioAddModeLabel(mode)));
+        await tester.tap(find.text(mode.label));
         await tester.pumpAndSettle();
         expect(added.last, ('Fixture Jazz', mode));
       }

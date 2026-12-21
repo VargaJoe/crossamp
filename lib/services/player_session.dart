@@ -1153,7 +1153,7 @@ class PlayerSession extends ChangeNotifier with WindowListener {
             command: command);
         await systemControls!.initialize();
       }
-      systemLog.add('system', 'CrossAmp elindult.');
+      systemLog.add('system', 'CrossAmp started.');
       data = _sessionState();
       await _applyState(data);
       if (desktop) frames['main'] = await windowManager.getBounds();
@@ -1296,10 +1296,10 @@ class PlayerSession extends ChangeNotifier with WindowListener {
     if (signature != _lastVisual) {
       _lastVisual = signature;
       systemLog.add('visualization',
-          'Preset: ${v.current?.title ?? v.selected}; ${v.opened ? 'nyitva' : 'zárva'}; fullscreen: ${v.state['fullscreen'] == true}.');
+          'Preset: ${v.current?.title ?? v.selected}; ${v.opened ? 'open' : 'closed'}; fullscreen: ${v.state['fullscreen'] == true}.');
       if (v.error != null) {
         systemLog.add('renderer',
-            '${v.error}\nExit: ${v.state['exitCode']}; kép: ${v.state['width']}×${v.state['height']}; GPU: ${v.state['gpu']}',
+            '${v.error}\nExit: ${v.state['exitCode']}; frame: ${v.state['width']}×${v.state['height']}; GPU: ${v.state['gpu']}',
             level: 'error');
       }
     }
@@ -3278,7 +3278,7 @@ class PlayerSession extends ChangeNotifier with WindowListener {
   Future<void> _chooseAddMode(String op) async {
     if (desktop) {
       await menus.popUpContextualMenu(menus.Menu(items: [
-        menus.MenuItem(label: 'Hozzáadás módja', disabled: true),
+        menus.MenuItem(label: 'Add mode', disabled: true),
         menus.MenuItem.separator(),
         for (final mode in SourceAddMode.values)
           menus.MenuItem(

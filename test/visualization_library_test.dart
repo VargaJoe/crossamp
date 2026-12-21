@@ -197,7 +197,7 @@ void main() {
             'comp_5=`// tex2D(sampler_missing_example,uv)\n');
     final result = await library.importFolder(source.path);
     expect(result.presets.single.warning, contains('PSVERSION'));
-    expect(result.warnings.single, contains('preset megjelenése eltérhet'));
+    expect(result.warnings.single, contains('preset may look different'));
   });
 
   test(
@@ -210,8 +210,8 @@ void main() {
     final bytes = await file.readAsBytes();
     final result = await library.importFiles([file.path]);
     expect(result.presets, hasLength(1));
-    expect(result.warnings.single, contains('véletlen textúrakészlet'));
-    expect(result.warnings.single, contains('textures almappájába'));
+    expect(result.warnings.single, contains('random texture pool'));
+    expect(result.warnings.single, contains('textures subfolder'));
     expect(await File(result.presets.single.path).readAsBytes(), bytes);
     await texture('textures/pool.png');
     final complete = await library.importFiles([file.path]);
@@ -310,12 +310,12 @@ void main() {
     final result = await library.importFolder(source.path,
         onProgress: (text) {
           stages.add(text);
-          if (text.startsWith('Másolás:')) cancelled = true;
+          if (text.startsWith('Copying presets:')) cancelled = true;
         },
         isCancelled: () => cancelled);
     expect(result.presets, isEmpty);
-    expect(result.warnings.first, contains('megszakítva'));
-    expect(stages.any((text) => text.startsWith('Ellenőrzés:')), isTrue);
+    expect(result.warnings.first, contains('canceled'));
+    expect(stages.any((text) => text.startsWith('Checking files…')), isTrue);
     await expectNoPackage();
     expect(await first.readAsBytes(), before);
     expect(await source.list().length, 2);

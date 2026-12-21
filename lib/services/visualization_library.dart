@@ -127,7 +127,7 @@ class VisualizationLibrary {
         throw const FormatException('Invalid managed preset path.');
       }
       if (!await File(preset.path).exists()) {
-        return 'A kezelt preset hiányzik; importáld újra.';
+        return 'The imported preset is missing. Import it again.';
       }
       Future<(Set<String>, List<String>)> textures() async {
         final warnings = <String>[];
@@ -153,9 +153,9 @@ class VisualizationLibrary {
       if (warning != null) warnings.add(warning);
       return warnings.isEmpty ? null : warnings.join('\n');
     } on FormatException catch (error) {
-      return '${error.message} Importáld újra a csomagot.';
+      return '${error.message} Import the pack again.';
     } on FileSystemException catch (error) {
-      return 'A kezelt import nem olvasható: ${error.message}. Importáld újra.';
+      return 'Could not read the imported copy: ${error.message}. Import it again.';
     }
   }
 
@@ -165,7 +165,8 @@ class VisualizationLibrary {
       {required bool lastInPackage}) async {
     final package = p.dirname(p.normalize(preset.path));
     if (preset.bundled || !isManagedPreset(root, preset.path)) {
-      throw const FormatException('Csak saját importmásolat távolítható el.');
+      throw const FormatException(
+          'Only copies imported by CrossAmp can be removed.');
     }
     if (lastInPackage) {
       // Verify each entry first: a replaced texture directory must not be
@@ -175,12 +176,12 @@ class VisualizationLibrary {
       await for (final entry
           in directory.list(recursive: true, followLinks: false)) {
         if (!ownsPath(root, entry.path)) {
-          throw const FormatException('Az importcsomag linket tartalmaz; '
-              'a fájlok biztonsági okból megmaradtak.');
+          throw const FormatException('The imported pack contains a link. '
+              'The files were kept for safety.');
         }
       }
       if (!ownsPath(root, package)) {
-        throw const FormatException('Az importcsomag útvonala megváltozott.');
+        throw const FormatException('The path to the imported pack changed.');
       }
       await directory.delete(recursive: true);
     } else {
@@ -252,14 +253,14 @@ class VisualizationLibrary {
         }
       }, capacity,
           packageName: paths.isEmpty
-              ? 'Kijelölt fájlok'
+              ? 'Selected files'
               : paths
                           .map((path) => p.dirname(p.absolute(path)))
                           .toSet()
                           .length ==
                       1
                   ? p.basename(p.dirname(p.absolute(paths.first)))
-                  : 'Kijelölt fájlok',
+                  : 'Selected files',
           onProgress: onProgress,
           isCancelled: isCancelled);
 
@@ -282,14 +283,14 @@ class VisualizationLibrary {
     try {
       final scan =
           _Scan(warnings, onProgress: onProgress, isCancelled: isCancelled);
-      scan.report('Mappa átvizsgálása…');
+      scan.report('Scanning folder…');
       scan.checkCancelled();
       await collect(scan);
       scan.checkCancelled();
       final prepared = await _prepare(scan, warnings);
       if (prepared.presets.length > capacity) {
-        throw FormatException('A presetkönyvtárban még $capacity hely van '
-            '(összesen legfeljebb 512 preset). A csomag nem lett importálva.');
+        throw FormatException('Remaining preset slots: $capacity '
+            '(512 total). The pack was not imported.');
       }
       if (prepared.presets.isEmpty) {
         if (warnings.isEmpty) {
@@ -298,7 +299,7 @@ class VisualizationLibrary {
         return VisualizationImport(presets: [], warnings: warnings);
       }
       scan.checkCancelled();
-      scan.report('Ellenőrzött presetek másolása…');
+      scan.report('Copying verified presets…');
       var existingParent = root.absolute.path;
       while (await FileSystemEntity.type(existingParent, followLinks: false) ==
           FileSystemEntityType.notFound) {
@@ -329,7 +330,7 @@ class VisualizationLibrary {
       for (var i = 0; i < prepared.presets.length; i++) {
         scan.checkCancelled();
         if (i % 16 == 0) {
-          scan.report('Másolás: $i / ${prepared.presets.length} preset.');
+          scan.report('Copying presets: $i / ${prepared.presets.length}.');
         }
         final preset = prepared.presets[i];
         final title = p.basenameWithoutExtension(preset.path);
@@ -373,7 +374,7 @@ class VisualizationLibrary {
   Future<_Prepared> _prepare(_Scan scan, List<String> warnings) async {
     scan.checkCancelled();
     scan.report(
-        'Ellenőrzés: ${scan.presets.length} preset, ${scan.textures.length} textúra.');
+        'Checking files… Presets: ${scan.presets.length} · Textures: ${scan.textures.length}.');
     scan.presets.sort();
     scan.textures.sort();
     if (scan.presets.length > maxPresets) {
@@ -441,7 +442,7 @@ class VisualizationLibrary {
       scan.checkCancelled();
       if (presets.length % 16 == 0) {
         scan.report(
-            'Presetek ellenőrzése: ${presets.length} / ${presetSizes.length}.');
+            'Checking presets: ${presets.length} / ${presetSizes.length}.');
       }
       try {
         final bytes = await _readBounded(path, maxPresetBytes);
@@ -602,14 +603,14 @@ class VisualizationLibrary {
     final validPs = shaderStages
         .every((stage) => const {0, 2, 3, 4}.contains(stageVersion(stage)));
     if (version == null || version < 200 || !validPs) {
-      return 'A shaderhez MilkDrop 200+ és támogatott PSVERSION (0/2/3/4) '
-          'jelölés szükséges. A preset megjelenése eltérhet.';
+      return 'Shaders require MilkDrop 200+ and a supported PSVERSION '
+          '(0/2/3/4). The preset may look different.';
     }
     if (missingRandomPools.isNotEmpty) {
-      return 'Hiányzó véletlen textúrakészlet: '
+      return 'Missing random texture pool: '
           '${missingRandomPools.take(8).join(', ')}. '
-          'Tegyél PNG/JPEG képeket a kiválasztott presetmappa textures almappájába, '
-          'majd importáld újra. A rand00_név samplerekhez név kezdetű kép kell.';
+          'Add PNG or JPEG files to the textures subfolder of the selected preset folder '
+          'and import it again. A rand00_name sampler needs a filename starting with "name".';
     }
     return null;
   }
@@ -763,8 +764,7 @@ class _Scan {
 
   void checkCancelled() {
     if (isCancelled?.call() == true) {
-      throw const _LimitException(
-          'Import megszakítva. Nem lett preset hozzáadva.');
+      throw const _LimitException('Import canceled. No presets added.');
     }
   }
 
@@ -803,8 +803,8 @@ class _Scan {
   void _addPreset(String path) {
     if (_presetPaths.add(path)) presets.add(path);
     if (presets.length > VisualizationLibrary.maxPresets) {
-      throw const _LimitException('Legfeljebb 512 preset importálható. '
-          'Válassz kisebb almappát vagy néhány .milk fájlt; a csomag nem lett importálva.');
+      throw const _LimitException('You can import up to 512 presets. '
+          'Choose a smaller subfolder or a few .milk files. The pack was not imported.');
     }
   }
 
@@ -840,7 +840,7 @@ class _Scan {
       enumerated++;
       if (enumerated % 64 == 0) {
         report(
-            'Mappa átvizsgálása: $enumerated bejegyzés, ${presets.length} preset.');
+            'Scanning folder… Entries: $enumerated · Presets: ${presets.length}.');
       }
       final extension = p.extension(entry.path).toLowerCase();
       // A selected file needs sibling images and the adjacent textures folder,
