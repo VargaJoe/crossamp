@@ -11,6 +11,7 @@ import '../services/collection_file_editor.dart';
 import '../services/player_controller.dart';
 import 'collection_dialogs.dart';
 import 'feature_chrome.dart';
+import 'track_count.dart';
 
 class MediaLibraryPage extends StatefulWidget {
   const MediaLibraryPage(
@@ -376,7 +377,7 @@ class _MediaLibraryPageState extends State<MediaLibraryPage> {
                             title: Text(
                                 'Music sources (${library.sources.length})'),
                             subtitle: Text(library.scanning
-                                ? 'Scanning… ${library.scannedCount} tracks indexed'
+                                ? 'Scanning… ${trackCountLabel(library.scannedCount)} indexed'
                                 : 'Folders and Android document providers'),
                             children: [
                               Align(
@@ -393,7 +394,7 @@ class _MediaLibraryPageState extends State<MediaLibraryPage> {
                                     contentPadding: EdgeInsets.zero,
                                     title: Text(source.name),
                                     subtitle: Text(source.error ??
-                                        '${source.trackIds.length} tracks · ${source.android ? 'Android SAF' : 'Folder'}'),
+                                        '${trackCountLabel(source.trackIds.length)} · ${source.android ? 'Android SAF' : 'Folder'}'),
                                     trailing: PopupMenuButton<String>(
                                         tooltip: 'Source actions',
                                         enabled: !_busy && !library.scanning,
@@ -442,7 +443,7 @@ class _MediaLibraryPageState extends State<MediaLibraryPage> {
                                           .where((l) => l.id == _smart)
                                           .firstOrNull
                                           ?.name ??
-                                      '${rows.length} tracks',
+                                      trackCountLabel(rows.length),
                                   style:
                                       Theme.of(context).textTheme.titleMedium),
                               SizedBox(
@@ -549,7 +550,7 @@ class _MediaLibraryPageState extends State<MediaLibraryPage> {
                           return ListTile(
                               leading: _art(items.first),
                               title: Text(key.replaceAll('\n', ' · ')),
-                              subtitle: Text('${items.length} tracks'),
+                              subtitle: Text(trackCountLabel(items.length)),
                               trailing: const Icon(Icons.chevron_right),
                               onTap: () => setState(() {
                                     _group = key;

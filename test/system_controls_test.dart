@@ -194,6 +194,20 @@ void main() {
   }
 
   testWidgets(
+      'queue track count uses the total even when search has no matches',
+      (tester) async {
+    await tester.runAsync(() => player.removeIndices([0, 2, 3]));
+    final session = _QueueSession(player);
+    addTearDown(session.dispose);
+    await tester
+        .pumpWidget(MaterialApp(home: QueueToolsPage(session: session)));
+    expect(find.text('1 of 1 track'), findsOneWidget);
+    await tester.enterText(find.byType(TextField), 'missing');
+    await tester.pump();
+    expect(find.text('0 of 1 track'), findsOneWidget);
+  });
+
+  testWidgets(
       'search filters queue by metadata and jumping uses exact occurrence',
       (tester) async {
     final session = _QueueSession(player);

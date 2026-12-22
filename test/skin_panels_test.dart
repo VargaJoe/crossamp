@@ -857,6 +857,23 @@ void main() {
     expect(tester.getSize(find.byType(ReorderableListView)).height, 290);
     expect(tester.takeException(), isNull);
   });
+  testWidgets('playlist track count follows the number of entries',
+      (tester) async {
+    const entries = [
+      PlaylistEntryView(title: 'A'),
+      PlaylistEntryView(title: 'B')
+    ];
+    for (final (count, label) in [
+      (0, '0 tracks'),
+      (1, '1 track'),
+      (2, '2 tracks')
+    ]) {
+      await tester
+          .pumpWidget(host(playlistPanel(entries.take(count).toList())));
+      expect(find.text(label), findsOneWidget);
+    }
+  });
+
   testWidgets('playlist keyboard ranges, toggles and batch deletion',
       (tester) async {
     final entries = [

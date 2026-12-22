@@ -9,6 +9,7 @@ import '../services/device_link.dart';
 import '../services/device_link_feature.dart';
 import '../services/player_session.dart';
 import 'feature_chrome.dart';
+import 'track_count.dart';
 
 class DeviceLinkPage extends StatefulWidget {
   const DeviceLinkPage({super.key, this.session, this.feature})
@@ -229,7 +230,7 @@ class _DeviceLinkPageState extends State<DeviceLinkPage> {
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
                         Text(
-                            '${offer.peer.deviceName}: ${offer.handoff ? 'Playback handoff' : 'Append queue'} · ${offer.entries.length} tracks'),
+                            '${offer.peer.deviceName}: ${offer.handoff ? 'Playback handoff' : 'Append queue'} · ${trackCountLabel(offer.entries.length)}'),
                         Text('${offer.state} · ${offer.bytes} bytes received'),
                         if (offer.state == 'approval') ...[
                           Text(offer.entries

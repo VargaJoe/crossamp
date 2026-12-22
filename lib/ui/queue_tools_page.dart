@@ -5,6 +5,7 @@ import 'package:flutter/material.dart';
 import '../services/player_controller.dart';
 import '../services/player_session.dart';
 import 'feature_chrome.dart';
+import 'track_count.dart';
 
 class QueueToolsPage extends StatefulWidget {
   const QueueToolsPage({super.key, required this.session});
@@ -65,7 +66,8 @@ class _QueueToolsPageState extends State<QueueToolsPage> {
                         runSpacing: 8,
                         crossAxisAlignment: WrapCrossAlignment.center,
                         children: [
-                          Text('${found.length} of ${tracks.length} tracks'),
+                          Text(
+                              '${found.length} of ${trackCountLabel(tracks.length)}'),
                           TextButton.icon(
                               onPressed: () => s.command('files', {
                                     'addMode':
