@@ -52,8 +52,8 @@ Development began on **29 June 2026**. The first public beta shipped on
 Flutter provides the interface. The Rust workspace contains the audio and
 skin engines. The [build guide](docs/public-source.md) covers Windows x64,
 Android ARM64, the native dependencies and the generated licence notices.
-The [Linux local beta](docs/public-source.md#linux-local-beta) is available
-to build and test from source on Debian 12 amd64.
+The [experimental Linux beta](docs/public-source.md#linux-beta) targets
+Debian 12 amd64 with X11 or XWayland.
 
 [Contributing](CONTRIBUTING.md) · [Reporting a security issue](SECURITY.md) · [Licences and attribution](NOTICE.md)
 

@@ -5,6 +5,7 @@ import {CROSSAMP_CODE_LICENSE, validateManifest} from './release-contract.mjs';
 const githubReleases = new Map([
   ['0.1.0-rc.4', {build:19, license:'MPL-2.0'}],
   ['0.1.0-rc.5', {build:20, license:CROSSAMP_CODE_LICENSE}],
+  ['0.1.0-rc.6', {build:21, license:CROSSAMP_CODE_LICENSE, linux:true}],
 ]);
 
 export function githubRelease(version) {
@@ -16,6 +17,10 @@ export function githubRelease(version) {
     'windows-x64': prefix + '-windows-x64-portable.zip',
     'windows-installer': prefix + '-windows-x64-setup.exe',
     'android-arm64': prefix + '-android-arm64.apk',
+    ...(release.linux ? {
+      'linux-amd64': prefix + '-linux-amd64.deb',
+      'linux-dependency-materials': prefix + '-linux-dependency-materials.zip',
+    } : {}),
     'corresponding-source': 'CrossAmp-source.zip',
     'dependency-materials': prefix + '-dependency-materials.zip',
     checksums: 'SHA256SUMS.txt',
@@ -50,9 +55,12 @@ export function applicationDownloads(input) {
       source.filename !== 'CrossAmp-source.zip')) {
     throw new Error(license + ' requires the reviewed application source for this release');
   }
+  const linux = manifest.artifacts.find(entry => entry.platform === 'linux-amd64');
+  if (linux && !github?.files['linux-amd64']) throw new Error('Unsupported Linux release');
   if (github) {
     const entries = [...manifest.artifacts, ...manifest.supplements];
     const required = ['windows-x64','android-arm64','windows-installer','corresponding-source'];
+    if (linux) required.push('linux-amd64');
     if (entries.length !== required.length) throw new Error('Unexpected GitHub release manifest size');
     for (const kind of required) {
       if (!entries.some(entry => (entry.platform ?? entry.kind) === kind)) {
@@ -61,7 +69,8 @@ export function applicationDownloads(input) {
     }
     for (const entry of entries) {
       const kind = entry.platform ?? entry.kind;
-      if (entry.status !== 'available' || entry.qualification !== 'qualified' ||
+      const qualification = kind === 'linux-amd64' ? 'partial' : 'qualified';
+      if (entry.status !== 'available' || entry.qualification !== qualification ||
           entry.filename !== github.files[kind] ||
           (entry.downloadPage !== undefined && entry.downloadPage !== github.download(kind))) {
         throw new Error('Unexpected GitHub release file or URL: ' + kind);

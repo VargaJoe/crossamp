@@ -89,7 +89,7 @@ The `.html` forms and `/index.html` share their clean canonical page address.
 | Event | Trigger and parameters |
 | --- | --- |
 | `page_view` | One explicit event after consent on each approved public page: `page_location`, `page_title`, `page_referrer`, current `app_name`, `lang`. |
-| `download_click` | Links marked `data-download` report `app_name`, hostname-only `link_host` and `lang`. Application packages also include the validated `version` and `platform` (`windows-x64`, `android-arm64` or `windows-installer`). |
+| `download_click` | Links marked `data-download` report `app_name`, hostname-only `link_host` and `lang`. Application packages also include the validated `version` and `platform` (`windows-x64`, `android-arm64`, `linux-amd64` or `windows-installer`). |
 | `outbound_click` | Other external HTTP(S) links: current `app_name`, hostname-only `link_host`, `lang`. |
 
 Delegation handles download links after the manifest has enabled them and middle

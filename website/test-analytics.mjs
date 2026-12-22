@@ -455,7 +455,7 @@ function assertEngagement(target, eventName, parameters, type = 'click', button 
   assert.equal(events.length, ++expectedClicks, 'Each eligible activation emits exactly one event');
   assert.deepEqual(events.at(-1), ['event',eventName,{...metadata,...parameters}]);
 }
-for (const platform of ['windows-x64','android-arm64','windows-installer']) {
+for (const platform of ['windows-x64','android-arm64','linux-amd64','windows-installer']) {
   // These anchors and their child icons are created after analytics initialization.
   const lateAnchor = anchor(privateDestination, {'data-download':'', 'data-platform':platform,
     'data-version':'1.2.3-test.1', 'data-source-page':'private source', title:'private label'});

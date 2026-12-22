@@ -6,7 +6,7 @@ Use the repository root or the directory extracted from an official
 [artwork license](../licenses/CrossAmp-artwork.txt) and
 [component notices](../NOTICE.md). Native dependencies are built separately.
 
-## Linux local beta
+## Linux beta
 
 The development target is Debian 12 amd64 with X11 or XWayland. The player
 uses the default ALSA output, the distribution's FFmpeg for streams and a
@@ -26,7 +26,11 @@ bash tools/linux/package-deb.sh
 build/linux/x64/release/bundle/cross_amp
 ```
 
-The local package under `build/linux/` installs a menu entry and the
+For an experimental release candidate, use
+`bash tools/linux/package-deb.sh --experimental-release` after building
+the matching release source. The default command produces a local test build.
+
+The package under `build/linux/` installs a menu entry and the
 `crossamp` command. Pass the exact package path printed by the script to
 `sudo apt install`, prefixed with `./` for a relative path. Remove with
 `sudo apt remove crossamp`. Settings live under
@@ -34,10 +38,10 @@ The local package under `build/linux/` installs a menu entry and the
 removal. Use Ctrl+O for files, Ctrl+K for a skin, Ctrl+E and Ctrl+L for panels
 and Ctrl+Shift+V in the main window for the visualization.
 
-The local package records its source revision in the dependency index in
+The package records its source revision in the dependency index in
 About and in `/usr/share/doc/crossamp/copyright`. Use that checkout and
-retain any local edits to reproduce the build. The published Windows and
-Android source ZIP can predate the Linux changes. The package includes
+retain any local edits to reproduce the build. For RC.6, use the matching
+`CrossAmp-source.zip` and Linux dependency materials. The package includes
 both `LICENSE` and `licenses/CrossAmp-artwork.txt` under
 `/usr/share/doc/crossamp/`. About also provides the bundled dependency texts.
 

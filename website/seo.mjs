@@ -34,8 +34,13 @@ const imageAlt = {
 const escape = text => text.replaceAll('&', '&amp;').replaceAll('<', '&lt;')
   .replaceAll('>', '&gt;').replaceAll('"', '&quot;');
 
-export function pageMetadata(page, language) {
-  const [title, description] = pages[page][language];
+export function pageMetadata(page, language, {linux = false} = {}) {
+  const [title, originalDescription] = pages[page][language];
+  const description = page === 'index.html' && linux ? (
+    language === 'hu'
+      ? 'Zene, rádió, klasszikus Winamp-skinek és vizualizációk. Ingyenes CrossAmp béta Windowsra és Androidra, kísérleti Linux-csomag Debian 12-re.'
+      : 'Music, radio, classic Winamp skins and visualizations. Free CrossAmp beta for Windows and Android, plus an experimental Linux package for Debian 12.'
+  ) : originalDescription;
   const url = pageUrl(language, page);
   const image = `${languageOrigins[language]}/brand/crossamp-social-${language}.png`;
   const tags = [
@@ -68,7 +73,7 @@ export function pageMetadata(page, language) {
       '@context': 'https://schema.org', '@type': 'SoftwareApplication',
       name: 'CrossAmp', url, description, image,
       applicationCategory: 'MultimediaApplication',
-      operatingSystem: ['Windows x64', 'Android ARM64'],
+      operatingSystem: ['Windows x64', 'Android ARM64', ...(linux ? ['Debian 12 amd64'] : [])],
       isAccessibleForFree: true,
       offers: {'@type': 'Offer', price: 0, priceCurrency: 'EUR', url: url + '#downloads'},
     };

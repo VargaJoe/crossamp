@@ -1,4 +1,5 @@
-export const PLATFORMS = Object.freeze(['windows-x64', 'android-arm64']);
+const platformExtensions = {'windows-x64':['.zip'], 'android-arm64':['.apk'], 'linux-amd64':['.deb']};
+export const PLATFORMS = Object.freeze(Object.keys(platformExtensions));
 export const SUPPLEMENT_KINDS = Object.freeze(['windows-installer', 'corresponding-source', 'third-party-notices', 'checksums']);
 export const CROSSAMP_CODE_LICENSE = 'LicenseRef-CrossAmp-1.0';
 const qualifications = new Set(['pending', 'partial', 'qualified']);
@@ -64,7 +65,7 @@ export function validateManifest(input) {
       throw new Error('Invalid or duplicate platform');
     }
     seen.add(item.platform);
-    return normalizeEntry(item, {platform:item.platform}, item.platform === 'windows-x64' ? ['.zip'] : ['.apk'], usedFiles);
+    return normalizeEntry(item, {platform:item.platform}, platformExtensions[item.platform], usedFiles);
   });
   const seenKinds = new Set();
   const extensions = {'windows-installer':['.exe'], 'corresponding-source':['.zip','.tar.gz'], 'third-party-notices':['.txt','.md','.json','.zip'], 'checksums':['.txt']};
