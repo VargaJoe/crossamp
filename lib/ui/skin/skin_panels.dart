@@ -9,6 +9,7 @@ import 'package:flutter/services.dart';
 import '../../services/skin_service.dart';
 import '../crossamp_theme.dart';
 import '../feature_chrome.dart';
+import '../track_count.dart';
 import 'classic_resize_indicator.dart';
 import 'sprite_atlas.dart';
 
@@ -1595,7 +1596,7 @@ class _ClassicPlaylistPanelState extends State<ClassicPlaylistPanel> {
                     h - 28,
                     75,
                     10,
-                    Text('${widget.entries.length} tracks',
+                    Text(trackCountLabel(widget.entries.length),
                         style: _small.copyWith(
                             color: s?.playlistNormal ?? _green))),
                 menuButton(
