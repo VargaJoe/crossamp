@@ -35,7 +35,7 @@ void Publish();
 std::wstring Widen(const char *input) {
   int count = MultiByteToWideChar(CP_UTF8, 0, input, -1, nullptr, 0);
   if (count <= 0)
-    return L"Ismeretlen motorhiba";
+    return L"Unknown engine error";
   std::wstring output(static_cast<size_t>(count), 0);
   MultiByteToWideChar(CP_UTF8, 0, input, -1, output.data(), count);
   output.pop_back();
@@ -456,7 +456,7 @@ bool HashFrame(GLenum buffer) {
 void Capture(const std::wstring &path, int width, int height, GLenum buffer) {
   if (width < 1 || height < 1 ||
       static_cast<uint64_t>(width) * height > 16777216) {
-    Error(L"A képkocka mérete túl nagy.");
+    Error(L"The frame is too large.");
     return;
   }
   std::vector<uint8_t> pixels(static_cast<size_t>(width) * height * 4);
@@ -483,7 +483,7 @@ void Capture(const std::wstring &path, int width, int height, GLenum buffer) {
   output.write(reinterpret_cast<const char *>(pixels.data()),
                static_cast<std::streamsize>(pixels.size()));
   if (!output)
-    Error(L"A képkocka nem menthető.");
+    Error(L"Could not save the frame.");
 }
 struct Runtime {
   HDC dc = nullptr;
@@ -535,11 +535,11 @@ struct Runtime {
 };
 int Run(HINSTANCE instance, Runtime &runtime) {
   if (shared->abi != kAbi || !IsWindow(owner)) {
-    Error(L"A vizualizáció vezérlője nem érhető el.");
+    Error(L"The visualization controller is unavailable.");
     return 3;
   }
   if (!Lock()) {
-    Error(L"A vizualizáció induló állapota nem olvasható.");
+    Error(L"Could not read the initial visualization state.");
     return 3;
   }
   auto initialSurface =
@@ -562,8 +562,8 @@ int Run(HINSTANCE instance, Runtime &runtime) {
     return exitCode;
   window =
       CreateWindowW(klass.lpszClassName,
-                    L"CrossAmp · Vizualizációk | F: teljes képernyő · N/P: "
-                    L"preset · R: véletlen · L: rögzítés · S: kedvenc",
+                    L"CrossAmp · Visualizations | F: fullscreen · N/P: "
+                    L"preset · R: random · L: lock · S: favorite",
                     surface ? (WS_CHILD | WS_CLIPSIBLINGS | WS_CLIPCHILDREN)
                             : WS_OVERLAPPEDWINDOW,
                     surface ? viewport.left : CW_USEDEFAULT,
@@ -589,8 +589,8 @@ int Run(HINSTANCE instance, Runtime &runtime) {
       context = wglCreateContext(dc);
   }
   if (!context || !wglMakeCurrent(dc, context)) {
-    Error(L"Nem hozható létre OpenGL-context. A zenelejátszás használható "
-          L"marad.");
+    Error(L"Could not create an OpenGL context. "
+          L"Audio playback is still available.");
     Publish();
     return 4;
   }
@@ -619,7 +619,7 @@ int Run(HINSTANCE instance, Runtime &runtime) {
   glewExperimental = GL_TRUE;
   GLenum glewResult = glewInit();
   if (glewResult != GLEW_OK || !GLEW_VERSION_3_3) {
-    Error(L"OpenGL 3.3 nem érhető el. A hangmotor tovább működik.");
+    Error(L"OpenGL 3.3 is unavailable. The audio engine is still running.");
     Publish();
     return 5;
   }
@@ -655,7 +655,7 @@ int Run(HINSTANCE instance, Runtime &runtime) {
   phase = L"projectM creation";
   engine = projectm_create();
   if (!engine) {
-    Error(L"A projectM motor nem indítható (OpenGL 3.3 szükséges).");
+    Error(L"Could not start projectM (OpenGL 3.3 required).");
     Publish();
     return 6;
   } else {
@@ -767,14 +767,14 @@ int Run(HINSTANCE instance, Runtime &runtime) {
         std::error_code ec;
         auto size = std::filesystem::file_size(path, ec);
         if (ec || size > 1048576 || path.extension() != L".milk")
-          Error(L"Hiányzó vagy túl nagy .milk preset (legfeljebb 1 MiB).");
+          Error(L"Missing or oversized .milk preset (1 MiB maximum).");
         else {
           std::ifstream input(path, std::ios::binary);
           std::string data(static_cast<size_t>(size), '\0');
           input.read(data.data(), static_cast<std::streamsize>(size));
           if (!input || data.find("[preset00]") == std::string::npos ||
               data.find('\0') != std::string::npos)
-            Error(L"Hibás MilkDrop preset: hiányzó [preset00] szakasz.");
+            Error(L"Invalid MilkDrop preset: missing [preset00] section.");
           else {
             wcsncpy_s(diagnosticPreset, command.path, _TRUNCATE);
             auto textures = Utf8((path.parent_path() / L"textures").wstring());
@@ -790,14 +790,14 @@ int Run(HINSTANCE instance, Runtime &runtime) {
             if (!CheckGl(L"preset load"))
               break;
             if (!loadError.empty())
-              Error(L"Nem támogatott preset: " + loadError);
+              Error(L"Unsupported preset: " + loadError);
             else {
               wcsncpy_s(status.preset, command.path, _TRUNCATE);
               status.error[0] = 0;
               previewPending = true;
               SetWindowTextW(window,
                              (L"CrossAmp · " + path.stem().wstring() +
-                              L" | F: teljes képernyő · N/P: preset · R/L/S")
+                              L" | F: fullscreen · N/P: preset · R/L/S")
                                  .c_str());
             }
           }

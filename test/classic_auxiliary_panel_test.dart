@@ -48,13 +48,13 @@ void main() {
         {
           'id': 'import-one',
           'title': 'Waves',
-          'label': 'Waves · csomag 1',
+          'label': 'Waves · pack 1',
           'bundled': false,
         },
         {
           'id': 'import-two',
           'title': 'Waves',
-          'label': 'Waves · csomag 2',
+          'label': 'Waves · pack 2',
           'bundled': false,
         },
       ],
@@ -78,20 +78,20 @@ void main() {
         ...snapshot,
         'importing': true,
         'canCancelImport': true,
-        'importProgress': 'Mappa átvizsgálása: 64 bejegyzés, 1 preset.'
+        'importProgress': 'Scanning folder… Entries: 64 · Presets: 1.'
       });
       final progress =
           find.byKey(const ValueKey('visualization-import-progress'));
       expect(progress.hitTestable(), findsOneWidget);
       expect(find.byType(LinearProgressIndicator), findsOneWidget);
-      final cancel = find.text('Import megszakítása');
+      final cancel = find.text('Cancel import');
       expect(cancel.hitTestable(), findsOneWidget);
       await tester.tap(cancel);
       await tester.pump();
       expect(commands, ['cancelImport']);
       await render({
         ...snapshot,
-        'importSummary': 'Nem lett preset hozzáadva. Válassz kisebb almappát.'
+        'importSummary': 'No presets added. Choose a smaller subfolder.'
       });
       expect(
           find
@@ -110,7 +110,7 @@ void main() {
           const Size(300, 500)));
       final search = find.byKey(const ValueKey('visualization-preset-search'));
       await tester.enterText(search, 'nothing');
-      await tester.tap(find.text('.milk hozzáadása…'));
+      await tester.tap(find.text('Add .milk files…'));
       await tester.pump();
       expect(tester.widget<TextField>(search).controller!.text, isEmpty);
       expect(
@@ -140,19 +140,19 @@ void main() {
       final dropdown = tester.widget<DropdownButton<String>>(chooser);
       expect(dropdown.items!.map((item) => item.value), ['bundled']);
       expect(dropdown.value, isNull);
-      expect(find.text('1 / 3 preset'), findsOneWidget);
-      expect(find.text('Aktív preset: Waves · csomag 1'), findsOneWidget);
-      expect(find.text('★ Kedvenc'), findsOneWidget);
+      expect(find.text('1 / 3 presets'), findsOneWidget);
+      expect(find.text('Active preset: Waves · pack 1'), findsOneWidget);
+      expect(find.text('★ Favorite'), findsOneWidget);
       expect(commands, isEmpty);
 
-      await tester.tap(find.text('Következő'));
+      await tester.tap(find.text('Next'));
       await tester.pump();
       expect(commands, hasLength(1));
       expect(commands.single.$1, 'next');
       expect(commands.single.$2, {'previous': false});
       await tester.enterText(search, 'not present');
       await tester.pump();
-      expect(find.text('0 / 3 preset'), findsOneWidget);
+      expect(find.text('0 / 3 presets'), findsOneWidget);
       expect(find.byKey(const ValueKey('visualization-search-empty')),
           findsOneWidget);
       expect(tester.widget<DropdownButton<String>>(chooser).onChanged, isNull);
@@ -181,10 +181,10 @@ void main() {
       expect(dropdown.items!.map((item) => item.value),
           ['import-one', 'import-two']);
       expect(dropdown.items!.map((item) => (item.child as Text).data),
-          ['Waves · csomag 1', 'Waves · csomag 2']);
+          ['Waves · pack 1', 'Waves · pack 2']);
       await tester.tap(chooser);
       await tester.pumpAndSettle();
-      await tester.tap(find.text('Waves · csomag 2').last);
+      await tester.tap(find.text('Waves · pack 2').last);
       await tester.pumpAndSettle();
       expect(commands, hasLength(1));
       expect(commands.single.$1, 'select');
@@ -239,7 +239,7 @@ void main() {
       await tester.tap(remove);
       await tester.pump();
       expect(commands, isEmpty);
-      expect(find.textContaining('Az eredeti forrásfájl változatlan marad.'),
+      expect(find.textContaining('The original file will stay unchanged.'),
           findsOneWidget);
       final cancel = find.byKey(const ValueKey('visualization-remove-cancel'));
       await tester.ensureVisible(cancel);
@@ -310,8 +310,8 @@ void main() {
       final summary = tester.widget<Text>(
           find.byKey(const ValueKey('visualization-bulk-remove-summary')));
       expect(summary.data, contains('Ocean · 2026-10-09 10:21 · pkg-two'));
-      expect(summary.data, contains('1 preset eltávolítása'));
-      expect(summary.data, contains('A beépített presetek és az eredeti'));
+      expect(summary.data, contains('Presets to remove from the library: 1'));
+      expect(summary.data, contains('Built-in presets and original files'));
       final cancel =
           find.byKey(const ValueKey('visualization-bulk-remove-cancel'));
       await tester.ensureVisible(cancel);
@@ -348,8 +348,8 @@ void main() {
       await tester.pump();
       final summary = tester.widget<Text>(
           find.byKey(const ValueKey('visualization-bulk-remove-summary')));
-      expect(summary.data, contains('Összes importált preset'));
-      expect(summary.data, contains('2 preset eltávolítása'));
+      expect(summary.data, contains('All imported presets'));
+      expect(summary.data, contains('Presets to remove from the library: 2'));
       final cancel =
           find.byKey(const ValueKey('visualization-bulk-remove-cancel'));
       await tester.ensureVisible(cancel);
@@ -499,7 +499,7 @@ void main() {
         'importPackages': [
           {
             'id': 'package-one',
-            'label': 'Ocean javítva · 2026-10-09 10:20 · pkg-one',
+            'label': 'Ocean revised · 2026-10-09 10:20 · pkg-one',
             'count': 2,
           },
           (snapshot['importPackages'] as List).last,
@@ -561,7 +561,7 @@ void main() {
     testWidgets(
         'snapshot import summary and shortcut focus help remain readable',
         (tester) async {
-      const summary = '2 preset hozzáadva. 1 figyelmeztetés: hiányzó textúra.';
+      const summary = 'Presets added: 2. Warnings: 1. Missing texture.';
       await tester.pumpWidget(_host(
           VisualizationSettingsContent(
               snapshot: {...snapshot, 'importSummary': summary},
@@ -571,10 +571,10 @@ void main() {
           find.byKey(const ValueKey('visualization-import-summary'));
       await tester.ensureVisible(summaryWidget);
       expect(tester.widget<SelectableText>(summaryWidget).data, summary);
-      final help = find.textContaining('kattints a vizualizáció ablakába');
+      final help = find.textContaining('Click the visualization window');
       await tester.ensureVisible(help);
       expect(help, findsOneWidget);
-      expect(find.textContaining('betűk és nyilak szövegszerkesztésre'),
+      expect(find.textContaining('letters and arrow keys edit the text'),
           findsOneWidget);
       expect(tester.takeException(), isNull);
     });

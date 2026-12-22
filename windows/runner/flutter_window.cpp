@@ -292,7 +292,7 @@ bool FlutterWindow::OnCreate() {
       if (visualization_->Bind(reinterpret_cast<HWND>(static_cast<uintptr_t>(number("handle"))),
           static_cast<int>(number("x")), static_cast<int>(number("y")),
           static_cast<int>(number("width")), static_cast<int>(number("height")))) result->Success();
-      else result->Error("surface", "A vizualizációs panel nem érhető el.");
+      else result->Error("surface", "The visualization panel is unavailable.");
     }
     else if(call.method_name() == "command") {
       const auto* args = call.arguments() ? std::get_if<flutter::EncodableMap>(call.arguments()) : nullptr;
@@ -302,7 +302,7 @@ bool FlutterWindow::OnCreate() {
       if(found != args->end()) { if(auto value=std::get_if<std::string>(&found->second)) { int size=MultiByteToWideChar(CP_UTF8,0,value->c_str(),-1,nullptr,0); if(size > 0 && size <= 32768) { path.resize(static_cast<size_t>(size)); MultiByteToWideChar(CP_UTF8,0,value->c_str(),-1,path.data(),size); path.pop_back(); } } }
       int op=number("op",0);
       uint32_t sequence = 0;
-      if(op < 1 || op > 8 || !visualization_->Send(static_cast<crossamp::visualization::Op>(op),number("a",0),number("b",0),path,&sequence)) result->Error("busy","A vizualizáció nem érhető el vagy foglalt. Próbáld újra.");
+      if(op < 1 || op > 8 || !visualization_->Send(static_cast<crossamp::visualization::Op>(op),number("a",0),number("b",0),path,&sequence)) result->Error("busy","The visualization is unavailable or busy. Try again.");
       else result->Success(V(static_cast<int64_t>(sequence)));
     } else result->NotImplemented();
   });

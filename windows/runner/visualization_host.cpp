@@ -40,7 +40,7 @@ bool VisualizationHost::Open(std::string &error) {
   enable_ = reinterpret_cast<Enable>(
       GetProcAddress(rust, "crossamp_visualization_enable"));
   if (!readPcm_ || !enable_) {
-    error = "A PCM átadás nem érhető el. Építsd újra a natív hangmotort.";
+    error = "PCM transfer is unavailable. Rebuild the native audio engine.";
     return false;
   }
   SECURITY_ATTRIBUTES attributes{sizeof(SECURITY_ATTRIBUTES), nullptr, TRUE};
@@ -53,7 +53,7 @@ bool VisualizationHost::Open(std::string &error) {
         mapping_, FILE_MAP_ALL_ACCESS, 0, 0, sizeof(visualization::Shared)));
   job_ = CreateJobObjectW(nullptr, nullptr);
   if (!shared_ || !mutex_ || !job_) {
-    error = "Nem hozható létre a vizualizáció IPC-csatornája.";
+    error = "Could not create the visualization IPC channel.";
     Close();
     return false;
   }
@@ -71,7 +71,7 @@ bool VisualizationHost::Open(std::string &error) {
   limits.ProcessMemoryLimit = 512ULL * 1024 * 1024;
   if (!SetInformationJobObject(job_, JobObjectExtendedLimitInformation, &limits,
                                sizeof(limits))) {
-    error = "A renderelő életciklus-védelme nem hozható létre.";
+    error = "Could not configure renderer lifetime management.";
     Close();
     return false;
   }
@@ -80,7 +80,7 @@ bool VisualizationHost::Open(std::string &error) {
   std::vector<char> storage(bytes);
   auto *list = reinterpret_cast<LPPROC_THREAD_ATTRIBUTE_LIST>(storage.data());
   if (!InitializeProcThreadAttributeList(list, 1, 0, &bytes)) {
-    error = "A renderelő indítása sikertelen.";
+    error = "Could not start the renderer.";
     Close();
     return false;
   }
@@ -105,7 +105,7 @@ bool VisualizationHost::Open(std::string &error) {
   DeleteProcThreadAttributeList(list);
   if (!created) {
     error =
-        "A vizualizációs segédprogram hiányzik vagy nem indítható (Windows " +
+        "The visualization helper is missing or could not start (Windows " +
         std::to_string(GetLastError()) + ").";
     Close();
     return false;
@@ -114,7 +114,7 @@ bool VisualizationHost::Open(std::string &error) {
   if (!AssignProcessToJobObject(job_, process_)) {
     TerminateProcess(process_, 1);
     CloseHandle(child.hThread);
-    error = "A renderelő nem kapcsolható az alkalmazás életciklusához.";
+    error = "Could not bind the renderer to the app lifetime.";
     Close();
     return false;
   }
@@ -300,8 +300,8 @@ flutter::EncodableMap VisualizationHost::State() {
       {V("event"), V(static_cast<int>(status.event))},
       {V("gpu"), V(Utf8(status.gpu))},
       {V("error"), V(!running && process_ && !status.error[0]
-                         ? "A renderelő leállt. A zene tovább szól; "
-                           "újranyithatod a vizualizációt."
+                         ? "The renderer stopped. Music is still playing. "
+                           "You can reopen the visualization."
                          : Utf8(status.error))}};
 }
 

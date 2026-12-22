@@ -260,21 +260,27 @@ class _VisualizationSettingsContentState
             ? null
             : (value) => unawaited(_run('settings', {argument: value})),
       );
-      return Row(
-        mainAxisSize: widget.mobile ? MainAxisSize.max : MainAxisSize.min,
-        children: [
-          Text(label),
-          if (widget.mobile) Expanded(child: dropdown) else dropdown,
-        ],
-      );
+      if (widget.mobile) {
+        return Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [Text(label), dropdown],
+        );
+      }
+      return Row(mainAxisSize: MainAxisSize.min, children: [
+        Text(label),
+        const SizedBox(width: 4),
+        dropdown,
+      ]);
     }
 
+    String presetCount(int count) => count == 1 ? '1 preset' : '$count presets';
+
     final timingSettings = [
-      timingSetting('Váltás: ', 'visualization-interval', interval,
+      timingSetting('Interval:', 'visualization-interval', interval,
           [10, 30, 60, 120, 300], 'seconds',
           suffix: ' s'),
       timingSetting(
-          'FPS: ', 'visualization-fps', fps, [15, 30, 60], 'frameRate'),
+          'FPS:', 'visualization-fps', fps, [15, 30, 60], 'frameRate'),
     ];
 
     final content = SingleChildScrollView(
@@ -283,7 +289,7 @@ class _VisualizationSettingsContentState
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           Wrap(spacing: 8, runSpacing: 2, children: [
-            Text(opened ? 'Ablak nyitva' : 'Ablak zárva',
+            Text(opened ? 'Window open' : 'Window closed',
                 style: TextStyle(
                     fontWeight: FontWeight.bold,
                     color: widget.mobile
@@ -294,15 +300,15 @@ class _VisualizationSettingsContentState
                             ? palette.accent
                             : palette.text)),
             Text(query.isEmpty
-                ? '${choices.length} preset'
-                : '${filtered.length} / ${choices.length} preset'),
+                ? presetCount(choices.length)
+                : '${filtered.length} / ${presetCount(choices.length)}'),
           ]),
           const SizedBox(height: 6),
           Wrap(spacing: 4, runSpacing: 4, children: [
-            button('.milk hozzáadása…', 'importFiles', enabled: !busy),
-            button('Presetmappa hozzáadása…', 'importFolder', enabled: !busy),
+            button('Add .milk files…', 'importFiles', enabled: !busy),
+            button('Add preset folder…', 'importFolder', enabled: !busy),
             if (data['importing'] == true && data['canCancelImport'] == true)
-              button('Import megszakítása', 'cancelImport'),
+              button('Cancel import', 'cancelImport'),
           ]),
           if (_pickingImport || data['importing'] == true) ...[
             const LinearProgressIndicator(),
@@ -311,7 +317,7 @@ class _VisualizationSettingsContentState
               child: Text(
                   _bounded(data['importProgress']).isNotEmpty
                       ? _bounded(data['importProgress'])
-                      : 'Fájlválasztás vagy importálás folyamatban…',
+                      : 'Selecting files or importing presets…',
                   key: const ValueKey('visualization-import-progress'),
                   style: secondaryStyle),
             ),
@@ -326,8 +332,8 @@ class _VisualizationSettingsContentState
           Padding(
               padding: const EdgeInsets.only(top: 6),
               child: Text(
-                  'Legfeljebb 512 preset a beépítettekkel együtt. '
-                  'Nagy csomagból válassz kisebb almappát vagy .milk fájlokat.',
+                  'The 512-preset limit includes built-in presets. '
+                  'For large packs, select a smaller subfolder or individual .milk files.',
                   style: secondaryStyle)),
           const SizedBox(height: 6),
           TextField(
@@ -339,12 +345,12 @@ class _VisualizationSettingsContentState
                 : TextStyle(color: foreground, fontSize: 12),
             decoration: widget.mobile
                 ? InputDecoration(
-                    hintText: 'Preset keresése…',
+                    hintText: 'Search presets…',
                     hintStyle: secondaryStyle,
                     border: const OutlineInputBorder(),
                   )
                 : const InputDecoration(
-                    hintText: 'Preset keresése…',
+                    hintText: 'Search presets…',
                     isDense: true,
                     contentPadding:
                         EdgeInsets.symmetric(horizontal: 8, vertical: 8),
@@ -359,7 +365,7 @@ class _VisualizationSettingsContentState
             isDense: !widget.mobile,
             itemHeight: widget.mobile ? null : kMinInteractiveDimension,
             value: selectedVisible ? selected : null,
-            hint: Text('Preset kiválasztása',
+            hint: Text('Select a preset',
                 style: widget.mobile
                     ? secondaryStyle
                     : const TextStyle(fontSize: 12)),
@@ -378,29 +384,29 @@ class _VisualizationSettingsContentState
                   },
           ),
           if (query.isNotEmpty && filtered.isEmpty)
-            Text('Nincs találat. Módosítsd a keresést.',
+            Text('No matches. Try a different search.',
                 key: const ValueKey('visualization-search-empty'),
                 style: secondaryStyle),
           if (selected.isNotEmpty && !selectedVisible)
-            Text('Aktív preset: $selectedLabel',
+            Text('Active preset: $selectedLabel',
                 key: const ValueKey('visualization-hidden-selection'),
                 style: secondaryStyle),
           const SizedBox(height: 8),
           Wrap(spacing: 4, runSpacing: 4, children: [
-            button('Előző', 'next',
+            button('Previous', 'next',
                 enabled: !busy && choices.isNotEmpty,
                 args: const {'previous': true}),
-            button('Következő', 'next',
+            button('Next', 'next',
                 enabled: !busy && choices.isNotEmpty,
                 args: const {'previous': false}),
-            button('Véletlen', 'random', enabled: !busy && choices.isNotEmpty),
-            button(favorite ? '★ Kedvenc' : '☆ Kedvenc', 'favorite',
+            button('Random', 'random', enabled: !busy && choices.isNotEmpty),
+            button(favorite ? '★ Favorite' : '☆ Favorite', 'favorite',
                 enabled: !busy && selected.isNotEmpty),
           ]),
           const SizedBox(height: 8),
-          check('Preset rögzítése', 'locked', 'pin'),
-          check('Automatikus véletlen váltás', 'random', 'shuffle'),
-          check('Csak kedvencek', 'favoritesOnly', 'onlyFavorites'),
+          check('Lock preset', 'locked', 'pin'),
+          check('Shuffle presets automatically', 'random', 'shuffle'),
+          check('Favorites only', 'favoritesOnly', 'onlyFavorites'),
           if (widget.mobile)
             Column(children: timingSettings)
           else
@@ -412,9 +418,9 @@ class _VisualizationSettingsContentState
                   ? Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
-                        Text('Eltávolítod a könyvtárból ezt a presetet?\n'
+                        Text('Remove this preset from the library?\n'
                             '$selectedLabel\n'
-                            'Az eredeti forrásfájl változatlan marad.'),
+                            'The original file will stay unchanged.'),
                         const SizedBox(height: 4),
                         Wrap(spacing: 4, runSpacing: 4, children: [
                           TextButton(
@@ -426,14 +432,14 @@ class _VisualizationSettingsContentState
                                     setState(() => _removeCandidate = null);
                                     unawaited(_run('removeImport', {'id': id}));
                                   },
-                            child: const Text('Eltávolítás megerősítése'),
+                            child: const Text('Confirm removal'),
                           ),
                           TextButton(
                             key: const ValueKey('visualization-remove-cancel'),
                             onPressed: busy
                                 ? null
                                 : () => setState(() => _removeCandidate = null),
-                            child: const Text('Mégse'),
+                            child: const Text('Cancel'),
                           ),
                         ]),
                       ],
@@ -448,27 +454,27 @@ class _VisualizationSettingsContentState
                                   _bulkRemoveCandidate = null;
                                   _removeCandidate = selected;
                                 }),
-                        child: const Text('Importált preset eltávolítása…'),
+                        child: const Text('Remove imported preset…'),
                       ),
                     ),
             ),
           if (packages.isNotEmpty || importedCount > 0) ...[
             const SizedBox(height: 8),
-            const Text('Importcsomag:'),
+            const Text('Imported pack:'),
             DropdownButton<String>(
               key: const ValueKey('visualization-import-package-choice'),
               isExpanded: true,
               isDense: !widget.mobile,
               itemHeight: widget.mobile ? null : kMinInteractiveDimension,
               value: packageId,
-              hint: Text('Importcsomag kiválasztása',
+              hint: Text('Select an imported pack',
                   style: widget.mobile ? secondaryStyle : null),
               style: dropdownStyle,
               items: [
                 for (final package in packages)
                   DropdownMenuItem(
                       value: package.$1,
-                      child: Text('${package.$2} · ${package.$3} preset',
+                      child: Text('${package.$2} · ${presetCount(package.$3)}',
                           maxLines: 1, overflow: TextOverflow.ellipsis)),
               ],
               onChanged: busy || packages.isEmpty
@@ -487,7 +493,7 @@ class _VisualizationSettingsContentState
                           _removeCandidate = null;
                           _bulkRemoveCandidate = selectedPackage;
                         }),
-                child: const Text('Importcsomag eltávolítása…'),
+                child: const Text('Remove imported pack…'),
               ),
               TextButton(
                 key: const ValueKey('visualization-remove-all-imports'),
@@ -496,18 +502,18 @@ class _VisualizationSettingsContentState
                     : () => setState(() {
                           _removeCandidate = null;
                           _bulkRemoveCandidate =
-                              (null, 'Összes importált preset', importedCount);
+                              (null, 'All imported presets', importedCount);
                         }),
-                child: const Text('Összes importált preset eltávolítása…'),
+                child: const Text('Remove all imported presets…'),
               ),
             ]),
             if (_bulkRemoveCandidate case final candidate?) ...[
               const SizedBox(height: 4),
               Text(
-                  '${candidate.$1 == null ? 'Eltávolítod az összes importált presetet?' : 'Eltávolítod ezt az importcsomagot?'}\n'
+                  '${candidate.$1 == null ? 'Remove all imported presets?' : 'Remove this imported pack?'}\n'
                   '${candidate.$2}\n'
-                  '${candidate.$3} preset eltávolítása a könyvtárból.\n'
-                  'A beépített presetek és az eredeti forrásfájlok változatlanok maradnak.',
+                  'Presets to remove from the library: ${candidate.$3}\n'
+                  'Built-in presets and original files will stay unchanged.',
                   key: const ValueKey('visualization-bulk-remove-summary')),
               const SizedBox(height: 4),
               Wrap(spacing: 4, runSpacing: 4, children: [
@@ -526,28 +532,28 @@ class _VisualizationSettingsContentState
                                 'expectedCount': candidate.$3,
                               }));
                         },
-                  child: const Text('Eltávolítás megerősítése'),
+                  child: const Text('Confirm removal'),
                 ),
                 TextButton(
                   key: const ValueKey('visualization-bulk-remove-cancel'),
                   onPressed: busy
                       ? null
                       : () => setState(() => _bulkRemoveCandidate = null),
-                  child: const Text('Mégse'),
+                  child: const Text('Cancel'),
                 ),
               ]),
             ],
           ],
           const SizedBox(height: 10),
           Wrap(spacing: 4, runSpacing: 4, children: [
-            button('Megnyitás', 'open', enabled: !opened && !busy),
-            button('Bezárás', 'close', enabled: (opened || busy) && !_closing),
-            button('Teljes képernyő', 'fullscreen', enabled: opened && !busy),
+            button('Open', 'open', enabled: !opened && !busy),
+            button('Close', 'close', enabled: (opened || busy) && !_closing),
+            button('Fullscreen', 'fullscreen', enabled: opened && !busy),
           ]),
           if (busy)
             Padding(
                 padding: const EdgeInsets.only(top: 8),
-                child: Text('Művelet folyamatban…', style: secondaryStyle)),
+                child: Text('Working…', style: secondaryStyle)),
           if (error.isNotEmpty)
             Padding(
                 padding: const EdgeInsets.only(top: 8),
@@ -559,10 +565,10 @@ class _VisualizationSettingsContentState
           Padding(
               padding: const EdgeInsets.only(top: 10),
               child: Text(
-                  'Gyorsbillentyűk: kattints a vizualizáció ablakába.\n'
-                  'N/→: következő · P/←: előző · R: véletlen · L: rögzítés\n'
-                  'S: kedvenc · F/F11: teljes képernyő · Escape: vissza\n'
-                  'A keresőben a betűk és nyilak szövegszerkesztésre szolgálnak.',
+                  'Click the visualization window to use shortcuts.\n'
+                  'N/→: next · P/←: previous · R: random · L: lock\n'
+                  'S: favorite · F/F11: fullscreen · Escape: back\n'
+                  'In the search box, letters and arrow keys edit the text.',
                   style: multilineStyle)),
           if (_bounded(data['gpu']).isNotEmpty)
             Padding(
@@ -732,11 +738,11 @@ class _SystemLogsContentState extends State<SystemLogsContent> {
               runSpacing: 4,
               crossAxisAlignment: WrapCrossAlignment.center,
               children: [
-                Text('${entries.length} bejegyzés'),
+                Text('Entries: ${entries.length}'),
                 TextButton(
                     key: const ValueKey('system-log-follow'),
                     onPressed: () => _follow(!_following),
-                    child: Text(_following ? 'Szünet' : 'Folytatás')),
+                    child: Text(_following ? 'Pause' : 'Resume')),
                 TextButton(
                     onPressed: _busy || entries.isEmpty
                         ? null
@@ -748,13 +754,13 @@ class _SystemLogsContentState extends State<SystemLogsContent> {
                                     ClipboardData(text: text));
                               }
                             })),
-                    child: const Text('Másolás')),
+                    child: const Text('Copy')),
                 TextButton(
                     onPressed:
                         _busy || widget.onClear == null || entries.isEmpty
                             ? null
                             : () => unawaited(_run(widget.onClear!)),
-                    child: const Text('Törlés')),
+                    child: const Text('Clear')),
               ]),
           if (_error != null)
             Padding(
@@ -778,7 +784,7 @@ class _SystemLogsContentState extends State<SystemLogsContent> {
                   child: Align(
                     alignment: Alignment.topLeft,
                     child: SelectableText(
-                      entries.isEmpty ? 'Nincs naplóbejegyzés.' : text,
+                      entries.isEmpty ? 'No log entries.' : text,
                       style: TextStyle(
                           color: CrossAmpPalette.forSkin(widget.skin).text,
                           fontFamily: 'monospace',

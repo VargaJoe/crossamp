@@ -13,16 +13,16 @@ const _snapshot = <String, dynamic>{
   'fps': 30,
   'interval': 30,
   'importedCount': 2,
-  'importSummary': 'Két preset hozzáadva.',
-  'error': 'A művelet nem sikerült.',
-  'gpu': 'Renderer részletei',
+  'importSummary': 'Presets added: 2.',
+  'error': 'The operation failed.',
+  'gpu': 'Renderer details',
   'importPackages': [
     {
       'id': 'one',
-      'label': 'Első importcsomag hosszabb megnevezéssel',
+      'label': 'First imported pack with a longer name',
       'count': 1
     },
-    {'id': 'two', 'label': 'Második importcsomag', 'count': 1},
+    {'id': 'two', 'label': 'Second imported pack', 'count': 1},
   ],
   'choices': [
     {'id': 'garden', 'title': 'Garden', 'label': 'Garden'},
@@ -87,13 +87,12 @@ void main() {
     final body = theme.textTheme.titleMedium!;
     final secondary = theme.textTheme.bodyMedium!;
 
-    final bodyStyle = _renderedTextStyle(tester, find.text('Preset rögzítése'));
+    final bodyStyle = _renderedTextStyle(tester, find.text('Lock preset'));
     _expectTypography(bodyStyle, body);
     _expectTypography(bodyStyle, menuTitleStyle);
     expect(bodyStyle.color, theme.colorScheme.onSurface);
-    final importButton = find.widgetWithText(TextButton, '.milk hozzáadása…');
-    _expectTypography(
-        _renderedTextStyle(tester, find.text('.milk hozzáadása…')),
+    final importButton = find.widgetWithText(TextButton, 'Add .milk files…');
+    _expectTypography(_renderedTextStyle(tester, find.text('Add .milk files…')),
         theme.textTheme.labelLarge!);
     expect(tester.getSize(importButton).height, greaterThanOrEqualTo(48));
     expect(tester.getSize(find.byType(Checkbox).first).height,
@@ -104,7 +103,7 @@ void main() {
         find.descendant(of: search, matching: find.byType(EditableText)));
     _expectTypography(editable.style, body);
     _expectTypography(
-        _renderedTextStyle(tester, find.text('Preset keresése…')), secondary);
+        _renderedTextStyle(tester, find.text('Search presets…')), secondary);
 
     for (final key in [
       'visualization-preset-choice',
@@ -124,7 +123,7 @@ void main() {
     final error = tester.widget<SelectableText>(find.byWidgetPredicate(
         (widget) =>
             widget is SelectableText &&
-            widget.data == 'A művelet nem sikerült.'));
+            widget.data == 'The operation failed.'));
     _expectTypography(error.style!, body);
     expect(error.style!.color, theme.colorScheme.error);
     expect(tester.takeException(), isNull);
@@ -144,12 +143,11 @@ void main() {
     await _pumpContent(tester, theme: revised);
     final revisedTheme =
         Theme.of(tester.element(find.byType(VisualizationSettingsContent)));
-    _expectTypography(_renderedTextStyle(tester, find.text('Preset rögzítése')),
+    _expectTypography(_renderedTextStyle(tester, find.text('Lock preset')),
         revisedTheme.textTheme.titleMedium!);
-    _expectTypography(
-        _renderedTextStyle(tester, find.text('.milk hozzáadása…')),
+    _expectTypography(_renderedTextStyle(tester, find.text('Add .milk files…')),
         revisedTheme.textTheme.labelLarge!);
-    _expectTypography(_renderedTextStyle(tester, find.text('Preset keresése…')),
+    _expectTypography(_renderedTextStyle(tester, find.text('Search presets…')),
         revisedTheme.textTheme.bodyMedium!);
     expect(tester.takeException(), isNull);
   });
@@ -171,7 +169,7 @@ void main() {
       ('visualization-fps', '60'),
       (
         'visualization-import-package-choice',
-        'Második importcsomag · 1 preset'
+        'Second imported pack · 1 preset'
       ),
     ]) {
       final dropdown = find.byKey(ValueKey(selection.$1));
@@ -230,10 +228,9 @@ void main() {
   testWidgets('desktop visualization controls retain compact typography',
       (tester) async {
     await _pumpContent(tester, mobile: false);
+    expect(_renderedTextStyle(tester, find.text('Lock preset')).fontSize, 12);
     expect(
-        _renderedTextStyle(tester, find.text('Preset rögzítése')).fontSize, 12);
-    expect(_renderedTextStyle(tester, find.text('.milk hozzáadása…')).fontSize,
-        12);
+        _renderedTextStyle(tester, find.text('Add .milk files…')).fontSize, 12);
     final search = tester.widget<TextField>(
         find.byKey(const ValueKey('visualization-preset-search')));
     expect(search.style!.fontSize, 12);

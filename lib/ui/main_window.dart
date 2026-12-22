@@ -681,9 +681,8 @@ class _MainWindowPageState extends State<MainWindowPage>
                     TextButton(
                         onPressed: () =>
                             action(v['opened'] == true ? 'fullscreen' : 'open'),
-                        child: Text(v['opened'] == true
-                            ? 'Teljes képernyő'
-                            : 'Újraindítás')),
+                        child: Text(
+                            v['opened'] == true ? 'Fullscreen' : 'Restart')),
                     TextButton(
                         onPressed: () => action('next', {'previous': true}),
                         child: const Text('◀')),
@@ -692,7 +691,7 @@ class _MainWindowPageState extends State<MainWindowPage>
                         child: const Text('▶')),
                     TextButton(
                         onPressed: () => _command('visualizationSettings'),
-                        child: const Text('Beállítások')),
+                        child: const Text('Settings')),
                   ])))
           : null,
       child: renderer
@@ -702,7 +701,7 @@ class _MainWindowPageState extends State<MainWindowPage>
                   child: Text(
                       v['opened'] == true
                           ? ''
-                          : v['error'] as String? ?? 'Vizualizáció indítása…',
+                          : v['error'] as String? ?? 'Starting visualization…',
                       style: const TextStyle(
                           fontSize: 13, color: Colors.orangeAccent))))
           : s.kind == 'systemLogs'
@@ -769,7 +768,7 @@ class _MainWindowPageState extends State<MainWindowPage>
                     color: const Color(0xff343414),
                     child: Tooltip(
                         message: '$transitionNotice\n'
-                            'Kattintásra bezárás; részletek a lejátszó menüjében.',
+                            'Click to dismiss. See the player menu for details.',
                         child: InkWell(
                             key: const Key('dismiss-transition-notice'),
                             onTap: () => _command('dismissTransitionNotice', {
@@ -780,7 +779,8 @@ class _MainWindowPageState extends State<MainWindowPage>
                                     horizontal: 4, vertical: 1),
                                 child: Row(children: [
                                   Expanded(
-                                      child: Text('Eredeti váltás · bezárás',
+                                      child: Text(
+                                          'Original transition · dismiss',
                                           maxLines: 1,
                                           overflow: TextOverflow.ellipsis,
                                           style: TextStyle(
@@ -804,7 +804,7 @@ class _MainWindowPageState extends State<MainWindowPage>
                               child: const Padding(
                                   padding: EdgeInsets.symmetric(
                                       horizontal: 4, vertical: 1),
-                                  child: Text('Hiba · részletek',
+                                  child: Text('Error · details',
                                       style: TextStyle(
                                           fontSize: 10,
                                           color: Colors.white))))),
@@ -893,7 +893,7 @@ class MessageDetailsDialog extends StatelessWidget {
   final String message;
   @override
   Widget build(BuildContext context) => CrossAmpDialog(
-          title: const Text('Üzenet részletei'),
+          title: const Text('Message details'),
           insetPadding: const EdgeInsets.all(12),
           content: SizedBox(
               width: 480,
@@ -903,7 +903,7 @@ class MessageDetailsDialog extends StatelessWidget {
           actions: [
             TextButton(
                 onPressed: () => Navigator.pop(context),
-                child: const Text('Bezárás'))
+                child: const Text('Close'))
           ]);
 }
 
@@ -914,24 +914,20 @@ class SourceAddModeDialog extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     if (mobile && MediaQuery.sizeOf(context).height >= 240) {
-      return CrossAmpSimpleDialog(
-          title: const Text('Hozzáadás módja'),
-          children: [
-            for (final mode in SourceAddMode.values)
-              SimpleDialogOption(
-                  padding:
-                      const EdgeInsets.symmetric(horizontal: 24, vertical: 16),
-                  onPressed: () => Navigator.pop(context, mode),
-                  child: Text(mode.label)),
-            SimpleDialogOption(
-                padding:
-                    const EdgeInsets.symmetric(horizontal: 24, vertical: 16),
-                onPressed: () => Navigator.pop(context),
-                child: const Text('Mégse')),
-          ]);
+      return CrossAmpSimpleDialog(title: const Text('Add mode'), children: [
+        for (final mode in SourceAddMode.values)
+          SimpleDialogOption(
+              padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 16),
+              onPressed: () => Navigator.pop(context, mode),
+              child: Text(mode.label)),
+        SimpleDialogOption(
+            padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 16),
+            onPressed: () => Navigator.pop(context),
+            child: const Text('Cancel')),
+      ]);
     }
     return CrossAmpDialogFrame(
-        title: 'Hozzáadás módja',
+        title: 'Add mode',
         maxWidth: 320,
         insetPadding: const EdgeInsets.all(4),
         child: SingleChildScrollView(
@@ -978,7 +974,7 @@ class SourceAddModeDialog extends StatelessWidget {
                                           MaterialTapTargetSize.shrinkWrap,
                                       textStyle: const TextStyle(fontSize: 11)),
                                   onPressed: () => Navigator.pop(context),
-                                  child: const Text('Mégse')))),
+                                  child: const Text('Cancel')))),
                     ])))));
   }
 }
@@ -1054,7 +1050,7 @@ class _AddStreamDialogState extends State<AddStreamDialog> {
                     if (_error != null && widget.onErrorDetails != null)
                       TextButton(
                           onPressed: () => widget.onErrorDetails!(_error!),
-                          child: const Text('Hiba részletei')),
+                          child: const Text('Error details')),
                   ])),
           actions: [
             TextButton(
@@ -1103,7 +1099,7 @@ class _AddStreamDialogState extends State<AddStreamDialog> {
                                               ? ''
                                               : widget.onErrorDetails == null
                                                   ? _error!
-                                                  : 'Hibás URL · részletek',
+                                                  : 'Invalid URL · details',
                                           maxLines: 1,
                                           overflow: TextOverflow.ellipsis,
                                           style: const TextStyle(

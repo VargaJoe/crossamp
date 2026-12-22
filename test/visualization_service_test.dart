@@ -196,7 +196,8 @@ void main() {
     await storage.parent.create(recursive: true);
     await storage.writeAsString('{broken');
     await service.initialize();
-    expect(service.error, contains('nem olvashatók'));
+    expect(
+        service.error, contains('Could not read saved visualization settings'));
     expect(service.current, isNotNull);
     service.dispose();
     disposed = true;
@@ -207,7 +208,7 @@ void main() {
         storage: storage, library: library, channel: channel);
     try {
       await restored.initialize();
-      expect(restored.error, contains('Túl nagy'));
+      expect(restored.error, contains('too large'));
       expect(restored.current, isNotNull);
     } finally {
       restored.dispose();
@@ -243,7 +244,7 @@ void main() {
     final selected = service.selected;
     await service.next();
     expect(service.selected, selected);
-    expect(service.error, contains('Nincs preset'));
+    expect(service.error, contains('No presets'));
     await service.randomPreset();
     expect(service.selected, selected);
     expect(calls, isEmpty);
@@ -688,8 +689,7 @@ void main() {
     final states = <bool>[];
     service.addListener(() {
       states.add(service.importing);
-      if (service.importing &&
-          service.importProgress == 'Import előkészítése…') {
+      if (service.importing && service.importProgress == 'Preparing import…') {
         service.cancelImport();
       }
     });
@@ -697,7 +697,7 @@ void main() {
     expect(states, contains(true));
     expect(states.last, isFalse);
     expect(service.importProgress, isNull);
-    expect(service.importSummary, contains('megszakítva'));
+    expect(service.importSummary, contains('canceled'));
     expect(service.presets.every((v) => v.bundled), isTrue);
     expect(await library.root.exists(), isFalse);
     expect(await input.readAsString(), '[preset00]\n');
@@ -712,14 +712,14 @@ void main() {
       if (service.importing && !service.canCancelImport) {
         savingObserved = true;
         service.cancelImport();
-        expect(service.importProgress, 'Import mentése…');
+        expect(service.importProgress, 'Saving import…');
       }
     });
     await service.importFiles([input.path]);
     expect(savingObserved, isTrue);
     expect(service.presets.where((v) => !v.bundled), hasLength(1));
     expect((await readSettings())['imports'], hasLength(1));
-    expect(service.importSummary, startsWith('1 preset'));
+    expect(service.importSummary, startsWith('Presets added: 1.'));
   });
 
   test('an import finishing after disposal does not save settings', () async {
@@ -788,10 +788,10 @@ void main() {
     });
     await service.initialize();
     expect(service.current!.id, good.id);
-    expect(service.presets.last.warning, contains('hiányzik'));
+    expect(service.presets.last.warning, contains('missing'));
     expect(service.favorites, {good.id});
-    expect(service.error, contains('1 érvénytelen'));
-    expect(service.error, contains('1 import'));
+    expect(service.error, contains('Invalid saved entries skipped: 1'));
+    expect(service.error, contains('Imports to check: 1'));
   });
 
   test('capacity rejects the whole import before making managed copies',
@@ -808,9 +808,9 @@ void main() {
             id: 'fixture:$i', title: '$i', path: bundled.path, bundled: true));
     await service.importFolder(folder.path);
     expect(service.presets, hasLength(511));
-    expect(service.error, contains('még 1 hely'));
-    expect(service.importSummary, contains('Nem lett preset hozzáadva'));
-    expect(service.importSummary, contains('még 1 hely'));
+    expect(service.error, contains('Remaining preset slots: 1'));
+    expect(service.importSummary, contains('No presets added'));
+    expect(service.importSummary, contains('Remaining preset slots: 1'));
     expect(await library.root.exists(), isFalse);
     expect(await folder.list().length, 2);
   });
@@ -927,7 +927,7 @@ void main() {
     });
     await service.initialize();
     expect(service.presets.where((v) => !v.bundled), hasLength(2));
-    expect(service.label(first), contains('Korábbi import'));
+    expect(service.label(first), contains('Earlier import'));
     expect(service.packageId(first), service.packageId(second));
     expect(service.importPackages.single['count'], 2);
     await service.removeImport(first.id);

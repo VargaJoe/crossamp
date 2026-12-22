@@ -55,7 +55,8 @@ class VisualizationService extends ChangeNotifier {
     try {
       if (await storage.exists()) {
         if (await storage.length() > 1048576) {
-          throw const FormatException('Túl nagy vizualizáció-beállításfájl.');
+          throw const FormatException(
+              'The visualization settings file is too large.');
         }
         final data =
             jsonDecode(await storage.readAsString()) as Map<String, dynamic>;
@@ -92,9 +93,9 @@ class VisualizationService extends ChangeNotifier {
           }
         }
         if (rejected > 0 || damaged > 0) {
-          error = '$rejected érvénytelen mentett bejegyzés kihagyva; '
-              '$damaged import ellenőrzést igényel. '
-              'Válassz másik presetet, vagy távolítsd el és importáld újra.';
+          error = 'Invalid saved entries skipped: $rejected. '
+              'Imports to check: $damaged. '
+              'Choose another preset or remove and reimport the affected preset.';
         }
         favorites.addAll(
             (data['favorites'] as List? ?? []).whereType<String>().take(512));
@@ -110,7 +111,7 @@ class VisualizationService extends ChangeNotifier {
         height = (data['height'] as num? ?? 600).toInt().clamp(160, 4096);
       }
     } catch (e) {
-      error = 'A mentett vizualizáció-beállítások nem olvashatók: $e';
+      error = 'Could not read saved visualization settings: $e';
     }
     if (current == null && presets.isNotEmpty) selected = presets.first.id;
     favorites.removeWhere((id) => !presets.any((preset) => preset.id == id));
@@ -198,7 +199,7 @@ class VisualizationService extends ChangeNotifier {
   Future<void> next([bool previous = false]) async {
     final values = choices;
     if (values.isEmpty) {
-      showError('Nincs preset a kiválasztott listában.');
+      showError('No presets in the selected list.');
       return;
     }
     final index = values.indexWhere((v) => v.id == selected);
@@ -261,7 +262,7 @@ class VisualizationService extends ChangeNotifier {
   void cancelImport() {
     if (!importing || !canCancelImport) return;
     _importCancelled = true;
-    importProgress = 'Import megszakítása…';
+    importProgress = 'Canceling import…';
     if (!_disposed) notifyListeners();
   }
 
@@ -286,7 +287,7 @@ class VisualizationService extends ChangeNotifier {
         canCancelImport = true;
         _importCancelled = false;
         _lastImportProgress = null;
-        importProgress = 'Import előkészítése…';
+        importProgress = 'Preparing import…';
         importSummary = null;
         error = null;
         notifyListeners();
@@ -294,14 +295,13 @@ class VisualizationService extends ChangeNotifier {
           final result = await prepare(
               _reportImportProgress, () => _importCancelled || _disposed);
           canCancelImport = false;
-          importProgress = 'Import mentése…';
+          importProgress = 'Saving import…';
           if (!_disposed) {
             notifyListeners();
             if (!_disposed) await _import(result);
           }
         } catch (_) {
-          importSummary =
-              'Az import nem sikerült. Az eredeti fájlok változatlanok.';
+          importSummary = 'Import failed. The original files are unchanged.';
           rethrow;
         } finally {
           importing = false;
@@ -317,11 +317,11 @@ class VisualizationService extends ChangeNotifier {
     error = result.warnings.isEmpty ? null : result.warnings.join('\n');
     if (result.presets.isNotEmpty) favoritesOnly = false;
     importSummary = result.presets.isEmpty
-        ? 'Nem lett preset hozzáadva. '
-            '${result.warnings.isEmpty ? 'Nem található használható .milk fájl.' : result.warnings.first}'
-        : '${result.presets.length} preset hozzáadva; '
-            '${result.warnings.length} figyelmeztetés. Válassz egyet a listából. '
-            'Az eredeti fájlok változatlanok.';
+        ? 'No presets added. '
+            '${result.warnings.isEmpty ? 'No usable .milk files found.' : result.warnings.first}'
+        : 'Presets added: ${result.presets.length}. '
+            'Warnings: ${result.warnings.length}. Choose a preset from the list. '
+            'The original files are unchanged.';
     await save();
     if (!_disposed) notifyListeners();
   }
@@ -333,7 +333,7 @@ class VisualizationService extends ChangeNotifier {
 
   String _packageLabel(VisualizationPreset preset) {
     final id = packageId(preset);
-    final name = preset.packageName ?? 'Korábbi import';
+    final name = preset.packageName ?? 'Earlier import';
     final date = preset.importedAt?.toLocal();
     if (date == null) return '$name · $id';
     String two(int value) => value.toString().padLeft(2, '0');
@@ -355,7 +355,7 @@ class VisualizationService extends ChangeNotifier {
   int get importedCount => presets.where((v) => !v.bundled).length;
 
   String label(VisualizationPreset preset) => preset.bundled
-      ? '${preset.title} · beépített'
+      ? '${preset.title} · built-in'
       : '${preset.title} · ${_packageLabel(preset)}';
 
   Future<void> removeImport(String id) => _serial(() async {
@@ -381,7 +381,7 @@ class VisualizationService extends ChangeNotifier {
   void _checkRemovalCount(int count, int expectedCount) {
     if (count != expectedCount || expectedCount < 1) {
       throw const FormatException(
-          'Az importkönyvtár megváltozott. Erősítsd meg újra az eltávolítást.');
+          'The import library changed. Please confirm removal again.');
     }
   }
 
@@ -397,7 +397,7 @@ class VisualizationService extends ChangeNotifier {
 
   Future<void> _waitForPreset(String path, int? sequence) async {
     if (sequence == null) {
-      throw StateError('A vizualizáció nem igazolta vissza a váltóparancsot.');
+      throw StateError('The renderer did not acknowledge the preset change.');
     }
     final generation = _generation;
     final deadline = DateTime.now().add(const Duration(seconds: 5));
@@ -423,7 +423,8 @@ class VisualizationService extends ChangeNotifier {
       }
       await Future<void>.delayed(const Duration(milliseconds: 50));
     }
-    throw StateError('A vizualizáció nem váltott át. Az importok megmaradtak.');
+    throw StateError(
+        'The renderer did not switch presets. No imports were removed.');
   }
 
   Future<void> _removeImportsNow(List<VisualizationPreset> targets) async {
@@ -472,8 +473,8 @@ class VisualizationService extends ChangeNotifier {
             await command(1, path: current!.path);
           }
         } catch (error) {
-          showError('Az eltávolítás nem lett mentve; '
-              'a renderer visszaállítása nem sikerült: $error');
+          showError('Could not save the removal. '
+              'Could not restore the renderer: $error');
         }
       }
       if (!_disposed) notifyListeners();
@@ -504,12 +505,12 @@ class VisualizationService extends ChangeNotifier {
     if (failures.isEmpty) {
       error = null;
     } else {
-      showError('Az importok a listából eltávolítva; '
-          'egyes kezelt másolatok takarítása nem sikerült: '
+      showError('Removed the imports from the list. '
+          'Could not delete some local copies: '
           '${failures.join('\n')}');
     }
-    importSummary = '${targets.length} importált preset eltávolítva. '
-        'Az eredeti források és a beépített presetek változatlanok.';
+    importSummary = 'Imported presets removed: ${targets.length}. '
+        'Original files and built-in presets are unchanged.';
     if (!_disposed) notifyListeners();
   }
 

@@ -516,16 +516,7 @@ class _MediaLibraryPageState extends State<MediaLibraryPage> {
                                       ? null
                                       : () => _run(() =>
                                           widget.onQueue(_selectedIds(), mode)),
-                                  child: Text(switch (mode) {
-                                    SourceAddMode.replaceAndPlay =>
-                                      'Replace queue and play',
-                                    SourceAddMode.appendAndPlay =>
-                                      'Append and play',
-                                    SourceAddMode.appendKeepState =>
-                                      'Append, keep playback',
-                                    SourceAddMode.playNext =>
-                                      'Play next (Shuffle off)'
-                                  })),
+                                  child: Text(mode.label)),
                             TextButton(
                                 onPressed: _busy ? null : _saveSelection,
                                 child: const Text('Save as playlist')),

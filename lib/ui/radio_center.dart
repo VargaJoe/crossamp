@@ -7,13 +7,6 @@ import '../services/player_session.dart';
 import '../services/radio_catalog.dart';
 import 'feature_chrome.dart';
 
-String radioAddModeLabel(SourceAddMode mode) => switch (mode) {
-      SourceAddMode.replaceAndPlay => 'Replace queue and play',
-      SourceAddMode.appendAndPlay => 'Append and play',
-      SourceAddMode.appendKeepState => 'Append, keep playback',
-      SourceAddMode.playNext => 'Play next (Shuffle off)',
-    };
-
 /// The same route is used by the desktop main owner and the Android player.
 class RadioCenterPage extends StatefulWidget {
   const RadioCenterPage(
@@ -201,9 +194,7 @@ class _RadioCenterPageState extends State<RadioCenterPage> {
               },
               itemBuilder: (_) => [
                     for (final mode in SourceAddMode.values)
-                      PopupMenuItem(
-                          value: mode.name,
-                          child: Text(radioAddModeLabel(mode))),
+                      PopupMenuItem(value: mode.name, child: Text(mode.label)),
                     if (manual)
                       const PopupMenuItem(
                           value: 'remove', child: Text('Remove saved station')),
@@ -291,8 +282,7 @@ class _RadioCenterPageState extends State<RadioCenterPage> {
                 value: _manualMode,
                 items: [
                   for (final mode in SourceAddMode.values)
-                    DropdownMenuItem(
-                        value: mode, child: Text(radioAddModeLabel(mode)))
+                    DropdownMenuItem(value: mode, child: Text(mode.label))
                 ],
                 onChanged: (mode) {
                   if (mode != null) setState(() => _manualMode = mode);

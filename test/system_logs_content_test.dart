@@ -41,7 +41,7 @@ void main() {
     await tester.pumpAndSettle();
     expect(position(tester).maxScrollExtent, greaterThan(0));
     expect(position(tester).extentAfter, lessThanOrEqualTo(2));
-    expect(find.text('Szünet'), findsOneWidget);
+    expect(find.text('Pause'), findsOneWidget);
 
     entries.value = rows(90);
     await tester.pumpAndSettle();
@@ -58,7 +58,7 @@ void main() {
     await tester.pumpAndSettle();
     await tester.drag(scrollView, const Offset(0, 150));
     await tester.pumpAndSettle();
-    expect(find.text('Folytatás'), findsOneWidget);
+    expect(find.text('Resume'), findsOneWidget);
     final frozenText = displayed(tester);
     final frozenOffset = position(tester).pixels;
 
@@ -70,7 +70,7 @@ void main() {
 
     await tester.drag(scrollView, const Offset(0, -3000));
     await tester.pumpAndSettle();
-    expect(find.text('Szünet'), findsOneWidget);
+    expect(find.text('Pause'), findsOneWidget);
     expect(displayed(tester), contains('entry 109'));
     expect(displayed(tester), isNot(contains('entry 0\n')));
     expect(position(tester).extentAfter, lessThanOrEqualTo(2));
@@ -93,13 +93,13 @@ void main() {
     entries.value = rows(100);
     await tester.pumpAndSettle();
     expect(displayed(tester), frozenText);
-    await tester.tap(find.text('Másolás'));
+    await tester.tap(find.text('Copy'));
     await tester.pumpAndSettle();
     expect(copied, frozenText);
-    await tester.tap(find.text('Törlés'));
+    await tester.tap(find.text('Clear'));
     await tester.pumpAndSettle();
-    expect(find.text('Nincs naplóbejegyzés.'), findsOneWidget);
-    expect(find.text('Szünet'), findsOneWidget);
+    expect(find.text('No log entries.'), findsOneWidget);
+    expect(find.text('Pause'), findsOneWidget);
     entries.value = rows(90);
     await tester.pumpAndSettle();
     expect(displayed(tester), contains('entry 89'));
@@ -117,13 +117,13 @@ void main() {
     position(tester).animateTo(0,
         duration: const Duration(milliseconds: 100), curve: Curves.linear);
     await tester.pumpAndSettle();
-    expect(find.text('Folytatás'), findsOneWidget);
+    expect(find.text('Resume'), findsOneWidget);
     final frozenText = displayed(tester);
     entries.value = rows(100);
     await tester.pumpAndSettle();
     expect(displayed(tester), frozenText);
     expect(position(tester).pixels, 0);
-    await tester.tap(find.text('Folytatás'));
+    await tester.tap(find.text('Resume'));
     await tester.pumpAndSettle();
     expect(displayed(tester), contains('entry 99'));
     expect(position(tester).extentAfter, lessThanOrEqualTo(2));
@@ -139,7 +139,7 @@ void main() {
     await tester.pumpAndSettle();
     entries.value = rows(100);
     await tester.pumpAndSettle();
-    await tester.tap(find.text('Folytatás'));
+    await tester.tap(find.text('Resume'));
     await tester.pumpAndSettle();
     expect(displayed(tester), contains('entry 99'));
     expect(position(tester).extentAfter, lessThanOrEqualTo(2));
