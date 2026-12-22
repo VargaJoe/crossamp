@@ -4,7 +4,8 @@
 #
 # From the repository root, after bash tools/linux/build.sh:
 #   bash tools/linux/package-deb.sh
-# Build a local Debian 12 amd64 beta as an ordinary user.
+# Add --experimental-release for the Debian 12 amd64 release candidate.
+# Check the resulting package and matching source materials before publication.
 set -euo pipefail
 export LC_ALL=C
 umask 022
@@ -27,8 +28,31 @@ done
 upstream=$(awk '/^version:/ { sub(/\r$/, ""); print $2 }' pubspec.yaml)
 [[ $upstream =~ ^([0-9]+\.[0-9]+\.[0-9]+)(-([0-9A-Za-z.]+))?(\+[0-9]+)?$ ]] ||
   fail "Unsupported pubspec.yaml version: $upstream"
-version=${BASH_REMATCH[1]}${BASH_REMATCH[3]:+~${BASH_REMATCH[3]}}~localbeta${BASH_REMATCH[4]}
-deb=crossamp_${version}_amd64.deb
+base=${BASH_REMATCH[1]}${BASH_REMATCH[3]:+~${BASH_REMATCH[3]}}
+build=${BASH_REMATCH[4]}
+case "${1-}:$#" in
+  :0)
+    version=${base}~localbeta${build}
+    deb=crossamp_${version}_amd64.deb
+    label='local Linux beta'
+    menu_label='local beta'
+    maintainer='CrossAmp local build <builder@localhost>'
+    summary='Local test build'
+    source_note='Keep any local changes together with that checkout.'
+    ;;
+  --experimental-release:1)
+    [[ $upstream =~ ^[0-9]+\.[0-9]+\.[0-9]+-rc\.[0-9]+\+[0-9]+$ ]] ||
+      fail "Expected an RC version with a build number."
+    version=${base}${build}
+    deb=CrossAmp-${upstream%+*}-linux-amd64.deb
+    label='experimental Linux beta'
+    menu_label='experimental beta'
+    maintainer='VargaJoe <17780970+VargaJoe@users.noreply.github.com>'
+    summary='Experimental Linux build'
+    source_note='See CrossAmp-source.zip and the Linux dependency materials alongside this release.'
+    ;;
+  *) fail "Usage: bash tools/linux/package-deb.sh [--experimental-release]" ;;
+esac
 
 [[ -x $bundle/cross_amp ]] || fail "Run bash tools/linux/build.sh first."
 special=$(find "$bundle" ! -type d ! -type f -print -quit)
@@ -83,6 +107,24 @@ doc=$root/usr/share/doc/crossamp
 desktop=$root/usr/share/applications/$app_id.desktop
 install -d "$root/DEBIAN" "$app" "$doc" "$root/usr/bin" "$(dirname "$desktop")"
 cp -R "$bundle/lib" "$bundle/data" "$app/"
+if [[ ${1-} == --experimental-release ]]; then
+  python3 - "$app/data/flutter_assets/assets/release-notices/THIRD_PARTY_NOTICES.txt" "$revision" <<'PY'
+from pathlib import Path
+import sys
+
+path = Path(sys.argv[1])
+text = path.read_text(encoding="utf-8")
+for original, replacement in [
+    ("Local Linux build based on https://github.com/VargaJoe/crossamp/tree/" + sys.argv[2],
+     "Experimental Linux beta. Source: CrossAmp-source.zip, revision " + sys.argv[2]),
+    ("Local dependency inventory.", "See the Linux dependency materials alongside this release."),
+]:
+    if text.count(original) != 1:
+        sys.exit("Unexpected Linux notice format")
+    text = text.replace(original, replacement)
+path.write_text(text, encoding="utf-8")
+PY
+fi
 find "$app" -type d -exec chmod 0755 {} +
 find "$app" -type f -exec chmod 0644 {} +
 install -m 0755 "$bundle/cross_amp" "$app/cross_amp"
@@ -101,7 +143,7 @@ install -Dm0644 assets/branding/crossamp-mark.png \
 cat > "$desktop" <<EOF
 [Desktop Entry]
 Type=Application
-Name=CrossAmp (local beta)
+Name=CrossAmp ($menu_label)
 GenericName=Music Player
 Exec=/usr/bin/crossamp
 Icon=$app_id
@@ -117,9 +159,9 @@ fi
 install -m 0644 NOTICE.md LICENSE "$doc/"
 install -Dm0644 licenses/CrossAmp-artwork.txt "$doc/licenses/CrossAmp-artwork.txt"
 cat > "$doc/copyright" <<EOF
-CrossAmp $upstream (local Linux beta)
+CrossAmp $upstream ($label)
 Source checkout: https://github.com/VargaJoe/crossamp/tree/$revision
-Keep any local changes together with that checkout.
+$source_note
 The published release archives described in NOTICE.md cover published builds.
 Third-party licenses and notices are available in About and under
 /usr/lib/crossamp/data/flutter_assets/assets/release-notices/.
@@ -135,15 +177,15 @@ Version: $version
 Architecture: amd64
 Section: non-free/sound
 Priority: optional
-Maintainer: CrossAmp local build <builder@localhost>
+Maintainer: $maintainer
 Homepage: https://crossamp.vargajoe.eu/
 Installed-Size: $(du -sk "$root/usr" | cut -f1)
 Depends: libc6 (>= 2.36), libgcc-s1, libstdc++6, libgtk-3-0, libglib2.0-0,
  libx11-6, libegl1, libgl1, libglu1-mesa, libglew2.2, libepoxy0, libasound2, ca-certificates,
  zenity | kdialog, ffmpeg
 Recommends: libasound2-plugins, libgl1-mesa-dri
-Description: CrossAmp music player (local Linux beta)
- Local test build for Debian 12 amd64 from CrossAmp $upstream.
+Description: CrossAmp music player ($label)
+ $summary for Debian 12 amd64 from CrossAmp $upstream.
  Code: LicenseRef-CrossAmp-1.0.
  Artwork, skins and visualizations: LicenseRef-CrossAmp-Artwork-1.0.
  Source checkout: https://github.com/VargaJoe/crossamp/tree/$revision
