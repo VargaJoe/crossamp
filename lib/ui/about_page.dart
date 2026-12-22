@@ -38,7 +38,7 @@ class CrossAmpAboutPage extends StatelessWidget {
                 Text('CrossAmp $crossAmpVersion',
                     style: Theme.of(context).textTheme.titleLarge),
                 if (!android && Platform.isLinux)
-                  const Text('Linux · local beta'),
+                  const Text('Linux · experimental beta'),
                 const SizedBox(height: 8),
                 const Text(crossAmpTagline),
               ])),
@@ -118,7 +118,7 @@ class _ReleaseNoticesPage extends StatelessWidget {
             'dependency notices.'),
         const SizedBox(height: 12),
         if (!android && Platform.isLinux)
-          const SelectableText('This local Linux beta includes the dependency '
+          const SelectableText('This Linux beta includes the dependency '
               'index and license texts. The source revision is listed in the '
               'index. Dependency paths refer to build/linux/notices in the '
               'build tree. Run bash tools/linux/build.sh to regenerate them.')
