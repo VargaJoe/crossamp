@@ -32,6 +32,13 @@ async function verifyGithubRelease(directory, manifest, dependency) {
   const project = 'https://github.com/VargaJoe/crossamp';
   const {version} = manifest;
   const legacy = version === '0.1.0-rc.4';
+  const linux = manifest.artifacts.find(item => item.platform === 'linux-amd64');
+  const label = version + {'0.1.0-rc.4':'+19', '0.1.0-rc.5':'+20', '0.1.0-rc.6':'+21'}[version];
+  if (linux) {
+    assert.equal(version, '0.1.0-rc.6');
+    assert.equal(linux.qualification, 'partial');
+    assert.equal(dependency.linux.filename, 'CrossAmp-' + version + '-linux-dependency-materials.zip');
+  } else assert.equal(dependency.linux, undefined);
   const base = project + '/releases/download/v' + version + '/';
   const prefix = 'CrossAmp-' + version;
   const source = manifest.supplements.find(item => item.kind === 'corresponding-source');
@@ -44,6 +51,7 @@ async function verifyGithubRelease(directory, manifest, dependency) {
   assert.ok(entries.every(entry => entry.downloadPage === base + entry.filename));
   assert.deepEqual(entries.filter(entry => entry.platform || entry.kind === 'windows-installer')
     .map(entry => entry.filename).sort(), [prefix + '-android-arm64.apk',
+    ...(linux ? [prefix + '-linux-amd64.deb'] : []),
     prefix + '-windows-x64-portable.zip',prefix + '-windows-x64-setup.exe']);
   await assert.rejects(fs.access(path.join(directory, 'compliance')), {code:'ENOENT'});
   for (const language of ['en','hu']) {
@@ -54,18 +62,36 @@ async function verifyGithubRelease(directory, manifest, dependency) {
         base + 'CrossAmp-source.zip', base + 'SHA256SUMS.txt', '/legal#dependency-materials']) {
       assert.ok(home.includes('href="' + href + '"'), 'Missing GitHub release information: ' + href);
     }
-    for (const file of [source, dependency]) {
+    for (const file of [source, dependency, ...(linux ? [dependency.linux] : [])]) {
       assert.ok(legal.includes('href="' + base + file.filename + '"') && legal.includes(file.sha256)
         && legal.includes(file.bytes + ' B'), 'Missing legal metadata: ' + file.filename);
     }
     const notes = home.match(/<section\b[^>]*\bid="release-notes"[^>]*>[\s\S]*?<\/section>/)?.[0];
-    assert.ok(notes?.includes(version + (legacy ? '+19' : '+20')));
+    assert.ok(notes?.includes(label));
+    if (version === '0.1.0-rc.6') {
+      assert.match(notes, language === 'hu' ? /Újdonságok/ : /What’s new/);
+      assert.match(notes, /Halo Drift.*Silkwave/);
+      assert.match(notes, language === 'hu' ? /angol nyelvű/ : /in English/);
+      assert.doesNotMatch(home + legal + privacy, /0\.1\.0-rc\.5/);
+    }
+    const app = JSON.parse(home.match(/<script type="application\/ld\+json">(.*?)<\/script>/)[1]);
+    assert.deepEqual(app.operatingSystem, ['Windows x64', 'Android ARM64', ...(linux ? ['Debian 12 amd64'] : [])]);
+    if (linux) {
+      assert.match(notes, language === 'hu' ? /kísérleti Linux/ : /experimental Linux/);
+      assert.match(home, /id="linux-amd64" data-platform="linux-amd64"/);
+      assert.ok(home.includes('sudo apt install ./' + linux.filename + '</code>'));
+      assert.match(home, /XWayland.*OpenGL 3\.3/);
+      assert.match(legal, /data-i18n="linuxMaterialsLink"/);
+    } else {
+      assert.doesNotMatch(home, /linux-amd64|Debian 12|linuxInstall|linuxLimits|linuxHero|sudo apt install/i);
+      assert.doesNotMatch(legal, /linuxMaterialsLink|linux-dependency-materials/);
+    }
     if (legacy) {
       assert.match(notes, language === 'hu' ? /navigációs sávot/ : /navigation bar/);
       assert.match(legal, /data-i18n="mplSource">[^<]*MPL-2\.0/);
       assert.doesNotMatch(legal, /data-i18n="crossampSource"/);
     } else {
-      assert.match(notes, language === 'hu' ? /Fő funkciók/ : /Highlights/);
+      if (version === '0.1.0-rc.5') assert.match(notes, language === 'hu' ? /Fő funkciók/ : /Highlights/);
       assert.doesNotMatch(notes, /licen[cs]|\bMPL\b/i);
       assert.match(legal, /data-i18n="crossampSource">[^<]*CrossAmp Code License 1\.0/);
       assert.doesNotMatch(home + legal + privacy + JSON.stringify(manifest), /mplSource|\bMPL[ -]2\.0\b|0\.1\.0-rc\.4/);
@@ -81,14 +107,14 @@ async function verifyGithubRelease(directory, manifest, dependency) {
   }
   const ui = await promisify(execFile)(process.execPath, [path.join(root, 'test-release-ui.mjs'),
     '--manifest', path.join(directory, 'release-manifest.json')], {windowsHide:true});
-  assert.equal(JSON.parse(ui.stdout).externalButtons, 3);
+  assert.equal(JSON.parse(ui.stdout).externalButtons, linux ? 4 : 3);
 }
 if (externalDownloads) {
   await assert.rejects(fs.access(path.join(dist,'downloads')),{code:'ENOENT'});
   const externalManifest = validateManifest(JSON.parse(await fs.readFile(path.join(dist,'release-manifest.json'),'utf8')));
   const entries = [...externalManifest.artifacts,...externalManifest.supplements].filter(item=>item.status === 'available');
   assert.ok(entries.length && entries.every(item=>item.downloadPage));
-  if (['0.1.0-rc.4','0.1.0-rc.5'].includes(externalManifest.version)) {
+  if (['0.1.0-rc.4','0.1.0-rc.5','0.1.0-rc.6'].includes(externalManifest.version)) {
     await verifyGithubRelease(dist, externalManifest, JSON.parse(await fs.readFile(path.join(root, 'dependency-materials.json'), 'utf8')));
   }
 }
@@ -377,6 +403,7 @@ try {
     await fs.copyFile(path.join(root,file), path.join(replica,file));
   }
   const dependencyFixture = JSON.parse(await fs.readFile(path.join(root, 'dependency-materials.json'), 'utf8'));
+  delete dependencyFixture.linux;
   await fs.writeFile(path.join(replica, 'dependency-materials.json'), JSON.stringify({...dependencyFixture, version:base.version}));
   const replicaMedia = path.join(replica, 'media');
   await fs.mkdir(replicaMedia);
@@ -672,9 +699,11 @@ try {
   };
   const releaseFile = (identity, filename) => ({...identity, ...metadata(filename), file:'downloads/' + filename,
     status:'available', qualification:'qualified', artifactVerified:true, evidence:good.evidence});
-  for (const [version, applicationLicense, wrongLicense] of [
+  for (const [version, applicationLicense, wrongLicense, includeLinux = false] of [
     ['0.1.0-rc.4', mpl.applicationLicense, custom.applicationLicense],
     ['0.1.0-rc.5', custom.applicationLicense, mpl.applicationLicense],
+    ['0.1.0-rc.6', custom.applicationLicense, mpl.applicationLicense],
+    ['0.1.0-rc.6', custom.applicationLicense, mpl.applicationLicense, true],
   ]) {
     const prefix = 'CrossAmp-' + version;
     const githubFixture = {...base, version, applicationLicense, qualification:'qualified',
@@ -683,6 +712,14 @@ try {
       supplements:[releaseFile({kind:'windows-installer'},prefix + '-windows-x64-setup.exe'),
         releaseFile({kind:'corresponding-source'},'CrossAmp-source.zip')]};
     const pinned = {schemaVersion:1, version, ...metadata(prefix + '-dependency-materials.zip')};
+    const linux = {...releaseFile({platform:'linux-amd64'},prefix + '-linux-amd64.deb'), qualification:'partial'};
+    const linuxKit = metadata(prefix + '-linux-dependency-materials.zip');
+    if (includeLinux) {
+      githubFixture.artifacts.push(linux);
+      pinned.linux = linuxKit;
+    } else if (version !== '0.1.0-rc.6') {
+      assert.throws(() => applicationDownloads({...githubFixture, artifacts:[...githubFixture.artifacts, linux]}));
+    }
     const pinnedPath = path.join(replica, 'dependency-materials.json');
     const priorMetadata = await fs.readFile(pinnedPath);
     const oldSettings = Object.fromEntries([...Object.values(DOWNLOAD_PAGE_ENV), 'CROSSAMP_DOWNLOAD_SOURCE_URL',
@@ -696,7 +733,10 @@ try {
     for (const mutate of [
       input => delete input.applicationLicense,
       input => input.applicationLicense = wrongLicense,
-      input => input.artifacts.pop(),
+      input => input.artifacts.splice(1,1),
+      input => input.artifacts.push({...linux,qualification:'qualified'}),
+      input => input.artifacts.push({...linux,filename:'bad.apk',file:'downloads/bad.apk'}),
+      input => input.artifacts.push({...linux,filename:'bad.deb',file:'downloads/bad.deb'}),
       input => input.artifacts[0].qualification = 'partial',
       input => input.supplements.pop(),
       input => input.supplements.push(releaseFile({kind:'checksums'},'SHA256SUMS.txt')),
@@ -709,6 +749,15 @@ try {
       mutate(bad);
       assert.throws(() => applicationDownloads(bad));
     }
+    const mismatchedKits = includeLinux
+      ? [undefined, {...linuxKit,sha256:'bad'}, {...linuxKit,bytes:0}, {...linuxKit,filename:pinned.filename}]
+      : [linuxKit];
+    for (const linux of mismatchedKits) {
+      await fs.writeFile(pinnedPath, JSON.stringify({...pinned, linux}));
+      const invalidKit = await runBuild(mplArgs, oldSettings);
+      assert.notEqual(invalidKit.code, 0);
+      assert.match(invalidKit.errors, /Linux dependency-materials/);
+    }
     await fs.writeFile(pinnedPath,JSON.stringify({...pinned,filename:'CrossAmp-0.1.0-rc.3-dependency-materials.zip'}));
     const staleKit = await runBuild(mplArgs,oldSettings);
     assert.notEqual(staleKit.code,0);
@@ -716,7 +765,7 @@ try {
     assert.equal(await fs.readFile(path.join(externalOutput,'release-manifest.json'),'utf8'),githubOutput);
     await fs.writeFile(pinnedPath,priorMetadata);
     console.log(JSON.stringify({version,githubReleaseFixture:'passed',legacyDownloadSettingsIgnored:true,
-      directDownloads:6,applicationCards:3,externalRequests:0,wrongVersionOrMissingSourceRejected:true}));
+      directDownloads:includeLinux ? 8 : 6,applicationCards:includeLinux ? 4 : 3,externalRequests:0,wrongVersionOrMissingSourceRejected:true}));
   }
   // Presentation builds must not even parse the private local release staging.
   await fs.writeFile(manifestFile,'Deliberately invalid private staging fixture');

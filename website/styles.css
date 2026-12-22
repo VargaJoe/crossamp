@@ -22,6 +22,8 @@
 .install-section{padding-block:80px;border-top:1px solid var(--line)}
 .install-grid{display:grid;grid-template-columns:1fr 1fr;gap:44px;margin-top:34px}
 .install-guide{min-width:0;padding:28px 30px;border-left:2px solid #739956;background:var(--surface-soft)}
+.install-guide.linux{grid-column:1/-1}
+.install-steps code{display:block;color:var(--text);overflow-wrap:anywhere}
 .install-guide>.eyebrow{color:var(--accent);margin-bottom:14px}
 .install-guide h3,.update-guide h3{font-size:24px;font-weight:500;letter-spacing:-.03em;margin-bottom:24px}
 .package-choices{margin:0 0 24px;font-size:14px;line-height:1.8}

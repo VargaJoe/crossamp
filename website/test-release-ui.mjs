@@ -33,7 +33,7 @@ for (const language of ['en','hu']) {
   // The browser starts with already localized HTML. Conflicting legacy queries
   // must not override the language selected by that document.
   const activeManifest = structuredClone(manifest);
-  // Source and checksums are static links, outside the three application cards.
+  // Source and checksums are static links, outside the application cards.
   const entries = [...activeManifest.artifacts,...activeManifest.supplements.filter(entry => entry.kind === 'windows-installer')];
   const cards = entries.map(entry => {
     const children = Object.fromEntries(parts.map(name => [`[data-${name}]`,new Element()]));
@@ -76,6 +76,11 @@ for (const language of ['en','hu']) {
     const expected = direct ? (language === 'hu' ? 'Letöltés a GitHubról' : 'Download from GitHub')
       : (language === 'hu' ? 'Letöltési oldal' : 'Download page');
     assert.ok(card.children['[data-download-label]'].textContent.startsWith(expected));
+    if (entries[n].platform === 'linux-amd64') {
+      assert.equal(card.children['[data-download-label]'].textContent, expected + ' · DEB');
+      assert.match(card.children['[data-artifact-evidence]'].textContent,
+        language === 'hu' ? /Részben minősített/ : /Partly qualified/);
+    }
     if (direct) assert.doesNotMatch(card.children['[data-artifact-evidence]'].textContent, /external page|külső oldalon/i);
     assert.equal(card.children['[data-artifact-hash]'].textContent,entries[n].sha256);
     assert.ok(card.children['[data-artifact-evidence]'].textContent.includes(entries[n].evidence.summary[language]));

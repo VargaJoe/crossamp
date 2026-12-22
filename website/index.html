@@ -31,7 +31,7 @@
         <p class="eyebrow"><span class="small-rule"></span><span data-i18n="heroEyebrow">Klasszikus lejátszóélmény, új platformokon.</span></p>
         <h1><span data-i18n="heroLine1">Klasszikus.</span><span class="muted" data-i18n="heroLine2">Újra.</span><span class="accent" data-i18n="heroLine3">Veled.</span></h1>
         <p class="hero-intro" data-i18n="heroIntro">A CrossAmp többplatformos zenelejátszó a klasszikus Winamp hangulatával. Válassz skint, indíts el egy albumot vagy hallgasd a kedvenc rádiódat.</p>
-        <p class="hero-platforms" data-i18n="heroNote">Ingyenes béta · Windows x64 és Android ARM64</p>
+        <p class="hero-platforms"><span data-i18n="heroNote">Ingyenes béta · Windows x64 és Android ARM64</span><!-- linux --> · <a href="#linux-amd64" data-i18n="linuxHero">Kísérleti Linux-kiadás</a><!-- /linux --></p>
         <div class="hero-actions"><a class="button button-primary" href="#downloads"><span data-i18n="heroAction">Kiadás és letöltések</span><span aria-hidden="true">↗</span></a><a class="text-link" href="#compatibility" data-i18n="heroSecondary">Mire számíthatsz?</a></div>
         <p class="hero-note" data-i18n="heroOrigin">A CrossAmp az alapoktól készült. Az eredeti Winamp alkalmazás forráskódját nem használtuk fel.</p>
       </div>
@@ -109,9 +109,18 @@
           <div class="artifact-info" data-artifact-info hidden><p data-artifact-meta></p><details><summary data-i18n="checksum">SHA-256 ellenőrzőösszeg</summary><code data-artifact-hash></code></details><p class="evidence-copy" data-artifact-evidence></p></div>
         </article>
       </div>
-      <div class="supplements-heading"><h3 data-i18n="supplementsTitle">Windows-telepítő</h3><p data-i18n="supplementsIntro">A hordozható ZIP helyett hagyományos Windows-telepítőt is választhatsz.</p></div>
+      <div class="supplements-heading"><h3 data-i18n="supplementsTitle">Asztali telepítők</h3></div>
       <div class="supplement-grid">
         <article class="supplement-card" id="windows-installer" data-supplement="windows-installer"><span class="platform-state" data-artifact-state data-i18n="artifactPending">Ellenőrzésre vár</span><h4 data-i18n="installerTitle">Windows-telepítő</h4><p class="download-copy" data-i18n="installerCopy">Telepítés a saját Windows-fiókodba, Start menü bejegyzéssel. A jelenlegi csomag nincs digitálisan aláírva; a tiszta gépes és rendszerfigyelmeztetési próba még nyitott.</p><a class="button button-download" data-download aria-disabled="true" tabindex="-1"><span data-download-label data-i18n="downloadUnavailable">Letöltés még nem elérhető</span><span aria-hidden="true">↓</span></a><div class="artifact-info" data-artifact-info hidden><p data-artifact-meta></p><details><summary data-i18n="checksum">SHA-256 ellenőrzőösszeg</summary><code data-artifact-hash></code></details><p class="evidence-copy" data-artifact-evidence></p></div></article>
+        <!-- linux -->
+        <article class="supplement-card" id="linux-amd64" data-platform="linux-amd64">
+          <span class="platform-state" data-artifact-state data-i18n="artifactPending">Ellenőrzésre vár</span>
+          <h4 data-i18n="linuxTitle">Linux · Debian 12 amd64 · Kísérleti kiadás</h4>
+          <p class="download-copy" data-i18n="linuxCopy">Próbáld ki az asztali lejátszót X11 vagy XWayland alatt. A MilkDrop vizualizációkhoz OpenGL 3.3 szükséges. A telepítés lépéseit lent találod.</p>
+          <a class="button button-download" data-download aria-disabled="true" tabindex="-1"><span data-download-label data-i18n="downloadUnavailable">Letöltés még nem elérhető</span><span aria-hidden="true">↓</span></a>
+          <div class="artifact-info" data-artifact-info hidden><p data-artifact-meta></p><details><summary data-i18n="checksum">SHA-256 ellenőrzőösszeg</summary><code data-artifact-hash></code></details><p class="evidence-copy" data-artifact-evidence></p></div>
+        </article>
+        <!-- /linux -->
       </div>
       <!-- github -->
       <div class="release-links">
@@ -135,6 +144,16 @@
           <ol class="install-steps"><li data-i18n="installAndroidStep1">Android 10 vagy újabb, ARM64-es készülék és OpenGL ES 3 szükséges. Az eddigi készülékes próbák részleteit a kompatibilitási táblázatban találod.</li><li data-i18n="installAndroidStep2">Töltsd le az APK-t, és ellenőrizd az SHA-256 értékét. Nyisd meg a fájlt; a rendszer a használt telepítési forráshoz külön engedélyt kérhet.</li><li data-i18n="installAndroidStep3">A CrossAmp Open audio files menüpontjából a rendszer fájlválasztójában válassz saját zenét. A kijelölt fájlokról az app helyi másolatot készít.</li><li data-i18n="installAndroidStep4">A hozzáadási módot te választod. A megőrző import nem indít automatikus lejátszást; a Play gombbal indulhat a zene.</li></ol>
           <p class="install-note" data-i18n="installAndroidNote">A béta közvetlenül APK-ként telepíthető. Frissítéskor hagyd telepítve a meglévő CrossAmpot, és ne töröld az alkalmazás adatait.</p>
         </article>
+        <!-- linux -->
+        <article class="install-guide linux">
+          <p class="eyebrow">Debian 12 amd64</p>
+          <h3 data-i18n="linuxInstall">A kísérleti Linux-csomag telepítése</h3>
+          <ol class="install-steps">
+            <li><span data-i18n="linuxStep1">Ellenőrizd az SHA-256 összeget, majd a letöltött fájl mappájában futtasd ezt a parancsot.</span><code>sudo apt install ./<!-- deb-package --></code></li>
+            <li data-i18n="linuxStep2">Indítsd el a CrossAmpot az alkalmazásmenüből. A Ctrl+O billentyűkkel zenét nyithatsz meg, a Ctrl+Shift+V kombinációval elindíthatod a vizualizációt.</li>
+          </ol>
+        </article>
+        <!-- /linux -->
       </div>
       <div class="update-guide"><div><p class="eyebrow" data-i18n="updateEyebrow">Már használod?</p><h3 data-i18n="updateTitle">Frissítés adatmegőrzéssel.</h3></div><div>
         <p data-i18n="updateWindows">Windows: zárd be a lejátszót. A telepítőt ugyanahhoz a felhasználói fiókhoz használd. Portable esetén az új csomagot új mappába bontsd ki; a beállításmappát hagyd meg. Eltérő verziók közti frissítés még nincs teljesen ellenőrizve.</p>
@@ -152,7 +171,10 @@
         <tr><th scope="row" data-i18n="tableEvidence">Fizikai tesztkör</th><td data-i18n="tableEvidenceWindows">Windowsos tesztkör; általános hardvergarancia nélkül</td><td data-i18n="tableEvidenceAndroid">Korábbi kiadások tesztkészüléke: moto g72, Android 13 (API 33)</td></tr>
         <tr><th scope="row" data-i18n="tableModernSkins">Modern .wal skinek</th><td data-i18n="unsupported">Nem támogatott</td><td data-i18n="unsupported">Nem támogatott</td></tr>
       </tbody></table></div>
-      <p class="section-footnote" data-i18n="otherPlatforms">Linux, iOS és macOS egyelőre jövőbeli irányok, letöltési fájl és minősített támogatás nélkül. Nem állítunk általános skin-, preset- vagy eszközkompatibilitást.</p>
+      <!-- linux -->
+      <p class="section-footnote" data-i18n="linuxLimits">A kísérleti Linux-kiadás Debian 12 amd64 rendszerhez készült, X11 vagy XWayland környezettel és az alapértelmezett ALSA-hangkimenettel. A natív Wayland, a fizikai hangeszközök és a videokártyák illesztőprogramjainak tesztelése még hátravan.</p>
+      <!-- /linux -->
+      <p class="section-footnote" data-i18n="otherPlatforms">iOS-re és macOS-re nincs letölthető csomag. A kompatibilitás skinenként, presetenként és eszközönként változhat.</p>
     </section>
     <section class="import-section section-wrap" id="make-it-yours" aria-labelledby="import-title">
       <div class="section-heading"><p class="eyebrow" data-i18n="importEyebrow">Tedd személyessé</p><h2 id="import-title" data-i18n="importTitle">Hozd a saját világodat.</h2></div>
@@ -180,7 +202,15 @@
       <!-- changes 0.1.0-rc.5 -->
       <div class="section-heading"><p class="eyebrow" data-i18n="rc5Highlights">Nyilvános béta · 0.1.0-rc.5+20</p><h2 id="release-notes-title" data-i18n="highlightsTitle">Fő funkciók.</h2></div>
       <!-- /changes -->
+      <!-- changes 0.1.0-rc.6 -->
+      <div class="section-heading"><p class="eyebrow" data-i18n="rc6Highlights">Nyilvános béta · 0.1.0-rc.6+21</p><h2 id="release-notes-title" data-i18n="rc6Title">Újdonságok.</h2></div>
+      <!-- /changes -->
       <div class="release-notes-copy"><ul>
+      <!-- changes 0.1.0-rc.6 -->
+        <!-- linux --><li data-i18n="rc6Linux">A kísérleti Linux-csomaggal már Debian 12 amd64 rendszeren is kipróbálhatod a CrossAmpot.</li><!-- /linux -->
+        <li data-i18n="rc6English">A lejátszó teljes felülete angol nyelvű, a beállításokat és a vizualizációs eszközöket is beleértve.</li>
+        <li data-i18n="rc6Presets">Próbáld ki saját zenéddel a frissített Halo Drift és Silkwave vizualizációt. Mindkét presetet letöltheted erről az oldalról.</li>
+      <!-- /changes -->
       <!-- changes 0.1.0-rc.4 -->
         <li data-i18n="changesNavigation">Androidon a lejátszóban és a beállításokban is ugyanazt a navigációs sávot használhatod. Így a beállításokból közvetlenül visszatérhetsz a zenéhez.</li>
         <li data-i18n="changesZip">Frissítettük a ZIP-archívumok kezeléséhez használt Rust-könyvtárat.</li>

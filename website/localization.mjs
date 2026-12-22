@@ -31,7 +31,16 @@ export const english = {
   windowsDetail:'64-bit Windows · ZIP package', windowsCopy:'Classic windowed player, radio, media library and karaoke. Extract the complete package; the EXE alone is not sufficient.',
   androidDetail:'ARM64 · Android 10+ / API 29 · APK', androidCopy:"OpenGL ES 3 required. Local music, HTTP/HTTPS, ICY and HLS playback, radio, library and karaoke. Earlier phone tests used a moto g72 running Android 13.",
   checksum:'SHA-256 checksum', releaseFootnote:"Clean-machine Windows testing, broader Android coverage and actual 16 KiB Android runtime checks remain open.",
-  supplementsTitle:'Windows installer', supplementsIntro:"You can choose a regular Windows installer instead of the portable ZIP.",
+  supplementsTitle:'Desktop installers',
+  windowsAndroidMaterialsLink:'Windows and Android library sources and licenses ↗',
+  linuxMaterialsLink:'Linux library sources and licenses ↗',
+  linuxHero:'Experimental Linux build',
+  linuxTitle:'Linux · Debian 12 amd64 · Experimental',
+  linuxCopy:'Try the desktop player on X11 or XWayland. MilkDrop visualizations require OpenGL 3.3. See the installation steps below.',
+  linuxInstall:'Install the experimental Linux package',
+  linuxStep1:'Compare the SHA-256 checksum, then run this command in the folder containing the downloaded file.',
+  linuxStep2:'Launch CrossAmp from the applications menu. Use Ctrl+O to open a song and Ctrl+Shift+V to start the visualization.',
+  linuxLimits:'The experimental Linux build targets Debian 12 amd64 with X11 or XWayland and the default ALSA output. Testing on native Wayland, physical sound devices and hardware graphics drivers is still pending.',
   installerTitle:'Windows installer', installerCopy:'Installs for your Windows user account, with a Start menu entry. The current package is unsigned; clean-machine and operating-system warning checks remain open.',
   installerAlternative:'Looking for setup? Windows installer ↓',
   releasePage:'View release on GitHub ↗', releaseSource:'Release source · CrossAmp-source.zip ↓',
@@ -44,7 +53,7 @@ export const english = {
   tableSkin:'Classic skins', tableSkinWindows:'.wsz · verified samples; separate windows', tableSkinAndroid:'.wsz · limited verified subset', tablePreset:'Visualizations',
   tablePresetWindows:'.milk + textures · varies by preset', tablePresetAndroid:'OpenGL ES 3 · varies by device and preset', tableEvidence:'Physical test scope',
   tableEvidenceWindows:'Windows test environment; no universal hardware guarantee', tableEvidenceAndroid:"Earlier releases tested on moto g72, Android 13 (API 33)", tableModernSkins:'Modern .wal skins',
-  otherPlatforms:'Linux, iOS and macOS are future-only directions, without download files or qualified support here. No universal skin, preset or device compatibility is claimed.',
+  otherPlatforms:'There are no downloads for iOS or macOS. Compatibility varies by skin, preset and device.',
   importEyebrow:'Make it personal', importTitle:'Bring your own world.', importSkinTitle:'Skins',
   importSkinCopy:'Choose a classic .wsz file and import it in the player. Preserve the original archive. The .wal format cannot be used.', skinDocs:'Webamp skin documentation ↗',
   importPresetTitle:'Presets & textures', importPresetCopy:"Import .milk files or choose folder import. If a preset uses PNG/JPEG textures, put them in the preset folder, for example in its textures subfolder, and import the folder together. On Android, selecting a .milk file alone does not copy its textures.",
@@ -78,6 +87,11 @@ export const english = {
   changesNavigation:'On Android, the same navigation bar is available in both the player and settings. You can return to your music directly from settings.',
   changesZip:'We updated the Rust library that handles ZIP archives.',
   changesSource:'The matching application source code and checksums are available on GitHub alongside the Windows and Android packages.',
+  rc6Title:'What’s new.',
+  rc6Highlights:'Public beta · 0.1.0-rc.6+21',
+  rc6English:'The player interface is now in English throughout, including settings and visualization tools.',
+  rc6Presets:'Try the updated Halo Drift and Silkwave presets with your own music. You can download both from this page.',
+  rc6Linux:'You can now try CrossAmp on Debian 12 amd64 with the experimental Linux package.',
   rc5Highlights:'Public beta · 0.1.0-rc.5+20', highlightsTitle:'Highlights.',
   highlightsAudio:'Play your own MP3, FLAC, WAV and OGG Vorbis files on Windows and Android.',
   highlightsSkin:'Change the look of the player with the Night Shift skin. Try it with the Halo Drift or Silkwave visualization.',
@@ -97,11 +111,11 @@ export const english = {
   privacyGithub:'GitHub Releases hosts the release files. When you download a file, GitHub receives your IP address and request details.', privacyGithubLink:'GitHub privacy statement ↗',
   privacyHostingTitle:"Hosting and downloads", privacyHostingCopy:"Netlify delivers the website over HTTPS and may process connection data such as IP addresses and request information to operate and secure the service. External providers process data under their own privacy policies.",
   privacyAppTitle:'The music player', privacyAppCopy:'The player reads selected files and permitted folders. Queue state, preferences, library metadata, favorites, ratings and listening history stay local. Import can also create local copies. The tag and cover editor modifies the selected media file only when you explicitly save. This website does not upload your library.',
-  privacyStreamsTitle:'Network playback and radio', privacyStreamsCopy:'On Windows and Android, selected remote audio connects to its source provider. Redirects and HLS playlists can reach additional hosts; providers can observe your network address and request details. HTTP may be unencrypted. An explicit Radio center search sends filters to a Radio Browser HTTPS server; displayed station logos load from their image provider. Radio favorites and history are stored locally.',
+  privacyStreamsTitle:'Network playback and radio', privacyStreamsCopy:'Playing remote audio connects the player to the chosen provider. Redirects and HLS playlists can reach additional hosts; providers can observe your network address and request details. HTTP may be unencrypted. An explicit Radio center search sends filters to a Radio Browser HTTPS server; displayed station logos load from their image provider. Radio favorites and history are stored locally.',
   privacyLyricsTitle:'Optional lyrics search', privacyLyricsCopy:'Karaoke LRCLIB search sends the entered text query, such as artist and track title, only when you press Search, and downloads lyrics in the results. Opening the dialog or typing does not search. Audio files, local file paths and your whole library are not uploaded to LRCLIB. Accepted lyrics stay local and work offline. External providers govern their own data processing and availability.',
   privacyDeviceTitle:'Optional Device link', privacyDeviceCopy:'Device link listens on the selected private IPv4 network only after explicit enablement. Pairing requires approval; control and sharing permissions are visible and revocable. An approved peer can receive playback details and explicitly shared music or stream references. Every incoming transfer requires separate approval. There is no cloud relay; treat the pairing invitation as a secret.',
   privacySupportTitle:'Support and diagnostics', privacySupportCopy:"This website has no contact form and collects no diagnostics. If you send feedback directly to the person who invited you, review screenshots and logs for local paths, private URLs, credentials and personal information first.",
-  legalEyebrow:"About this release", legalTitle:'Licenses and legal information.', legalLead:"CrossAmp is an independent music player project by VargaJoe. The public beta for Windows and Android is free.",
+  legalEyebrow:"About this release", legalTitle:'Licenses and legal information.', legalLead:"CrossAmp is an independent music player project by VargaJoe. The public beta is free.",
   legalCodeTitle:"Source code for the downloadable release", legalCodeCopy:"Earlier releases and previously published artwork retain their original licenses.",
   releaseLicense:'Code license for this release ↗',
   crossampSource:"This release’s application code is licensed under the CrossAmp Code License 1.0.",
@@ -140,7 +154,7 @@ function translation(key) {
 
 // The Hungarian documents are templates. Every published page is rendered in
 // its final language at build time; the browser never has to translate it.
-export function localizePage(template, page, language) {
+export function localizePage(template, page, language, options) {
   if (!pageNames.includes(page) || !['en', 'hu'].includes(language)) throw new Error('Unknown website page or language');
   if (template.split('<!-- page metadata -->').length !== 2) throw new Error(`Expected one metadata placeholder in ${page}`);
   let html = template.replace('<html lang="hu">', `<html lang="${language}">`);
@@ -171,5 +185,5 @@ export function localizePage(template, page, language) {
       return `${attribute}="${target}"`;
     });
     return tag;
-  }).replace('<!-- page metadata -->', () => pageMetadata(page, language));
+  }).replace('<!-- page metadata -->', () => pageMetadata(page, language, options));
 }

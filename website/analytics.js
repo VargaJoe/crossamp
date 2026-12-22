@@ -141,7 +141,7 @@
       link_host:destination.hostname, lang:config.page.lang};
     if (download) {
       const platform = anchor.dataset.platform;
-      if (['windows-x64', 'android-arm64', 'windows-installer'].includes(platform)) parameters.platform = platform;
+      if (['windows-x64', 'android-arm64', 'linux-amd64', 'windows-installer'].includes(platform)) parameters.platform = platform;
       if (/^\d+\.\d+\.\d+(?:-[A-Za-z0-9.-]+)?$/.test(anchor.dataset.version ?? '') &&
           anchor.dataset.version.length <= 80) parameters.version = anchor.dataset.version;
     }

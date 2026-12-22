@@ -1,0 +1,97 @@
+{
+  "schemaVersion": 1,
+  "version": "0.1.0-rc.6",
+  "channel": "release-candidate",
+  "applicationLicense": "LicenseRef-CrossAmp-1.0",
+  "qualification": "qualified",
+  "generatedAt": "2026-12-22T11:52:36.112419+00:00",
+  "artifacts": [
+    {
+      "status": "available",
+      "artifactVerified": true,
+      "qualification": "qualified",
+      "file": "downloads/CrossAmp-0.1.0-rc.6-windows-x64-portable.zip",
+      "filename": "CrossAmp-0.1.0-rc.6-windows-x64-portable.zip",
+      "bytes": 57626803,
+      "sha256": "d9413839c54f2e1384a38d757411af10da71e5ebf97593ebb699c74858811691",
+      "evidence": {
+        "testedAt": "2026-12-22T11:52:36.112419+00:00",
+        "summary": {
+          "hu": "A helyi béta csomagjának azonossága ellenőrzött. Letöltés után hasonlítsd össze az SHA-256 értéket; a szélesebb készülékes próba még nyitott.",
+          "en": "Local beta package identity verified. Compare SHA-256 after downloading; broader device acceptance remains open."
+        }
+      },
+      "platform": "windows-x64"
+    },
+    {
+      "status": "available",
+      "artifactVerified": true,
+      "qualification": "qualified",
+      "file": "downloads/CrossAmp-0.1.0-rc.6-android-arm64.apk",
+      "filename": "CrossAmp-0.1.0-rc.6-android-arm64.apk",
+      "bytes": 28509185,
+      "sha256": "37b5bbb81b002f59a2fdae1616f9bb5c162141b11c4430cee4d85018e20ca622",
+      "evidence": {
+        "testedAt": "2026-12-22T11:52:36.112419+00:00",
+        "summary": {
+          "hu": "A helyi béta csomagjának azonossága ellenőrzött. Letöltés után hasonlítsd össze az SHA-256 értéket; a szélesebb készülékes próba még nyitott.",
+          "en": "Local beta package identity verified. Compare SHA-256 after downloading; broader device acceptance remains open."
+        }
+      },
+      "platform": "android-arm64"
+    },
+    {
+      "filename": "CrossAmp-0.1.0-rc.6-linux-amd64.deb",
+      "bytes": 17602176,
+      "sha256": "45e50edb4e1168e5470a53f71884cb46a7962d5542dfa7a84e427c5136d0202f",
+      "platform": "linux-amd64",
+      "status": "available",
+      "qualification": "partial",
+      "artifactVerified": true,
+      "file": "downloads/CrossAmp-0.1.0-rc.6-linux-amd64.deb",
+      "evidence": {
+        "testedAt": "2026-12-22T12:02:24.930445+00:00",
+        "summary": {
+          "hu": "Kísérleti Debian 12 amd64 kiadás. A telepítést és a lejátszást virtuális környezetben ellenőriztük.",
+          "en": "Experimental Debian 12 amd64 build. Installation and playback were tested in a virtual environment."
+        }
+      }
+    }
+  ],
+  "supplements": [
+    {
+      "status": "available",
+      "artifactVerified": true,
+      "qualification": "qualified",
+      "file": "downloads/CrossAmp-0.1.0-rc.6-windows-x64-setup.exe",
+      "filename": "CrossAmp-0.1.0-rc.6-windows-x64-setup.exe",
+      "bytes": 51190725,
+      "sha256": "04de67d1511fe747b968566c1c3193fac75be1c7aed1d86ae8538e5fdc8ba9bf",
+      "evidence": {
+        "testedAt": "2026-12-22T11:52:36.112419+00:00",
+        "summary": {
+          "hu": "A helyi béta csomagjának azonossága ellenőrzött. Letöltés után hasonlítsd össze az SHA-256 értéket; a szélesebb készülékes próba még nyitott.",
+          "en": "Local beta package identity verified. Compare SHA-256 after downloading; broader device acceptance remains open."
+        }
+      },
+      "kind": "windows-installer"
+    },
+    {
+      "status": "available",
+      "artifactVerified": true,
+      "qualification": "qualified",
+      "file": "downloads/CrossAmp-source.zip",
+      "filename": "CrossAmp-source.zip",
+      "bytes": 4398038,
+      "sha256": "9e25d0c4e713e68e5f4589803f8b1a13de3e1e184c3cd263b4956a9eb19f0e26",
+      "evidence": {
+        "testedAt": "2026-12-22T11:52:36.112419+00:00",
+        "summary": {
+          "hu": "A kiadáshoz ellenőrzött CrossAmp-forráskód (CrossAmp Code License 1.0).",
+          "en": "Matching CrossAmp application source verified for this release (CrossAmp Code License 1.0)."
+        }
+      },
+      "kind": "corresponding-source"
+    }
+  ]
+}

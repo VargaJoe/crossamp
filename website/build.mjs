@@ -65,6 +65,7 @@ if (!siteOnly) try {
 catch (error) { if (error.code !== 'ENOENT' || externalDownloads) throw error; }
 const availableFiles = [...(manifest?.artifacts ?? []), ...(manifest?.supplements ?? [])].filter(item => item.status === 'available');
 const github = githubRelease(manifest?.version);
+const linux = availableFiles.find(item => item.platform === 'linux-amd64');
 const missingPages = availableFiles.filter(item => !item.downloadPage);
 if (externalDownloads && (!availableFiles.length || missingPages.length)) {
   const missing = missingPages.map(item => DOWNLOAD_PAGE_ENV[item.platform ?? item.kind]).join(', ');
@@ -75,13 +76,19 @@ async function prepareDependencyMaterials() {
   if (!availableFiles.length) return null;
   // The dependency kit has its own reviewed metadata and download target.
   const metadata = JSON.parse(await fs.readFile(path.join(root, 'dependency-materials.json'), 'utf8'));
-  if (metadata.schemaVersion !== 1 || metadata.version !== manifest.version ||
-      !/^CrossAmp-[A-Za-z0-9.-]+-dependency-materials\.zip$/.test(metadata.filename) ||
-      !Number.isSafeInteger(metadata.bytes) || metadata.bytes <= 0 || !/^[a-f0-9]{64}$/.test(metadata.sha256)) {
+  const validKit = kit => typeof kit?.filename === 'string' &&
+    /^CrossAmp-[A-Za-z0-9.-]+-dependency-materials\.zip$/.test(kit.filename) &&
+    Number.isSafeInteger(kit.bytes) && kit.bytes > 0 &&
+    typeof kit.sha256 === 'string' && /^[a-f0-9]{64}$/.test(kit.sha256);
+  if (metadata.schemaVersion !== 1 || metadata.version !== manifest.version || !validKit(metadata)) {
     throw new Error('Invalid reviewed dependency-materials metadata');
   }
   if (github && metadata.filename !== github.files['dependency-materials']) {
     throw new Error('Expected the dependency-materials archive for this GitHub release');
+  }
+  if (linux ? !validKit(metadata.linux) || metadata.linux.filename !== github.files['linux-dependency-materials']
+            : metadata.linux !== undefined) {
+    throw new Error('Linux dependency-materials must match the selected release and platform');
   }
   const external = github ? github.download('dependency-materials') : process.env.CROSSAMP_DEPENDENCY_MATERIALS_URL;
   let href;
@@ -172,7 +179,9 @@ for (const page of pageNames) {
   // Keep the GitHub downloads and license terms tied to the selected release.
   // The presentation preview has neither a manifest nor release download links.
   template = template.replace(/<!-- github -->([\s\S]*?)<!-- \/github -->/g, github ? '$1' : '');
+  template = template.replace(/<!-- linux -->([\s\S]*?)<!-- \/linux -->/g, linux ? '$1' : '');
   if (page === 'index.html' && github) {
+    if (linux) template = template.replace('<!-- deb-package -->', linux.filename);
     template = template.replace(/<!-- changes ([\w.-]+) -->([\s\S]*?)<!-- \/changes -->/g,
       (_, version, copy) => version === manifest.version ? copy : '');
     template = template.replace('data-release-link="source"', 'href="' + sourceHref + '"')
@@ -197,12 +206,17 @@ for (const page of pageNames) {
     template = template.replace(previous, () => notice + anchor + '<p>' + appSource.bytes + ' B · SHA-256: <code>' + appSource.sha256 + '</code></p>');
   }
   if (page === 'legal.html' && dependency) {
-    const link = `<a class="text-link" href="${escape(dependency.href).replaceAll('"', '&quot;')}" target="_blank" rel="noopener noreferrer" data-download data-i18n="dependencyMaterialsLink">Könyvtárak forrásai és licencei ↗</a><p>${escape(dependency.filename)} · ${dependency.bytes} B</p><p>SHA-256: <code>${dependency.sha256}</code></p>`;
-    template = template.replace('<!-- dependency-materials -->', link);
+    const kitLink = (kit, href, key, label) =>
+      `<a class="text-link" href="${escape(href).replaceAll('"', '&quot;')}" target="_blank" rel="noopener noreferrer" data-download data-i18n="${key}">${label}</a><p>${escape(kit.filename)} · ${kit.bytes} B</p><p>SHA-256: <code>${kit.sha256}</code></p>`;
+    const links = linux
+      ? kitLink(dependency, dependency.href, 'windowsAndroidMaterialsLink', 'Windows és Android – a könyvtárak forrásai és licencei ↗') +
+        kitLink(dependency.linux, github.download('linux-dependency-materials'), 'linuxMaterialsLink', 'A Linux-csomag könyvtárainak forrásai és licencei ↗')
+      : kitLink(dependency, dependency.href, 'dependencyMaterialsLink', 'Könyvtárak forrásai és licencei ↗');
+    template = template.replace('<!-- dependency-materials -->', links);
   }
   const render = language => {
     const {head, banner, footer} = analyticsMarkup(analytics, page, language);
-    return localizePage(template, page, language)
+    return localizePage(template, page, language, {linux:!!linux})
       .replace('data-i18n="preparation">', releaseLabel ? '$&' + releaseLabel + ' · ' : '$&')
       .replace('</head>', head + '</head>')
       .replace('<div class="footer-links">', '$&' + footer)

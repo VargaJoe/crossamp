@@ -1,6 +1,6 @@
 # Five-minute beta check
 
-The prepared beta update is **0.1.0-rc.5+20**. Use the version and file evidence
+The prepared beta update is **0.1.0-rc.6+21**. Use the version and file evidence
 shown at [crossamp.vargajoe.eu](https://crossamp.vargajoe.eu/) to confirm which
 release the owner has published; local preparation is not proof of a live update.
 Peer testing is optional. The `.eu` site defaults to English and `.hu` to
@@ -9,14 +9,15 @@ Hungarian; explicit `/en/` and `/hu/` paths keep your chosen language.
 There is no existing tester group or recruitment prerequisite. The owner can
 share the live site with coworkers and collect feedback directly.
 
-Use a local audio file you own. Choose Windows x64 installer/portable ZIP or the
-Android ARM64 APK, and compare its SHA-256 with the checksum shown beside that
+Use a local audio file you own. Choose the Windows x64 installer or portable ZIP,
+the Android ARM64 APK, or the experimental Debian 12 amd64 package.
+Compare its SHA-256 with the checksum shown beside that
 download before installing. Windows packages are currently unsigned. Android now
 supports HTTP/HTTPS, ICY and HLS audio as well as local files; a stream's codec,
 network and provider can limit playback. Live sources generally cannot seek.
 Earlier accepted checks covered Windows and one moto g72 / Android 13 / API33 /
-4KiB phone. Those historical results do not establish rc.5 physical acceptance;
-broader devices, actual 16KiB runtime and physical karaoke audio/display
+4KiB phone. Those historical results do not establish RC.6 physical acceptance.
+Broader device coverage, actual 16KiB runtime and physical karaoke audio/display
 synchronization remain open.
 
 1. Install, or extract the **whole** Windows portable ZIP. Close other CrossAmp
@@ -58,15 +59,16 @@ Report the result to the owner using the contact through which the site was
 shared. No public issue tracker or automated upload is required. Include:
 
 - Version/build, package name and whether it was a fresh install or update.
-- Windows version, or Android model/version; installer versus portable on Windows.
+- OS version, Android device model, or Linux display server and audio device.
+- On Windows, specify installer or portable ZIP.
 - Steps, expected result and actual result, including whether it repeats.
 - Audio format and the skin/preset name if relevant; local versus network
   playback and the affected feature. Do not include private stream URLs.
 - An optional cropped screenshot or relevant log excerpt, with private paths,
   media titles, URLs and other personal information removed.
 
-See the [RC5 package record](beta-rc5-release.md) for the application
+See the [RC6 package record](beta-rc6-release.md) for the application
 and source manifests. The [release ledger](release-validation.md) tracks
-historical checks. The website links to three application downloads, the
+historical checks. The website links to the application downloads, the
 matching application source and the dependency materials. No GitHub
 account is needed.

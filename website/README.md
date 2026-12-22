@@ -1,38 +1,44 @@
 # CrossAmp bilingual beta download site
 
-## GitHub Releases · 0.1.0-rc.5+20
+## GitHub Releases · 0.1.0-rc.6+21
 
 After `tools/prepare_beta_release.py` has prepared the verified release files,
 build and check the static site from the repository root.
 
 ```powershell
-node website/build.mjs --external-downloads --manifest website/releases/0.1.0-rc.5.json
+node website/build.mjs --external-downloads --manifest website/releases/0.1.0-rc.6.json
 node website/verify.mjs --external-downloads
 node website/test-language-routing.mjs
 node website/test-release-ui.mjs --manifest website/dist-external/release-manifest.json
 node website/test-analytics.mjs
 ```
 
-Only `website/dist-external/` is website output. The release selector supplies
-the qualified Windows portable ZIP, Windows installer, Android ARM64 APK and
-`CrossAmp-source.zip` metadata. It pins the third-party archive separately
-in `website/dependency-materials.json`. Release links use the exact filenames
-under `https://github.com/VargaJoe/crossamp/releases/download/v0.1.0-rc.5/`.
-The checksums link points to the selector's `SHA256SUMS.txt` for those five files.
-Legacy download settings, including the dependency URL, cannot override rc.5.
+Netlify publishes only `website/dist-external/`. The GitHub release includes
+the Windows portable ZIP, Windows installer, Android ARM64 APK, application
+source, dependency materials and `SHA256SUMS.txt`. The external build pins
+their links under `https://github.com/VargaJoe/crossamp/releases/download/v0.1.0-rc.6/`.
+Legacy download settings cannot override these links.
 
-Both languages link the rc.5 application source (CrossAmp Code License 1.0)
-and its SHA-256 on the legal page alongside the dependency archive. The home page
-links the source, checksums, release page, repository and history. The private
-audit companion stays outside both website modes. The rc.2, rc.3 and rc.4 records
-retain their original licenses, file identities and historical link handling.
+The experimental Debian 12 amd64 package is optional. Include the verified
+`CrossAmp-0.1.0-rc.6-linux-amd64.deb` in the manifest's `artifacts` with
+`platform: "linux-amd64"`, `status: "available"` and `qualification: "partial"`.
+Keep the other packages and source qualified. Alongside the primary dependency
+metadata, `website/dependency-materials.json` must then include a `linux` object
+with `filename` set to `CrossAmp-0.1.0-rc.6-linux-dependency-materials.zip`,
+`bytes` and `sha256`. Include both Linux files in the release checksums.
+Omitting both records removes the Linux download, guide and platform claims.
+
+Both languages link the matching application source and dependency archives
+with their SHA-256 values on the legal page. The home page links the source,
+checksums, release page, repository and history. Earlier releases retain their
+original file identities and historical link handling.
 
 For a local check before release artifacts exist, run the presentation build
 and `node website/verify.mjs --site-only`. The verifier exercises the GitHub
 build in a disposable replica beneath `website/.verify-*/`. It checks both
 languages, file selection and legacy settings without contacting GitHub.
 Before publishing, check anonymous access to the repository, release and
-all six assets, and compare the downloaded bytes to the release records.
+all listed assets, and compare the downloaded bytes to the release records.
 Local builds and tests do not establish remote availability.
 
 Optional consent-based web analytics is described in [analytics.md](analytics.md).
@@ -120,8 +126,8 @@ Use `applicationLicense: "LicenseRef-CrossAmp-1.0"` for releases under the
 current code license. Both this identifier and `MPL-2.0` require a qualified
 release and a qualified `CrossAmp-source.zip`. For external hosting supply
 the reviewed source URL through `CROSSAMP_DOWNLOAD_APP_SOURCE_URL` or
-`downloadPage`. The rc.4 configuration accepts only `MPL-2.0`. The rc.5 configuration
-accepts only `LicenseRef-CrossAmp-1.0`. The dependency metadata must match
+`downloadPage`. The rc.4 configuration accepts only `MPL-2.0`. The rc.5 and rc.6 configurations
+accept only `LicenseRef-CrossAmp-1.0`. The dependency metadata must match
 the selected manifest. Update any hosting command pinned to an earlier manifest.
 
 The historical private inventory is excluded from all website builds.
@@ -377,7 +383,7 @@ separate loopback preview process is always stopped; it is not browser visual QA
 
 The home page includes a direct Windows-installer shortcut, separate installer
 and portable guidance, Android file-picker/local-copy behavior, data-preserving
-update instructions and the bilingual changelog for rc.4. The guide preserves the
+update instructions and bilingual notes for the selected release. The guide preserves the
 successful historical same-key Android build 2→4 retained-data trial on the
 tested moto g72 without presenting it as an rc.4 update trial or broader device
 coverage.
@@ -434,7 +440,8 @@ automatically copied into the served output. Schema version 1:
 The example above is illustrative and deliberately not a usable release file.
 Qualification values: `pending`, `partial`, `qualified`. Available artifacts
 must have their own `partial` or `qualified` status. Platforms: `windows-x64`
-(`.zip`) and `android-arm64` (`.apk`), one entry per platform. Pending entries
+(`.zip`), `android-arm64` (`.apk`) and, for rc.6, `linux-amd64` (`.deb`).
+Use one entry per platform. Pending entries
 need only platform/status.
 
 `supplements` is optional and defaults to an empty array. Each available entry

@@ -21,7 +21,7 @@ for (const [index, page] of pageNames.entries()) {
   const template = await fs.readFile(new URL(page,import.meta.url),'utf8');
   const originalText = textValues(template);
   for (const language of ['en','hu']) {
-    const html = await localizePage(template,page,language);
+    const html = await localizePage(template,page,language,{linux:true});
     documents.set(`${language}/${page}`,html);
     assert.ok(html.includes(`<html lang="${language}">`),`${language}/${page} lang`);
     assert.equal(decodeHtml(/<title>(.*?)<\/title>/.exec(html)?.[1] ?? ''),titles[language][index],`${language}/${page} title`);
@@ -93,7 +93,7 @@ for (const [index, page] of pageNames.entries()) {
       assert.equal(app.url,url);
       assert.equal(app.image,image);
       assert.equal(app.description,meta.description);
-      assert.deepEqual(app.operatingSystem,['Windows x64','Android ARM64']);
+      assert.deepEqual(app.operatingSystem,['Windows x64','Android ARM64','Debian 12 amd64']);
       assert.equal(app.offers.price,0);
       assert.equal(app.offers.url,url + '#downloads');
       assert.doesNotMatch(schemas[0][1],/"(?:aggregateRating|ratingValue|review|reviewRating)"\s*:/i);
@@ -117,7 +117,7 @@ assert.match(textValues(huHome).get('heroIntro'),/A CrossAmp többplatformos zen
 assert.equal(textValues(huHome).get('heroOrigin'),'A CrossAmp az alapoktól készült. Az eredeti Winamp alkalmazás forráskódját nem használtuk fel.');
 for (const html of [enHome,huHome]) {
   assert.match(textValues(html).get('heroNote'),/Windows x64.*Android ARM64/);
-  assert.deepEqual([...html.matchAll(/data-platform="([^"]+)"/g)].map(match=>match[1]),['windows-x64','android-arm64']);
+  assert.deepEqual([...html.matchAll(/data-platform="([^"]+)"/g)].map(match=>match[1]),['windows-x64','android-arm64','linux-amd64']);
   assert.deepEqual([...html.matchAll(/data-supplement="([^"]+)"/g)].map(match=>match[1]),['windows-installer']);
   assert.match(html,/src="\/media\/stereo-aurora.png"/);
   assert.match(html,/href="\/media\/crossamp\.mp4"/);
@@ -280,6 +280,6 @@ for (const host of ['crossamp.vargajoe.eu','crossamp.vargajoe.hu']) {
   }
 }
 console.log(JSON.stringify({staticLocalePages:documents.size,localizedElements,staticMetadataAndNativeLinks:'passed',
-  winampStatements:'passed',threeApplicationDownloads:true,routingCases,explicitQueryPrecedence:true,
+  winampStatements:'passed',applicationCardTemplates:4,routingCases,explicitQueryPrecedence:true,
   domainRootsKeepPublicUrl:true,hungarianInternalRewrites:true,legacyLocalePathsLoopFree:true,
   legacyQueriesLoopFree:true,sharedAssetsStayAtRoot:true,providerDeploymentCheck:'not performed'}));
