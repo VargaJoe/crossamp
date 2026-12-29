@@ -26,7 +26,7 @@ use std::{
 mod input;
 #[cfg(test)]
 #[path = "vocal_tests.rs"]
-mod tests;
+pub(crate) mod tests;
 pub(crate) use input::devices;
 
 pub(crate) enum Action {
@@ -386,7 +386,9 @@ impl Vocal {
             self.disable(Some(
                 "Microphone input stopped. Select an available input and enable it again.",
             ));
-        } else if self.shared.boundary.swap(false, AcqRel) {
+        } else if self.shared.boundary.load(Acquire) {
+            // Keep the gate closed until the next Enable. The device callback
+            // may consume a successor while the owner is shutting down input.
             self.disable(None);
         } else if self.recording {
             if self

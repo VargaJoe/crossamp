@@ -228,6 +228,9 @@ impl Engine {
 
     fn restore_output_transport(&mut self, status: &str) {
         let playing = status == "playing";
+        // Manual navigation can start the next source directly from Pause.
+        // Open the vocal tap before the first real frame in every play path.
+        self.vocal.set_paused(!playing);
         if let Some(control) = &self.gapless {
             control.set_paused(!playing);
         }
@@ -325,15 +328,10 @@ impl Engine {
             }
             Command::Play => {
                 self.require_track()?;
-                self.vocal.set_paused(false);
                 if self.snapshot.status == "ended" || self.player.is_none() {
                     self.reload()?;
                 }
-                if let Some(control) = &self.gapless {
-                    control.set_paused(false);
-                }
-                self.player.as_ref().unwrap().play();
-                self.snapshot.status = "playing".into();
+                self.restore_output_transport("playing");
             }
             Command::Pause => {
                 if let Some(player) = &self.player {
@@ -377,19 +375,13 @@ impl Engine {
                 let decoder = open_decoder(&path)?;
                 self.ensure_output()?;
                 self.replace_source_at(&path, decoder, target, true)?;
-                let player = self.player.as_ref().unwrap();
                 self.snapshot.position_ms = target;
                 if self.snapshot.duration_ms > 0 && target == self.snapshot.duration_ms {
-                    player.pause();
-                    self.snapshot.status = "ended".into();
+                    self.restore_output_transport("ended");
                 } else if resume {
-                    if let Some(control) = &self.gapless {
-                        control.set_paused(false);
-                    }
-                    player.play();
-                    self.snapshot.status = "playing".into();
+                    self.restore_output_transport("playing");
                 } else {
-                    self.snapshot.status = "paused".into();
+                    self.restore_output_transport("paused");
                 }
             }
             Command::Equalizer {
@@ -458,11 +450,7 @@ impl Engine {
                     self.snapshot.path = path.clone();
                     self.snapshot.title = track_title(&path);
                     self.snapshot.position_ms = 0;
-                    if let Some(control) = &self.gapless {
-                        control.set_paused(false);
-                    }
-                    self.player.as_ref().unwrap().play();
-                    self.snapshot.status = "playing".into();
+                    self.restore_output_transport("playing");
                 }
             }
         }
@@ -2135,6 +2123,21 @@ mod output_switch_tests {
         engine.install_source(player, source, control);
         engine.restore_output_transport(status);
         (engine, output)
+    }
+
+    #[test]
+    fn starting_a_replacement_from_pause_resumes_the_vocal_bus() {
+        let (mut engine, _old_output) = fixture_engine("paused");
+        engine.vocal = crate::vocal::tests::silent_music_bus();
+        engine.vocal.set_paused(true);
+        let (source, control) = engine.prepare_output_source().unwrap().unwrap();
+        let (player, mut output) = Player::new();
+        engine.install_source(player, source, control);
+        engine.restore_output_transport("playing");
+        // The vocal music fader is zero. A stuck gate bypasses that fader
+        // and leaks the fixture's tone instead of recording the new source.
+        assert!(output.by_ref().take(4800).all(|s| s == 0.));
+        assert!(engine.gapless.as_ref().unwrap().view().position_ms > 100);
     }
 
     #[test]

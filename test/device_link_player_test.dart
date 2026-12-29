@@ -324,6 +324,120 @@ void main() {
     expect(bb.calls, isNot(contains('play')));
   });
 
+  test('a native advance during departure cannot hand off the next occurrence',
+      () async {
+    await queue(duplicate: true);
+    (ba as _GatedBackend).pauseReply = Playback(
+        path: a.tracks.last.path, status: 'paused', durationMs: 120000);
+    final sending = da.send(peer, [0, 1], handoff: true);
+    final failed = expectLater(sending, throwsStateError);
+    await waitFor(() => db.offers.isNotEmpty);
+    await db.accept(db.offers.single);
+    await failed;
+    expect(bb.calls, isNot(contains('play')));
+    expect(b.tracks, isEmpty);
+  });
+
+  test('local Stop while publishing a shared playlist prevents a late load',
+      () async {
+    await queue();
+    da.music.share(peer, true);
+    final source = db.link.peers.single;
+    final page = await db.music.browse(source, {'source': 'queue'});
+    final backend = bb as _GatedBackend;
+    backend.queueGate = Completer();
+    backend.queueStarted = Completer();
+    final failed = expectLater(
+        db.music
+            .listenSelection(source, [page['items'].single['id'] as String]),
+        throwsStateError);
+    await backend.queueStarted!.future;
+    final stop = sb.command('stop');
+    backend.queueGate!.complete();
+    await stop;
+    await failed;
+    expect(bb.calls.where((c) => c.startsWith('load:')), isEmpty);
+    expect(bb.calls, isNot(contains('play')));
+    expect(b.playback.status, 'stopped');
+  });
+
+  test('disconnect while loading a single stream prevents a late start',
+      () async {
+    await queue();
+    da.music.share(peer, true);
+    final source = db.link.peers.single;
+    final page = await db.music.browse(source, {'source': 'queue'});
+    bb.loadStarted = Completer();
+    bb.loadGate = Completer();
+    final failed = expectLater(
+        db.music.listen(source, id: page['items'].single['id'] as String),
+        throwsStateError);
+    await bb.loadStarted!.future;
+    await db.link.revoke(source.id);
+    bb.loadGate!.complete();
+    await failed;
+    expect(bb.calls, isNot(contains('play')));
+    expect(b.playback.status, 'paused');
+  });
+
+  test('selecting remote controls supersedes a pending stream request',
+      () async {
+    await queue();
+    da.music.share(peer, true);
+    final source = db.link.peers.single;
+    final page = await db.music.browse(source, {'source': 'queue'});
+    final started = Completer<void>();
+    final release = Completer<void>();
+    final handler = da.link.onRequest!;
+    da.link.onRequest = (peer, op, args, accepts) async {
+      if (op == 'stream') {
+        started.complete();
+        await release.future;
+      }
+      return handler(peer, op, args, accepts);
+    };
+    final failed = expectLater(
+        db.music.listen(source, id: page['items'].single['id'] as String),
+        throwsStateError);
+    await started.future;
+    await db.remote.select(source);
+    release.complete();
+    await failed;
+    expect(db.remote.active, isTrue);
+    expect(b.tracks, isEmpty);
+    expect(bb.calls, isNot(contains('play')));
+  });
+
+  test('returning to the same remote never replays old queued commands',
+      () async {
+    await queue();
+    final source = db.link.peers.single;
+    await db.remote.select(source);
+    final started = Completer<void>();
+    final release = Completer<void>();
+    final handler = da.link.onRequest!;
+    var polls = 0;
+    da.link.onRequest = (peer, op, args, accepts) async {
+      if (op == 'state') polls++;
+      if (op == 'command' && args['op'] == 'volume') {
+        started.complete();
+        await release.future;
+      }
+      return handler(peer, op, args, accepts);
+    };
+    final volume = db.remote.send('volume', {'value': 0.3});
+    await started.future;
+    final stale = db.remote.send('stop', {});
+    await db.remote.refresh();
+    expect(polls, 0);
+    db.remote.leave();
+    await db.remote.select(source);
+    release.complete();
+    await Future.wait([volume, stale]);
+    expect(a.playback.status, 'playing');
+    expect(ba.calls, isNot(contains('stop')));
+  });
+
   test('ordinary file and radio entries have opaque usable remote jump IDs',
       () async {
     final file = await queue();

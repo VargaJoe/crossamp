@@ -89,7 +89,13 @@ impl Writer {
         let dir = root.join(format!("{id}.part"));
         ensure!(!root.join(&id).try_exists()?, "Recording already exists");
         fs::create_dir(&dir).context("Cannot create recording folder")?;
-        let files = Recording::open(&dir, &spec).context("Cannot start WAV recording")?;
+        let files = Recording::open(&dir, &spec)
+            .inspect_err(|_| {
+                // No input has been accepted yet. A setup failure should not
+                // leave an unusable interrupted take in the recordings list.
+                let _ = remove_partial(&dir);
+            })
+            .context("Cannot start WAV recording")?;
         let (tx, rx) = sync_channel(128);
         let failed = Arc::new(AtomicBool::new(false));
         let error = failed.clone();
@@ -162,7 +168,11 @@ impl Recording {
                 Err(_) => bail!("Recording interrupted"),
             }
         };
-        ensure!(self.frames != 0, "Recording contains no audio");
+        if self.frames == 0 {
+            drop(self);
+            remove_partial(dir)?;
+            bail!("Recording contains no audio");
+        }
         if let Some(out) = &mut self.mix {
             let lag = self.delay.len() as u64;
             for n in self.frames.saturating_sub(lag)..self.frames {
@@ -514,8 +524,13 @@ pub(crate) fn recover(root: &Path, id: &str) -> Result<()> {
 pub(crate) fn discard(root: &Path, id: &str) -> Result<()> {
     let _guard = Busy::acquire(id)?;
     check_root(root, false)?;
-    let dir = root.join(format!("{id}.part"));
-    for path in check_contents(&dir)? {
+    remove_partial(&root.join(format!("{id}.part")))
+}
+
+// The caller owns the Busy reservation. Check every entry before removing
+// anything, including when rolling back an empty recording.
+fn remove_partial(dir: &Path) -> Result<()> {
+    for path in check_contents(dir)? {
         fs::remove_file(path)?;
     }
     fs::remove_dir(dir)?;
@@ -655,6 +670,22 @@ mod tests {
         assert!(!take.partial && take.incomplete);
         samples(&root.path().join(id).join("dry.wav"), 1, 43);
         samples(&root.path().join(id).join("mix.wav"), 2, 43);
+        Ok(())
+    }
+
+    #[test]
+    fn setup_failure_and_stop_before_first_frame_leave_no_empty_take() -> Result<()> {
+        let root = tempfile::tempdir()?;
+        let invalid = Spec {
+            // Escaping control characters exceeds the metadata size limit.
+            source: "\u{1}".repeat(32768),
+            ..spec()
+        };
+        assert!(Writer::start(root.path(), invalid).is_err());
+        assert_eq!(fs::read_dir(root.path())?.count(), 0);
+        let writer = Writer::start(root.path(), spec())?;
+        assert!(writer.finish(0, false).is_err());
+        assert_eq!(fs::read_dir(root.path())?.count(), 0);
         Ok(())
     }
 

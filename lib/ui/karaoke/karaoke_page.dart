@@ -42,6 +42,7 @@ class _KaraokePageState extends State<KaraokePage> with WidgetsBindingObserver {
   // Reparent the presentation when fullscreen removes the window frame so its
   // lyric clock, hysteresis and the user's font size survive the transition.
   final _contentKey = GlobalKey();
+  final _operatorKey = GlobalKey();
   final _mobilePresentation = KaraokePresentationController();
   bool _fullscreen = false, _changing = false;
   bool _searchOpen = false;
@@ -320,17 +321,33 @@ class _KaraokePageState extends State<KaraokePage> with WidgetsBindingObserver {
         onPresentation: const bool.fromEnvironment('CROSSAMP_TEST')
             ? (value) => unawaited(session.recordKaraokePresentation(value))
             : null);
-    if (_fullscreen || widget.stageOnly) return stage;
-    final settings = KaraokeContent(
-        key: const ValueKey('karaoke-operator-content'),
-        snapshot: session.karaokeSnapshot,
-        settingsOnly: true,
-        useMainPlayerTransport: true,
-        stageDetachable: session.desktop,
-        onSearchLyrics: () => unawaited(_searchLyrics()),
-        onEditLyrics: () => unawaited(_editLyrics()),
-        onReadPosition: session.lyricStamp,
-        onCommand: session.karaokeAction);
+    if (widget.stageOnly) return stage;
+    final settings = KeyedSubtree(
+      key: _operatorKey,
+      child: KaraokeContent(
+          key: const ValueKey('karaoke-operator-content'),
+          snapshot: session.karaokeSnapshot,
+          settingsOnly: true,
+          useMainPlayerTransport: true,
+          stageDetachable: session.desktop,
+          onSearchLyrics: () => unawaited(_searchLyrics()),
+          onEditLyrics: () => unawaited(_editLyrics()),
+          onReadPosition: session.lyricStamp,
+          onCommand: session.karaokeAction),
+    );
+    // The operator owns unsaved package edits. Reparent it on resize or
+    // detach, and keep it mounted while the presentation covers the controls.
+    if (session.controlling || _fullscreen) {
+      return Stack(fit: StackFit.expand, children: [
+        Offstage(child: ExcludeFocus(child: settings)),
+        if (session.controlling)
+          const Center(
+              child: Text('Return to the local player to use karaoke.',
+                  textAlign: TextAlign.center))
+        else
+          stage,
+      ]);
+    }
     if (session.desktop && session.karaokeSnapshot['stageDetached'] == true) {
       return settings;
     }

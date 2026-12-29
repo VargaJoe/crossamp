@@ -11,8 +11,8 @@ class DeviceRemote {
   DevicePeer? _peer;
   DevicePeer? get peer => _peer;
   Timer? _timer;
-  int _revision = 0, _selection = 0;
-  bool _polling = false;
+  int _revision = 0, _selection = 0, _session = 0;
+  bool _polling = false, _sending = false;
   Map<String, dynamic> _view = {};
   Map<String, dynamic> get view => _view;
   bool get active => _peer != null;
@@ -131,15 +131,21 @@ class DeviceRemote {
     final state =
         validateDeviceState(await _bridge.link.call(peer.id, 'state', {}));
     if (ticket != _selection || !_bridge._has(peer)) return;
+    // Supersede any earlier local stream or handoff preparation and wait
+    // behind already queued local starts before displaying the remote owner.
+    final prepared = <String, dynamic>{};
+    await _bridge.command('devicePrepare', {
+      'result': prepared,
+      '_deviceAccepts': () => ticket == _selection && _bridge._has(peer),
+    });
+    final valid = prepared['accepts'] as bool Function();
+    await _bridge.player.pause(accepts: valid, onlyIfPlaying: true);
+    if (!valid()) return;
     if (_bridge.player.playback.status == 'playing') {
-      await _bridge.player
-          .pause(accepts: () => ticket == _selection && _bridge._has(peer));
-      if (_bridge.player.playback.status == 'playing') {
-        throw StateError('Pause local playback first.');
-      }
+      throw StateError('Pause local playback first.');
     }
-    if (ticket != _selection || !_bridge._has(peer)) return;
     ++_revision;
+    ++_session;
     _sliders.clear();
     _peer = peer;
     try {
@@ -155,7 +161,7 @@ class DeviceRemote {
 
   Future<void> refresh() async {
     final peer = _peer;
-    if (_polling || peer == null) return;
+    if (_polling || _sending || peer == null) return;
     _polling = true;
     final ticket = _revision;
     try {
@@ -177,6 +183,7 @@ class DeviceRemote {
   void leave() {
     ++_revision;
     ++_selection;
+    ++_session;
     _timer?.cancel();
     _sliders.clear();
     _ids.clear();
@@ -232,17 +239,21 @@ class DeviceRemote {
       _sliders[key] = values;
       if (queued) return _tail;
     }
+    final session = _session;
     return _tail = _tail.then((_) async {
-      if (!identical(_peer, peer)) return;
+      if (session != _session || !identical(_peer, peer)) return;
       final request = key == null ? values : _sliders.remove(key);
       if (request == null || offline) return;
       final ticket = ++_revision;
+      _sending = true;
       try {
         final state = validateDeviceState(
             await _bridge.link.call(peer.id, 'command', request));
         if (ticket == _revision && identical(_peer, peer)) _update(state);
       } catch (_) {
         if (ticket == _revision && identical(_peer, peer)) _unavailable();
+      } finally {
+        _sending = false;
       }
     });
   }

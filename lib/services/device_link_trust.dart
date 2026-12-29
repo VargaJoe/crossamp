@@ -103,6 +103,10 @@ extension DeviceTrust on DeviceLink {
     if (s == null || trustStore == null || _storageError) {
       throw const DeviceLinkException('Cannot save this device.');
     }
+    if (_attempt?.session == s && !_attempt!.delivered) {
+      throw const DeviceLinkException(
+          'Wait for the other device to finish pairing.');
+    }
     // Use a distinct key, never persist the invitation or live traffic key.
     final mac = await Hmac.sha256().calculateMac(
         utf8.encode('crossamp-resume-v1/$peerId'),

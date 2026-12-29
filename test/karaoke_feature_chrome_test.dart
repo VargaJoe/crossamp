@@ -130,6 +130,46 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
+  testWidgets('a package review survives fullscreen and controller switches',
+      (tester) async {
+    final session = _DesktopStageSession(operator: true);
+    addTearDown(session.dispose);
+    session.data['karaoke']['packages'] = {
+      'review': {
+        'id': 'job',
+        'title': 'First title',
+        'lyrics': '',
+        'durationMs': 1000,
+        'bytes': 192044,
+      }
+    };
+    Future<void> render() async {
+      await tester
+          .pumpWidget(_host(KaraokePage(session: session), mobile: false));
+      await tester.pumpAndSettle();
+    }
+
+    await render();
+    final title = find.widgetWithText(TextField, 'First title');
+    await tester.ensureVisible(title);
+    await tester.enterText(title, 'Edited title');
+    await tester.tap(find.byTooltip('Enter fullscreen'));
+    await tester.pumpAndSettle();
+    expect(find.text('Edited title'), findsNothing);
+    await tester.tap(find.byTooltip('Exit fullscreen'));
+    await tester.pumpAndSettle();
+    expect(find.text('Edited title'), findsOneWidget);
+    session.data['remoteName'] = 'Other player';
+    await render();
+    expect(find.text('Return to the local player to use karaoke.'),
+        findsOneWidget);
+    expect(find.text('Play selected'), findsNothing);
+    session.data.remove('remoteName');
+    await render();
+    expect(find.text('Edited title'), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
+
   testWidgets(
       'desktop preparation stays separate from live stage and transport',
       (tester) async {

@@ -92,7 +92,9 @@ impl Reader {
         let ms = self.reserve_ms.max(12);
         let target = f64::from(input.rate) * f64::from(ms) / 1000.;
         let mut depth = written as f64 - self.cursor;
-        if depth > target * 4. || !self.running {
+        // At 192 kHz a learned 96 ms reserve exceeds half of the ring.
+        // Never index an overwritten frame, even below the latency limit.
+        if depth > (target * 4.).min(CAPACITY as f64) || !self.running {
             if self.running {
                 self.lost += 1;
                 self.reserve_ms = (ms * 2).min(96);

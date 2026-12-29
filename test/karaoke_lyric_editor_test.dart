@@ -107,6 +107,17 @@ void main() {
     await session.karaokeAction('editorPlayPause', {'trackId': id});
     backend.update(positionMs: 2345);
     expect(await session.lyricStamp(id), 2345);
+    // The operator may still be showing the previous local snapshot when the
+    // owner switches to controlling a different queue.
+    session.data['remoteName'] = 'Other player';
+    await expectLater(session.lyricStamp(id), throwsStateError);
+    backend.calls.clear();
+    await session.karaokeAction('editorPlayPause', {'trackId': id});
+    await session.command('playPause', {'_karaokeTransport': true});
+    await session.karaokeAction('next', {});
+    expect(backend.calls, isEmpty);
+    expect(player.playback.status, 'playing');
+    session.data.remove('remoteName');
     final gate = backend.snapshotGate = Completer<Playback>();
     final pending = session.lyricStamp(id);
     gate.complete(Playback(path: id, status: 'playing', sourceGeneration: 32));

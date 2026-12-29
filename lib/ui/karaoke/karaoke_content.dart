@@ -242,7 +242,8 @@ class _KaraokeContentState extends State<KaraokeContent>
     });
     try {
       await (transport && widget.onTransportCommand != null
-          ? widget.onTransportCommand!(command, payload)
+          ? widget.onTransportCommand!(
+              command, {...payload, '_karaokeTransport': true})
           : widget.onCommand(command, payload));
     } catch (error) {
       if (mounted) setState(() => _commandError = '$error');

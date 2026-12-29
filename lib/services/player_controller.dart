@@ -1399,10 +1399,11 @@ class PlayerController extends ChangeNotifier {
     }
   }
 
-  Future<void> pause({bool Function()? accepts}) {
+  Future<void> pause({bool Function()? accepts, bool onlyIfPlaying = false}) {
     _cancelRadioRetry();
     return _run(() async {
       _cancelRadioRetry();
+      if (onlyIfPlaying && playback.status != 'playing') return;
       _adopt(await backend.pause());
     }, accepts: accepts, transportIntent: true);
   }
@@ -1743,11 +1744,17 @@ class PlayerController extends ChangeNotifier {
         updated.insertAll(start, items);
         await _publishQueue(updated,
             shuffled: mode == SourceAddMode.playNext ? false : null);
-        if (mode.startsPlayback) await _loadPlayableFrom(start);
+        if (mode.startsPlayback && accepts?.call() != false) {
+          await _loadPlayableFrom(start);
+        }
         if (items.any((track) => !_playable(track))) {
           error = remoteSourceUnavailableReason;
         }
-      }, interruptRadio: mode.startsPlayback);
+      },
+          interruptRadio: mode.startsPlayback,
+          // Guard asynchronous load and play as well as queue publication.
+          // An append-only import must never pause existing playback.
+          accepts: mode.startsPlayback ? accepts : null);
 
   /// Move an existing occurrence without replacing its identity or playback.
   Future<void> moveNext(int index, {required String expectedPath}) =>
@@ -1790,13 +1797,16 @@ class PlayerController extends ChangeNotifier {
       _adopt(await backend.snapshot());
       if (!accepts() || !tracks.any((t) => t.path == playback.path)) return;
       if (expectedCurrent != null && playback.path != expectedCurrent) return;
+      final departingPath = playback.path;
       final originalStatus = playback.status;
       if (!['playing', 'paused', 'stopped'].contains(originalStatus)) {
         throw StateError('Wait for playback to finish connecting.');
       }
       if (originalStatus != 'stopped') _adopt(await backend.pause());
       _adopt(await backend.snapshot());
-      if (!['paused', 'stopped'].contains(playback.status) ||
+      if (playback.path != departingPath ||
+          playback.status !=
+              (originalStatus == 'stopped' ? 'stopped' : 'paused') ||
           playback.error != null ||
           (originalStatus == 'playing' &&
               playback.durationMs > 0 &&

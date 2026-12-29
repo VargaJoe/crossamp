@@ -70,7 +70,10 @@ void main() {
                   stageOnly: true,
                   fullscreen: true,
                   onCommand: (_, __) async => fail('Used karaoke Start path'),
-                  onTransportCommand: (op, args) async => commands.add(op)))));
+                  onTransportCommand: (op, args) async {
+                    expect(args['_karaokeTransport'], true);
+                    commands.add(op);
+                  }))));
       expect(find.byKey(const ValueKey('karaoke-stage-playback-controls')),
           findsNothing);
       await tester.tap(find.byTooltip('Show playback controls'));

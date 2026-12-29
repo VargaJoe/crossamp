@@ -18,6 +18,19 @@ fn fixture() -> (Vocal, Arc<input::Input>) {
     )
 }
 
+pub(crate) fn silent_music_bus() -> Vocal {
+    let (mut v, _) = fixture();
+    v.execute(
+        Action::Settings(VocalSettings {
+            music: 0.,
+            ..Default::default()
+        }),
+        &PlayerSnapshot::default(),
+    )
+    .unwrap();
+    v
+}
+
 fn source(samples: Vec<f32>) -> SamplesBuffer {
     SamplesBuffer::new(2.try_into().unwrap(), 48000.try_into().unwrap(), samples)
 }
@@ -54,6 +67,30 @@ fn independent_clocks_drift_starvation_and_overrun() {
     assert_eq!(r.lost, 2);
     assert_eq!(mic.level(), 0.5);
     assert_eq!(mic.level(), 0.);
+}
+
+#[test]
+fn high_rate_reader_skips_overwritten_audio_after_a_stall() {
+    let mic = input::Input::new(192000);
+    let mut r = input::Reader::default();
+    // Starve the reader until the reserve doubles from 12 to 96 ms.
+    for ms in [12, 24, 48] {
+        // At 4:1 the fractional read head can finish a few input frames
+        // beyond the previous buffer. Include one extra output frame.
+        mic.push(std::iter::repeat(0.25).take(192 * ms + 4));
+        for _ in 0..48 * ms + 20 {
+            r.next(&mic);
+        }
+    }
+    assert_eq!(r.lost, 3);
+    mic.push(std::iter::repeat(0.25).take(192 * 96 + 4));
+    assert_eq!(r.next(&mic), 0.25);
+    // More than a ring, but less than four reserves. The newest sample
+    // range is distinct from the data at the wrapped stale cursor.
+    mic.push(std::iter::repeat(-0.5).take(192 * 96));
+    mic.push(std::iter::repeat(0.75).take(192 * 96));
+    assert_eq!(r.next(&mic), 0.75);
+    assert_eq!(r.lost, 4);
 }
 
 #[test]

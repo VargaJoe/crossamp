@@ -627,7 +627,12 @@ class PlayerSession extends ChangeNotifier with WindowListener {
           owner!.playback.durationMs > 0);
 
   void _publishVocals() {
-    if (_disposed || _closing || _auxVisible['karaoke'] != true) return;
+    if (_disposed ||
+        _closing ||
+        _auxVisible['karaoke'] != true ||
+        deviceLink?.remote.active == true) {
+      return;
+    }
     final state = _vocalState;
     data = {
       ...data,
@@ -670,9 +675,9 @@ class PlayerSession extends ChangeNotifier with WindowListener {
     }
     return {
       'active': player.karaokeActive,
-      if (!stage &&
-          _karaokePackages != null &&
-          deviceLink?.remote.active != true)
+      // Keep the hidden review mounted so a temporary controller switch does
+      // not discard the operator's unsaved title or lyric edits.
+      if (!stage && _karaokePackages != null)
         'packages': _karaokePackages!.snapshot(_packageSelection),
       if (!stage && _vocals != null && deviceLink?.remote.active != true)
         'vocal': _vocalState,
@@ -687,7 +692,7 @@ class PlayerSession extends ChangeNotifier with WindowListener {
           'positionMs': player.playback.positionMs,
           'settings': player.playback.practice?.toJson(),
         },
-      'canPlay': player.tracks.isNotEmpty,
+      'canPlay': player.tracks.isNotEmpty && deviceLink?.remote.active != true,
       'stageDetached': desktop && _auxVisible['karaokeStage'] == true,
       'busy': stage ? _stageKaraokeBusy : _karaokeBusy,
       // Diagnostics belong to the operator. The stage can be projected publicly.
@@ -745,6 +750,9 @@ class PlayerSession extends ChangeNotifier with WindowListener {
   }
 
   TrackItem _requireLyricsTrack(String trackId, {bool editing = false}) {
+    if (controlling) {
+      throw StateError('Return to the local player to work on lyrics.');
+    }
     final track = _selectedKaraokeTrack;
     if (_disposed ||
         _closing ||
@@ -1030,6 +1038,13 @@ class PlayerSession extends ChangeNotifier with WindowListener {
       command('karaokeAction', {'action': op, 'values': args});
 
   Future<void> _karaokeAction(String op, Map<String, dynamic> args) async {
+    // A window can still display local queue indices when the main player
+    // has just become a controller. Never route those actions to the peer.
+    if (controlling &&
+        !(op == 'vocal' && args['op'] == 'disable') &&
+        !(op == 'package' && args['op'] == 'cancel')) {
+      return;
+    }
     if (op == 'package') {
       await _karaokePackages?.run(
           args['op'] as String,
@@ -1044,8 +1059,7 @@ class PlayerSession extends ChangeNotifier with WindowListener {
     }
     if (op == 'practice') {
       final selected = _selectedKaraokeTrack;
-      if (controlling ||
-          selected == null ||
+      if (selected == null ||
           selected.source.isRemote ||
           selected.path != args['id'] ||
           selected.path != owner!.playback.path) {
@@ -1076,7 +1090,7 @@ class PlayerSession extends ChangeNotifier with WindowListener {
       // This is an ordinary transport action. A lyric association is optional;
       // it never pauses the song to enter a separate karaoke playback mode.
       if (!_karaokeSurfaceVisible) await showAuxiliary('karaokeStage');
-      if (_disposed || _closing) return;
+      if (_disposed || _closing || controlling) return;
       _stageKaraokeManaged = true;
       if (owner!.playback.path == selected.path) {
         if (owner!.playback.status != 'playing') await command('play');
@@ -3084,6 +3098,7 @@ class PlayerSession extends ChangeNotifier with WindowListener {
       await _vocals?.interrupt(args['token'] as int, args['reason'].toString());
       return;
     }
+    if (args['_karaokeTransport'] == true && controlling) return;
     if (op == 'karaokeAction' &&
         const {'vocal', 'package'}.contains(args['action']) &&
         args.containsKey('_deviceAccepts')) {

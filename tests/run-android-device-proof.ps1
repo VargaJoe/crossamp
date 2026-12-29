@@ -1,7 +1,7 @@
 param(
     [int]$EmulatorPort = 5586,
     [string]$Avd = 'Pixel_4',
-    [string]$Flutter = (Get-Command flutter -CommandType Application -ErrorAction Stop).Source,
+    [string]$Flutter = (Get-Command flutter -CommandType Application -ErrorAction Stop | Select-Object -First 1).Source,
     [string]$AndroidSdk,
     [string]$Output,
     [string]$PreparedRun,
@@ -30,7 +30,7 @@ function ConvertTo-NativeArguments([string[]]$Values) {
 
 function Get-SourceMap {
     $sources = @{}
-    foreach ($file in @('device_link.dart', 'device_link_player.dart', 'device_catalog.dart', 'device_stream.dart', 'device_remote.dart', 'device_music.dart', 'media_library.dart', 'collection_models.dart', 'feature_rpc.dart', 'player_controller.dart', 'window_layout.dart', 'collection_history.dart', 'karaoke/source_timeline.dart')) {
+    foreach ($file in @('device_link.dart', 'device_link_trust.dart', 'device_trust_store.dart', 'device_link_player.dart', 'device_catalog.dart', 'device_stream.dart', 'device_remote.dart', 'device_music.dart', 'media_library.dart', 'collection_models.dart', 'feature_rpc.dart', 'player_controller.dart', 'window_layout.dart', 'collection_history.dart', 'karaoke/source_timeline.dart', 'karaoke/practice.dart')) {
         $sources["lib/services/$file"] = "lib/services/$file"
     }
     foreach ($file in Get-ChildItem -LiteralPath "$repo/lib/src/rust" -File -Recurse -Filter '*.dart') {
@@ -39,6 +39,8 @@ function Get-SourceMap {
     }
     $sources['tool/device_link_fixture.dart'] = 'lib/device_link_fixture.dart'
     $sources['tests/android-device-proof/main.dart'] = 'lib/main.dart'
+    $trust = 'android/app/src/main/kotlin/app/crossamp/player/DeviceTrust.kt'
+    $sources[$trust] = $trust
     return $sources
 }
 
@@ -105,6 +107,31 @@ android.enableJetifier=true
         $gradle = Get-Content -LiteralPath "$app/android/app/build.gradle.kts" -Raw
         $gradle = [regex]::Replace($gradle, 'applicationId\s*=\s*"[^"]+"', "applicationId = `"$package`"")
         Set-Content -LiteralPath "$app/android/app/build.gradle.kts" -Value $gradle
+        @'
+package app.crossamp.cross_amp
+
+import app.crossamp.player.DeviceTrust
+import io.flutter.embedding.android.FlutterActivity
+import io.flutter.embedding.engine.FlutterEngine
+import io.flutter.plugin.common.MethodChannel
+
+class MainActivity : FlutterActivity() {
+    override fun configureFlutterEngine(engine: FlutterEngine) {
+        super.configureFlutterEngine(engine)
+        val store = DeviceTrust(this)
+        MethodChannel(engine.dartExecutor.binaryMessenger, "crossamp/android")
+            .setMethodCallHandler { call, result ->
+                try {
+                    when (call.method) {
+                        "readTrust" -> result.success(store.read())
+                        "writeTrust" -> { store.write(call.arguments as String?); result.success(null) }
+                        else -> result.notImplemented()
+                    }
+                } catch (_: Exception) { result.error("storage", "Cannot access device store", null) }
+            }
+    }
+}
+'@ | Set-Content -LiteralPath "$app/android/app/src/main/kotlin/app/crossamp/cross_amp/MainActivity.kt"
         $manifest = Get-Content -LiteralPath "$app/android/app/src/main/AndroidManifest.xml" -Raw
         $manifest = $manifest.Replace('<application', '<uses-permission android:name="android.permission.INTERNET"/><application android:usesCleartextTraffic="true"')
         $manifest = $manifest.Replace('android:name=".MainActivity"', 'android:name="app.crossamp.cross_amp.MainActivity"')
@@ -171,14 +198,14 @@ android.enableJetifier=true
     } while ([DateTime]::UtcNow -lt $deadline)
     & $adb -s $serial logcat -d -v threadtime | Set-Content "$run/logcat.txt"
     Assert-Sources $sources $hashes
-    $passed = $proof -and $proof.passed -eq $true -and $proof.tests -eq 7 -and $proof.platform -eq 'android'
+    $passed = $proof -and $proof.passed -eq $true -and $proof.tests -eq 8 -and $proof.platform -eq 'android'
     @{ passed=[bool]$passed; tests=if ($proof) { $proof.tests } else { 0 }; android=$proof; serial=$serial; avd=$Avd;
        sourceSha256=$hashes; runnerSha256=(Get-FileHash -LiteralPath $PSCommandPath -Algorithm SHA256).Hash.ToLowerInvariant();
        apkSha256=(Get-FileHash -LiteralPath "$app/build/app/outputs/flutter-apk/app-debug.apk" -Algorithm SHA256).Hash.ToLowerInvariant();
        evidence=@('android-result.json','build.log','analyze.log','device.txt','logcat.txt','prepared.json') } |
         ConvertTo-Json -Depth 8 | Set-Content -LiteralPath "$run/result.json"
     if (-not $passed) { throw "Android device-link runtime proof failed; inspect $run/result.json" }
-    Write-Output "Android device-link runtime proof passed: 7 checks. Evidence: $run"
+    Write-Output "Android device-link runtime proof passed: 8 checks. Evidence: $run"
 } catch {
     if ((Test-Path -LiteralPath $run) -and -not (Test-Path -LiteralPath "$run/result.json")) {
         @{ passed=$false; phase=$phase; error=$_.Exception.Message; serial=$serial; avd=$Avd } |

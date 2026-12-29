@@ -231,7 +231,11 @@ class DeviceLink extends ChangeNotifier {
   DeviceLinkInvitation createInvitation() {
     _requireListener();
     _expire();
-    if (_attempt?.status == 'pending') {
+    final attempt = _attempt;
+    if (attempt != null &&
+        (attempt.status == 'pending' ||
+            attempt.status == 'approving' ||
+            (attempt.status == 'approved' && !attempt.delivered))) {
       throw const DeviceLinkException('Approve or deny the pending request.');
     }
     if (_sessions.length >= maxPeers) {
@@ -463,6 +467,13 @@ class DeviceLink extends ChangeNotifier {
         !_now().isBefore(attempt.request.expiresAt)) {
       throw const DeviceLinkException(
           'This pairing request is no longer available.');
+    }
+    // A reconnect may have occupied the last slot while the peer was built.
+    if (_sessions.length >= maxPeers) {
+      attempt.status = 'denied';
+      _changed();
+      throw const DeviceLinkException(
+          'The device connection limit was reached.');
     }
     final session = _Session(peer, SecretKey(keyBytes), false);
     _sessions[sessionId] = session;
@@ -751,6 +762,9 @@ class DeviceLink extends ChangeNotifier {
       attempt.status = 'cancelled';
       _message = 'The other device cancelled pairing.';
       _changed();
+      // The host may already have saved the pairing while the approval
+      // response was on its way. Cancel that grant as well as the session.
+      if (session?.trustId != null) await _removeTrust(session!.trustId!);
     }
     final status = attempt.status == 'approving' ? 'pending' : attempt.status;
     final result = <String, dynamic>{'ok': true, 'status': status};

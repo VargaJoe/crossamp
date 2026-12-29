@@ -6,6 +6,7 @@ import 'package:crypto/crypto.dart';
 import 'package:flutter/material.dart';
 import 'package:cross_amp/device_link_fixture.dart';
 import 'package:cross_amp/services/device_link.dart';
+import 'package:cross_amp/services/device_trust_store.dart';
 import 'package:cross_amp/services/device_link_player.dart';
 import 'package:cross_amp/services/player_controller.dart';
 
@@ -234,6 +235,47 @@ Future<void> _run() async {
     }
   });
 
+  await proof('Android_Keystore_reconnect_after_reopen_and_revoke', () async {
+    final store = PlatformDeviceTrustStore(Directory.systemTemp);
+    final client =
+        DeviceLink(deviceName: 'Controller', trustStore: _MemoryStore());
+    DeviceLink player() => DeviceLink(
+        deviceName: 'Player',
+        trustStore: store,
+        onRequest: (_, __, ___, guard) async => {'active': guard()});
+    var host = player();
+    try {
+      final ip = InternetAddress.loopbackIPv4;
+      await host.start(ip);
+      await client.start(ip);
+      final pairing = client.connect(host.createInvitation().code,
+          permissions: {DeviceLinkPermission.control});
+      await _until(() => host.pending.isNotEmpty);
+      await host.approve(host.pending.single.id);
+      final peer = await pairing;
+      await host.remember(peer.id);
+      await client.remember(peer.id);
+      await client.stop();
+      await host.stop();
+      host.dispose();
+      host = player();
+      await host.start(ip);
+      _check(host.savedDevices.single['id'] == peer.id && host.peers.isEmpty);
+      await client.start(ip);
+      await client.reconnect(peer.id);
+      final fresh = client.peers.single;
+      _check(fresh.id != peer.id && fresh.fingerprint != peer.fingerprint);
+      _check((await client.call(fresh.id, 'state', {}))['active'] == true);
+      await host.revoke(fresh.id);
+      _check(await store.read() == null && client.savedDevices.isEmpty);
+    } finally {
+      await client.stop();
+      await host.clearTrust();
+      host.dispose();
+      client.dispose();
+    }
+  });
+
   final passed =
       Platform.isAndroid && results.every((r) => r['passed'] == true);
   final result = {
@@ -262,6 +304,16 @@ Future<void> _until(bool Function() test) async {
   while (!test()) {
     if (DateTime.now().isAfter(deadline)) throw StateError('Proof timed out.');
     await Future<void>.delayed(const Duration(milliseconds: 5));
+  }
+}
+
+class _MemoryStore implements DeviceTrustStore {
+  String? _data;
+  @override
+  Future<String?> read() async => _data;
+  @override
+  Future<void> write(String? value) async {
+    _data = value;
   }
 }
 

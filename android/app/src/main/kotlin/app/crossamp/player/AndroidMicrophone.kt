@@ -178,7 +178,9 @@ internal class AndroidMicrophone(private val app: CrossAmpApplication) {
         }
 
         private fun started() {
-            if (current !== this) return
+            // The reader can fail after posting the first buffer but before
+            // the main thread handles it. Let finish report that start error.
+            if (current !== this || gate.closed) return
             main.removeCallbacks(timeout)
             pending?.success(true)
             pending = null
