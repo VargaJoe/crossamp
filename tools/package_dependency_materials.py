@@ -242,7 +242,8 @@ original art/presets are excluded. Obtain the matching CrossAmp application code
 (MPL-2.0) in CrossAmp-source.zip alongside this release. The dependency kit
 does not replace that archive or change any dependency's licence."""
 
-INTRO = RC4_INTRO.replace("(MPL-2.0)", "(CrossAmp Code License 1.0)")
+RC5_RC6_INTRO = RC4_INTRO.replace("(MPL-2.0)", "(CrossAmp Code License 1.0)")
+INTRO = RC4_INTRO.replace("(MPL-2.0)", "(CrossAmp Code License 2.0)")
 
 README = """# CrossAmp {version} dependency source and replacement materials
 
@@ -344,7 +345,8 @@ passing source preparation alone do not establish every distribution obligation.
 
 def dependency_readme(version: str) -> str:
     legacy = version in LEGACY_VERSIONS
-    intro = RC4_INTRO if version == "0.1.0-rc.4" else INTRO
+    intro = {"0.1.0-rc.4": RC4_INTRO, "0.1.0-rc.5": RC5_RC6_INTRO,
+             "0.1.0-rc.6": RC5_RC6_INTRO}.get(version, INTRO)
     return README.format(version=version, intro=LEGACY_INTRO if legacy else intro,
                          legacy_mit=" containing the old own MIT grant" if legacy else "",
                          legacy_private="private " if legacy else "")

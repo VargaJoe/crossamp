@@ -1,5 +1,5 @@
 // CrossAmp - Copyright (c) 2026 VargaJoe
-// SPDX-License-Identifier: LicenseRef-CrossAmp-1.0
+// SPDX-License-Identifier: LicenseRef-CrossAmp-2.0
 
 //! The application owns the JVM/context for the lifetime of the one Rust owner.
 use jni::{

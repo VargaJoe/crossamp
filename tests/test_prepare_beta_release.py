@@ -63,7 +63,7 @@ class PublicBetaSelectionTests(unittest.TestCase):
         archive.parent.mkdir(parents=True)
         archive.write_bytes(payload)
         for record in (self.verification, self.manifest):
-            record.update(applicationLicense='LicenseRef-CrossAmp-1.0', applicationSourceRequired=archive.name,
+            record.update(applicationLicense='LicenseRef-CrossAmp-2.0', applicationSourceRequired=archive.name,
                           sourceCommit=beta.run(['git', 'rev-parse', 'HEAD']), sourceDigest='fixture')
         self.save()
 
@@ -81,7 +81,7 @@ class PublicBetaSelectionTests(unittest.TestCase):
             self.assertFalse(any(folder.glob('*source-companion*')))
         release = self.root / 'website/releases' / (self.ver + '.json')
         self.assertEqual((staged / 'release-manifest.json').read_bytes(), release.read_bytes())
-        self.assertEqual(json.loads(release.read_text(encoding='utf8'))['applicationLicense'], 'LicenseRef-CrossAmp-1.0')
+        self.assertEqual(json.loads(release.read_text(encoding='utf8'))['applicationLicense'], 'LicenseRef-CrossAmp-2.0')
 
     def test_repackaged_manifest_cannot_reuse_previous_verification(self):
         self.manifest.pop('verification')

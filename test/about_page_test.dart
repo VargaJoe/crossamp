@@ -72,11 +72,11 @@ void main() {
           final fullLicenses = await rootBundle
               .loadString('assets/release-notices/LICENSE_TEXTS.txt');
           expect(fullLicenses, isNot(contains('notices/flutter-generated/')));
-          expect(fullLicenses, contains('CrossAmp Code License 1.0'));
+          expect(fullLicenses, contains('CrossAmp Code License 2.0'));
           expect(
               fullLicenses,
               contains(
-                  'CrossAmp Artwork, Skins and Visualizations License 1.0'));
+                  'CrossAmp Artwork, Skins and Visualizations License 1.1'));
           expect(fullLicenses, contains('Mozilla Public License Version 2.0'));
           expect(fullLicenses,
               isNot(matches(RegExp(r'\bcross_amp\s+MIT License'))));
@@ -140,13 +140,13 @@ void main() {
                       matching: find.byType(Scrollable))
                   .first);
           await tester.pumpAndSettle();
-          if (label == 'CrossAmp Code License 1.0' &&
+          if (label == 'CrossAmp Code License 2.0' &&
               !android &&
               Platform.isLinux) {
             expect(
                 find.textContaining('Linux source checkout'), findsOneWidget);
             expect(find.textContaining('CrossAmp-source.zip'), findsNothing);
-          } else if (label == 'CrossAmp Code License 1.0') {
+          } else if (label == 'CrossAmp Code License 2.0') {
             expect(find.textContaining('CrossAmp-source.zip'), findsOneWidget);
           }
           await tester.tap(entry.hitTestable());
@@ -183,8 +183,8 @@ void main() {
           }
         }
 
-        await open('CrossAmp Code License 1.0');
-        expect(find.textContaining('You must not monetize the Code'),
+        await open('CrossAmp Code License 2.0');
+        expect(find.textContaining('Commercial exploitation of CrossAmp'),
             findsOneWidget);
         await back();
         await open('Privacy & local data');
@@ -209,7 +209,7 @@ void main() {
         expect(find.textContaining('# projectM visualization notices'),
             findsOneWidget);
         await back();
-        await open('CrossAmp artwork, skins & visualizations');
+        await open('CrossAmp artwork, skins & visualizations 1.1');
         expect(find.textContaining('You may redistribute complete'),
             findsOneWidget);
         await back();

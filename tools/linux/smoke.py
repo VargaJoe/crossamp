@@ -1,5 +1,5 @@
 # CrossAmp - Copyright (c) 2026 VargaJoe
-# SPDX-License-Identifier: LicenseRef-CrossAmp-1.0
+# SPDX-License-Identifier: LicenseRef-CrossAmp-2.0
 
 """Release desktop probe. Invoke only through smoke.sh inside its private session."""
 from array import array

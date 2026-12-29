@@ -1,8 +1,10 @@
-CrossAmp Android streaming dependencies
+CrossAmp Android streaming and QR dependencies
 
 Media3 1.8.0, Copyright The Android Open Source Project and contributors.
 Guava, failureaccess and the empty listenablefuture compatibility artifact,
 Copyright The Guava Authors and contributors.
+ZXing Android Embedded 4.3.0 by JourneyApps and contributors.
+ZXing Core 3.4.1 by the ZXing authors and contributors.
 These dependencies are unmodified and licensed under Apache License 2.0.
 The CrossAmp PCM adapter is separate application code.
 
@@ -262,3 +264,11 @@ Complete Apache License 2.0 text follows:
    WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
    See the License for the specific language governing permissions and
    limitations under the License.
+
+com.journeyapps:zxing-android-embedded:4.3.0
+Source: https://repo.maven.apache.org/maven2/com/journeyapps/zxing-android-embedded/4.3.0/zxing-android-embedded-4.3.0-sources.jar
+Artifact SHA-256: 4ab03353127c34e55cbb80fbc9a34031decbcfb1ec5e8f991944d2d494621a33
+
+com.google.zxing:core:3.4.1
+Source: https://repo.maven.apache.org/maven2/com/google/zxing/core/3.4.1/core-3.4.1-sources.jar
+Artifact SHA-256: acfa30338c26267b6cab665509c2251bb96e8350bfcad89d59b949ba77011f8d

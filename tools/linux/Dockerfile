@@ -1,5 +1,5 @@
 # CrossAmp - Copyright (c) 2026 VargaJoe
-# SPDX-License-Identifier: LicenseRef-CrossAmp-1.0
+# SPDX-License-Identifier: LicenseRef-CrossAmp-2.0
 #
 # CrossAmp Linux x86_64 build and headless desktop tests.
 FROM rust:1.96.0-bookworm

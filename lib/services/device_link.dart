@@ -1,5 +1,5 @@
 // CrossAmp - Copyright (c) 2026 VargaJoe
-// SPDX-License-Identifier: LicenseRef-CrossAmp-1.0
+// SPDX-License-Identifier: LicenseRef-CrossAmp-2.0
 
 import 'dart:async';
 import 'dart:convert';
@@ -10,7 +10,11 @@ import 'dart:typed_data';
 import 'package:cryptography/cryptography.dart';
 import 'package:flutter/foundation.dart';
 
-/// Capabilities approved for both directions of one temporary device session.
+import 'device_trust_store.dart';
+
+part 'device_link_trust.dart';
+
+/// Session grants. The player also enforces the negotiated role and catalog opt-in.
 enum DeviceLinkPermission { control, receive, share }
 
 typedef DeviceLinkHandler = Future<Map<String, dynamic>> Function(
@@ -46,6 +50,7 @@ class DevicePairingRequest {
     required this.id,
     required this.deviceName,
     required this.remoteAddress,
+    required this.localController,
     required Set<DeviceLinkPermission> permissions,
     required this.expiresAt,
   }) : requestedPermissions = Set.unmodifiable(permissions);
@@ -53,6 +58,7 @@ class DevicePairingRequest {
   final String id;
   final String deviceName;
   final InternetAddress remoteAddress;
+  final bool localController;
   final Set<DeviceLinkPermission> requestedPermissions;
   final DateTime expiresAt;
 }
@@ -65,6 +71,7 @@ class DevicePeer {
     required this.port,
     required Set<DeviceLinkPermission> permissions,
     required this.fingerprint,
+    required this.localController,
   }) : permissions = Set.unmodifiable(permissions);
 
   final String id;
@@ -75,12 +82,13 @@ class DevicePeer {
 
   /// Compare on both devices to check the accepted session.
   final String fingerprint;
+  final bool localController;
 
   @override
   String toString() => 'DevicePeer($deviceName)';
 }
 
-/// Explicitly started, local-only, in-memory authenticated device transport.
+/// Explicitly started, local-only authenticated device transport.
 ///
 /// The application must apply its own exact operation allowlist in [onRequest]
 /// and recheck [DeviceLinkHandler]'s authorization callback immediately before
@@ -89,6 +97,7 @@ class DeviceLink extends ChangeNotifier {
   DeviceLink({
     required String deviceName,
     this.onRequest,
+    this.trustStore,
     Duration invitationLifetime = const Duration(minutes: 2),
     this.requestTimeout = const Duration(seconds: 12),
     DateTime Function()? now,
@@ -113,6 +122,14 @@ class DeviceLink extends ChangeNotifier {
 
   final String deviceName;
   DeviceLinkHandler? onRequest;
+  final DeviceTrustStore? trustStore;
+  final _trusted = <String, _Trust>{};
+  final _challenges = <String, ({String nonce, DateTime expires})>{};
+  final _resuming = <String>{};
+  Future<void>? _loaded;
+  Future<void> _writing = Future.value();
+  bool _storageError = false;
+  Timer? _healthTimer;
   final Duration requestTimeout;
   final Duration _invitationLifetime;
   final DateTime Function() _now;
@@ -179,6 +196,14 @@ class DeviceLink extends ChangeNotifier {
       throw const DeviceLinkException('Device linking is already running.');
     }
     final generation = ++_generation;
+    await loadTrust();
+    if (generation != _generation || _disposed) {
+      throw const DeviceLinkException('Device linking was stopped.');
+    }
+    if (port == 0) {
+      port =
+          _trusted.values.where((t) => !t.client).firstOrNull?.listenPort ?? 0;
+    }
     HttpServer server;
     try {
       server = await HttpServer.bind(address, port, shared: false);
@@ -196,6 +221,9 @@ class DeviceLink extends ChangeNotifier {
       onError: (_) {},
     );
     _expiryTimer = Timer.periodic(const Duration(seconds: 1), (_) => _expire());
+    _healthTimer =
+        Timer.periodic(const Duration(seconds: 12), (_) => _checkLinks());
+    _checkLinks();
     _message = 'Ready to pair on the selected local network.';
     _changed();
   }
@@ -231,6 +259,7 @@ class DeviceLink extends ChangeNotifier {
 
   Future<DevicePeer> connect(
     String invitationCode, {
+    bool asController = false,
     Set<DeviceLinkPermission> permissions = const {
       DeviceLinkPermission.control,
       DeviceLinkPermission.receive,
@@ -272,6 +301,7 @@ class DeviceLink extends ChangeNotifier {
         'attempt': attemptId,
         'proof': _encode(proofBytes),
         'device': deviceName,
+        'controller': asController,
         'port': listeningPort,
         'permissions': _permissionNames(permissions),
       });
@@ -309,7 +339,9 @@ class DeviceLink extends ChangeNotifier {
         _checkResult(value);
         if (value['status'] == 'approved') {
           final accepted = _permissions(value['permissions']);
-          if (accepted.isEmpty || !permissions.containsAll(accepted)) {
+          if (value['controller'] != asController ||
+              accepted.isEmpty ||
+              !permissions.containsAll(accepted)) {
             throw const DeviceLinkException(
                 'The pairing response was invalid.');
           }
@@ -322,6 +354,7 @@ class DeviceLink extends ChangeNotifier {
             target.port,
             accepted,
             keyBytes,
+            asController,
           );
           if (!current()) break;
           if (_sessions.length >= maxPeers ||
@@ -421,6 +454,7 @@ class DeviceLink extends ChangeNotifier {
       attempt.port,
       accepted,
       keyBytes,
+      attempt.request.localController,
     );
     if (generation != _generation ||
         !isListening ||
@@ -507,6 +541,7 @@ class DeviceLink extends ChangeNotifier {
       throw const DeviceLinkException(
           'The device session was revoked.', 'revoked');
     }
+    session.noteContact();
     _checkResult(value);
     return _map(value['result']);
   }
@@ -521,6 +556,7 @@ class DeviceLink extends ChangeNotifier {
     }
     _message = 'Device access revoked.';
     _changed();
+    if (session.trustId != null) await _removeTrust(session.trustId!);
     // Local revocation takes effect before any network await. The only remaining
     // key reference is held by this bounded best-effort notification.
     try {
@@ -547,6 +583,9 @@ class DeviceLink extends ChangeNotifier {
       session.active = false;
     }
     _sessions.clear();
+    _challenges.clear();
+    _healthTimer?.cancel();
+    _healthTimer = null;
     _invite = null;
     _attempt = null;
     _rates.clear();
@@ -605,6 +644,10 @@ class DeviceLink extends ChangeNotifier {
             request, packet, remote, generation, acceptedAuthentication);
       } else if (path == '${_pathPrefix}poll') {
         await _servePoll(request, packet, generation, acceptedAuthentication);
+      } else if (path == '${_pathPrefix}resume' ||
+          path == '${_pathPrefix}confirm') {
+        await _serveResume(request, packet, remote, generation,
+            acceptedAuthentication, path.endsWith('/confirm'));
       } else if (path == '${_pathPrefix}rpc') {
         await _serveRpc(request, packet, generation, acceptedAuthentication);
       } else {
@@ -657,6 +700,7 @@ class DeviceLink extends ChangeNotifier {
         id: attemptId,
         deviceName: _name(value['device']),
         remoteAddress: remote,
+        localController: value['controller'] != true,
         permissions: permissions,
         expiresAt: invite.value.expiresAt,
       ),
@@ -717,6 +761,7 @@ class DeviceLink extends ChangeNotifier {
         'key': _encode(attempt.keyBytes!),
         'device': deviceName,
         'permissions': _permissionNames(session.peer.permissions),
+        'controller': !session.peer.localController,
       });
       attempt.delivered = true;
     }
@@ -766,6 +811,7 @@ class DeviceLink extends ChangeNotifier {
       return;
     }
     authenticated();
+    session.noteContact();
     ++session.incoming;
     try {
       Map<String, dynamic> result;
@@ -777,8 +823,11 @@ class DeviceLink extends ChangeNotifier {
           _attempt!.status = 'denied';
           _attempt!.keyBytes = null;
         }
+        if (session.trustId != null) await _removeTrust(session.trustId!);
         _message = 'The other device revoked this session.';
         _changed();
+        result = const {'ok': true, 'result': <String, dynamic>{}};
+      } else if (operation == '_ping') {
         result = const {'ok': true, 'result': <String, dynamic>{}};
       } else {
         try {
@@ -1013,6 +1062,7 @@ class DeviceLink extends ChangeNotifier {
     int port,
     Set<DeviceLinkPermission> permissions,
     List<int> key,
+    bool localController,
   ) async {
     final hash = await Sha256().hash(key);
     final fingerprint = hash.bytes
@@ -1026,6 +1076,7 @@ class DeviceLink extends ChangeNotifier {
       port: port,
       permissions: permissions,
       fingerprint: fingerprint,
+      localController: localController,
     );
   }
 
@@ -1043,6 +1094,8 @@ class DeviceLink extends ChangeNotifier {
       case 'status':
         return DeviceLinkPermission.receive;
       case 'media':
+      case 'catalog':
+      case 'stream':
         return DeviceLinkPermission.share;
       default:
         return null;
@@ -1263,6 +1316,15 @@ class _Session {
   final SecretKey key;
   final bool initiator;
   final Set<String> seen = {};
+  String? trustId;
+  int missed = 0;
+  bool checking = false;
+  bool contacted = false;
+  void noteContact() {
+    contacted = true;
+    missed = 0;
+  }
+
   bool active = true;
   int incoming = 0;
   int outgoing = 0;

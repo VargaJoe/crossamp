@@ -1,7 +1,9 @@
 # CrossAmp karaoke extension plan
 
-Status: **K1 implementation commissioned; K2–K4 remain proposed**. See
-[the K1 implementation and acceptance](karaoke-k1.md). The original plan was
+Status: **K1–K4 implemented for development trials**. See
+[K1 implementation and acceptance](karaoke-k1.md), [K2 practice](karaoke-k2.md)
+[K3 recording and hardware qualification](karaoke-k3.md) and
+[K4 preparation and playback](karaoke-k4.md). The original plan was
 prepared on 2026-10-31 against `3e252cdba59a5dbb28cb7054a7d9cdc366854dbf` for planning.
 Joe later authorized K1 Windows/Android execution independently of seek PR33 acceptance.
 
@@ -118,6 +120,9 @@ Calendar estimates should follow the K1 clock prototype and K3 hardware probe.
 
 ### K2 acceptance
 
+See the [K2 implementation and test guide](karaoke-k2.md) and
+[enhanced LRC dialect](karaoke-word-timing.md).
+
 - Add line insertion, text correction and tap-to-stamp timing, plus explicit
   export to a new LRC. Saving never silently rewrites a source song or lyric file.
 - A–B practice uses original source times and reanchors on each loop. No old
@@ -201,7 +206,8 @@ Calendar estimates should follow the K1 clock prototype and K3 hardware probe.
    on a running PC. Its first K4 release consumes prepared packages; local Android
    separation/transcription is a distinct later performance/packaging decision.
 
-The separation backend remains **unselected**. Demucs is a useful prototype
+K4 uses an experimental stereo center estimator and supports manually supplied
+stems. A learned separation model remains **unselected**. Demucs is a useful prototype
 reference, but its original repository is archived and its author's current
 fork explicitly distinguishes the MIT code from uncertain model-weight rights.
 Do not assume those weights can be bundled. Select an exact model only after

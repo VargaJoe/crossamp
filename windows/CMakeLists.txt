@@ -132,7 +132,22 @@ install(FILES "${CMAKE_SOURCE_DIR}/../build/projectm-4.1.8/install/bin/projectM-
 
 install(FILES "${CMAKE_SOURCE_DIR}/../build/projectm-4.1.8/install/bin/glew32.dll" DESTINATION "${INSTALL_BUNDLE_LIB_DIR}" COMPONENT Runtime)
 
-install(DIRECTORY "${CMAKE_SOURCE_DIR}/../assets/visualizations/" DESTINATION "${INSTALL_BUNDLE_DATA_DIR}/visualizations" COMPONENT Runtime)
-install(DIRECTORY "${CMAKE_SOURCE_DIR}/../build/projectm-4.1.8/install/share/licenses/projectM/" DESTINATION "${INSTALL_BUNDLE_DATA_DIR}/projectM" COMPONENT Runtime)
-
-install(DIRECTORY "${CMAKE_SOURCE_DIR}/../build/projectm-4.1.8/install/share/source/projectM/" DESTINATION "${INSTALL_BUNDLE_DATA_DIR}/projectM-source" COMPONENT Runtime)
+# Dependency builds may outlive the notices in the checkout. Install only
+# dependency sources and recipes from the cache, then refresh all notice copies.
+set(VISUALIZATIONS_DIR "${CMAKE_SOURCE_DIR}/../assets/visualizations")
+set(PROJECTM_SOURCE_DIR "${CMAKE_SOURCE_DIR}/../build/projectm-4.1.8/install/share/source/projectM")
+install(DIRECTORY "${PROJECTM_SOURCE_DIR}/build" "${PROJECTM_SOURCE_DIR}/tests"
+  DESTINATION "${INSTALL_BUNDLE_DATA_DIR}/projectM-source" COMPONENT Runtime)
+install(DIRECTORY "${VISUALIZATIONS_DIR}/presets"
+  DESTINATION "${INSTALL_BUNDLE_DATA_DIR}/visualizations" COMPONENT Runtime)
+# Preserve the relative artwork link from every copy of NOTICE.md.
+foreach(BASE "${CMAKE_INSTALL_PREFIX}" "${INSTALL_BUNDLE_DATA_DIR}/projectM-source")
+  install(FILES "${CMAKE_SOURCE_DIR}/../licenses/CrossAmp-artwork.txt"
+    DESTINATION "${BASE}/licenses" COMPONENT Runtime)
+endforeach()
+foreach(SUBDIR visualizations projectM projectM-source/assets/visualizations)
+  set(NOTICE_DIR "${INSTALL_BUNDLE_DATA_DIR}/${SUBDIR}")
+  install(CODE "file(REMOVE_RECURSE \"${NOTICE_DIR}/licenses\")" COMPONENT Runtime)
+  install(DIRECTORY "${VISUALIZATIONS_DIR}/licenses" DESTINATION "${NOTICE_DIR}" COMPONENT Runtime)
+  install(FILES "${VISUALIZATIONS_DIR}/NOTICE.md" DESTINATION "${NOTICE_DIR}" COMPONENT Runtime)
+endforeach()

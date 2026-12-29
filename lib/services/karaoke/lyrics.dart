@@ -1,16 +1,57 @@
 // CrossAmp - Copyright (c) 2026 VargaJoe
-// SPDX-License-Identifier: LicenseRef-CrossAmp-1.0
+// SPDX-License-Identifier: LicenseRef-CrossAmp-2.0
 
 import 'dart:convert';
 
-/// One whole lyric line. K1 deliberately has no inferred word timing.
+/// A marked fragment between two explicit source times, including spacing.
+class LyricWord {
+  const LyricWord._(this.startMs, this.endMs, this.text);
+
+  final int startMs, endMs;
+  final String text;
+
+  /// Window snapshots carry derived intervals. Reject the entire timing
+  /// run if its boundaries or text disagree with the displayed line.
+  static List<LyricWord> fromSnapshot(
+      Object? data, String text, num lineMs, num? nextMs) {
+    if (data is! List || data.isEmpty || data.length > text.length) {
+      return const [];
+    }
+    final words = <LyricWord>[];
+    var cursor = 0;
+    for (final item in data) {
+      if (item is! Map) return const [];
+      final start = item['startMs'];
+      final end = item['endMs'];
+      final part = item['text'];
+      if (start is! int ||
+          end is! int ||
+          start < lineMs ||
+          end <= start ||
+          (nextMs != null && end > nextMs) ||
+          (words.isNotEmpty && start != words.last.endMs) ||
+          part is! String ||
+          part.trim().isEmpty ||
+          !text.startsWith(part, cursor)) {
+        return const [];
+      }
+      words.add(LyricWord._(start, end, part));
+      cursor += part.length;
+    }
+    return cursor == text.length ? List.unmodifiable(words) : const [];
+  }
+}
+
+/// One lyric line, optionally carrying explicit enhanced LRC boundaries.
 class LyricCue {
-  const LyricCue({required this.timeMs, required this.text});
+  const LyricCue(
+      {required this.timeMs, required this.text, this.words = const []});
 
   /// Imported LRC offsets are already applied. This can be negative when an
   /// offset advances a line before the start of the recording.
   final int timeMs;
   final String text;
+  final List<LyricWord> words;
 }
 
 /// A bounded, UTF-8 plain-text or line-timed LRC document.
@@ -18,9 +59,11 @@ class LyricSheet {
   LyricSheet._({
     required this.originalText,
     required List<LyricCue> cues,
+    required List<String> untimedText,
     required List<String> warnings,
     required Map<String, String> metadata,
   })  : cues = List.unmodifiable(cues),
+        untimedText = List.unmodifiable(untimedText),
         warnings = List.unmodifiable(warnings),
         metadata = Map.unmodifiable(metadata);
 
@@ -32,6 +75,9 @@ class LyricSheet {
   /// Exact decoded input, including an initial BOM and original line endings.
   final String originalText;
   final List<LyricCue> cues;
+
+  /// Nonblank lines without a line timestamp, in file order, for editing.
+  final List<String> untimedText;
   final List<String> warnings;
   final Map<String, String> metadata;
   bool get timed => cues.isNotEmpty;
@@ -58,8 +104,15 @@ class LyricSheet {
     final lines = const LineSplitter().convert(decoded);
     final warnings = <String>[];
     final metadata = <String, String>{};
-    final rawCues = <({int timeMs, String text, int order})>[];
+    final rawCues = <({
+      int timeMs,
+      String text,
+      int order,
+      int line,
+      List<LyricWord> words
+    })>[];
     final untimedLines = <int>[];
+    final untimedText = <String>[];
     var offset = 0;
     var omittedWarnings = false;
 
@@ -122,13 +175,34 @@ class LyricSheet {
         if (rawCues.length + timestamps.length > maxCues) {
           throw const FormatException('Lyrics exceed the 10,000 cue limit.');
         }
-        final text = line.substring(cursor);
-        for (final time in timestamps) {
-          rawCues.add((timeMs: time, text: text, order: rawCues.length));
+        var text = line.substring(cursor);
+        var words = const <LyricWord>[];
+        if (_inlineTag.hasMatch(text)) {
+          if (timestamps.length == 1) {
+            words = _parseWords(text.trim(), timestamps.single);
+          }
+          if (words.isEmpty) {
+            warn('Line $lineNumber: invalid or ambiguous word timing ignored.');
+            text = text.replaceAll(_inlineTag, '');
+          } else {
+            text = words.map((word) => word.text).join();
+          }
         }
-      } else if ((!sawTag ? line : line.substring(cursor)).trim().isNotEmpty &&
-          untimedLines.length <= _maxWarnings) {
-        untimedLines.add(lineNumber);
+        for (final time in timestamps) {
+          rawCues.add((
+            timeMs: time,
+            text: text,
+            order: rawCues.length,
+            line: lineNumber,
+            words: words
+          ));
+        }
+      } else {
+        final text = sawTag ? line.substring(cursor) : line;
+        if (text.trim().isNotEmpty) {
+          untimedText.add(text);
+          if (untimedLines.length <= _maxWarnings) untimedLines.add(lineNumber);
+        }
       }
     }
 
@@ -148,16 +222,70 @@ class LyricSheet {
       final byTime = a.timeMs.compareTo(b.timeMs);
       return byTime != 0 ? byTime : a.order.compareTo(b.order);
     });
+    // Validate against the next distinct line after sorting. Simultaneous
+    // lines (e.g. harmony) share the same upper bound.
+    final cues = <LyricCue>[];
+    var next = 0;
+    for (final cue in rawCues) {
+      while (next < rawCues.length && rawCues[next].timeMs == cue.timeMs) {
+        next++;
+      }
+      var words = const <LyricWord>[];
+      if (cue.words.isNotEmpty) {
+        if (next < rawCues.length &&
+            cue.words.last.endMs > rawCues[next].timeMs) {
+          warn(
+              'Line ${cue.line}: word timing crosses the next cue and was ignored.');
+        } else {
+          words = List.unmodifiable([
+            for (final word in cue.words)
+              LyricWord._(
+                  word.startMs - offset, word.endMs - offset, word.text),
+          ]);
+        }
+      }
+      cues.add(
+          LyricCue(timeMs: cue.timeMs - offset, text: cue.text, words: words));
+    }
     if (omittedWarnings) warnings.add('Further lyric warnings were omitted.');
     return LyricSheet._(
       originalText: original,
-      cues: [
-        for (final cue in rawCues)
-          LyricCue(timeMs: cue.timeMs - offset, text: cue.text),
-      ],
+      cues: cues,
+      untimedText: untimedText,
       warnings: warnings,
       metadata: metadata,
     );
+  }
+
+  static final _inlineTag = RegExp(r'<(\d+:[^<>]*)>');
+
+  /// Each pair of consecutive marks bounds one nonblank fragment. Neither
+  /// the line timestamp nor the following line can supply a missing mark.
+  static List<LyricWord> _parseWords(String text, int lineMs) {
+    final words = <LyricWord>[];
+    var cursor = 0;
+    int? previous;
+    for (final tag in _inlineTag.allMatches(text)) {
+      final time = _timestamp(tag[1]!);
+      if (time == null || time < lineMs) return const [];
+      if (previous == null) {
+        if (tag.start != 0) return const [];
+      } else {
+        var part = text.substring(cursor, tag.start);
+        if (words.isEmpty) part = part.trimLeft();
+        if (tag.end == text.length) part = part.trimRight();
+        if (time <= previous ||
+            part.trim().isEmpty ||
+            part.contains('<') ||
+            part.contains('>')) {
+          return const [];
+        }
+        words.add(LyricWord._(previous, time, part));
+      }
+      previous = time;
+      cursor = tag.end;
+    }
+    return cursor == text.length ? words : const [];
   }
 
   static final _metadataTag = RegExp(r'^([A-Za-z][A-Za-z0-9_-]*):(.*)$');
@@ -174,12 +302,28 @@ class LyricSheet {
         (fraction == null ? 0 : int.parse(fraction.padRight(3, '0')));
   }
 
+  // Operator and stage snapshots reuse the same immutable cue data.
+  late final _cueData = List<Map<String, dynamic>>.unmodifiable([
+    for (final cue in cues)
+      Map<String, dynamic>.unmodifiable({
+        'timeMs': cue.timeMs,
+        'text': cue.text,
+        if (cue.words.isNotEmpty)
+          'words': List<Map<String, dynamic>>.unmodifiable([
+            for (final word in cue.words)
+              Map<String, dynamic>.unmodifiable({
+                'startMs': word.startMs,
+                'endMs': word.endMs,
+                'text': word.text,
+              }),
+          ]),
+      }),
+  ]);
+
   Map<String, dynamic> toJson() => {
         'version': 1,
         'originalText': originalText,
-        'cues': [
-          for (final cue in cues) {'timeMs': cue.timeMs, 'text': cue.text},
-        ],
+        'cues': _cueData,
         'warnings': warnings,
         'metadata': metadata,
       };

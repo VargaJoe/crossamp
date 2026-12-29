@@ -117,13 +117,13 @@ The older checked-in archive is not a substitute for a matching rc.3 kit. In
 bundled mode the builder verifies/copies the matching frozen archive into
 `compliance/`; missing or mismatched materials fail before replacing output.
 
-The legal page embeds the current [CrossAmp Code License 1.0](../LICENSE)
+The legal page embeds the current [CrossAmp Code License 2.0](../LICENSE)
 and [artwork license](../licenses/CrossAmp-artwork.txt) separately from the
 selected release. Earlier releases and previously published assets keep
 their original terms. Third-party materials keep their respective licenses.
 
-Use `applicationLicense: "LicenseRef-CrossAmp-1.0"` for releases under the
-current code license. Both this identifier and `MPL-2.0` require a qualified
+Use `applicationLicense: "LicenseRef-CrossAmp-2.0"` for releases under the
+current code license. All supported license identifiers require a qualified
 release and a qualified `CrossAmp-source.zip`. For external hosting supply
 the reviewed source URL through `CROSSAMP_DOWNLOAD_APP_SOURCE_URL` or
 `downloadPage`. The rc.4 configuration accepts only `MPL-2.0`. The rc.5 and rc.6 configurations

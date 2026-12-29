@@ -4,13 +4,13 @@
   "scope": "Stereo Aurora gallery frame and the player showcase. No external skin, preset, texture, recording or album art.",
   "limitations": "The gallery frame is a native rendering example. The showcase combines separate captures. The Android view uses sample data. No general device or release qualification.",
   "licenseNotice": "Original CrossAmp artwork, presets, showcase and music are covered by the license in licenseText. Earlier copies retain their original terms.",
-  "licenseText": "CrossAmp Artwork, Skins and Visualizations License 1.0\n\nCopyright (c) 2026 VargaJoe.\nAll rights reserved except as stated below.\n\n1. Scope\n\nThese terms cover the project's original creative materials\nsupplied under this license, including:\n\n- Application artwork, logos, icons and branding.\n- Original player, equalizer, playlist and interface graphics.\n- Skin designs, configurations, graphical elements and assets.\n- Visualization presets, visual compositions and their\n  associated creative configurations.\n- Textures, patterns, illustrations and graphical resources.\n- Original promotional artwork, screenshots, animations,\n  demonstration videos and music.\n\nThese terms also apply to separately distributed CrossAmp\nskin and visualization packages that include this license\nor explicitly refer to it.\n\n2. Personal use\n\nYou may use these materials and make copies and modifications\nfor your own personal use.\n\nYou may create personal variations of the original skins,\nvisualizations and artwork for use on your own devices.\n\n3. Redistribution\n\nSharing or distributing the original materials or modified\nversions, separately or as part of another package,\napplication, skin collection or visualization collection,\nrequires prior permission from the rights holder.\n\nThis applies to both free and paid distribution.\n\nYou may redistribute complete, unmodified official CrossAmp\nreleases free of charge, provided that all included materials,\nlicenses, copyright notices and attribution notices are\npreserved intact.\n\nThis permission does not extend to extracting, repackaging\nor redistributing the protected materials separately or\nincluding them in modified applications.\n\n4. Separate rights\n\nThese terms do not restrict the separately licensed source\ncode, third-party materials, fonts, external skins,\nexternal visualization presets or your own independently\ncreated contributions.\n\nThe software engines used to load, interpret, render or\ndisplay these materials remain subject to their own licenses.\n\nNo trademark rights are granted.\n\n5. Warranty and liability\n\nTo the extent permitted by applicable law, these materials\nare provided as is, without warranties of any kind.\n\nNothing here limits rights or remedies that applicable law\nmakes mandatory.",
+  "licenseText": "CrossAmp Artwork, Skins and Visualizations License 1.1\n\nCopyright (c) 2026 VargaJoe\nSPDX-License-Identifier: LicenseRef-CrossAmp-Artwork-1.1\n\nAll rights reserved except as expressly granted below.\n\n\n1. Scope\n\nThis license applies to original CrossAmp creative\nmaterials supplied under these terms, including:\n\n- Application artwork, logos, icons and branding.\n- Original interface graphics and visual designs.\n- Original skins and associated graphical resources.\n- Original visualization presets and compositions.\n- Textures, patterns, illustrations and graphical assets.\n- Original promotional artwork, demonstration videos,\n  animations and other designated creative materials.\n\n\"Materials\" means the original creative materials\ncovered by this license.\n\n\"Project Owner\" means the rights holder operating\nthe CrossAmp project under the name VargaJoe.\n\nThis license does not apply to independently created\nuser content, third-party materials or software code\ngoverned by another license.\n\n\n2. Use and display\n\nYou may use and display the Materials as part of the\nordinary operation of an authorized CrossAmp Application.\n\nThis permission includes personal, educational,\nprofessional and business use permitted under the\napplicable CrossAmp Code License.\n\nYou may display the Application's original interface,\nskins and real-time visualizations in private or public\nenvironments, including in the course of independent\nprofessional activities.\n\nYou may display the Materials as ambient decoration\nor as an accompaniment to ordinary media playback.\n\nYou may use multiple devices, monitors, projectors\nand other display equipment.\n\nYou may reproduce and install the Materials as necessary\nfor such permitted use.\n\nYou may create personal modifications of the Materials\nfor your own private use.\n\nThese permissions do not authorize the independent\ncommercial exploitation of the Materials themselves.\n\n\n3. Restrictions\n\nWithout separate prior written permission from the\nrelevant Rights Holders, you must not:\n\na. Sell, rent, sublicense or commercially distribute\n   the Materials or modified versions of them.\n\nb. Extract, repackage or distribute the Materials\n   separately from an authorized CrossAmp release,\n   except as otherwise expressly permitted.\n\nc. Incorporate the Materials into another application,\n   commercial product, asset collection or service.\n\nd. Commercially exploit reproductions or recordings\n   of the Materials as standalone creative assets.\n\ne. Receive compensation for modifying, adapting or\n   developing derivative versions of the protected\n   Materials.\n\nf. Use CrossAmp branding to imply endorsement,\n   sponsorship, authorization or official status.\n\ng. Represent original CrossAmp Materials as your own\n   independent creations.\n\nThe ordinary display of the Materials during permitted\nuse of the Application does not, by itself, violate\nthese restrictions.\n\nReceiving compensation for an independent performance,\nactivity or service does not, by itself, constitute\ncommercial exploitation of the Materials.\n\n\n4. Redistribution\n\nYou may redistribute complete, unmodified official\nCrossAmp releases free of charge, provided that all\nincluded Materials, licenses, copyright notices and\nattribution notices are preserved intact.\n\nThis includes the corresponding official source\narchives supplied with those releases.\n\nThe applicable source-sharing and redistribution\nrequirements of the CrossAmp Code License must also\nbe satisfied.\n\nYou may not include protected Materials in modified\nApplications or separately distributed packages\nwithout prior permission.\n\nWhen distributing a modified Application, replace\nprotected Materials with independently created or\notherwise appropriately licensed alternatives unless\nyou have separate permission to retain them.\n\n\n5. Independent creations\n\nYou retain the rights you independently hold in your\nown artwork, skins, visualizations, presets, textures,\nplugins and other creative work.\n\nThis license does not restrict the independent creation,\nmodification, distribution, licensing or sale of\ncompatible creative materials.\n\nThe use of CrossAmp, a supported file format,\nan interface or a visualization engine does not,\nby itself, make an independent work subject to\nthis license.\n\nThe Project Owner acquires no rights in independently\ncreated material merely because it is designed for,\ndisplayed through or compatible with CrossAmp.\n\nThis permission does not extend to protected CrossAmp\nMaterials incorporated into another work.\n\nThird-party creative materials retain their own terms.\n\n\n6. Reserved rights and branding\n\nThe Project Owner retains all rights independently\nowned or controlled in the Materials.\n\nThe Project Owner may separately authorize commercial\nuse, Distribution, modification, adaptation, integration\nor other exploitation of the Materials.\n\nNo trademark rights are granted under this license.\n\nTruthful identification of compatibility with CrossAmp\nremains permitted to the extent allowed by applicable\nlaw, provided that it does not imply official status,\nendorsement or sponsorship.\n\n\n7. Duration and termination\n\nThe permissions granted by this license apply for\nthe duration of the relevant rights, subject to\ncompliance with these terms and applicable law.\n\nDeliberate unauthorized commercial exploitation of\nthe Materials terminates the affected permissions\nto the extent permitted by applicable law.\n\nOther material violations may result in termination\nby the relevant Rights Holders.\n\nA first, unintentional and reasonably curable violation\ninvolving notices or redistribution may be corrected\nwithin 30 days after becoming aware of the violation\nor receiving notice of it, whichever occurs first.\n\nNoncompliant Distribution must stop promptly until\nthe violation has been corrected.\n\nTermination does not waive claims arising from prior\nviolations or affect independently obtained rights.\n\n\n8. Warranty and general provisions\n\nThe Materials are provided as is, without warranties\nof any kind, to the extent permitted by applicable law.\n\nThe Rights Holders accept no liability for damages\narising from the use or Distribution of the Materials\nto the extent permitted by applicable law.\n\nNothing in this license excludes or limits liability\nfor intentional breach, death, personal injury, damage\nto health or any liability that applicable law does\nnot permit the parties to exclude or limit.\n\nNothing in this license affects mandatory legal rights,\nindependently obtained rights, applicable platform terms\nor rights previously granted under other licenses.\n\nTo the extent that a choice of law is legally effective,\nthe contractual provisions of this license are governed\nby the laws of Hungary.\n\nMandatory consumer protections remain unaffected.\n\nIf any provision is invalid or unenforceable,\nthe remaining provisions continue to apply to the\nextent permitted by law.\n\n\nEnd of CrossAmp Artwork, Skins and Visualizations\nLicense 1.1",
   "images": [
     {
       "file": "stereo-aurora.png",
       "preset": "CrossAmp - stereo aurora.milk",
       "copyright": "Copyright (c) 2026 VargaJoe",
-      "license": "LicenseRef-CrossAmp-Artwork-1.0",
+      "license": "LicenseRef-CrossAmp-Artwork-1.1",
       "source": "build/website-stereo-aurora/diagnostic-playing-06.bmp",
       "sourceModifiedUtc": "2026-11-05T23:37:54.096252+00:00",
       "sourceBmpSha256": "fe9ae58b4555933270ed7c384d2df204e523cd40a7c15316cd7daf474748d1f9",
@@ -26,7 +26,7 @@
   ],
   "showcase": {
     "windows-player.png": {
-      "license": "LicenseRef-CrossAmp-Artwork-1.0",
+      "license": "LicenseRef-CrossAmp-Artwork-1.1",
       "copyright": "Copyright (c) 2026 VargaJoe",
       "source": "Windows playback of Overdrive with Night Shift. Captured by tool/showcase_capture.dart --still. Player and EQ on the left, full-height playlist with 13 original mixes on the right. All three native panel captures are joined without resampling.",
       "sha256": "e505739ecdc5f105461778574caaf8794c830a42c716a3d84be70cddf1598580",
@@ -34,7 +34,7 @@
       "height": 464
     },
     "android-player.png": {
-      "license": "LicenseRef-CrossAmp-Artwork-1.0",
+      "license": "LicenseRef-CrossAmp-Artwork-1.1",
       "copyright": "Copyright (c) 2026 VargaJoe",
       "source": "docs/screenshots/android-player.png",
       "sha256": "afbee519cf8a6e6c8b099cbdb90467a112af967383691daf48feb81554c32c35",
@@ -43,7 +43,7 @@
       "method": "CrossAmp Flutter view with fictional sample tracks, rendered for the project README. No physical device capture."
     },
     "crossamp.mp4": {
-      "license": "LicenseRef-CrossAmp-Artwork-1.0",
+      "license": "LicenseRef-CrossAmp-Artwork-1.1",
       "copyright": "Copyright (c) 2026 VargaJoe",
       "source": "Windows player panels and native projectM renderer captures. Original score and edit in extras/showcase. Signal gate mark from assets/branding. No third-party skin, preset, texture, recording or album art.",
       "sha256": "a43bdfe64985ba0505750e578eccc8c1ecdd58f86143a2ae392f8c08d4fa172b",
@@ -56,25 +56,25 @@
       "limits": "Edited Windows app and renderer takes. The panel positions come from measured Windows bounds with scripted move events. The soundtrack is the original stereo master. Optional imports are separate from the beta."
     },
     "night-shift.wsz": {
-      "license": "LicenseRef-CrossAmp-Artwork-1.0",
+      "license": "LicenseRef-CrossAmp-Artwork-1.1",
       "copyright": "Copyright (c) 2026 VargaJoe",
       "source": "extras/night-shift/CrossAmp - Night Shift.wsz",
-      "sha256": "360fb8cc34cb64571c01673f1cf7b9d0c604b40e8490b412c156075a85995e8a"
+      "sha256": "7467a0b00358fa5bdef89b6cdb258fffd8678c1bd97d75bbf8123489bb3c6ef4"
     },
     "halo-drift.milk": {
-      "license": "LicenseRef-CrossAmp-Artwork-1.0",
+      "license": "LicenseRef-CrossAmp-Artwork-1.1",
       "copyright": "Copyright (c) 2026 VargaJoe",
       "source": "extras/showcase/CrossAmp - Halo Drift.milk",
-      "sha256": "838a789d9eb0862d07aec6ff65a83656c5c9887a41aedca58142043c0abfba3e"
+      "sha256": "7608f8c1dee06bd50f5deafff57a4805aea77df57dbd1007fcfe87728297a86d"
     },
     "silkwave.milk": {
-      "license": "LicenseRef-CrossAmp-Artwork-1.0",
+      "license": "LicenseRef-CrossAmp-Artwork-1.1",
       "copyright": "Copyright (c) 2026 VargaJoe",
       "source": "extras/showcase/CrossAmp - Silkwave.milk",
-      "sha256": "063113894246ac9dfbf299f45770dda12a8201a2b92f314dbcbf1f6baa63e3cb"
+      "sha256": "15e6c663c6354049c112e3237e00901b4f36e5c8066bad063c0add0b3e10f073"
     },
     "silkwave.webp": {
-      "license": "LicenseRef-CrossAmp-Artwork-1.0",
+      "license": "LicenseRef-CrossAmp-Artwork-1.1",
       "copyright": "Copyright (c) 2026 VargaJoe",
       "source": "Windows native render of CrossAmp - Silkwave.milk from commit 518dbb8 with Overdrive stereo input. Scaled to 800 x 450 for the illustrative monitor background.",
       "width": 800,

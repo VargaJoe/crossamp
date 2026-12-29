@@ -1,5 +1,5 @@
 // CrossAmp - Copyright (c) 2026 VargaJoe
-// SPDX-License-Identifier: LicenseRef-CrossAmp-1.0
+// SPDX-License-Identifier: LicenseRef-CrossAmp-2.0
 import fs from 'node:fs/promises';
 import path from 'node:path';
 import assert from 'node:assert/strict';
@@ -89,20 +89,24 @@ async function verifyGithubRelease(directory, manifest, dependency) {
     if (legacy) {
       assert.match(notes, language === 'hu' ? /navigációs sávot/ : /navigation bar/);
       assert.match(legal, /data-i18n="mplSource">[^<]*MPL-2\.0/);
-      assert.doesNotMatch(legal, /data-i18n="crossampSource"/);
+      assert.doesNotMatch(legal, /data-i18n="crossampSource(?:V1)?"/);
     } else {
       if (version === '0.1.0-rc.5') assert.match(notes, language === 'hu' ? /Fő funkciók/ : /Highlights/);
       assert.doesNotMatch(notes, /licen[cs]|\bMPL\b/i);
-      assert.match(legal, /data-i18n="crossampSource">[^<]*CrossAmp Code License 1\.0/);
+      assert.match(legal, /data-i18n="crossampSourceV1">[^<]*CrossAmp Code License 1\.0/);
+      assert.doesNotMatch(legal, /data-i18n="crossampSource"/);
+      assert.ok(legal.includes(project + '/blob/v' + version + '/licenses/CrossAmp-artwork.txt'));
       assert.doesNotMatch(home + legal + privacy + JSON.stringify(manifest), /mplSource|\bMPL[ -]2\.0\b|0\.1\.0-rc\.4/);
     }
     const sourceSection = home.match(/<section\b[^>]*\bid="source"[^>]*>[\s\S]*?<\/section>/)?.[0];
     assert.ok(sourceSection?.includes('href="/legal"'), 'Missing link to licences in the source section');
     assert.match(sourceSection, language === 'hu' ? />Fejlesztés</ : />Development</);
     assert.doesNotMatch(home, /\bMPL[ -]2\.0\b/);
-    assert.match(legal, /data-i18n="currentCodeCopy">[^<]*CrossAmp Code License 1\.0/);
-    assert.match(sourceSection, /CrossAmp Code License 1\.0/);
+    assert.match(legal, /data-i18n="currentCodeCopy">[^<]*CrossAmp Code License 2\.0/);
+    assert.match(sourceSection, /CrossAmp Code License 2\.0/);
     assert.match(privacy, /GitHub Releases/);
+    assert.match(privacy, /data-i18n="privacyDiscoveryCopy">[^<]*QR[^<]*multicast[^<]*12/);
+    assert.match(privacy, /data-i18n="privacyTrustCopy">[^<]*DPAPI[^<]*Android Keystore/);
     for (const document of ['LICENSE','NOTICE.md']) assert.ok(legal.includes(project + '/blob/v' + version + '/' + document));
   }
   const ui = await promisify(execFile)(process.execPath, [path.join(root, 'test-release-ui.mjs'),
@@ -212,7 +216,7 @@ await assert.rejects(fs.access(path.join(dist, 'LICENSE.txt')), {code:'ENOENT'})
 const noticePath = path.join('licenses', 'CrossAmp-artwork.txt');
 const notice = await fs.readFile(path.join(root, '..', noticePath));
 const codeLicense = await fs.readFile(path.join(root, '..', 'LICENSE'));
-const artworkId = 'LicenseRef-CrossAmp-Artwork-1.0';
+const artworkId = 'LicenseRef-CrossAmp-Artwork-1.1';
 for (const language of ['en', 'hu']) {
   const legal = await fs.readFile(path.join(dist, language, 'legal.html'), 'utf8');
   assert.match(legal, /data-i18n="legalBrandCopy">[^<]*VargaJoe/);
@@ -637,7 +641,7 @@ try {
     assert.ok(html.includes(sourcePage) && html.includes(source.sha256) && html.includes('MPL-2.0'));
     assert.ok(html.includes('legalCodeCopy') && !html.includes(allEnvPages.CROSSAMP_DOWNLOAD_SOURCE_URL));
   }
-  const custom = {...mpl, applicationLicense:'LicenseRef-CrossAmp-1.0'};
+  const custom = {...mpl, applicationLicense:'LicenseRef-CrossAmp-2.0'};
   for (const mutate of [
     input => input.applicationLicense = 'LicenseRef-Unknown',
     input => input.version = '0.1.0-rc.2',
@@ -660,7 +664,7 @@ try {
   assert.equal(published.applicationLicense, custom.applicationLicense);
   for (const language of ['en','hu']) {
     const html = await fs.readFile(path.join(externalOutput,language,'legal.html'),'utf8');
-    assert.match(html, /data-i18n="crossampSource">[^<]*CrossAmp Code License 1\.0/);
+    assert.match(html, /data-i18n="crossampSource">[^<]*CrossAmp Code License 2\.0/);
     assert.ok(html.includes(sourcePage) && html.includes(source.sha256));
     assert.doesNotMatch(html, /data-i18n="mplSource"|blob\/v0\.1\.0-rc\.4/);
   }
@@ -701,9 +705,9 @@ try {
     status:'available', qualification:'qualified', artifactVerified:true, evidence:good.evidence});
   for (const [version, applicationLicense, wrongLicense, includeLinux = false] of [
     ['0.1.0-rc.4', mpl.applicationLicense, custom.applicationLicense],
-    ['0.1.0-rc.5', custom.applicationLicense, mpl.applicationLicense],
-    ['0.1.0-rc.6', custom.applicationLicense, mpl.applicationLicense],
-    ['0.1.0-rc.6', custom.applicationLicense, mpl.applicationLicense, true],
+    ['0.1.0-rc.5', 'LicenseRef-CrossAmp-1.0', custom.applicationLicense],
+    ['0.1.0-rc.6', 'LicenseRef-CrossAmp-1.0', custom.applicationLicense],
+    ['0.1.0-rc.6', 'LicenseRef-CrossAmp-1.0', custom.applicationLicense, true],
   ]) {
     const prefix = 'CrossAmp-' + version;
     const githubFixture = {...base, version, applicationLicense, qualification:'qualified',

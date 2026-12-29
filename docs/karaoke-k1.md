@@ -3,7 +3,8 @@
 K1 adds imported LRC/plain lyrics, recording-specific correction and a shared
 source-time stage on Windows and Android. It retains the existing queue and Rust
 audio owner. Optional LRCLIB discovery downloads user-selected lyrics for local
-offline use. Microphone, recording, AI, practice DSP, casting and
+offline use. [K2](karaoke-k2.md) adds lyrics editing and practice.
+Microphone, recording, AI, casting and
 package transfer belong to later milestones. The public beta is unchanged.
 See [the original design](karaoke-plan.md) and [validation receipt](karaoke-k1-validation.md).
 

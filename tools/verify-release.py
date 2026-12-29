@@ -8,7 +8,7 @@ import struct
 import subprocess
 import zipfile
 import windows_crt
-from package_release import require_new_release, verify_application_notices
+from package_release import require_new_release, verify_application_notices, verify_projectm_notices
 from release_inventory import APPLICATION_LICENSE, APPLICATION_ARCHIVE
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -53,6 +53,8 @@ def check_archive(path, kind):
         bad = archive.testzip()
         if bad:
             raise RuntimeError('Corrupt archive entry: ' + bad)
+        if kind == 'portable':
+            verify_projectm_notices(archive)
         if kind in ('portable', 'apk'):
             verify_application_notices(archive, kind)
         for info in archive.infolist():

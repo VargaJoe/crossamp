@@ -3,7 +3,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { createHash } from 'node:crypto';
 import { createReadStream } from 'node:fs';
-import { CROSSAMP_CODE_LICENSE, publicDownloadPage } from './release-contract.mjs';
+import { CROSSAMP_CODE_LICENSE, CROSSAMP_CODE_LICENSE_V1, publicDownloadPage } from './release-contract.mjs';
 import { applicationDownloads, applyDownloadPageEnvironment, DOWNLOAD_PAGE_ENV, githubRelease } from './release-config.mjs';
 import { crawlerFiles } from './seo.mjs';
 import { siteRedirects } from './site-routing.mjs';
@@ -134,7 +134,7 @@ for (const file of brandFiles) await regularFile(path.join(brandRoot, file));
 await regularDirectory(mediaRoot);
 for (const file of mediaFiles) await regularFile(path.join(mediaRoot, file));
 const mediaRights = JSON.parse(await fs.readFile(path.join(mediaRoot, 'rights.json'), 'utf8'));
-const artworkId = 'LicenseRef-CrossAmp-Artwork-1.0';
+const artworkId = 'LicenseRef-CrossAmp-Artwork-1.1';
 const showcase = new Map(localShowcase.map(file => [file, path.join(mediaRoot, file)]));
 for (const [file, source] of Object.entries(originals)) {
   const input = path.join(root, '..', source);
@@ -160,8 +160,8 @@ async function licenseText(relativePath, title) {
   return text;
 }
 await regularDirectory(path.join(root, '..', 'licenses'));
-const codeText = await licenseText('LICENSE', 'CrossAmp Code License 1.0');
-const artworkText = await licenseText('licenses/CrossAmp-artwork.txt', 'CrossAmp Artwork, Skins and Visualizations License 1.0');
+const codeText = await licenseText('LICENSE', 'CrossAmp Code License 2.0');
+const artworkText = await licenseText('licenses/CrossAmp-artwork.txt', 'CrossAmp Artwork, Skins and Visualizations License 1.1');
 if (mediaRights.licenseText !== artworkText) throw new Error('Artwork license mismatch');
 if (mediaRights.schemaVersion !== 1 || mediaRights.images?.length !== 1 ||
     mediaRights.images[0].file !== 'stereo-aurora.png' || mediaRights.images[0].license !== artworkId ||
@@ -191,6 +191,8 @@ for (const page of pageNames) {
   if (page === 'legal.html') {
     if (github) {
       template = template.replace('data-release-link="license"', 'href="' + github.document('LICENSE') + '"')
+        .replace('<!-- release-artwork -->', github.license === 'MPL-2.0' ? '' :
+          '<a href="' + github.document('licenses/CrossAmp-artwork.txt') + '" data-i18n="releaseArtwork">A kiadás grafikai licence ↗</a>')
         .replace('data-release-link="notices"', 'href="' + github.document('NOTICE.md') + '"');
     }
     template = template.replace('<!-- code-license -->', () => escape(codeText))
@@ -198,9 +200,11 @@ for (const page of pageNames) {
   }
   if (page === 'legal.html' && appSource) {
     const anchor = '<a class="text-link" href="' + sourceHref + '" data-download>CrossAmp-source.zip ↗</a>';
-    const notice = manifest.applicationLicense === CROSSAMP_CODE_LICENSE
-      ? '<p data-i18n="crossampSource">A kiadás alkalmazáskódjára a CrossAmp Code License 1.0 vonatkozik.</p>'
-      : '<p data-i18n="mplSource">A kiadáshoz tartozó CrossAmp alkalmazáskód az MPL-2.0 licenc alatt érhető el.</p>';
+    const notice = {
+      [CROSSAMP_CODE_LICENSE]: '<p data-i18n="crossampSource">A kiadás alkalmazáskódjára a CrossAmp Code License 2.0 vonatkozik.</p>',
+      [CROSSAMP_CODE_LICENSE_V1]: '<p data-i18n="crossampSourceV1">A kiadás alkalmazáskódjára a CrossAmp Code License 1.0 vonatkozik.</p>',
+      'MPL-2.0': '<p data-i18n="mplSource">A kiadáshoz tartozó CrossAmp alkalmazáskód az MPL-2.0 licenc alatt érhető el.</p>',
+    }[manifest.applicationLicense] ?? '';
     const previous = '<!-- release-source -->';
     if (!template.includes(previous)) throw new Error('Missing application source section');
     template = template.replace(previous, () => notice + anchor + '<p>' + appSource.bytes + ' B · SHA-256: <code>' + appSource.sha256 + '</code></p>');

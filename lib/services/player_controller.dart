@@ -1,5 +1,5 @@
 // CrossAmp - Copyright (c) 2026 VargaJoe
-// SPDX-License-Identifier: LicenseRef-CrossAmp-1.0
+// SPDX-License-Identifier: LicenseRef-CrossAmp-2.0
 
 import 'dart:async';
 import 'dart:convert';
@@ -11,6 +11,7 @@ import '../src/rust/api/player.dart' as native;
 import 'window_layout.dart';
 import 'collection_history.dart';
 import 'karaoke/source_timeline.dart';
+import 'karaoke/practice.dart';
 
 enum TransitionMode {
   original('original', 'Original',
@@ -62,6 +63,7 @@ class Playback {
       this.transitionIncomingPath = '',
       this.transitionNotice,
       this.sourceGeneration = 0,
+      this.practice,
       this.sourceAdvancing = false,
       this.sourceUncertaintyMs = 0,
       this.error});
@@ -77,6 +79,7 @@ class Playback {
   final String transitionOutgoingPath, transitionIncomingPath;
   final String? transitionNotice;
   final int sourceGeneration, sourceUncertaintyMs;
+  final Practice? practice;
   final bool sourceAdvancing;
   Playback copyWith({String? title, int? durationMs, double? balance}) =>
       Playback(
@@ -98,6 +101,7 @@ class Playback {
           transitionIncomingPath: transitionIncomingPath,
           transitionNotice: transitionNotice,
           sourceGeneration: sourceGeneration,
+          practice: practice,
           sourceAdvancing: sourceAdvancing,
           sourceUncertaintyMs: sourceUncertaintyMs,
           error: error);
@@ -121,6 +125,7 @@ class Playback {
         'transitionIncomingPath': transitionIncomingPath,
         'transitionNotice': transitionNotice,
         'sourceGeneration': sourceGeneration,
+        if (practice != null) 'practice': practice!.toJson(),
         'sourceAdvancing': sourceAdvancing,
         'sourceUncertaintyMs': sourceUncertaintyMs,
       };
@@ -137,6 +142,9 @@ class Playback {
       channels: (data['channels'] as num?)?.toInt(),
       bitrateKbps: (data['bitrateKbps'] as num?)?.toInt(),
       sourceGeneration: (data['sourceGeneration'] as num?)?.toInt() ?? 0,
+      practice: data['practice'] is Map
+          ? Practice.fromJson(data['practice'] as Map)
+          : null,
       sourceAdvancing: data['sourceAdvancing'] == true,
       sourceUncertaintyMs: (data['sourceUncertaintyMs'] as num?)?.toInt() ?? 0,
       error: data['error'] as String?,
@@ -197,6 +205,10 @@ abstract interface class KaraokeAudioBackend {
   Future<Playback> karaoke(bool active);
 }
 
+abstract interface class PracticeAudioBackend {
+  Future<Playback> practice(String path, Practice settings);
+}
+
 /// Platforms can retain shared playlists without offering unsupported playback.
 abstract interface class RemoteSourceAudioBackend {
   bool get supportsRemoteSources;
@@ -208,7 +220,17 @@ class NativeAudioBackend
         AudioBackend,
         BalanceAudioBackend,
         OutputAudioBackend,
+        PracticeAudioBackend,
         KaraokeAudioBackend {
+  @override
+  Future<Playback> practice(String path, Practice settings) async =>
+      _convert(await native.playerSetPractice(
+          path: path,
+          settings: native.PracticeSettings(
+              startMs: settings.startMs,
+              endMs: settings.endMs,
+              tempoPercent: settings.tempoPercent,
+              semitones: settings.semitones)));
   @override
   Future<Playback> karaoke(bool active) async =>
       _convert(await native.playerSetKaraoke(active: active));
@@ -222,7 +244,15 @@ class NativeAudioBackend
   Future<Playback> selectOutput(String? id) async =>
       _convert(await native.playerSetOutputDevice(id: id));
   Playback _convert(native.PlayerSnapshot s) {
+    final p = s.practice;
     return Playback(
+        practice: p == null
+            ? null
+            : Practice(
+                startMs: p.startMs,
+                endMs: p.endMs,
+                tempoPercent: p.tempoPercent,
+                semitones: p.semitones),
         path: s.path,
         title: s.title,
         streamTitle: s.streamTitle,
@@ -332,6 +362,10 @@ class MediaSource {
   final String locator;
   bool get isRemote => kind != SourceKind.localFile;
   bool get isLive => kind == SourceKind.liveStream;
+  bool get isDeviceStream =>
+      isRemote &&
+      locator.startsWith('http://127.0.0.1:') &&
+      Uri.tryParse(locator)?.path.startsWith('/device-stream/') == true;
   String get wire => switch (kind) {
         SourceKind.localFile => locator,
         SourceKind.httpMedia => 'crossamp-http:$locator',
@@ -591,6 +625,24 @@ class PlayerController extends ChangeNotifier {
           Timer.periodic(const Duration(milliseconds: 250), (_) => pollNow());
     }
   }
+
+  Future<void> setPractice(String occurrence, Practice settings) =>
+      _run(() async {
+        final engine = backend;
+        if (engine is! PracticeAudioBackend ||
+            playback.path != occurrence ||
+            !tracks.any((track) =>
+                track.path == occurrence && !track.source.isRemote) ||
+            !const {'playing', 'paused'}.contains(playback.status)) {
+          throw StateError('Play or pause the selected local recording first.');
+        }
+        settings.validate(playback.durationMs);
+        listeningHistory.suspendAccounting();
+        _adopt(
+            await (engine as PracticeAudioBackend)
+                .practice(occurrence, settings),
+            historySeek: true);
+      }, transportIntent: true);
 
   Future<void> startKaraoke(String occurrence) {
     _karaokeStartRequests++;
@@ -1092,6 +1144,8 @@ class PlayerController extends ChangeNotifier {
             status: snapshot.status,
             advancing: snapshot.sourceAdvancing,
             nativeUncertaintyMs: snapshot.sourceUncertaintyMs,
+            tempoPercent: snapshot.practice?.tempoPercent ?? 100,
+            loopEndMs: snapshot.practice?.endMs ?? 0,
             hasError: snapshot.error != null);
       }
       final changedTrack = playback.path != previous.path ||
@@ -1415,7 +1469,8 @@ class PlayerController extends ChangeNotifier {
           throw StateError('Output selection is unavailable on this platform.');
         }
       }, transportIntent: true);
-  Future<void> setBalance(double value) => _run(() async {
+  Future<void> setBalance(double value, {bool Function()? accepts}) =>
+      _run(() async {
         if (!value.isFinite || value < -1 || value > 1) {
           throw ArgumentError(
               'Balance must be between left (-1) and right (1).');
@@ -1425,7 +1480,7 @@ class PlayerController extends ChangeNotifier {
         } else {
           throw StateError('The audio backend does not support balance.');
         }
-      });
+      }, accepts: accepts);
   Future<void> next({bool Function()? accepts}) {
     _cancelRadioRetry();
     return _run(() async {
@@ -1464,6 +1519,15 @@ class PlayerController extends ChangeNotifier {
       }
     }, accepts: accepts, transportIntent: true);
   }
+
+  /// Metadata comes from a validated, locally installed PCM package.
+  Future<void> addKaraokePackage(String path, String title, int frames,
+          {required bool Function() accepts}) =>
+      _run(() async {
+        if (!accepts() || tracks.any((t) => t.locator == path)) return;
+        await _publishQueue(
+            [...tracks, TrackItem(path, title, frames ~/ 48, '', '', true)]);
+      }, accepts: accepts);
 
   Future<void> addFiles(List<String> paths,
           {bool autoplay = true,
@@ -1629,8 +1693,9 @@ class PlayerController extends ChangeNotifier {
 
   Future<void> remove(int index) => removeIndices([index]);
   Future<void> removeIndices(List<int> indices,
-          {List<String>? expectedPaths}) =>
+          {List<String>? expectedPaths, bool Function()? accepts}) =>
       _run(() async {
+        if (accepts?.call() == false) return;
         final selected = indices.toSet();
         if (selected.any((i) => i < 0 || i >= tracks.length)) return;
         if (expectedPaths != null &&
@@ -1669,6 +1734,9 @@ class PlayerController extends ChangeNotifier {
                         .padLeft(2, '0')).join())
         ];
         final updated = mode.replacesQueue ? <TrackItem>[] : [...tracks];
+        if (items.any((item) => item.source.isDeviceStream)) {
+          updated.removeWhere((item) => item.source.isDeviceStream);
+        }
         final start = mode == SourceAddMode.playNext
             ? (currentIndex + 1).clamp(0, updated.length)
             : updated.length;
@@ -1712,7 +1780,7 @@ class PlayerController extends ChangeNotifier {
   /// Capture the actual paused owner position only if the offered queue is
   /// still current. Network preparation time is never guessed as audio time.
   Future<Playback?> departDevice(List<String> expectedPaths,
-      {required bool Function() accepts}) async {
+      {required bool Function() accepts, String? expectedCurrent}) async {
     _cancelRadioRetry();
     Playback? captured;
     await _run(() async {
@@ -1721,6 +1789,7 @@ class PlayerController extends ChangeNotifier {
       }
       _adopt(await backend.snapshot());
       if (!accepts() || !tracks.any((t) => t.path == playback.path)) return;
+      if (expectedCurrent != null && playback.path != expectedCurrent) return;
       final originalStatus = playback.status;
       if (!['playing', 'paused', 'stopped'].contains(originalStatus)) {
         throw StateError('Wait for playback to finish connecting.');
@@ -1786,7 +1855,10 @@ class PlayerController extends ChangeNotifier {
         await _publishQueue([]);
         currentIndex = -1;
       }, interruptRadio: true);
-  Future<void> reorder(int oldIndex, int newIndex) => _run(() async {
+  Future<void> reorder(int oldIndex, int newIndex,
+          {bool Function()? accepts}) =>
+      _run(() async {
+        if (accepts?.call() == false) return;
         if (oldIndex < 0 ||
             oldIndex >= tracks.length ||
             newIndex < 0 ||
@@ -1832,11 +1904,13 @@ class PlayerController extends ChangeNotifier {
     scheduleSave();
   }
 
-  Future<void> toggleShuffle() =>
-      _run(() => _publishQueue(List<TrackItem>.of(tracks), shuffled: !shuffle));
+  Future<void> toggleShuffle({bool Function()? accepts}) =>
+      _run(() => _publishQueue(List<TrackItem>.of(tracks), shuffled: !shuffle),
+          accepts: accepts);
 
-  Future<void> toggleRepeat() =>
-      _run(() => _publishQueue(List<TrackItem>.of(tracks), repeated: !repeat));
+  Future<void> toggleRepeat({bool Function()? accepts}) =>
+      _run(() => _publishQueue(List<TrackItem>.of(tracks), repeated: !repeat),
+          accepts: accepts);
 
   Future<void> setTransition({TransitionMode? mode, int? durationMs}) =>
       _run(() async {
@@ -1879,7 +1953,8 @@ class PlayerController extends ChangeNotifier {
           double? gain,
           int? band,
           double? preampDb,
-          bool reset = false}) =>
+          bool reset = false,
+          bool Function()? accepts}) =>
       _run(() async {
         final nextBands =
             reset ? List<double>.filled(10, 0) : List<double>.from(bands);
@@ -1895,7 +1970,7 @@ class PlayerController extends ChangeNotifier {
         eqEnabled = nextEnabled;
         activeEqPreset =
             _matchingPresetName(nextEnabled, nextPreamp, nextBands);
-      });
+      }, accepts: accepts);
 
   Future<void> applyEqualizerPreset(String name) => _run(() async {
         final preset = _presetNamed(name);
@@ -2048,7 +2123,14 @@ class PlayerController extends ChangeNotifier {
 
   Future<void> save() {
     _saveTimer?.cancel();
+    // The local decoder address is a short-lived capability, never a saved URL.
+    final durable = tracks.where((t) => !t.source.isDeviceStream).toList();
+    final selected = currentIndex >= 0 && currentIndex < tracks.length
+        ? durable.indexOf(tracks[currentIndex])
+        : -1;
     final contents = jsonEncode(toJson()
+      ..['tracks'] = durable.map((t) => t.toJson()).toList()
+      ..['currentIndex'] = selected
       ..remove('playback')
       ..remove('radioConnectionState')
       ..remove('stateRevision')

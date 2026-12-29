@@ -1,5 +1,5 @@
 // CrossAmp - Copyright (c) 2026 VargaJoe
-// SPDX-License-Identifier: LicenseRef-CrossAmp-1.0
+// SPDX-License-Identifier: LicenseRef-CrossAmp-2.0
 
 import 'dart:async';
 import 'dart:io';
@@ -27,8 +27,11 @@ class DeviceLinkFeaturePeer {
       : id = data['id'] as String,
         deviceName = data['deviceName'] as String,
         fingerprint = data['fingerprint'] as String,
+        localController = data['localController'] == true,
+        sharing = data['sharing'] == true,
         permissions = _permissions(data['permissions']);
   final String id, deviceName, fingerprint;
+  final bool localController, sharing;
   final Set<DeviceLinkPermission> permissions;
 }
 
@@ -46,9 +49,11 @@ class DeviceLinkFeaturePairing {
       : id = data['id'] as String,
         deviceName = data['deviceName'] as String,
         remoteAddress = InternetAddress(data['address'] as String),
+        localController = data['localController'] == true,
         requestedPermissions = _permissions(data['permissions']);
   final String id, deviceName;
   final InternetAddress remoteAddress;
+  final bool localController;
   final Set<DeviceLinkPermission> requestedPermissions;
 }
 
@@ -61,12 +66,13 @@ class DeviceLinkFeatureOffer {
             .map((entry) => Map<String, dynamic>.from(entry as Map))
             .toList(),
         handoff = data['handoff'] as bool,
+        sync = data['sync'] == true,
         state = data['state'] as String,
         bytes = data['bytes'] as int;
   final String id, state;
   final DeviceLinkFeaturePeer peer;
   final List<Map<String, dynamic>> entries;
-  final bool handoff;
+  final bool handoff, sync;
   final int bytes;
 }
 
@@ -76,8 +82,6 @@ class DeviceLinkFeatureOffer {
 class DeviceLinkFeatureHost {
   DeviceLinkFeatureHost(this.bridge);
   final DeviceLinkPlayer bridge;
-  final Map<String, Map<String, dynamic>> _remote = {};
-  final Set<String> _refreshing = {};
   final Map<String, String> _jobs = {};
   int _nextJob = 0, _nextSnapshot = 0;
   bool _disposed = false;
@@ -86,18 +90,14 @@ class DeviceLinkFeatureHost {
         'id': peer.id,
         'deviceName': peer.deviceName,
         'fingerprint': peer.fingerprint,
+        'localController': peer.localController,
+        'sharing': bridge.music.sharing(peer),
         'permissions': peer.permissions.map((p) => p.name).toList(),
       };
 
   Map<String, dynamic> _snapshot() {
     final link = bridge.link;
     final peers = link.peers;
-    _remote.removeWhere((id, _) => !peers.any((peer) => peer.id == id));
-    for (final peer in peers) {
-      if (peer.permissions.contains(DeviceLinkPermission.control)) {
-        unawaited(_refreshPeer(peer));
-      }
-    }
     final invitation = link.invitation;
     return {
       'revision': ++_nextSnapshot,
@@ -115,6 +115,9 @@ class DeviceLinkFeatureHost {
               'code': invitation.code,
               'expiresAt': invitation.expiresAt.millisecondsSinceEpoch,
             },
+      'savedDevices': link.savedDevices,
+      'canSave': link.trustStore != null,
+      'storageError': link.storageError,
       'peers': peers.map(_peerJson).toList(),
       'pending': [
         for (final request in link.pending)
@@ -122,6 +125,7 @@ class DeviceLinkFeatureHost {
             'id': request.id,
             'deviceName': request.deviceName,
             'address': request.remoteAddress.address,
+            'localController': request.localController,
             'permissions':
                 request.requestedPermissions.map((p) => p.name).toList(),
           }
@@ -130,31 +134,17 @@ class DeviceLinkFeatureHost {
         for (final offer in bridge.offers)
           {
             'id': offer.id, 'peer': _peerJson(offer.peer), 'state': offer.state,
-            'bytes': offer.bytes, 'handoff': offer.handoff,
+            'bytes': offer.bytes, 'handoff': offer.handoff, 'sync': offer.sync,
             // No paths, media URLs, bearer capabilities, hashes or received files.
             'entries': [
               for (final entry in offer.entries) {'title': entry['title'] ?? ''}
             ],
           }
       ],
-      'remote': Map<String, dynamic>.from(_remote),
+      'controllerTarget': bridge.remote.peer?.id,
+      'sentBytes': bridge.sentBytes, 'totalBytes': bridge.totalBytes,
       'jobs': Map<String, String>.from(_jobs),
     };
-  }
-
-  Future<void> _refreshPeer(DevicePeer peer) async {
-    if (_disposed || !_refreshing.add(peer.id)) return;
-    try {
-      final state =
-          validateDeviceState(await bridge.link.call(peer.id, 'state', {}));
-      if (!_disposed && bridge.link.peers.any((p) => identical(p, peer))) {
-        _remote[peer.id] = state;
-      }
-    } catch (_) {
-      _remote.remove(peer.id);
-    } finally {
-      _refreshing.remove(peer.id);
-    }
   }
 
   DevicePeer _peer(Map<String, dynamic> args) =>
@@ -192,6 +182,7 @@ class DeviceLinkFeatureHost {
     if (_disposed) throw StateError('Device feature has closed.');
     switch (operation) {
       case 'snapshot':
+        await bridge.link.loadTrust();
         return {'snapshot': _snapshot()};
       case 'start':
         final address =
@@ -200,13 +191,26 @@ class DeviceLinkFeatureHost {
           throw const FormatException('Select a private IPv4 address.');
         }
         return _launch(() => bridge.link.start(address));
+      case 'remember':
+        return _launch(() => bridge.link.remember(_peer(args).id));
+      case 'reconnect':
+        return _launch(() => bridge.link.reconnect(_string(args, 'id')));
+      case 'forget':
+        return _launch(() => bridge.link.forget(_string(args, 'id')));
+      case 'clearTrust':
+        return _launch(bridge.link.clearTrust);
+      case 'setAuto':
+        return _launch(() =>
+            bridge.link.setAuto(_string(args, 'id'), args['enabled'] == true));
       case 'createInvitation':
         bridge.link.createInvitation();
       case 'connect':
         final code = _string(args, 'code');
         final permissions = _permissions(args['permissions']);
         return _launch(() async {
-          await bridge.link.connect(code, permissions: permissions);
+          await bridge.link.connect(code,
+              permissions: permissions,
+              asController: args['controller'] == true);
         });
       case 'cancelConnect':
         bridge.link.cancelConnect();
@@ -223,44 +227,65 @@ class DeviceLinkFeatureHost {
       case 'revoke':
         final peer = _peer(args);
         return _launch(() => bridge.link.revoke(peer.id));
-      case 'control':
+      case 'remote':
         final peer = _peer(args);
-        final action = _string(args, 'command', max: 32);
-        if (![
-          'previous',
-          'playPause',
-          'stop',
-          'next',
-          'volume',
-          'seek',
-          'jumpTo'
-        ].contains(action)) {
-          throw const FormatException('Device command is not allowed.');
+        return _launch(() => bridge.remote.select(peer));
+      case 'local':
+        bridge.remote.leave();
+      case 'shareMusic':
+        bridge.music.share(_peer(args), args['enabled'] == true);
+      case 'queuePage':
+        return bridge.remote.queuePage(_peer(args), args['offset'] as int);
+      case 'editQueue':
+        final peer = _peer(args);
+        final revision = _string(args, 'revision', max: 48);
+        final index = args['index'] as int;
+        final to = args['to'] as int?;
+        return _launch(
+            () => bridge.remote.editQueue(peer, revision, index, to: to));
+      case 'browse':
+        return bridge.music.browse(_peer(args), {
+          'source': args['source'],
+          'query': args['query'],
+          'offset': args['offset']
+        });
+      case 'listen':
+        final peer = _peer(args);
+        final id = args['current'] == true ? null : _string(args, 'id');
+        return _launch(() => bridge.music.listen(peer, id: id));
+      case 'listenSelection':
+        final peer = _peer(args);
+        final ids = args['ids'];
+        if (ids is! List || ids.isEmpty || ids.length > 100) {
+          throw const FormatException('Invalid selection.');
         }
-        final values = <String, dynamic>{'op': action};
-        if (action == 'volume') values['value'] = args['value'];
-        if (action == 'seek') values['ms'] = args['ms'];
-        if (action == 'jumpTo') values['queueId'] = args['queueId'];
+        return _launch(
+            () => bridge.music.listenSelection(peer, ids.cast<String>()));
+      case 'enqueue':
+        final peer = _peer(args);
+        final id = _string(args, 'id');
         return _launch(() async {
-          final state = validateDeviceState(
-              await bridge.link.call(peer.id, 'command', values));
-          if (!_disposed && bridge.link.peers.any((p) => identical(p, peer))) {
-            _remote[peer.id] = state;
-          }
+          await bridge.link
+              .call(peer.id, 'command', {'op': 'enqueue', 'id': id});
+          await bridge.remote.refresh();
         });
       case 'send':
         final peer = _peer(args);
         final selection = _string(args, 'selection', max: 16);
         if (selection != 'queue' && selection != 'current' ||
             args['handoff'] != null && args['handoff'] is! bool ||
-            selection == 'current' && args['handoff'] == true) {
+            selection == 'current' &&
+                args['handoff'] == true &&
+                args['prepared'] != true) {
           throw const FormatException('Invalid queue selection.');
         }
         final indices = selection == 'queue'
             ? List.generate(bridge.player.tracks.length, (i) => i)
             : [bridge.player.currentIndex];
-        return _launch(
-            () => bridge.send(peer, indices, handoff: args['handoff'] == true));
+        return _launch(() => bridge.send(peer, indices,
+            handoff: args['handoff'] == true,
+            sync: args['sync'] == true,
+            preparedOnly: args['prepared'] == true));
       case 'accept':
         final offer = _offer(args);
         return _launch(() => bridge.accept(offer));
@@ -276,7 +301,6 @@ class DeviceLinkFeatureHost {
   /// The owning session, never a child window, closes the real device link.
   void dispose() {
     _disposed = true;
-    _remote.clear();
     _jobs.clear();
   }
 }
@@ -339,10 +363,9 @@ class DeviceLinkFeature extends ChangeNotifier {
         for (final p in _state['offers'] as List? ?? [])
           DeviceLinkFeatureOffer(Map<String, dynamic>.from(p as Map))
       ];
-  Map<String, dynamic>? remoteState(String peerId) {
-    final state = (_state['remote'] as Map?)?[peerId];
-    return state == null ? null : Map<String, dynamic>.from(state as Map);
-  }
+  String? get controllerTarget => _state['controllerTarget'] as String?;
+  int get sentBytes => _state['sentBytes'] as int? ?? 0;
+  int get totalBytes => _state['totalBytes'] as int? ?? 0;
 
   void _apply(Map<String, dynamic> response) {
     if (_disposed) return;
@@ -403,10 +426,24 @@ class DeviceLinkFeature extends ChangeNotifier {
 
   Future<void> start(InternetAddress address) =>
       _action('start', {'address': address.address});
+  List<Map<String, dynamic>> get savedDevices => [
+        for (final d in _state['savedDevices'] as List? ?? [])
+          Map<String, dynamic>.from(d as Map),
+      ];
+  bool get canSave => _state['canSave'] == true;
+  bool get storageError => _state['storageError'] == true;
+  Future<void> remember(String id) => _action('remember', {'peerId': id});
+  Future<void> forget(String id) => _action('forget', {'id': id});
+  Future<void> reconnect(String id) => _action('reconnect', {'id': id});
+  Future<void> clearTrust() => _action('clearTrust');
+  Future<void> setAuto(String id, bool enabled) =>
+      _action('setAuto', {'id': id, 'enabled': enabled});
   Future<void> createInvitation() => _action('createInvitation');
   Future<void> connect(String code,
-          {required Set<DeviceLinkPermission> permissions}) =>
+          {required Set<DeviceLinkPermission> permissions,
+          bool asController = false}) =>
       _action('connect', {
+        'controller': asController,
         'code': code,
         'permissions': permissions.map((p) => p.name).toList()
       });
@@ -420,15 +457,47 @@ class DeviceLinkFeature extends ChangeNotifier {
   Future<void> deny(String id) => _action('deny', {'requestId': id});
   Future<void> close() => _action('close');
   Future<void> revoke(String id) => _action('revoke', {'peerId': id});
-  Future<void> control(DeviceLinkFeaturePeer peer, String command,
-          Map<String, dynamic> args) =>
-      _action('control', {'peerId': peer.id, 'command': command, ...args});
+  Future<void> remote(DeviceLinkFeaturePeer peer) =>
+      _action('remote', {'peerId': peer.id});
+  Future<void> local() => _action('local');
+  Future<void> shareMusic(DeviceLinkFeaturePeer peer, bool enabled) =>
+      _action('shareMusic', {'peerId': peer.id, 'enabled': enabled});
+  Future<Map<String, dynamic>> queuePage(
+          DeviceLinkFeaturePeer peer, int offset) =>
+      _request('queuePage', {'peerId': peer.id, 'offset': offset});
+  Future<void> editQueue(DeviceLinkFeaturePeer peer, String revision, int index,
+          {int? to}) =>
+      _action('editQueue', {
+        'peerId': peer.id,
+        'revision': revision,
+        'index': index,
+        if (to != null) 'to': to,
+      });
+  Future<Map<String, dynamic>> browse(DeviceLinkFeaturePeer peer, String source,
+          String query, int offset) =>
+      _request('browse', {
+        'peerId': peer.id,
+        'source': source,
+        'query': query,
+        'offset': offset
+      });
+  Future<void> listen(DeviceLinkFeaturePeer peer, {String? id}) =>
+      _action('listen', {'peerId': peer.id, 'id': id, 'current': id == null});
+  Future<void> listenSelection(DeviceLinkFeaturePeer peer, List<String> ids) =>
+      _action('listenSelection', {'peerId': peer.id, 'ids': ids});
+  Future<void> enqueue(DeviceLinkFeaturePeer peer, String id) =>
+      _action('enqueue', {'peerId': peer.id, 'id': id});
   Future<void> send(DeviceLinkFeaturePeer peer,
-          {bool current = false, bool handoff = false}) =>
+          {bool current = false,
+          bool handoff = false,
+          bool sync = false,
+          bool prepared = false}) =>
       _action('send', {
         'peerId': peer.id,
         'selection': current ? 'current' : 'queue',
-        'handoff': handoff
+        'handoff': handoff,
+        'sync': sync,
+        'prepared': prepared
       });
   Future<void> accept(DeviceLinkFeatureOffer offer) =>
       _action('accept', {'offerId': offer.id});

@@ -1,5 +1,5 @@
 // CrossAmp - Copyright (c) 2026 VargaJoe
-// SPDX-License-Identifier: LicenseRef-CrossAmp-1.0
+// SPDX-License-Identifier: LicenseRef-CrossAmp-2.0
 
 //! Device-free seek probes through the real local decoder and prepared PCM stream.
 //! The expanded codec matrix intentionally requires ffmpeg; the WAV regression
@@ -19,6 +19,151 @@ const DURATION_MS: u64 = 2400;
 const PROBE_MS: u64 = 80;
 const SEEK_MS: [u64; 8] = [0, 1, 19, 20, 21, 1000, 2399, DURATION_MS];
 const MODES: [&str; 3] = ["original", "crossfade", "beatSync"];
+
+#[test]
+fn practice_reopen_at_exclusive_end_and_reject_invalid_settings() {
+    use crate::api::player::PracticeSettings;
+    let dir = tempfile::tempdir().unwrap();
+    let file = dir.path().join("edge.wav");
+    write_wav(&file, 44100);
+    let path = file.to_str().unwrap();
+    let settings = PracticeSettings {
+        start_ms: 500,
+        end_ms: 1200,
+        tempo_percent: 103,
+        semitones: 2,
+    };
+    for invalid in [
+        PracticeSettings {
+            end_ms: 0,
+            ..settings
+        },
+        PracticeSettings {
+            end_ms: 599,
+            ..settings
+        },
+        PracticeSettings {
+            end_ms: 2401,
+            ..settings
+        },
+        PracticeSettings {
+            tempo_percent: 0,
+            ..settings
+        },
+        PracticeSettings {
+            semitones: 7,
+            ..settings
+        },
+    ] {
+        assert!(invalid.validate(2400).is_err());
+    }
+    let (mut stream, control) = gapless::Stream::prepare_configured(
+        path,
+        open_decoder(path).unwrap(),
+        Default::default(),
+        1200,
+        Default::default(),
+        true,
+        Some(settings),
+    )
+    .unwrap();
+    assert_eq!(control.view().position_ms, 500);
+    let inserted = stream.synthetic_samples();
+    let mut consumed = 0;
+    let deadline = Instant::now() + Duration::from_secs(10);
+    while consumed < 48000 {
+        let count = inserted.load(Ordering::Acquire);
+        assert!(stream.next().is_some());
+        if inserted.load(Ordering::Acquire) == count {
+            consumed += 1;
+        } else {
+            assert!(Instant::now() < deadline);
+            std::thread::sleep(Duration::from_micros(100));
+        }
+    }
+    assert_eq!(control.view().position_ms, 1015);
+}
+
+#[test]
+fn practice_loops_use_real_source_clocks_across_rates_pauses_and_queue_edits() {
+    use crate::api::player::PracticeSettings;
+    for (rate, tempo, key) in [(44100, 100, 0), (48000, 125, -6), (32000, 75, 6)] {
+        let dir = tempfile::tempdir().unwrap();
+        let file = dir.path().join("practice.wav");
+        write_wav(&file, rate);
+        let path = file.to_str().unwrap();
+        let settings = PracticeSettings {
+            start_ms: 410,
+            end_ms: 710,
+            tempo_percent: tempo,
+            semitones: key,
+        };
+        let queue = gapless::Queue {
+            paths: vec![path.into()],
+            ..Default::default()
+        };
+        let (mut stream, control) = gapless::Stream::prepare_configured(
+            path,
+            open_decoder(path).unwrap(),
+            queue.clone(),
+            410,
+            Default::default(),
+            true,
+            Some(settings),
+        )
+        .unwrap();
+        let mut generation = control.view().source_generation;
+        let silence = stream.synthetic_samples();
+        let count = 300 * 96 * 100 / tempo as usize;
+        let mut reference = Vec::new();
+        let deadline = Instant::now() + Duration::from_secs(12);
+        for pass in 0..4 {
+            let mut pcm = Vec::new();
+            while pcm.len() < count {
+                let before = silence.load(Ordering::Acquire);
+                let pair = [stream.next().unwrap(), stream.next().unwrap()];
+                if silence.load(Ordering::Acquire) != before {
+                    assert!(Instant::now() < deadline);
+                    std::thread::sleep(Duration::from_millis(1));
+                    continue;
+                }
+                pcm.extend(pair);
+                if pcm.len() == 2 {
+                    let view = control.view();
+                    if pass > 0 {
+                        assert_ne!(generation, view.source_generation);
+                    }
+                    generation = view.source_generation;
+                    assert_eq!(view.position_ms, 410);
+                }
+                if pcm.len() == count / 2 {
+                    control.set_paused(true);
+                    assert!(stream.by_ref().take(960).all(|s| s == 0.));
+                    assert_eq!(control.view().position_ms, 560);
+                    control.set_queue(gapless::Queue {
+                        repeat: pass % 2 == 0,
+                        ..queue.clone()
+                    });
+                    control.set_paused(false);
+                }
+            }
+            assert_eq!(control.view().position_ms, 710);
+            assert_eq!(control.view().source_generation, generation);
+            if pass == 0 {
+                reference = pcm;
+            } else {
+                assert!(max_delta(&reference, &pcm) < 0.0001, "rate={rate}");
+            }
+        }
+        assert!(reference.iter().any(|s| s.abs() > 0.05));
+        if tempo == 100 {
+            let fresh = uniform_seek(path, 410);
+            assert!(max_delta(&reference[192..fresh.len()], &fresh[192..]) < 0.0001);
+        }
+        control.set_queue(Default::default());
+        assert!(control.view().stopped);
+    }
+}
 
 fn write_wav(path: &Path, rate: u32) {
     let frames = rate * DURATION_MS as u32 / 1000;

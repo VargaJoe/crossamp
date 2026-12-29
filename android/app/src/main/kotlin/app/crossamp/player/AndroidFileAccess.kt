@@ -1,5 +1,5 @@
 // CrossAmp - Copyright (c) 2026 VargaJoe
-// SPDX-License-Identifier: LicenseRef-CrossAmp-1.0
+// SPDX-License-Identifier: LicenseRef-CrossAmp-2.0
 
 package app.crossamp.player
 
@@ -26,7 +26,7 @@ class AndroidFileAccess(private val app: CrossAmpApplication) {
     private val request = 8714
     fun pick(activity: Activity, type: String, result: MethodChannel.Result) {
         check(pending == null) { "A file chooser is already open" }
-        require(type in setOf("audio", "skin", "lyrics", "presets", "presetTree", "audioTree", "playlistTree"))
+        require(type in setOf("audio", "skin", "lyrics", "karaokePackage", "presets", "presetTree", "audioTree", "playlistTree"))
         kind = type
         val tree = type.endsWith("Tree")
         val intent = if (tree) Intent(Intent.ACTION_OPEN_DOCUMENT_TREE) else Intent(Intent.ACTION_OPEN_DOCUMENT).apply {
@@ -63,7 +63,12 @@ class AndroidFileAccess(private val app: CrossAmpApplication) {
             val root = File(app.filesDir.canonicalFile, "imports/${UUID.randomUUID()}")
             try {
                 check(root.mkdirs()) { "Cannot create managed import" }
-                val budget = Budget(if (selectedKind == "lyrics") 1024L * 1024 else if (selectedKind.startsWith("audio") || selectedKind == "playlistTree") 1024L * 1024 * 1024 else 64L * 1024 * 1024)
+                val budget = Budget(when {
+                    selectedKind == "lyrics" -> 1024L * 1024
+                    selectedKind == "karaokePackage" -> 692266072L
+                    selectedKind.startsWith("audio") || selectedKind == "playlistTree" -> 1024L * 1024 * 1024
+                    else -> 64L * 1024 * 1024
+                })
                 val files = mutableListOf<Map<String, Any>>()
                 if (selectedKind.endsWith("Tree")) {
                     val uri = uris.single()
@@ -71,6 +76,7 @@ class AndroidFileAccess(private val app: CrossAmpApplication) {
                     copyTree(uri, id, root, selectedKind, 0, budget, files)
                 } else {
                     require(uris.size <= 512) { "Too many selected files" }
+                    require(selectedKind != "karaokePackage" || uris.size == 1) { "Choose one package" }
                     for (uri in uris) {
                         val name = displayName(uri)
                         require(allowed(name, selectedKind)) { "Unsupported selected file: $name" }
@@ -105,6 +111,7 @@ class AndroidFileAccess(private val app: CrossAmpApplication) {
             "audio", "audioTree" -> ext in setOf("mp3", "flac", "wav", "ogg")
             "skin" -> ext == "wsz"
             "lyrics" -> ext in setOf("lrc", "txt")
+            "karaokePackage" -> ext == "zip"
             "presets" -> ext == "milk"
             "presetTree" -> ext in setOf("milk", "png", "jpg", "jpeg")
             "playlistTree" -> ext in setOf("m3u", "m3u8", "pls", "mp3", "flac", "wav", "ogg")
@@ -140,6 +147,7 @@ class AndroidFileAccess(private val app: CrossAmpApplication) {
         val ext = target.extension.lowercase()
         val limit = when {
             type == "lyrics" -> 1024L * 1024
+            type == "karaokePackage" -> 692266072L
             ext == "milk" -> 1024L * 1024
             ext in setOf("png", "jpg", "jpeg") -> 4L * 1024 * 1024
             type == "skin" -> 16L * 1024 * 1024

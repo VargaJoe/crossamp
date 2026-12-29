@@ -2,7 +2,7 @@
 
 This directory contains a historical third-party source archive. The current
 website links the matching GitHub Releases dependency archive and keeps
-the application export under CrossAmp Code License 1.0 separate. Never substitute
+the application export for that release separate. Never substitute
 the earlier archive for a newer release.
 
 The legal-page archive contains the required projectM/FFmpeg/Symphonia library

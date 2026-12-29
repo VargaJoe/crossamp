@@ -1,5 +1,5 @@
 // CrossAmp - Copyright (c) 2026 VargaJoe
-// SPDX-License-Identifier: LicenseRef-CrossAmp-1.0
+// SPDX-License-Identifier: LicenseRef-CrossAmp-2.0
 
 import 'dart:math' as math;
 
@@ -7,9 +7,13 @@ import 'package:flutter/material.dart';
 import 'package:flutter/scheduler.dart';
 import 'package:flutter/services.dart';
 
+import '../../services/karaoke/lyrics.dart';
 import '../crossamp_theme.dart';
 import '../feature_chrome.dart';
 import 'karaoke_presentation_controller.dart';
+import 'practice_controls.dart';
+import 'vocal_controls.dart';
+import 'package_controls.dart';
 
 /// A presentation-only karaoke surface. The session remains the audio owner.
 ///
@@ -26,6 +30,8 @@ class KaraokeContent extends StatefulWidget {
     this.fullscreen = false,
     this.onPresentation,
     this.onSearchLyrics,
+    this.onEditLyrics,
+    this.onReadPosition,
     this.settingsAndStage = false,
     this.playerBuilder,
     this.playerLogicalSize = const Size(275, 116),
@@ -43,6 +49,8 @@ class KaraokeContent extends StatefulWidget {
   final Future<void> Function()? onFullscreen;
   final bool fullscreen;
   final VoidCallback? onSearchLyrics;
+  final VoidCallback? onEditLyrics;
+  final Future<int> Function(String trackId)? onReadPosition;
   final bool settingsAndStage, stageDetachable;
   final WidgetBuilder? playerBuilder;
   final Size playerLogicalSize;
@@ -179,6 +187,8 @@ class _KaraokeContentState extends State<KaraokeContent>
     _anchorAsset = assetId;
     _anchorActive = _active;
     _anchorPosition = math.max(0, _number(timeline['positionMs']));
+    _rate = (timeline['rate'] as num?)?.toDouble() ?? 1;
+    _loopEndMs = _number(timeline['loopEndMs']);
     _valid = timeline['valid'] == true;
     _advancing = timeline['advancing'] == true;
     _stale = false;
@@ -206,13 +216,15 @@ class _KaraokeContentState extends State<KaraokeContent>
     if (_stale) _ticker.stop();
   }
 
+  double _rate = 1, _loopEndMs = 0;
   double get _position {
     final elapsed = _active && _valid && _advancing
         ? ((_frameTime - _anchorFrameTime).inMicroseconds / 1000)
             .clamp(0, 250)
             .toDouble()
         : 0.0;
-    return math.max(0, _anchorPosition + elapsed);
+    final position = math.max(0.0, _anchorPosition + elapsed * _rate);
+    return _loopEndMs > 0 ? math.min(position, _loopEndMs - .001) : position;
   }
 
   bool get _waiting => _active && (!_valid || _stale || _cueClockInvalid);
@@ -322,6 +334,7 @@ class _KaraokeContentState extends State<KaraokeContent>
     final song = _song;
     final sheet = _map(song['sheet']);
     final warnings = sheet['warnings'] as List? ?? const [];
+    final groups = _lyricGroups;
     final error = widget.snapshot['error']?.toString() ?? _commandError;
     return ListView(
       key: const ValueKey('karaoke-settings-scroll'),
@@ -372,6 +385,9 @@ class _KaraokeContentState extends State<KaraokeContent>
                         _track.isEmpty ? null : widget.onSearchLyrics),
                   _button('Import lyrics…', Icons.lyrics_outlined,
                       _track.isEmpty ? null : () => _command('import')),
+                  if (widget.onEditLyrics != null)
+                    _button('Edit lyrics…', Icons.edit_outlined,
+                        selectedValue == null ? null : widget.onEditLyrics),
                   _button('Play selected', Icons.play_arrow,
                       _track.isEmpty ? null : () => _command('start'),
                       primary: true),
@@ -414,6 +430,42 @@ class _KaraokeContentState extends State<KaraokeContent>
               const SizedBox(height: 6),
               if (song.isNotEmpty) _delayControls(),
             ])),
+        if (widget.snapshot['packages'] is Map)
+          _operatorSection(
+              'KARAOKE PACKAGES',
+              PackageControls(
+                  state: _map(widget.snapshot['packages']),
+                  selected: selectedValue,
+                  busy: _busy,
+                  position: _map(widget.snapshot['practice'])['available'] ==
+                          true
+                      ? _map(widget.snapshot['practice'])['positionMs'] as int?
+                      : null,
+                  play: () => _command('start'),
+                  send: (op, values) => widget
+                      .onCommand('package', {'op': op, 'values': values}))),
+        if (widget.snapshot['practice'] is Map &&
+            selected != null &&
+            widget.onReadPosition != null)
+          _operatorSection(
+              'PRACTICE',
+              PracticeControls(
+                  key: ValueKey('practice-$selected-$_parsedAssetId'),
+                  state: _map(widget.snapshot['practice']),
+                  busy: _busy,
+                  times: _cueTimes,
+                  line: (i) => groups[i].text,
+                  delayMs: _delay.round(),
+                  position: () => widget.onReadPosition!(selected),
+                  apply: (settings) => _command(
+                      'practice', {'id': selected, ...settings.toJson()}))),
+        if (widget.snapshot['vocal'] is Map)
+          _operatorSection(
+              'MICROPHONE & RECORDING',
+              VocalControls(
+                  state: _map(widget.snapshot['vocal']),
+                  send: (op, values) =>
+                      widget.onCommand('vocal', {'op': op, 'values': values}))),
         _operatorSection(
             'STAGE',
             Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
@@ -618,6 +670,9 @@ class _KaraokeContentState extends State<KaraokeContent>
     _cueClockInvalid = retained.$2;
     final previous = currentIndex > 0 ? groups[currentIndex - 1].text : '';
     final current = currentIndex >= 0 ? groups[currentIndex].text : '';
+    final highlighted = currentIndex >= 0 && _active && !_waiting
+        ? groups[currentIndex].highlightAt(lyricPosition)
+        : null;
     final nextIndex = currentIndex + 1;
     final next = nextIndex < groups.length ? groups[nextIndex].text : '';
     final timeline = _map(widget.snapshot['timeline']);
@@ -760,6 +815,7 @@ class _KaraokeContentState extends State<KaraokeContent>
                               liveRegion: true,
                               child: _lyricLine(cue, 'karaoke-current',
                                   current: true,
+                                  highlighted: highlighted,
                                   fontSize: _shortFontSize,
                                   instrumental: current.isEmpty)),
                           if (_shortShowNext) ...[
@@ -835,7 +891,9 @@ class _KaraokeContentState extends State<KaraokeContent>
             liveRegion: true,
             child: _lyricLine(current.isEmpty ? 'Instrumental break' : current,
                 'karaoke-current',
-                current: true, instrumental: current.isEmpty),
+                current: true,
+                highlighted: highlighted,
+                instrumental: current.isEmpty),
           ),
           const SizedBox(height: 16),
           if (next.isNotEmpty) _lyricLine(next, 'karaoke-next', current: false),
@@ -891,20 +949,31 @@ class _KaraokeContentState extends State<KaraokeContent>
       icon: Icon(widget.fullscreen ? Icons.fullscreen_exit : Icons.fullscreen));
 
   Widget _lyricLine(String text, String key,
-          {required bool current,
-          bool instrumental = false,
-          double? fontSize}) =>
-      Text(text,
+      {required bool current,
+      TextSpan? highlighted,
+      bool instrumental = false,
+      double? fontSize}) {
+    final style = TextStyle(
+      fontSize: (fontSize ?? _fontSize) * (current ? 1 : .64),
+      height: 1.3,
+      color: current ? CrossAmpTheme.accent : CrossAmpTheme.muted,
+      fontWeight: current ? FontWeight.bold : FontWeight.normal,
+      fontStyle: instrumental ? FontStyle.italic : FontStyle.normal,
+    );
+    if (highlighted != null) {
+      return Text.rich(highlighted,
           key: ValueKey(key),
+          semanticsLabel: text,
           textAlign: TextAlign.center,
           softWrap: true,
-          style: TextStyle(
-            fontSize: (fontSize ?? _fontSize) * (current ? 1 : .64),
-            height: 1.3,
-            color: current ? CrossAmpTheme.accent : CrossAmpTheme.muted,
-            fontWeight: current ? FontWeight.bold : FontWeight.normal,
-            fontStyle: instrumental ? FontStyle.italic : FontStyle.normal,
-          ));
+          style: style);
+    }
+    return Text(text,
+        key: ValueKey(key),
+        textAlign: TextAlign.center,
+        softWrap: true,
+        style: style);
+  }
 
   void _reportPresentation(_LyricGroup group) {
     final trackId = _track['id']?.toString();
@@ -922,7 +991,8 @@ class _KaraokeContentState extends State<KaraokeContent>
     final sourcePosition = _position;
     final anchorUncertainty =
         _number(_map(widget.snapshot['timeline'])['uncertaintyMs']);
-    final frameUncertainty = _frameIntervalMs;
+    final rate = _rate;
+    final frameUncertainty = _frameIntervalMs * rate;
     final advancing = _advancing;
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (!mounted || ticket != _presentationTicket) return;
@@ -941,7 +1011,7 @@ class _KaraokeContentState extends State<KaraokeContent>
         'cueTimeMs': group.timeMs.round(),
         'sourcePositionMs': sourcePosition,
         'submissionSourcePositionMs':
-            sourcePosition + (advancing ? submissionElapsedMs : 0),
+            sourcePosition + (advancing ? submissionElapsedMs * rate : 0),
         'frameSubmissionElapsedMs': submissionElapsedMs,
         'anchorUncertaintyMs': anchorUncertainty,
         'frameClockUncertaintyMs': frameUncertainty,
@@ -1083,9 +1153,76 @@ String _title(Map<String, dynamic> track) =>
 String _signed(double value) => '${value >= 0 ? '+' : ''}${value.round()}';
 
 class _LyricGroup {
-  const _LyricGroup(this.timeMs, this.text);
+  _LyricGroup(this.timeMs, this.text, this.timedLines);
   final double timeMs;
   final String text;
+  final List<_TimedLine> timedLines;
+  TextSpan? _highlighted;
+
+  TextSpan? highlightAt(double position) {
+    // Each simultaneous line can have its own active word. Rebuild the
+    // colored spans only when an interval changes, including after a seek.
+    var changed = false;
+    for (final line in timedLines) {
+      if (line.update(position)) changed = true;
+    }
+    if (!changed) return _highlighted;
+    final spans = <TextSpan>[];
+    var cursor = 0;
+    for (final line in timedLines) {
+      final word = line.active;
+      if (word == null) continue;
+      spans.add(TextSpan(text: text.substring(cursor, word.from)));
+      spans.add(TextSpan(
+          text: text.substring(word.from, word.to),
+          style: const TextStyle(
+              color: CrossAmpTheme.background,
+              backgroundColor: CrossAmpTheme.accent)));
+      cursor = word.to;
+    }
+    if (spans.isEmpty) return _highlighted = null;
+    spans.add(TextSpan(text: text.substring(cursor)));
+    return _highlighted = TextSpan(children: spans);
+  }
+}
+
+typedef _WordRange = ({int startMs, int endMs, int from, int to});
+
+class _TimedLine {
+  _TimedLine(List<LyricWord> words, int offset) {
+    for (final word in words) {
+      final end = offset + word.text.length;
+      ranges.add((
+        startMs: word.startMs,
+        endMs: word.endMs,
+        from: end - word.text.trimLeft().length,
+        to: offset + word.text.trimRight().length,
+      ));
+      offset = end;
+    }
+  }
+
+  final ranges = <_WordRange>[];
+  _WordRange? active;
+
+  bool update(double position) {
+    var lower = 0;
+    var upper = ranges.length;
+    while (lower < upper) {
+      final middle = (lower + upper) ~/ 2;
+      if (ranges[middle].endMs <= position) {
+        lower = middle + 1;
+      } else {
+        upper = middle;
+      }
+    }
+    final next = lower < ranges.length && ranges[lower].startMs <= position
+        ? ranges[lower]
+        : null;
+    if (next == active) return false;
+    active = next;
+    return true;
+  }
 }
 
 List<_LyricGroup> _groups(Map<String, dynamic> sheet) {
@@ -1099,17 +1236,27 @@ List<_LyricGroup> _groups(Map<String, dynamic> sheet) {
       return time != 0 ? time : a.$1.compareTo(b.$1);
     });
   final groups = <_LyricGroup>[];
-  for (final entry in cues) {
-    final cue = entry.$2;
-    final time = _number(cue['timeMs']);
-    final text = cue['text']?.toString().trim() ?? '';
-    if (groups.isNotEmpty && groups.last.timeMs == time) {
-      final previous = groups.removeLast();
-      groups.add(_LyricGroup(time,
-          [previous.text, text].where((line) => line.isNotEmpty).join('\n')));
-    } else {
-      groups.add(_LyricGroup(time, text));
+  var start = 0;
+  while (start < cues.length) {
+    final time = _number(cues[start].$2['timeMs']);
+    var end = start + 1;
+    while (end < cues.length && _number(cues[end].$2['timeMs']) == time) {
+      end++;
     }
+    final nextMs = end < cues.length ? _number(cues[end].$2['timeMs']) : null;
+    final text = StringBuffer();
+    final timed = <_TimedLine>[];
+    for (var i = start; i < end; i++) {
+      final cue = cues[i].$2;
+      final line = cue['text']?.toString().trim() ?? '';
+      if (line.isEmpty) continue;
+      if (text.isNotEmpty) text.writeln();
+      final words = LyricWord.fromSnapshot(cue['words'], line, time, nextMs);
+      if (words.isNotEmpty) timed.add(_TimedLine(words, text.length));
+      text.write(line);
+    }
+    groups.add(_LyricGroup(time, text.toString(), timed));
+    start = end;
   }
   return groups;
 }

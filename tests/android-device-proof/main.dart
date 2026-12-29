@@ -297,7 +297,8 @@ class _Fixture {
         name: 'Android B');
     await da.link.start(InternetAddress.loopbackIPv4);
     await db.link.start(InternetAddress.loopbackIPv4);
-    final connecting = da.link.connect(db.link.createInvitation().code);
+    final connecting =
+        da.link.connect(db.link.createInvitation().code, asController: true);
     await _until(() => db.link.pending.isNotEmpty);
     await db.link.approve(db.link.pending.single.id);
     return _Fixture(root, a, b, ba, bb, oa, ob, da, db, await connecting);

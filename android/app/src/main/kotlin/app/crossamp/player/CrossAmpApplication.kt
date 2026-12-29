@@ -1,5 +1,5 @@
 // CrossAmp - Copyright (c) 2026 VargaJoe
-// SPDX-License-Identifier: LicenseRef-CrossAmp-1.0
+// SPDX-License-Identifier: LicenseRef-CrossAmp-2.0
 
 package app.crossamp.player
 
@@ -21,6 +21,9 @@ class CrossAmpApplication : Application() {
     var activity: MainActivity? = null
     val files by lazy { AndroidFileAccess(this) }
     val library by lazy { AndroidLibraryAccess(this) { activity } }
+    internal val microphone by lazy { AndroidMicrophone(this) }
+    private val trust by lazy { DeviceTrust(this) }
+    internal val takes by lazy { AndroidTakeExport(this) }
 
     override fun onCreate() {
         super.onCreate()
@@ -34,7 +37,29 @@ class CrossAmpApplication : Application() {
         channel.setMethodCallHandler { call, result ->
             try {
                 when (call.method) {
+                    "readTrust" -> result.success(trust.read())
+                    "writeTrust" -> { trust.write(call.arguments as String?); result.success(null) }
+                    "scanInvitation" -> checkNotNull(activity).scanInvitation(result)
+                    "discoveryLock" -> {
+                        val host = activity
+                        if (call.arguments == true) checkNotNull(host).discoveryLock(true)
+                        else host?.discoveryLock(false)
+                        result.success(null)
+                    }
                     "initialize" -> result.success(null)
+                    "micDevices" -> result.success(microphone.devices())
+                    "micStart" -> microphone.start(
+                        requireNotNull(call.argument<String>("id")),
+                        requireNotNull(call.argument<Number>("token")).toLong(),
+                        result,
+                    )
+                    "micStop" -> { microphone.stop(); result.success(null) }
+                    "micExport" -> takes.choose(
+                        checkNotNull(activity) { "Open CrossAmp to export a take" },
+                        requireNotNull(call.argument<String>("path")),
+                        requireNotNull(call.argument<String>("name")),
+                        result,
+                    )
                     "pick" -> {
                         val host = activity ?: throw IllegalStateException("Open CrossAmp to choose files")
                         files.pick(host, call.argument<String>("kind") ?: "audio", result)

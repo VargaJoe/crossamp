@@ -1,5 +1,5 @@
 // CrossAmp - Copyright (c) 2026 VargaJoe
-// SPDX-License-Identifier: LicenseRef-CrossAmp-1.0
+// SPDX-License-Identifier: LicenseRef-CrossAmp-2.0
 //
 // Windows only. Record rendered application panels, never the desktop.
 // See extras/showcase/README.md for the isolated build and input files.

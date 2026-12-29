@@ -140,9 +140,9 @@ node extras/showcase/assemble.mjs $take build/demo-visuals "$take/Overdrive.wav"
 
 The original music, graphics, Halo Drift and Silkwave presets and demo media
 are © 2026 VargaJoe under the [artwork license](../../licenses/CrossAmp-artwork.txt).
-Each standalone preset identifies `LicenseRef-CrossAmp-Artwork-1.0` in its
+Each standalone preset identifies `LicenseRef-CrossAmp-Artwork-1.1` in its
 header. The website serves those files unchanged. Its [media manifest](../../website/media/rights.json)
 includes their SHA-256 hashes and the full artwork license.
-The [code license](../../LICENSE) (`LicenseRef-CrossAmp-1.0`) covers the editing scripts.
+The [code license](../../LICENSE) (`LicenseRef-CrossAmp-2.0`) covers the editing scripts.
 See [media provenance](../../website/media/README.md) for final hashes and
 the scope of the Android sample view.

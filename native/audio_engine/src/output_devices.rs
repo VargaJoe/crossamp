@@ -1,5 +1,5 @@
 // CrossAmp - Copyright (c) 2026 VargaJoe
-// SPDX-License-Identifier: LicenseRef-CrossAmp-1.0
+// SPDX-License-Identifier: LicenseRef-CrossAmp-2.0
 
 //! Device discovery/opening is called only by the existing audio owner thread.
 //! Explicit endpoints never fall back to a different device. Rodio's fallback

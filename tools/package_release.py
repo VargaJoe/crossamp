@@ -27,7 +27,7 @@ ROOT = Path(__file__).resolve().parent.parent
 OUT = ROOT / 'build/release-readiness'
 NSIS_SHA = 'ba63dffc4410ee89193e1cb5a41989991bd77c61068da17e3156d136b7b0b3d8'
 BUILD_INPUTS = ['lib', 'native', 'android', 'windows', 'rust_builder', 'assets',
-                'pubspec.yaml', 'pubspec.lock', 'LICENSE', 'NOTICE.md']
+                'pubspec.yaml', 'pubspec.lock', 'LICENSE', ARTWORK_PATH, 'NOTICE.md']
 ACCEPTANCE_LIMITS = ['windows-human-acoustic-acceptance', 'actual-16kib-android-runtime',
                      'clean-machine-and-cross-version-install', 'extended-stress-reliability',
                      'private-signing-key-recovery-drill']
@@ -84,7 +84,7 @@ def verify_application_notices(archive, kind):
     if archive.read(prefix + 'flutter_assets/' + ARTWORK_PATH) != artwork:
         raise RuntimeError('Wrong artwork license in the About page: ' + kind)
     flutter = gzip.decompress(archive.read(prefix + 'flutter_assets/NOTICES.Z'))
-    if not re.search(rb'(?m)^cross_amp\s+CrossAmp Code License 1\.0', flutter):
+    if not re.search(rb'(?m)^cross_amp\s+CrossAmp Code License 2\.0', flutter):
         raise RuntimeError('Stale CrossAmp licence in Flutter notices: ' + kind)
     location = prefix + 'flutter_assets/assets/release-notices/'
     for filename in ('THIRD_PARTY_NOTICES.txt', 'LICENSE_TEXTS.txt'):
@@ -347,7 +347,7 @@ def source_companion(artifacts, audit, ver, staged_sbom_path=None):
                 'android/app/src/main/cpp/community_pcm.h',
                 'windows/runner/visualization_renderer.cpp', 'windows/runner/visualization_ipc.h',
                 'native/audio_engine/tests/fixtures/tone.wav',
-                'assets/visualizations/presets/CrossAmp - audio chroma.milk', 'LICENSE']
+                'assets/visualizations/presets/CrossAmp - audio chroma.milk', 'LICENSE', ARTWORK_PATH]
     for name in selected:
         copy_file(ROOT / name, companion / name)
     copy_tree(ROOT / 'tests/user-projectm-replacement', companion / 'tests/user-projectm-replacement')
@@ -394,6 +394,37 @@ def nsis_quote(value):
     return value.replace('$', '$$')
 
 
+PROJECTM_NOTICES = ('data/visualizations', 'data/projectM', 'data/projectM-source/assets/visualizations')
+
+
+def stage_projectm_materials(staging):
+    # The dependency cache can contain notices from a previous checkout.
+    cache = ROOT / 'build/projectm-4.1.8/install/share/source/projectM'
+    for folder in ('build', 'tests'):
+        copy_tree(cache / folder, staging / 'data/projectM-source' / folder)
+    assets = ROOT / 'assets/visualizations'
+    for prefix in PROJECTM_NOTICES:
+        copy_tree(assets / 'licenses', staging / prefix / 'licenses')
+        copy_file(assets / 'NOTICE.md', staging / prefix / 'NOTICE.md')
+    for base in (staging, staging / 'data/projectM-source'):
+        copy_file(ROOT / ARTWORK_PATH, base / ARTWORK_PATH)
+
+
+def verify_projectm_notices(archive):
+    assets = ROOT / 'assets/visualizations'
+    expected = {'NOTICE.md': (assets / 'NOTICE.md').read_bytes()}
+    expected.update({path.relative_to(assets).as_posix(): path.read_bytes()
+                     for path in (assets / 'licenses').rglob('*') if path.is_file()})
+    for path in (ARTWORK_PATH, 'data/projectM-source/' + ARTWORK_PATH):
+        if archive.read(path) != (ROOT / ARTWORK_PATH).read_bytes():
+            raise RuntimeError('Unexpected projectM artwork notice in ' + path)
+    for prefix in PROJECTM_NOTICES:
+        actual = {name[len(prefix) + 1:]: archive.read(name) for name in archive.namelist()
+                  if name == prefix + '/NOTICE.md' or name.startswith(prefix + '/licenses/')}
+        if actual != expected:
+            raise RuntimeError('Unexpected projectM notices in ' + prefix)
+
+
 def stage_windows(staging, audit):
     release = ROOT / 'build/windows/x64/runner/Release'
     verify_windows_projectm(release)
@@ -418,15 +449,14 @@ def stage_windows(staging, audit):
         if not path.is_file():
             continue
         rel = path.relative_to(release)
-        if rel.parts[:2] == ('data', 'projectM-source'):
-            continue  # Rebuild source staging explicitly; omit stale 4.1.7 leftovers.
+        if (rel.parts[:2] in {('data', 'projectM-source'), ('data', 'projectM')} or
+                rel.parts[:3] in {('data', 'visualizations', 'licenses'), ('data', 'visualizations', 'NOTICE.md')}):
+            continue  # Stage projectM notices and sources explicitly.
         copy_file(path, staging / rel)
     copy_file(ROOT / 'LICENSE', staging / 'LICENSE.txt')
     copy_file(audit / 'THIRD_PARTY_NOTICES.txt', staging / 'THIRD_PARTY_NOTICES.txt')
     shutil.copytree(audit / 'notices', staging / 'licenses', dirs_exist_ok=True)
-    copy_tree(ROOT / 'build/projectm-4.1.8/install/share/source/projectM', staging / 'data/projectM-source')
-    copy_tree(ROOT / 'assets/visualizations/licenses', staging / 'data/projectM-source/assets/visualizations/licenses')
-    copy_file(ROOT / 'assets/visualizations/NOTICE.md', staging / 'data/projectM-source/assets/visualizations/NOTICE.md')
+    stage_projectm_materials(staging)
     verify_projectm_materials(staging / 'data/projectM-source')
     for name in ['privacy.md', 'release-licenses.md', 'release-source-relinking.md']:
         copy_file(ROOT / 'docs' / name, staging / 'legal' / name)
@@ -438,7 +468,7 @@ def stage_windows(staging, audit):
     terms_name = 'licenses/' + runtime_terms.name
     copy_file(runtime_terms, staging / terms_name)
     copy_file(ROOT / 'licenses/windows-crt-provenance.json', staging / 'legal/windows-crt-provenance.json')
-    agreement = (f'CrossAmp application code: CrossAmp Code License 1.0 ({APPLICATION_LICENSE}, LICENSE.txt).\n'
+    agreement = (f'CrossAmp application code: CrossAmp Code License 2.0 ({APPLICATION_LICENSE}, LICENSE.txt).\n'
                  f'Obtain its source in {APPLICATION_ARCHIVE} alongside this release.\n'
                  'See licenses/crossamp/CrossAmp-artwork.txt for the separate artwork terms.\n'
                  'Third-party libraries retain their own licences and replacement rights.\n\n'

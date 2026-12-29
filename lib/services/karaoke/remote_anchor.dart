@@ -1,5 +1,5 @@
 // CrossAmp - Copyright (c) 2026 VargaJoe
-// SPDX-License-Identifier: LicenseRef-CrossAmp-1.0
+// SPDX-License-Identifier: LicenseRef-CrossAmp-2.0
 
 import 'dart:async';
 import 'dart:math' as math;
@@ -71,13 +71,15 @@ class RemoteAnchorClock {
         (_number(timeline['freshForMs']).floor() - roundTrip).clamp(0, 250);
     final advancing = context['advancing'] == true;
     final valid = context['valid'] == true && remaining > 0;
+    final rate = (timeline['rate'] as num?)?.toDouble() ?? 1.0;
     _sample = {
       ...timeline,
       'path': context['path'],
       'active': context['active'],
-      'positionMs':
-          _number(timeline['positionMs']) + (advancing ? roundTrip / 2 : 0),
-      'uncertaintyMs': _number(timeline['uncertaintyMs']) + roundTrip / 2,
+      'positionMs': _number(timeline['positionMs']) +
+          (advancing ? roundTrip * rate / 2 : 0),
+      'uncertaintyMs': _number(timeline['uncertaintyMs']) +
+          roundTrip * math.max(1.0, rate) / 2,
       'valid': valid,
       'advancing': valid && advancing,
     };
@@ -101,13 +103,16 @@ class RemoteAnchorClock {
         sample['active'] == true &&
         sample['path'] == _displayPath;
     final advancing = valid && sample['advancing'] == true;
+    final rate = (sample?['rate'] as num?)?.toDouble() ?? 1.0;
+    final end = _number(sample?['loopEndMs']);
+    final position = _number(sample?['positionMs']) +
+        (advancing ? math.max(0, current - _received) * rate : 0);
     return {
       ...?sample,
       'sequence': _sequence,
       'generation': sample?['generation'] ?? _context['generation'] ?? -1,
       'status': sample?['status'] ?? _context['status'] ?? 'stopped',
-      'positionMs': _number(sample?['positionMs']) +
-          (advancing ? math.max(0, current - _received) : 0),
+      'positionMs': end > 0 ? math.min(position, end - 0.001) : position,
       'valid': valid,
       'advancing': advancing,
       'freshForMs': fresh ? math.max(0, _deadline - current) : 0,

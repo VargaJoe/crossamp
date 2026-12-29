@@ -1,5 +1,5 @@
 // CrossAmp - Copyright (c) 2026 VargaJoe
-// SPDX-License-Identifier: LicenseRef-CrossAmp-1.0
+// SPDX-License-Identifier: LicenseRef-CrossAmp-2.0
 
 //! Opt-in real network fixture tests. tests/run-remote-tests.ps1 starts the
 //! HTTP/TLS servers and runs these through the production decoder/PCM path.

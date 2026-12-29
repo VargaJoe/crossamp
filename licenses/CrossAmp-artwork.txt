@@ -1,68 +1,221 @@
-CrossAmp Artwork, Skins and Visualizations License 1.0
+CrossAmp Artwork, Skins and Visualizations License 1.1
 
-Copyright (c) 2026 VargaJoe.
-All rights reserved except as stated below.
+Copyright (c) 2026 VargaJoe
+SPDX-License-Identifier: LicenseRef-CrossAmp-Artwork-1.1
+
+All rights reserved except as expressly granted below.
+
 
 1. Scope
 
-These terms cover the project's original creative materials
-supplied under this license, including:
+This license applies to original CrossAmp creative
+materials supplied under these terms, including:
 
 - Application artwork, logos, icons and branding.
-- Original player, equalizer, playlist and interface graphics.
-- Skin designs, configurations, graphical elements and assets.
-- Visualization presets, visual compositions and their
-  associated creative configurations.
-- Textures, patterns, illustrations and graphical resources.
-- Original promotional artwork, screenshots, animations,
-  demonstration videos and music.
+- Original interface graphics and visual designs.
+- Original skins and associated graphical resources.
+- Original visualization presets and compositions.
+- Textures, patterns, illustrations and graphical assets.
+- Original promotional artwork, demonstration videos,
+  animations and other designated creative materials.
 
-These terms also apply to separately distributed CrossAmp
-skin and visualization packages that include this license
-or explicitly refer to it.
+"Materials" means the original creative materials
+covered by this license.
 
-2. Personal use
+"Project Owner" means the rights holder operating
+the CrossAmp project under the name VargaJoe.
 
-You may use these materials and make copies and modifications
-for your own personal use.
+This license does not apply to independently created
+user content, third-party materials or software code
+governed by another license.
 
-You may create personal variations of the original skins,
-visualizations and artwork for use on your own devices.
 
-3. Redistribution
+2. Use and display
 
-Sharing or distributing the original materials or modified
-versions, separately or as part of another package,
-application, skin collection or visualization collection,
-requires prior permission from the rights holder.
+You may use and display the Materials as part of the
+ordinary operation of an authorized CrossAmp Application.
 
-This applies to both free and paid distribution.
+This permission includes personal, educational,
+professional and business use permitted under the
+applicable CrossAmp Code License.
 
-You may redistribute complete, unmodified official CrossAmp
-releases free of charge, provided that all included materials,
-licenses, copyright notices and attribution notices are
-preserved intact.
+You may display the Application's original interface,
+skins and real-time visualizations in private or public
+environments, including in the course of independent
+professional activities.
 
-This permission does not extend to extracting, repackaging
-or redistributing the protected materials separately or
-including them in modified applications.
+You may display the Materials as ambient decoration
+or as an accompaniment to ordinary media playback.
 
-4. Separate rights
+You may use multiple devices, monitors, projectors
+and other display equipment.
 
-These terms do not restrict the separately licensed source
-code, third-party materials, fonts, external skins,
-external visualization presets or your own independently
-created contributions.
+You may reproduce and install the Materials as necessary
+for such permitted use.
 
-The software engines used to load, interpret, render or
-display these materials remain subject to their own licenses.
+You may create personal modifications of the Materials
+for your own private use.
 
-No trademark rights are granted.
+These permissions do not authorize the independent
+commercial exploitation of the Materials themselves.
 
-5. Warranty and liability
 
-To the extent permitted by applicable law, these materials
-are provided as is, without warranties of any kind.
+3. Restrictions
 
-Nothing here limits rights or remedies that applicable law
-makes mandatory.
+Without separate prior written permission from the
+relevant Rights Holders, you must not:
+
+a. Sell, rent, sublicense or commercially distribute
+   the Materials or modified versions of them.
+
+b. Extract, repackage or distribute the Materials
+   separately from an authorized CrossAmp release,
+   except as otherwise expressly permitted.
+
+c. Incorporate the Materials into another application,
+   commercial product, asset collection or service.
+
+d. Commercially exploit reproductions or recordings
+   of the Materials as standalone creative assets.
+
+e. Receive compensation for modifying, adapting or
+   developing derivative versions of the protected
+   Materials.
+
+f. Use CrossAmp branding to imply endorsement,
+   sponsorship, authorization or official status.
+
+g. Represent original CrossAmp Materials as your own
+   independent creations.
+
+The ordinary display of the Materials during permitted
+use of the Application does not, by itself, violate
+these restrictions.
+
+Receiving compensation for an independent performance,
+activity or service does not, by itself, constitute
+commercial exploitation of the Materials.
+
+
+4. Redistribution
+
+You may redistribute complete, unmodified official
+CrossAmp releases free of charge, provided that all
+included Materials, licenses, copyright notices and
+attribution notices are preserved intact.
+
+This includes the corresponding official source
+archives supplied with those releases.
+
+The applicable source-sharing and redistribution
+requirements of the CrossAmp Code License must also
+be satisfied.
+
+You may not include protected Materials in modified
+Applications or separately distributed packages
+without prior permission.
+
+When distributing a modified Application, replace
+protected Materials with independently created or
+otherwise appropriately licensed alternatives unless
+you have separate permission to retain them.
+
+
+5. Independent creations
+
+You retain the rights you independently hold in your
+own artwork, skins, visualizations, presets, textures,
+plugins and other creative work.
+
+This license does not restrict the independent creation,
+modification, distribution, licensing or sale of
+compatible creative materials.
+
+The use of CrossAmp, a supported file format,
+an interface or a visualization engine does not,
+by itself, make an independent work subject to
+this license.
+
+The Project Owner acquires no rights in independently
+created material merely because it is designed for,
+displayed through or compatible with CrossAmp.
+
+This permission does not extend to protected CrossAmp
+Materials incorporated into another work.
+
+Third-party creative materials retain their own terms.
+
+
+6. Reserved rights and branding
+
+The Project Owner retains all rights independently
+owned or controlled in the Materials.
+
+The Project Owner may separately authorize commercial
+use, Distribution, modification, adaptation, integration
+or other exploitation of the Materials.
+
+No trademark rights are granted under this license.
+
+Truthful identification of compatibility with CrossAmp
+remains permitted to the extent allowed by applicable
+law, provided that it does not imply official status,
+endorsement or sponsorship.
+
+
+7. Duration and termination
+
+The permissions granted by this license apply for
+the duration of the relevant rights, subject to
+compliance with these terms and applicable law.
+
+Deliberate unauthorized commercial exploitation of
+the Materials terminates the affected permissions
+to the extent permitted by applicable law.
+
+Other material violations may result in termination
+by the relevant Rights Holders.
+
+A first, unintentional and reasonably curable violation
+involving notices or redistribution may be corrected
+within 30 days after becoming aware of the violation
+or receiving notice of it, whichever occurs first.
+
+Noncompliant Distribution must stop promptly until
+the violation has been corrected.
+
+Termination does not waive claims arising from prior
+violations or affect independently obtained rights.
+
+
+8. Warranty and general provisions
+
+The Materials are provided as is, without warranties
+of any kind, to the extent permitted by applicable law.
+
+The Rights Holders accept no liability for damages
+arising from the use or Distribution of the Materials
+to the extent permitted by applicable law.
+
+Nothing in this license excludes or limits liability
+for intentional breach, death, personal injury, damage
+to health or any liability that applicable law does
+not permit the parties to exclude or limit.
+
+Nothing in this license affects mandatory legal rights,
+independently obtained rights, applicable platform terms
+or rights previously granted under other licenses.
+
+To the extent that a choice of law is legally effective,
+the contractual provisions of this license are governed
+by the laws of Hungary.
+
+Mandatory consumer protections remain unaffected.
+
+If any provision is invalid or unenforceable,
+the remaining provisions continue to apply to the
+extent permitted by law.
+
+
+End of CrossAmp Artwork, Skins and Visualizations
+License 1.1

@@ -1,6 +1,7 @@
 # Release licence evidence
 
 Android A0 adds unmodified Media3 1.8.0 plus its Guava runtime dependencies.
+The Android scanner uses JourneyApps and ZXing for offline QR decoding.
 Exact Maven artifact pins and source locations are in
 [`licenses/android-streaming-dependencies.json`](../licenses/android-streaming-dependencies.json).
 The full Apache-2.0 text and attribution/source index are bundled in About →
@@ -10,12 +11,13 @@ Historical frozen release packages retain their original inventory.
 
 ## Application source and attribution
 
-The [CrossAmp Code License 1.0](../LICENSE) covers the current original code.
+The [CrossAmp Code License 2.0](../LICENSE) covers the current original code.
 See [NOTICE.md](../NOTICE.md) for scope, separate artwork and upstream terms.
 Keep rc.2 and rc.3 under their original MIT terms and rc.4 under MPL-2.0.
+Keep rc.5 and rc.6 under their original 1.0 code and artwork terms.
 Do not relabel or replace previously published binaries or source packages.
 Preserve existing notices. Include a VargaJoe copyright line on original project
-code and `SPDX-License-Identifier: LicenseRef-CrossAmp-1.0` on new first-party source files.
+code and `SPDX-License-Identifier: LicenseRef-CrossAmp-2.0` on new first-party source files.
 Do not add project authorship to external or generated files.
 
 Use a new version and build number for a future release. Update the displayed

@@ -30,7 +30,7 @@ function ConvertTo-NativeArguments([string[]]$Values) {
 
 function Get-SourceMap {
     $sources = @{}
-    foreach ($file in @('device_link.dart', 'device_link_player.dart', 'player_controller.dart', 'window_layout.dart', 'collection_history.dart')) {
+    foreach ($file in @('device_link.dart', 'device_link_player.dart', 'device_catalog.dart', 'device_stream.dart', 'device_remote.dart', 'device_music.dart', 'media_library.dart', 'collection_models.dart', 'feature_rpc.dart', 'player_controller.dart', 'window_layout.dart', 'collection_history.dart', 'karaoke/source_timeline.dart')) {
         $sources["lib/services/$file"] = "lib/services/$file"
     }
     foreach ($file in Get-ChildItem -LiteralPath "$repo/lib/src/rust" -File -Recurse -Filter '*.dart') {

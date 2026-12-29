@@ -1,5 +1,5 @@
 // CrossAmp - Copyright (c) 2026 VargaJoe
-// SPDX-License-Identifier: LicenseRef-CrossAmp-1.0
+// SPDX-License-Identifier: LicenseRef-CrossAmp-2.0
 
 import 'dart:ui' as ui;
 import 'dart:io';
@@ -35,6 +35,10 @@ import 'karaoke/karaoke_repository.dart';
 import 'karaoke/lrclib_client.dart';
 import 'karaoke/lyrics.dart';
 import 'karaoke/remote_anchor.dart';
+import 'karaoke/practice.dart';
+import 'karaoke/vocal_session.dart';
+import 'karaoke/package_session.dart';
+import 'karaoke/portable_package.dart';
 import 'package:path/path.dart' as path;
 
 /// Every native window has its own engine. Only main owns the audio queue.
@@ -65,8 +69,27 @@ class PlayerSession extends ChangeNotifier with WindowListener {
   DeviceLinkPlayer ensureDeviceLink() => deviceLink ??= DeviceLinkPlayer(
       player: owner!,
       command: command,
+      library: ensureMediaLibrary,
+      onRemoteChanged: _remoteChanged,
       inbox: Directory(path.join(owner!.storage.parent.path, 'device-inbox')),
-      name: Platform.isAndroid ? 'CrossAmp Android' : 'CrossAmp Windows');
+      name: Platform.isAndroid
+          ? 'CrossAmp Android'
+          : Platform.isLinux
+              ? 'CrossAmp Linux'
+              : 'CrossAmp Windows');
+
+  bool get controlling => data['remoteName'] != null;
+  void _remoteChanged() {
+    if (_disposed || _closing) return;
+    if (deviceLink?.remote.active == true) {
+      unawaited(_vocals?.stop());
+      _karaokePackages?.cancel();
+    }
+    data = _sessionState();
+    if (_started) _broadcast();
+    _notify();
+  }
+
   SystemControls? systemControls;
   MediaLibrary? mediaLibrary;
   Future<MediaLibrary>? _mediaLibraryLoading;
@@ -386,8 +409,11 @@ class PlayerSession extends ChangeNotifier with WindowListener {
     final player = owner!;
     final playback = player.playback;
     final revision = player.transportRevision;
+    // A native loop reanchors every pass on the same open recording. Keep
+    // its verified sheet and let the display consume the new clock generation.
+    final practicing = playback.practice != null;
     final intent = '$_karaokeSurfaceVisible|${playback.path}|'
-        '${playback.sourceGeneration}|${playback.status}|$revision';
+        '${practicing ? "practice" : playback.sourceGeneration}|${playback.status}|$revision';
     if (intent == _stageKaraokeIntent) return;
     _stageKaraokeIntent = intent;
     final ticket = ++_stageKaraokeTicket;
@@ -402,7 +428,9 @@ class PlayerSession extends ChangeNotifier with WindowListener {
         _karaokeSurfaceVisible &&
         player.transportRevision == revision &&
         player.playback.path == playback.path &&
-        player.playback.sourceGeneration == playback.sourceGeneration &&
+        (practicing
+            ? player.playback.practice != null
+            : player.playback.sourceGeneration == playback.sourceGeneration) &&
         player.playback.status == 'playing';
     Future<void> exit() async {
       if (player.karaokeActive || player.karaokeStarting) {
@@ -426,6 +454,14 @@ class PlayerSession extends ChangeNotifier with WindowListener {
     final track = _playingKaraokeTrack;
     if (track == null || track.source.isRemote) {
       await exit();
+      _publishKaraoke();
+      return;
+    }
+    if (practicing &&
+        player.karaokeActive &&
+        _karaokeSongs[track.locator] != null &&
+        _stageKaraokeVerifiedIdentity?.startsWith('${playback.path}|') ==
+            true) {
       _publishKaraoke();
       return;
     }
@@ -456,7 +492,7 @@ class PlayerSession extends ChangeNotifier with WindowListener {
         await exit();
       } else {
         await player.activateKaraokeInPlace(track.path,
-            sourceGeneration: playback.sourceGeneration,
+            sourceGeneration: player.playback.sourceGeneration,
             transportRevision: revision,
             accepts: current);
       }
@@ -508,6 +544,111 @@ class PlayerSession extends ChangeNotifier with WindowListener {
             : player.tracks.where((t) => !t.source.isRemote).firstOrNull);
   }
 
+  VocalSession? _vocals;
+  PackageSession? _karaokePackages;
+  PackageSelection? get _packageSelection {
+    final selected = _selectedKaraokeTrack;
+    if (selected == null || selected.source.isRemote) return null;
+    return (
+      id: selected.path,
+      path: selected.locator,
+      title: selected.displayTitle,
+      durationMs: selected.durationMs,
+      lyrics: _karaokeSongPath == selected.locator
+          ? _karaokeSong?.sheet.originalText
+          : null
+    );
+  }
+
+  Future<void> _activatePackage(PortableSong song) async {
+    final player = owner!;
+    final locator = song.backing.path;
+    _karaokeRepository ??= KaraokeRepository(
+        Directory(path.join(player.storage.parent.path, 'karaoke')));
+    final repo = _karaokeRepository!;
+    final saved = song.lyrics == null
+        ? File(path.join(song.backing.parent.path, 'lyrics.lrc'))
+        : null;
+    if ((song.lyrics != null || (saved != null && await saved.exists())) &&
+        await repo.lookup(locator) == null) {
+      final bytes = song.lyrics == null
+          ? await saved!
+              .openRead(0, LyricSheet.maxBytes + 1)
+              .fold<List<int>>([], (a, b) => a..addAll(b))
+          : utf8.encode(song.lyrics!);
+      await repo.importLyrics(locator, bytes, 'lyrics.lrc');
+    }
+    if (!_localOperator) return;
+    if (!player.tracks.any((t) => t.locator == locator)) {
+      await player.addKaraokePackage(locator, song.title, song.frames,
+          accepts: () => _localOperator);
+    }
+    if (!_localOperator) return;
+    final track = player.tracks.where((t) => t.locator == locator).firstOrNull;
+    if (track == null) {
+      throw StateError(player.error ?? 'Could not add the backing track.');
+    }
+    _karaokeSelection = track.path;
+    _karaokeObservedPath = track.locator;
+    await _refreshKaraokeSong();
+  }
+
+  bool get _localOperator =>
+      !_closing &&
+      !_disposed &&
+      !_trayHidden &&
+      !_minimized &&
+      _auxVisible['karaoke'] == true &&
+      deviceLink?.remote.active != true;
+
+  void _openKaraokeTools() {
+    if (!(Platform.isWindows || Platform.isAndroid) ||
+        !(owner!.backend is NativeAudioBackend ||
+            owner!.backend is AndroidAudioBackend)) {
+      return;
+    }
+    _karaokePackages ??= PackageSession(
+        root: Directory(path.absolute(owner!.storage.parent.path, 'karaoke')),
+        changed: _publishKaraoke,
+        activate: _activatePackage,
+        allowed: () => _localOperator);
+    unawaited(_karaokePackages!.open());
+    _vocals ??= VocalSession(
+        VocalPort(
+            path.absolute(owner!.storage.parent.path, 'karaoke', 'takes')),
+        () => _localOperator,
+        _publishVocals);
+    unawaited(_vocals!.run('refresh'));
+  }
+
+  VocalMap get _vocalState => _vocals!.snapshot(
+      owner!.playback.status,
+      _playingKaraokeTrack?.source.isRemote == false &&
+          owner!.playback.durationMs > 0);
+
+  void _publishVocals() {
+    if (_disposed || _closing || _auxVisible['karaoke'] != true) return;
+    final state = _vocalState;
+    data = {
+      ...data,
+      'karaoke': {...karaokeSnapshot, 'vocal': state}
+    };
+    if (desktop) {
+      if (_ready.contains('karaoke')) unawaited(_sendVocalState(state));
+    } else {
+      _notify();
+    }
+  }
+
+  Future<void> _sendVocalState(VocalMap state) async {
+    try {
+      await panels['karaoke']?.invokeMethod('vocalState', state);
+    } catch (_) {
+      // The operator window has disappeared.
+      await _vocals?.stop();
+    }
+  }
+
   Map<String, dynamic> _karaokeState({bool stage = false}) {
     final player = owner!;
     final selected = stage ? _playingKaraokeTrack : _selectedKaraokeTrack;
@@ -529,6 +670,23 @@ class PlayerSession extends ChangeNotifier with WindowListener {
     }
     return {
       'active': player.karaokeActive,
+      if (!stage &&
+          _karaokePackages != null &&
+          deviceLink?.remote.active != true)
+        'packages': _karaokePackages!.snapshot(_packageSelection),
+      if (!stage && _vocals != null && deviceLink?.remote.active != true)
+        'vocal': _vocalState,
+      if (!stage && player.backend is PracticeAudioBackend)
+        'practice': {
+          'available': selected != null &&
+              !selected.source.isRemote &&
+              selected.path == player.playback.path &&
+              player.playback.durationMs > 0 &&
+              const {'playing', 'paused'}.contains(player.playback.status),
+          'durationMs': player.playback.durationMs,
+          'positionMs': player.playback.positionMs,
+          'settings': player.playback.practice?.toJson(),
+        },
       'canPlay': player.tracks.isNotEmpty,
       'stageDetached': desktop && _auxVisible['karaokeStage'] == true,
       'busy': stage ? _stageKaraokeBusy : _karaokeBusy,
@@ -586,7 +744,7 @@ class PlayerSession extends ChangeNotifier with WindowListener {
     _lrclibPreview = null;
   }
 
-  TrackItem _requireLrclibTrack(String trackId) {
+  TrackItem _requireLyricsTrack(String trackId, {bool editing = false}) {
     final track = _selectedKaraokeTrack;
     if (_disposed ||
         _closing ||
@@ -594,8 +752,9 @@ class PlayerSession extends ChangeNotifier with WindowListener {
         track.source.isRemote ||
         track.path != trackId ||
         _auxVisible['karaoke'] != true) {
-      throw StateError(
-          'The selected recording changed. Open lyrics search again.');
+      throw StateError(editing
+          ? 'The selected recording changed. Reopen the editor.'
+          : 'The selected recording changed. Open lyrics search again.');
     }
     return track;
   }
@@ -623,12 +782,12 @@ class PlayerSession extends ChangeNotifier with WindowListener {
           Map<String, dynamic>.from(value as Map)
       ];
     }
-    _requireLrclibTrack(trackId);
+    _requireLyricsTrack(trackId);
     _cancelLrclibWork();
     _lrclibTrackId = trackId;
     final ticket = _lrclibTicket;
     final results = await (_lrclibClient ??= LrclibClient()).search(query);
-    _requireLrclibTrack(trackId);
+    _requireLyricsTrack(trackId);
     if (ticket != _lrclibTicket) {
       throw StateError('Lyrics search was cancelled.');
     }
@@ -644,7 +803,7 @@ class PlayerSession extends ChangeNotifier with WindowListener {
           .invokeMethod<Map>('lrclibPreview', {'trackId': trackId, 'id': id});
       return Map<String, dynamic>.from(value ?? {});
     }
-    _requireLrclibTrack(trackId);
+    _requireLyricsTrack(trackId);
     if (_karaokeBusy) {
       throw StateError(
           'Wait for lyrics to finish saving before choosing another preview.');
@@ -690,7 +849,7 @@ class PlayerSession extends ChangeNotifier with WindowListener {
       });
       return;
     }
-    final selected = _requireLrclibTrack(trackId);
+    final selected = _requireLyricsTrack(trackId);
     final entry = _lrclibPreview;
     if (_karaokeBusy ||
         _lrclibTrackId != trackId ||
@@ -746,6 +905,89 @@ class PlayerSession extends ChangeNotifier with WindowListener {
     }
   }
 
+  /// Sample only on a tap. This also works before the recording has lyrics
+  /// and the stage starts publishing clock anchors.
+  Future<int> lyricStamp(String trackId) async {
+    if (!isMain) {
+      return await WindowController.fromWindowId(rootId)
+          .invokeMethod('lyricStamp', {'trackId': trackId}) as int;
+    }
+    _requireLyricsTrack(trackId, editing: true);
+    final player = owner!;
+    final revision = player.transportRevision;
+    final before = player.playback;
+    if (before.path != trackId || before.status == 'stopped') {
+      throw StateError('Play this recording before stamping a line.');
+    }
+    final snapshot = await player.backend
+        .snapshot()
+        .timeout(const Duration(milliseconds: 250));
+    _requireLyricsTrack(trackId, editing: true);
+    if (revision != player.transportRevision ||
+        player.playback.path != trackId ||
+        snapshot.path != trackId ||
+        snapshot.sourceGeneration != before.sourceGeneration ||
+        snapshot.sourceGeneration != player.playback.sourceGeneration ||
+        snapshot.error != null ||
+        snapshot.positionMs < 0 ||
+        (snapshot.status != 'playing' && snapshot.status != 'paused')) {
+      throw StateError('Playback changed. Try stamping the line again.');
+    }
+    return snapshot.positionMs;
+  }
+
+  Future<void> saveLyricDraft(String trackId, String text,
+      {required String? recordingId, required String? assetId}) async {
+    if (!isMain) {
+      await WindowController.fromWindowId(rootId).invokeMethod(
+          'saveLyricDraft', {
+        'trackId': trackId,
+        'text': text,
+        'recordingId': recordingId,
+        'assetId': assetId
+      });
+      return;
+    }
+    final selected = _requireLyricsTrack(trackId, editing: true);
+    if (_karaokeBusy ||
+        _karaokeSong?.assetId != assetId ||
+        _karaokeSong?.recordingId != recordingId) {
+      throw StateError('The lyrics changed. Reopen the editor.');
+    }
+    final ticket = _karaokeTicket;
+    final cancellation = KaraokeCancellationToken();
+    _karaokeCancellation = cancellation;
+    _karaokeBusy = true;
+    _karaokeError = null;
+    _publishKaraoke();
+    try {
+      _karaokeRepository ??= KaraokeRepository(
+          Directory(path.join(owner!.storage.parent.path, 'karaoke')));
+      final song = await _karaokeRepository!.saveEditedLyrics(
+          selected.locator, text,
+          recordingId: recordingId,
+          assetId: assetId,
+          cancellation: cancellation);
+      if (_disposed || ticket != _karaokeTicket) {
+        throw const KaraokeCancelledException();
+      }
+      _karaokeSong = song;
+      _karaokeSongPath = selected.locator;
+      for (final entry in _karaokeSongs.entries.toList()) {
+        if (entry.value?.recordingId == song.recordingId) {
+          _karaokeSongs[entry.key] = song;
+        }
+      }
+      _cacheKaraokeSong(selected.locator, song, refreshStage: true);
+    } finally {
+      if (ticket == _karaokeTicket) {
+        _karaokeCancellation = null;
+        _karaokeBusy = false;
+        _publishKaraoke();
+      }
+    }
+  }
+
   Future<void> _refreshKaraokeSong() async {
     if (!isMain) return;
     final selected = _selectedKaraokeTrack;
@@ -788,12 +1030,46 @@ class PlayerSession extends ChangeNotifier with WindowListener {
       command('karaokeAction', {'action': op, 'values': args});
 
   Future<void> _karaokeAction(String op, Map<String, dynamic> args) async {
+    if (op == 'package') {
+      await _karaokePackages?.run(
+          args['op'] as String,
+          Map<String, dynamic>.from(args['values'] as Map? ?? {}),
+          _packageSelection);
+      return;
+    }
+    if (op == 'vocal') {
+      await _vocals?.run(
+          args['op'] as String, VocalMap.from(args['values'] as Map? ?? {}));
+      return;
+    }
+    if (op == 'practice') {
+      final selected = _selectedKaraokeTrack;
+      if (controlling ||
+          selected == null ||
+          selected.source.isRemote ||
+          selected.path != args['id'] ||
+          selected.path != owner!.playback.path) {
+        throw StateError('Select the recording playing on this device.');
+      }
+      await owner!.setPractice(selected.path, Practice.fromJson(args));
+      _publishKaraoke();
+      return;
+    }
     if (op == 'chooseTrack') {
       _karaokeSelection = args['id'] as String?;
       _karaokeObservedPath = _selectedKaraokeTrack?.locator;
       await _refreshKaraokeSong();
     } else if (op == 'import') {
       await _importKaraokeLyrics();
+    } else if (op == 'editorPlayPause') {
+      final track =
+          _requireLyricsTrack(args['trackId'] as String, editing: true);
+      if (owner!.playback.path == track.path &&
+          owner!.playback.status == 'playing') {
+        await command('pause');
+      } else {
+        await _karaokeAction('start', const {});
+      }
     } else if (op == 'start') {
       final selected = _selectedKaraokeTrack;
       if (selected == null || selected.source.isRemote) return;
@@ -1241,6 +1517,7 @@ class PlayerSession extends ChangeNotifier with WindowListener {
     final v = visualizations;
     return {
       ...owner!.toJson(),
+      ...?deviceLink?.remote.view,
       'karaoke': _karaokeState(),
       'karaokeStage': _karaokeState(stage: true),
       'karaokeSource': _readKaraokeSourceAnchor(),
@@ -1326,6 +1603,7 @@ class PlayerSession extends ChangeNotifier with WindowListener {
     if (!desktop) {
       _auxVisible[panel] = true;
       if (panel == 'karaoke') {
+        _openKaraokeTools();
         _stageKaraokeManaged = true;
         unawaited(_reconcileKaraokeStage());
       }
@@ -1336,6 +1614,8 @@ class PlayerSession extends ChangeNotifier with WindowListener {
           await onShowMobileAuxiliary?.call(panel);
         } finally {
           _auxVisible[panel] = false;
+          if (panel == 'karaoke') await _vocals?.stop();
+          if (panel == 'karaoke') await _karaokePackages?.close();
           if (panel == 'karaoke') _cancelKaraokeWork();
           if (panel == 'karaoke') await _reconcileKaraokeStage();
           data = _sessionState();
@@ -1345,6 +1625,7 @@ class PlayerSession extends ChangeNotifier with WindowListener {
       return;
     }
     _auxVisible[panel] = true;
+    if (panel == 'karaoke') _openKaraokeTools();
     if (panel == 'karaoke' || panel == 'karaokeStage') {
       _stageKaraokeManaged = true;
       unawaited(_reconcileKaraokeStage());
@@ -1367,6 +1648,8 @@ class PlayerSession extends ChangeNotifier with WindowListener {
       deviceLink!.link.cancelConnect();
     }
     _auxVisible[panel] = false;
+    if (panel == 'karaoke') await _vocals?.stop();
+    if (panel == 'karaoke') await _karaokePackages?.close();
     _raiseRequested.remove(panel);
     if (panel == 'karaoke') _cancelLrclibWork();
     if ((panel == 'karaoke' || panel == 'karaokeStage') &&
@@ -2342,6 +2625,13 @@ class PlayerSession extends ChangeNotifier with WindowListener {
         }
         return featureRequest(feature!, args['operation'] as String,
             Map<String, dynamic>.from(args['arguments'] as Map? ?? {}));
+      case 'lyricStamp':
+        return lyricStamp(args['trackId'] as String);
+      case 'saveLyricDraft':
+        await saveLyricDraft(args['trackId'] as String, args['text'] as String,
+            recordingId: args['recordingId'] as String?,
+            assetId: args['assetId'] as String?);
+        return null;
       case 'lrclibSearch':
         return searchKaraokeLyrics(
             args['trackId'] as String, args['query'] as String);
@@ -2496,6 +2786,15 @@ class PlayerSession extends ChangeNotifier with WindowListener {
         }
         final resized = await windowManager.getSize();
         return {'width': resized.width, 'height': resized.height};
+      case 'vocalState':
+        if (kind == 'karaoke') {
+          data = {
+            ...data,
+            'karaoke': {...karaokeSnapshot, 'vocal': args}
+          };
+          _notify();
+        }
+        return true;
       case 'state':
         await _applyState(args);
         return true;
@@ -2737,6 +3036,8 @@ class PlayerSession extends ChangeNotifier with WindowListener {
   @override
   void onWindowMinimize() {
     _minimized = true;
+    if (isMain) unawaited(_vocals?.stop());
+    if (kind == 'karaoke') unawaited(karaokeAction('vocal', {'op': 'disable'}));
     _syncRemoteKaraokeAnchor();
     if (auxiliary) _cancelAuxiliaryResize();
     if (isMain) {
@@ -2778,6 +3079,58 @@ class PlayerSession extends ChangeNotifier with WindowListener {
       await WindowController.fromWindowId(rootId)
           .invokeMethod('command', {'op': op, 'args': args});
       return;
+    }
+    if (op == 'micInterrupted' && args['system'] == true) {
+      await _vocals?.interrupt(args['token'] as int, args['reason'].toString());
+      return;
+    }
+    if (op == 'karaokeAction' &&
+        const {'vocal', 'package'}.contains(args['action']) &&
+        args.containsKey('_deviceAccepts')) {
+      return;
+    }
+    final remote = deviceLink?.remote;
+    if (op == 'returnLocal') {
+      remote?.leave();
+      return;
+    }
+    if (remote != null &&
+        remote.active &&
+        !args.containsKey('_deviceAccepts') &&
+        args['_focusInterruption'] != true &&
+        args['_focusResume'] != true) {
+      if (DeviceRemote.controls.contains(op)) {
+        await remote.send(op, args);
+        return;
+      }
+      if (const {
+        'files',
+        'folder',
+        'stream',
+        'sources',
+        'mediaLibrary',
+        'queueTools',
+        'remove',
+        'removeIndices',
+        'clear',
+        'reorder',
+        'moveNext',
+        'loadPlaylist',
+        'radioCenter',
+        'addStream',
+        'addRadio',
+        'savePlaylist',
+        'eqPresetSave',
+        'eqPresetDelete',
+        'eqPresetApply',
+        'transition',
+        'karaoke',
+        'visualization',
+        'visualizationSettings'
+      }.contains(op)) {
+        await onDeviceLink?.call();
+        return;
+      }
     }
     if (const {
       'stop',
@@ -2875,6 +3228,7 @@ class PlayerSession extends ChangeNotifier with WindowListener {
           (args['result'] as Map)['accepts'] = accepts;
           (args['result'] as Map)['playback'] = await owner!.departDevice(
               (args['paths'] as List).cast<String>(),
+              expectedCurrent: args['current'] as String?,
               accepts: accepts);
           break;
         case 'deviceResume':
@@ -2949,6 +3303,7 @@ class PlayerSession extends ChangeNotifier with WindowListener {
           // original bounds/panels have been restored, then suspend later sync.
           await _playlistGeometryWrites;
           _trayHidden = true;
+          await _vocals?.stop();
           try {
             await visualizations?.suspend(true);
             await systemControls?.hideToTray();
@@ -3005,7 +3360,8 @@ class PlayerSession extends ChangeNotifier with WindowListener {
               accepts: remoteGuard);
           break;
         case 'balance':
-          await owner!.setBalance((args['value'] as num).toDouble());
+          await owner!.setBalance((args['value'] as num).toDouble(),
+              accepts: remoteGuard);
           break;
         case 'loadPlaylist':
           if (Platform.isAndroid) {
@@ -3188,20 +3544,22 @@ class PlayerSession extends ChangeNotifier with WindowListener {
           break;
         case 'removeIndices':
           await owner!.removeIndices((args['indices'] as List).cast<int>(),
-              expectedPaths: (args['paths'] as List?)?.cast<String>());
+              expectedPaths: (args['paths'] as List?)?.cast<String>(),
+              accepts: remoteGuard);
           break;
         case 'reorder':
           await owner!.reorder(
-              (args['old'] as num).toInt(), (args['new'] as num).toInt());
+              (args['old'] as num).toInt(), (args['new'] as num).toInt(),
+              accepts: remoteGuard);
           break;
         case 'clear':
           await owner!.clear();
           break;
         case 'shuffle':
-          await owner!.toggleShuffle();
+          await owner!.toggleShuffle(accepts: remoteGuard);
           break;
         case 'repeat':
-          await owner!.toggleRepeat();
+          await owner!.toggleRepeat(accepts: remoteGuard);
           break;
         case 'transition':
           final wire = args['mode'];
@@ -3236,7 +3594,8 @@ class PlayerSession extends ChangeNotifier with WindowListener {
               gain: (args['gain'] as num?)?.toDouble(),
               band: (args['band'] as num?)?.toInt(),
               preampDb: (args['preamp'] as num?)?.toDouble(),
-              reset: args['reset'] == true);
+              reset: args['reset'] == true,
+              accepts: remoteGuard);
           break;
         case 'eqPresetApply':
           await owner!.applyEqualizerPreset(args['name'] as String);
@@ -3441,7 +3800,8 @@ class PlayerSession extends ChangeNotifier with WindowListener {
     item(String label, String op, [Map<String, dynamic> args = const {}]) =>
         menus.MenuItem(label: label, onClick: (_) => command(op, args));
     return menus.Menu(items: [
-      ...buildSourceMenu().items!,
+      if (controlling) item('Return to local player', 'returnLocal'),
+      if (!controlling) ...buildSourceMenu().items!,
       item('Save playlist (M3U8 / M3U / PLS)...', 'savePlaylist'),
       item('Queue · search and jump...', 'queueTools'),
       item('Karaoke · offline lyrics and stage...', 'karaoke'),
@@ -3540,6 +3900,8 @@ class PlayerSession extends ChangeNotifier with WindowListener {
     }
     if (_closing) return;
     _closing = true;
+    await _vocals?.stop();
+    await _karaokePackages?.close();
     trace?.call('start');
     // Closing a child through its Dart channel can wait forever if that engine
     // never started. The main native event loop owns process shutdown, so it
@@ -3600,6 +3962,8 @@ class PlayerSession extends ChangeNotifier with WindowListener {
   @override
   void dispose() {
     _disposed = true;
+    unawaited(_vocals?.stop());
+    unawaited(_karaokePackages?.close());
     _featureHost?.dispose();
     _deviceLinkFeature?.dispose();
     _remoteKaraokeAnchor?.dispose();

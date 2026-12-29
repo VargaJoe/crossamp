@@ -141,11 +141,12 @@ void main() {
     expect(b.playback.positionMs, 7000);
     expect(bb.calls, isNot(contains('play')));
   });
-  test(
-      'remote command exact allowlist, no locator disclosure, bidirectional control',
+  test('remote command exact allowlist, no locator disclosure, one controller',
       () async {
     await queue();
-    final state = await da.link.call(peer.id, 'state', {});
+    await expectLater(da.link.call(peer.id, 'command', {'op': 'play'}),
+        throwsA(isA<DeviceLinkException>()));
+    final state = await db.link.call(db.link.peers.single.id, 'state', {});
     expect(jsonEncode(state), isNot(contains(root.path)));
     // da peer points to db; db peer points back to da.
     final reverse = db.link.peers.single;
@@ -396,5 +397,182 @@ void main() {
     await Future.wait([db.accept(offer), db.accept(offer)]);
     expect(b.tracks.length, 1);
     expect(offer.state, 'done');
+  });
+
+  Future<DeviceOffer> prepare(List<int> indices,
+      {bool handoff = false, bool fails = false}) async {
+    final before = db.offers.length;
+    final sending =
+        da.send(peer, indices, sync: !handoff, preparedOnly: handoff);
+    final checked = fails ? expectLater(sending, throwsStateError) : sending;
+    await waitFor(() => db.offers.length > before);
+    final offer = db.offers.last;
+    expect(offer.preparedOnly, handoff);
+    expect(offer.sync, !handoff);
+    if (handoff) {
+      expect(offer.entries.any((e) => e.containsKey('cap')), isFalse);
+    }
+    await db.accept(offer);
+    await checked;
+    expect(offer.state, fails ? 'cancelled' : 'done');
+    return offer;
+  }
+
+  test(
+      'sync deduplicates content without interrupting either player; prepared queue keeps repeats',
+      () async {
+    final file = await queue(duplicate: true);
+    await b.importTracks([const TrackItem('old.wav', 'Playing')],
+        mode: SourceAddMode.replaceAndPlay);
+    final before = b.playback.path;
+    final sync = await prepare([0, 1]);
+    expect(sync.bytes, await file.length());
+    expect(da.sentBytes, sync.bytes);
+    expect(b.tracks.length, 2);
+    expect(b.playback.path, before);
+    expect(b.playback.status, 'playing');
+    expect(a.playback.status, 'playing');
+    final cached = b.tracks.last.locator;
+    expect(await File(cached).readAsBytes(), await file.readAsBytes());
+    expect((await prepare([0, 1])).bytes, 0);
+    expect(da.sentBytes, 0);
+    expect(b.tracks.length, 2);
+    await a.jumpTo(a.tracks.last.path);
+    await a.seek(const Duration(seconds: 9));
+    final handoff = await prepare([0, 1], handoff: true);
+    expect(handoff.bytes, 0);
+    expect(da.sentBytes, 0);
+    expect(da.totalBytes, 0);
+    expect(a.playback.status, 'paused');
+    expect(b.tracks.map((t) => t.locator), [cached, cached]);
+    expect(b.tracks.map((t) => t.queueId).toSet().length, 2);
+    expect(b.currentIndex, 1);
+    expect(b.playback.positionMs, 9000);
+  });
+
+  test(
+      'only selected track is cached; current handoff reuses verified bytes across restart',
+      () async {
+    await queue();
+    final next = await File('${root.path}/next.wav').writeAsBytes([1, 2, 3]);
+    await a.importTracks([TrackItem(next.path, 'Second')],
+        mode: SourceAddMode.appendAndPlay);
+    expect((await prepare([1])).bytes, 3);
+    final cached = b.tracks.single.locator;
+    expect(bb.calls, isNot(contains('play')));
+    await db.close();
+    sb.dispose();
+    await b.save();
+    b.dispose();
+    b = PlayerController(
+        backend: bb, storage: File('${root.path}/b/queue.json'));
+    await b.initialize();
+    sb = PlayerSession(kind: 'main', rootId: '', window: null, owner: b);
+    db = sb.ensureDeviceLink();
+    await db.link.start(InternetAddress.loopbackIPv4);
+    final connecting = da.link.connect(db.link.createInvitation().code);
+    await waitFor(() => db.link.pending.isNotEmpty);
+    await db.link.approve(db.link.pending.single.id);
+    peer = await connecting;
+    expect(b.tracks.single.locator, cached);
+    await b.clear();
+    final missing = await prepare([0, 1], handoff: true, fails: true);
+    expect(missing.needsSync, isTrue);
+    expect(missing.bytes, 0);
+    expect(a.playback.status, 'playing');
+    expect(b.tracks, isEmpty);
+    await prepare([1], handoff: true);
+    expect(b.tracks.single.locator, cached);
+    expect(b.currentIndex, 0);
+    expect(a.tracks.length, 2);
+    expect(a.playback.status, 'paused');
+    expect(b.playback.status, 'playing');
+    expect(da.sentBytes, 0);
+  });
+
+  test(
+      'same-size damaged content blocks departure and resync repairs it without duplicate queue entries',
+      () async {
+    final file = await queue();
+    await prepare([0]);
+    final cached = File(b.tracks.single.locator);
+    await cached.writeAsBytes(List.filled(await file.length(), 1));
+    await prepare([0], handoff: true, fails: true);
+    expect(ba.calls, isNot(contains('pause')));
+    expect(da.sentBytes, 0);
+    expect((await prepare([0])).bytes, await file.length());
+    expect(b.tracks.length, 1);
+    expect(await cached.readAsBytes(), await file.readAsBytes());
+    expect(await db.inbox.list().length, 1);
+  });
+
+  test(
+      'offline sync excludes URLs and only a prepared handoff can resume a remote source directly',
+      () async {
+    await queue();
+    await a.addSource(MediaSource.remote('https://example.com/radio'),
+        mode: SourceAddMode.appendAndPlay);
+    await expectLater(da.send(peer, [1], sync: true), throwsStateError);
+    expect((await prepare([0, 1])).entries.length, 1);
+    expect(b.tracks.single.source.isRemote, isFalse);
+    final handoff = await prepare([1], handoff: true);
+    expect(handoff.bytes, 0);
+    expect(b.tracks.single.source.locator, 'https://example.com/radio');
+    expect(b.playback.status, 'playing');
+  });
+
+  test(
+      'current-only departure is cancelled when source track changes during approval',
+      () async {
+    await queue(duplicate: true);
+    await prepare([0]);
+    final sending = da.send(peer, [0], preparedOnly: true);
+    final failed = expectLater(sending, throwsStateError);
+    await waitFor(() => db.offers.length == 2);
+    await a.jumpTo(a.tracks.last.path);
+    await db.accept(db.offers.last);
+    await failed;
+    expect(a.currentIndex, 1);
+    expect(a.playback.status, 'playing');
+    expect(bb.calls, isNot(contains('play')));
+  });
+
+  test(
+      'new operations reject forged capabilities, modes, stream URLs and untrusted paths',
+      () async {
+    final entry = {
+      'size': 1,
+      'extension': '.wav',
+      'sha256': 'e' * 64,
+    };
+    final radio = {
+      'remote': {'kind': 'liveStream', 'locator': 'https://example.com/radio'}
+    };
+    for (final (op, handoff, item) in [
+      ('offer.sync', false, radio),
+      ('offer.sync', true, entry),
+      ('offer.prepared', false, entry),
+      ('offer.prepared', true, {...entry, 'cap': 'a' * 48}),
+      ('offer.prepared', true, {...entry, 'sha256': '../outside'}),
+      ('offer.prepared', true, {...entry, 'extension': '/../outside.wav'}),
+      (
+        'offer.prepared',
+        true,
+        {
+          'remote': {
+            'kind': 'httpMedia',
+            'locator': 'http://127.0.0.1:1234/device-stream/private'
+          }
+        }
+      ),
+    ]) {
+      await expectLater(
+          da.link.call(peer.id, op, {
+            'handoff': handoff,
+            'entries': [item]
+          }),
+          throwsA(isA<DeviceLinkException>()));
+    }
+    expect(db.offers, isEmpty);
   });
 }

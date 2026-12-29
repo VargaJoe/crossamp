@@ -1,5 +1,5 @@
 // CrossAmp - Copyright (c) 2026 VargaJoe
-// SPDX-License-Identifier: LicenseRef-CrossAmp-1.0
+// SPDX-License-Identifier: LicenseRef-CrossAmp-2.0
 
 /// Maps request/response samples onto one Dart monotonic clock. Native and Dart
 /// epochs are never subtracted. This estimates source presentation, not speakers.
@@ -11,6 +11,8 @@ class SourceTimeline {
   int _sequence = 0, _generation = -1, _received = 0, _sampled = 0;
   int _position = 0, _duration = 0;
   double _uncertainty = 0;
+  double _rate = 1;
+  int _loopEndMs = 0;
   bool _valid = false, _advancing = false;
   String _status = 'stopped';
 
@@ -30,6 +32,8 @@ class SourceTimeline {
       required String status,
       required bool advancing,
       required int nativeUncertaintyMs,
+      int tempoPercent = 100,
+      int loopEndMs = 0,
       bool hasError = false}) {
     final roundTrip = (receivedMs - sentMs).clamp(0, 60000);
     _received = receivedMs;
@@ -38,7 +42,10 @@ class SourceTimeline {
     _duration = durationMs;
     _generation = generation;
     _status = status;
-    _uncertainty = nativeUncertaintyMs + roundTrip / 2;
+    _rate = tempoPercent / 100;
+    _loopEndMs = loopEndMs;
+    _uncertainty =
+        (nativeUncertaintyMs + roundTrip / 2) * (_rate > 1 ? _rate : 1);
     _valid = !hasError &&
         roundTrip <= 100 &&
         (status == 'playing' || status == 'paused');
@@ -50,12 +57,15 @@ class SourceTimeline {
     final nowMs = _now();
     final fresh = _status == 'paused' || nowMs - _received <= 250;
     var position = _position.toDouble();
-    if (_advancing && fresh) position += nowMs - _sampled;
+    if (_advancing && fresh) position += (nowMs - _sampled) * _rate;
+    if (_loopEndMs > 0) position = position.clamp(0, _loopEndMs - 0.001);
     if (_duration > 0) position = position.clamp(0, _duration.toDouble());
     return {
       'sequence': _sequence,
       'generation': _generation,
       'positionMs': position,
+      'rate': _rate,
+      'loopEndMs': _loopEndMs,
       'status': _status,
       'advancing': _advancing && fresh,
       'valid': _valid && fresh,

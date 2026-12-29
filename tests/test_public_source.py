@@ -28,7 +28,7 @@ class PublicSourceTests(unittest.TestCase):
                     and not name.startswith("lib/src/rust/") and Path(name).stem not in
                     {"frb_generated", "win32_window", "utils", "resource"}):
                 self.assertIn(b"2026 VargaJoe", data[:100], name)
-                self.assertIn(b"SPDX-License-Identifier: LicenseRef-CrossAmp-1.0", data[:100], name)
+                self.assertIn(b"SPDX-License-Identifier: LicenseRef-CrossAmp-2.0", data[:100], name)
 
     def test_rejects_stale_code_and_artwork_licenses(self):
         for path in ('LICENSE', 'licenses/CrossAmp-artwork.txt'):

@@ -5,7 +5,9 @@ gradle.projectsEvaluated {
   app.tasks.register('crossampStreamingDependencies') {
     doLast {
       def c = app.configurations.getByName('releaseRuntimeClasspath')
-      def roots = c.incoming.resolutionResult.allComponents.findAll { it.moduleVersion?.group == 'androidx.media3' }
+      def roots = c.incoming.resolutionResult.allComponents.findAll {
+        it.moduleVersion?.group in ['androidx.media3', 'com.journeyapps', 'com.google.zxing']
+      }
       def found = [:]
       def visit
       visit = { item ->
@@ -27,7 +29,7 @@ gradle.projectsEvaluated {
       def output = new File(app.rootDir, '../build/android-streaming-resolved.json')
       output.parentFile.mkdirs()
       output.text = JsonOutput.prettyPrint(JsonOutput.toJson(found.values()))
-      println('CrossAmp streaming dependency closure: '+found.size()+' modules')
+      println('CrossAmp streaming and QR dependency closure: '+found.size()+' modules')
     }
   }
 }

@@ -1,5 +1,34 @@
 # CrossAmp — Implementation Roadmap
 
+## Karaoke K4 — portable songs (development)
+
+Windows prepares backing tracks and optional guides. Both Windows and Android
+import and play the validated package locally. The guide shares the music
+clock, seek, practice processing and output. Center extraction and optional
+offline transcription are experimental. See the [K4 workflow](karaoke-k4.md).
+
+## Karaoke K3 — microphone and recording (development)
+
+Windows and Android support explicit local microphone selection, optional
+monitoring, vocal effects, dry and mixed WAV recording, recovery and export.
+See the [K3 guide and hardware checks](karaoke-k3.md). Physical latency and
+listening qualification remain open.
+
+## Karaoke K2 — practice (development)
+
+Windows and Android share the lyric editor, new LRC export, A–B and line
+practice, independent tempo and key, and imported word highlighting.
+See the [K2 guide and checks](karaoke-k2.md).
+
+## Device playback follow-up (development)
+
+The Player's local controls and the paired Controller's main window both
+operate the Player's playback. Device Link also supports opt-in music
+browsing and streaming, offline preparation and handoff without
+audio uploads at departure. See the [usage and test guide](device-link.md).
+Physical Windows/Android network acceptance remains open. For a separate Linux
+desktop trial see the [Hungarian VM guide](linux-first-test.hu.md).
+
 ## Karaoke K1 — 2026-10-31 (unreleased)
 
 2026-11-01: Joe merged seek PR33; its develop commit `ac63cb5` was merged normally

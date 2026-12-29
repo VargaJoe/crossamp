@@ -1,6 +1,6 @@
 # Licence and source index
 
-CrossAmp application code in this tree is covered by the [CrossAmp Code License 1.0](../LICENSE).
+CrossAmp application code in this tree is covered by the [CrossAmp Code License 2.0](../LICENSE).
 See [NOTICE.md](../NOTICE.md) for attribution and scope.
 Third-party libraries, fonts, presets and other assets retain their own licences.
 
@@ -10,7 +10,7 @@ The checked-in visualization notices and licence texts are under
 manifest pins upstream notice/preset hashes. It is not a complete application SBOM.
 
 The original CrossAmp artwork and presets use the
-[CrossAmp Artwork, Skins and Visualizations License 1.0](CrossAmp-artwork.txt).
+[CrossAmp Artwork, Skins and Visualizations License 1.1](CrossAmp-artwork.txt).
 For the full development repository's artwork provenance records, see
 `assets/branding/rights-registry.md` and `website/media/README.md`.
 These records do not grant rights to imported community content.

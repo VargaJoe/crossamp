@@ -1,9 +1,9 @@
 // CrossAmp - Copyright (c) 2026 VargaJoe
-// SPDX-License-Identifier: LicenseRef-CrossAmp-1.0
+// SPDX-License-Identifier: LicenseRef-CrossAmp-2.0
 
 //! Local streaming audio. CPAL's device handle and rodio's player are created,
 //! used, and dropped on the owner thread, never in a Flutter bridge worker.
-use crate::api::player::{AudioOutputDevice, PlayerSnapshot};
+use crate::api::player::{AudioOutputDevice, PlayerSnapshot, PracticeSettings};
 use crate::media_source::{AudioDecoder, MediaSource};
 use anyhow::{anyhow, bail, Context, Result};
 use rodio::{Decoder, MixerDeviceSink, Player, Source};
@@ -19,6 +19,10 @@ use std::{
 mod output_devices;
 
 pub(crate) enum Command {
+    Vocal(
+        crate::vocal::Action,
+        mpsc::Sender<Result<crate::api::vocal::VocalStatus>>,
+    ),
     Load(String),
     Play,
     Pause,
@@ -31,6 +35,8 @@ pub(crate) enum Command {
     Queue(crate::gapless::Queue),
     Transition(crate::gapless::TransitionConfig),
     Karaoke(bool),
+    KaraokeGuide(String, f64),
+    Practice(String, PracticeSettings),
     Next,
     Previous,
     Snapshot,
@@ -53,7 +59,22 @@ pub(crate) fn request(command: Command) -> Result<PlayerSnapshot> {
             .name("crossamp-audio".into())
             .spawn(move || {
                 let mut engine = Engine::default();
-                while let Ok((command, reply)) = rx.recv() {
+                loop {
+                    let (command, reply) = if engine.vocal.active() {
+                        match rx.recv_timeout(Duration::from_millis(100)) {
+                            Ok(pair) => pair,
+                            Err(mpsc::RecvTimeoutError::Disconnected) => break,
+                            Err(mpsc::RecvTimeoutError::Timeout) => {
+                                engine.refresh();
+                                continue;
+                            }
+                        }
+                    } else {
+                        let Ok(pair) = rx.recv() else {
+                            break;
+                        };
+                        pair
+                    };
                     let result = engine.execute(command);
                     let _ = reply.send(result);
                 }
@@ -88,6 +109,7 @@ impl Default for PlayerSnapshot {
     fn default() -> Self {
         Self {
             path: String::new(),
+            practice: None,
             title: String::new(),
             stream_title: None,
             duration_ms: 0,
@@ -114,6 +136,7 @@ impl Default for PlayerSnapshot {
 
 #[derive(Default)]
 struct Engine {
+    vocal: crate::vocal::Vocal,
     // Drop the player before its output device.
     player: Option<Player>,
     output: Option<MixerDeviceSink>,
@@ -233,13 +256,14 @@ impl Engine {
             // Live and unknown-length sources have no supported seek target.
             0
         };
-        let (source, control) = crate::gapless::Stream::prepare_with_transition(
+        let (source, control) = crate::gapless::Stream::prepare_configured(
             &self.snapshot.path,
             open_decoder(&self.snapshot.path)?,
             self.queue.clone(),
             position_ms,
             self.transition.clone(),
             true,
+            self.snapshot.practice,
         )?;
         control.set_paused(true);
         Ok(Some((source, control)))
@@ -247,7 +271,24 @@ impl Engine {
 
     fn execute(&mut self, command: Command) -> Result<PlayerSnapshot> {
         self.refresh();
+        if self.vocal.active() {
+            match &command {
+                Command::Stop | Command::OutputDevice(_) => self.vocal.disable(None),
+                Command::Load(_)
+                | Command::Next
+                | Command::Previous
+                | Command::Seek(_)
+                | Command::Practice(..)
+                | Command::Karaoke(true) => self.vocal.finish(false),
+                Command::Pause => self.vocal.set_paused(true),
+                _ => {}
+            }
+        }
         match command {
+            Command::Vocal(action, reply) => {
+                let _ = reply.send(self.vocal.execute(action, &self.snapshot));
+                return Ok(self.snapshot.clone());
+            }
             Command::Snapshot => return Ok(self.snapshot.clone()),
             Command::OutputDevices(reply) => {
                 let _ = reply.send(output_devices::list());
@@ -255,6 +296,11 @@ impl Engine {
             }
             Command::OutputDevice(id) => self.set_output_device(id)?,
             Command::Karaoke(active) => self.set_karaoke(active)?,
+            Command::KaraokeGuide(path, gain) => {
+                crate::karaoke::set_gain(Path::new(&path), gain)?;
+                return Ok(self.snapshot.clone());
+            }
+            Command::Practice(path, settings) => self.set_practice(&path, settings)?,
             Command::Visualizer(reply) => {
                 let bands = if self.snapshot.status == "playing" {
                     self.visualizer.bands()
@@ -279,6 +325,7 @@ impl Engine {
             }
             Command::Play => {
                 self.require_track()?;
+                self.vocal.set_paused(false);
                 if self.snapshot.status == "ended" || self.player.is_none() {
                     self.reload()?;
                 }
@@ -303,6 +350,7 @@ impl Engine {
                 }
             }
             Command::Stop => {
+                self.snapshot.practice = None;
                 // Clearing is immediate and also succeeds if the original file
                 // has subsequently disappeared. Reopen only on the next play.
                 self.player.take();
@@ -318,6 +366,10 @@ impl Engine {
                     bail!("Seek is unavailable for live or unknown-length audio");
                 }
                 let target = bounded_position(position_ms, self.snapshot.duration_ms);
+                let target = self
+                    .snapshot
+                    .practice
+                    .map_or(target, |p| p.constrain(target));
                 let resume = self.snapshot.status == "playing";
                 // Seek and reopen off the device callback, invalidating all
                 // prepared successors without relying on Rodio's callback seek.
@@ -443,6 +495,58 @@ impl Engine {
         self.snapshot.source_uncertainty_ms = 1;
     }
 
+    fn set_practice(&mut self, path: &str, settings: PracticeSettings) -> Result<()> {
+        self.require_track()?;
+        if self.snapshot.path != path
+            || !matches!(MediaSource::parse(path)?, MediaSource::LocalFile(_))
+        {
+            bail!("Choose the currently playing local recording");
+        }
+        settings.validate(self.snapshot.duration_ms)?;
+        let next = (!settings.neutral()).then_some(settings);
+        if self.snapshot.practice == next {
+            return Ok(());
+        }
+        if !matches!(self.snapshot.status.as_str(), "playing" | "paused") {
+            if next.is_none() {
+                self.snapshot.practice = None;
+                return Ok(());
+            }
+            bail!("Play or pause a local recording before practicing");
+        }
+        let status = self.freeze_for_output_switch();
+        let result = (|| {
+            if self.snapshot.path != path || status == "ended" {
+                bail!("The recording changed while preparing practice");
+            }
+            let old = self.snapshot.practice;
+            let changed_range =
+                old.map(|p| (p.start_ms, p.end_ms)) != Some((settings.start_ms, settings.end_ms));
+            let position = if changed_range && settings.end_ms != 0 {
+                u64::from(settings.start_ms)
+            } else {
+                settings.constrain(self.snapshot.position_ms)
+            };
+            let decoder = open_decoder(path)?;
+            self.ensure_output()?;
+            let (source, control) = crate::gapless::Stream::prepare_configured(
+                path,
+                decoder,
+                self.queue.clone(),
+                position,
+                self.transition.clone(),
+                true,
+                next,
+            )?;
+            let player = Player::connect_new(self.output.as_ref().unwrap().mixer());
+            self.install_source(player, source, control);
+            self.snapshot.practice = next;
+            Ok(())
+        })();
+        self.restore_output_transport(&status);
+        result
+    }
+
     fn set_karaoke(&mut self, active: bool) -> Result<()> {
         if active == self.karaoke_transition.is_some() {
             return Ok(());
@@ -481,6 +585,7 @@ impl Engine {
         // a failed reopen must never resume the old, mixed source.
         self.freeze_for_output_switch();
         self.karaoke_transition = Some(self.transition.clone());
+        self.snapshot.practice = None;
         self.transition = crate::gapless::TransitionConfig::default();
         self.snapshot.transition_mode = "original".into();
         self.player.take();
@@ -522,16 +627,23 @@ impl Engine {
         position_ms: u64,
         explicit_seek: bool,
     ) -> Result<()> {
-        let (source, control) = crate::gapless::Stream::prepare_with_transition(
+        let practice = if explicit_seek {
+            self.snapshot.practice
+        } else {
+            None
+        };
+        let (source, control) = crate::gapless::Stream::prepare_configured(
             path,
             decoder,
             self.queue.clone(),
             position_ms,
             self.transition.clone(),
             explicit_seek,
+            practice,
         )?;
         let player = Player::connect_new(self.output.as_ref().unwrap().mixer());
         self.install_source(player, source, control);
+        self.snapshot.practice = practice;
         Ok(())
     }
 
@@ -546,9 +658,14 @@ impl Engine {
         player.set_volume(self.snapshot.volume as f32);
         self.visualizer.capture = Arc::default();
         let synthetic_samples = source.synthetic_samples();
+        let recording_epoch = source.recording_epoch.clone();
         player.append(
             crate::visualizer::Analyzed::new(
-                Equalized::new(source, self.equalizer.clone()),
+                self.vocal.wrap(
+                    Equalized::new(source, self.equalizer.clone()),
+                    synthetic_samples.clone(),
+                    recording_epoch,
+                ),
                 self.visualizer.capture.clone(),
             )
             .with_synthetic_samples(synthetic_samples),
@@ -583,6 +700,7 @@ impl Engine {
     }
 
     fn refresh(&mut self) {
+        self.vocal.check();
         self.refresh_source(false);
         crate::community_pcm::transport(self.snapshot.status == "playing");
     }
@@ -600,6 +718,9 @@ impl Engine {
                 .and_then(|mut slot| slot.take())
         };
         if let Some(error) = error {
+            self.vocal
+                .disable(Some("Microphone stopped after output loss."));
+            self.snapshot.practice = None;
             self.player.take();
             self.gapless.take();
             self.output.take();
@@ -652,6 +773,8 @@ impl Engine {
                 1
             };
             if view.stopped {
+                self.vocal.disable(None);
+                self.snapshot.practice = None;
                 self.player.take();
                 self.gapless.take();
                 self.snapshot.status = "stopped".into();
@@ -659,6 +782,8 @@ impl Engine {
                 self.invalidate_source_clock();
                 self.clear_transition();
             } else if view.ended {
+                self.vocal.finish(view.error.is_some());
+                self.snapshot.practice = None;
                 self.snapshot.status = "ended".into();
                 self.snapshot.error = view.error;
                 if self.snapshot.duration_ms > 0 && self.transition.original() {
@@ -743,6 +868,10 @@ pub(crate) fn open_decoder_with_remote(
         .is_file()
     {
         bail!("Audio path must point to a regular file");
+    }
+    if crate::karaoke::managed(path) {
+        let (backing, guide) = crate::karaoke::open(path, file)?;
+        return Ok(AudioDecoder::Karaoke(backing, guide));
     }
     let len = file.metadata()?.len();
     let decoder = Decoder::builder()

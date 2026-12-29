@@ -43,9 +43,13 @@ Development began on **29 June 2026**. The first public beta shipped on
 - **Shape the sound and look.** Adjust the ten-band equalizer, choose
   playback transitions, import classic WSZ skins and use MilkDrop presets
   with projectM. Modern WAL skins are unsupported.
-- **Sing along.** Import LRC or plain lyrics, or preview a result from
-  LRCLIB and choose what to save. Windows offers a separate stage window.
-- **Switch devices.** Pair players on a local network to transfer playback.
+- **Sing along.** Edit timed lyrics, loop lines, adjust tempo and key, record
+  vocal takes and prepare portable karaoke packages. Windows offers a
+  separate stage window.
+- **Switch devices.** Open **Device link** on both players, select a private
+  network and invite the other device. Scan the QR code on Android or enter
+  the invitation manually. Approve the connection to control playback, edit
+  the queue, stream music or hand off playback.
 
 ## Working with the source
 
@@ -59,13 +63,15 @@ Debian 12 amd64 with X11 or XWayland.
 
 ## License
 
-Copyright © 2026 VargaJoe. The [CrossAmp Code License 1.0](LICENSE) permits
-use and modification. Distribution must be free, include the matching source
-with all changes under the same license, and preserve notices. Integrated
-monetization such as embedded ads is prohibited.
+Copyright © 2026 VargaJoe. The [CrossAmp Code License 2.0](LICENSE) permits
+personal and professional use, independent creative work and paid installation,
+configuration and support within its terms. Commercial exploitation of CrossAmp
+and paid changes to its code require prior written permission. Share copies free
+of charge with matching source, changes and notices as described in the license.
 
 The [artwork, skins and visualizations license](licenses/CrossAmp-artwork.txt)
-allows personal use and modification. Redistribution requires permission
-except for complete, unmodified official releases shared free of charge
-with notices and materials intact. Third-party components and earlier
-releases retain their own terms. CrossAmp is independent of Winamp.
+allows ordinary use and public display with the application. Redistribution
+without separate permission is limited to intact official releases and their
+official source archives shared free of charge. Independent user creations,
+third-party components and earlier releases retain their own terms.
+CrossAmp is independent of Winamp.

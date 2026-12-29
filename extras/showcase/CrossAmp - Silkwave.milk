@@ -2,7 +2,7 @@ MILKDROP_PRESET_VERSION=201
 PSVERSION_WARP=0
 PSVERSION_COMP=2
 [preset00]
-// SPDX-License-Identifier: LicenseRef-CrossAmp-Artwork-1.0
+// SPDX-License-Identifier: LicenseRef-CrossAmp-Artwork-1.1
 // CrossAmp - Silkwave | Copyright (c) 2026 VargaJoe | licenses/CrossAmp-artwork.txt
 fDecay=0
 fWaveAlpha=0

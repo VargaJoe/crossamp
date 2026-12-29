@@ -1,8 +1,9 @@
 // CrossAmp - Copyright (c) 2026 VargaJoe
-// SPDX-License-Identifier: LicenseRef-CrossAmp-1.0
+// SPDX-License-Identifier: LicenseRef-CrossAmp-2.0
 
 //! One continuous PCM source. Disk I/O, decode, resampling and lookahead run
 //! on a worker; the device callback consumes bounded, already prepared chunks.
+use crate::api::player::PracticeSettings;
 use crate::media_source::AudioDecoder;
 use anyhow::{bail, Context, Result};
 use rodio::{source::UniformSourceIterator, Source};
@@ -15,8 +16,13 @@ use std::{
     time::{Duration, Instant},
 };
 
+#[cfg(test)]
+#[path = "karaoke_tests.rs"]
+mod karaoke_tests;
 #[path = "mix_stream.rs"]
 mod mix_stream;
+#[path = "practice.rs"]
+mod practice;
 pub(crate) use mix_stream::TransitionConfig;
 
 const RATE: u32 = 48_000;
@@ -32,13 +38,16 @@ pub(crate) fn next_source_generation() -> u64 {
 }
 const SOURCE_CLOCK_STALE_MS: u64 = 100;
 struct Audio {
+    guide: Option<crate::karaoke::Guide>,
     samples: UniformSourceIterator<Decoded<AudioDecoder>>,
     format_error: Arc<AtomicBool>,
 }
 impl Iterator for Audio {
     type Item = f32;
     fn next(&mut self) -> Option<f32> {
-        self.samples.next()
+        // Crossfades consume a single signal per deck before their own DSP.
+        let sample = self.samples.next()?;
+        Some(self.guide.as_mut().map_or(sample, |g| g.mix_sample(sample)))
     }
 }
 
@@ -145,6 +154,7 @@ pub(crate) struct Track {
     playable_start: AtomicU64,
 }
 struct Chunk {
+    guide: Option<crate::karaoke::Block>,
     track: Arc<Track>,
     pcm: Vec<f32>,
     start: u64,
@@ -171,6 +181,7 @@ struct State {
     failure_generation: Option<u64>,
 }
 struct Shared {
+    practice: Option<PracticeSettings>,
     state: Mutex<State>,
     stopped: AtomicBool,
     paused: AtomicBool,
@@ -311,6 +322,9 @@ impl Control {
         }
     }
     pub fn set_transition(&self, config: TransitionConfig) {
+        if self.shared.practice.is_some() {
+            return;
+        }
         let mut state = self.shared.state.lock().unwrap();
         if state.transition == config {
             return;
@@ -346,13 +360,20 @@ impl Control {
             self.shared.stopped.store(true, Ordering::Release);
         }
         state.queue = queue;
-        mix_stream::invalidate(&mut state);
+        // A practice pass contains only the current recording. Retain the
+        // pre-rendered wrap even when the ordinary queue is reordered.
+        if self.shared.practice.is_none() {
+            mix_stream::invalidate(&mut state);
+        }
         drop(state);
         self.worker.unpark();
     }
 }
 
 pub(crate) struct Stream {
+    // The vocal tap must end a take before a prepared successor is audible.
+    // Practice wraps stay on the same recording and keep the take open.
+    pub(crate) recording_epoch: Arc<AtomicU64>,
     shared: Arc<Shared>,
     chunk: Option<Chunk>,
     offset: usize,
@@ -415,16 +436,47 @@ impl Stream {
     }
     pub fn prepare_with_transition(
         path: &str,
-        mut decoder: AudioDecoder,
+        decoder: AudioDecoder,
         queue: Queue,
         position_ms: u64,
         transition: TransitionConfig,
         explicit_seek: bool,
     ) -> Result<(Self, Control)> {
+        Self::prepare_configured(
+            path,
+            decoder,
+            queue,
+            position_ms,
+            transition,
+            explicit_seek,
+            None,
+        )
+    }
+
+    pub fn prepare_configured(
+        path: &str,
+        mut decoder: AudioDecoder,
+        queue: Queue,
+        position_ms: u64,
+        transition: TransitionConfig,
+        explicit_seek: bool,
+        practice: Option<PracticeSettings>,
+    ) -> Result<(Self, Control)> {
         let duration_ms = decoder
             .total_duration()
             .map(|d| d.as_millis() as u64)
             .unwrap_or(0);
+        let position_ms = if let Some(settings) = practice {
+            settings.validate(duration_ms)?;
+            if decoder.remote_state().is_some() {
+                bail!("Practice requires a local recording");
+            }
+            // An output switch can freeze on the final sample of a pass.
+            // Never reopen an empty interval at its exclusive end.
+            settings.constrain(position_ms)
+        } else {
+            position_ms
+        };
         if position_ms > 0 {
             decoder
                 .try_seek(Duration::from_millis(position_ms))
@@ -443,6 +495,7 @@ impl Stream {
             playable_start: AtomicU64::new(position_ms * 96),
         });
         let shared = Arc::new(Shared {
+            practice,
             state: Mutex::new(State {
                 queue,
                 current: track.clone(),
@@ -452,7 +505,11 @@ impl Stream {
                 ended: false,
                 error: None,
                 failed_path: None,
-                transition,
+                transition: if practice.is_some() {
+                    TransitionConfig::default()
+                } else {
+                    transition
+                },
                 active: None,
                 notice: None,
                 preparing: false,
@@ -468,22 +525,26 @@ impl Stream {
             #[cfg(test)]
             before_mix: Mutex::new(None),
         });
-        let remote_preparation = remote.is_some()
-            || shared.state.lock().unwrap().queue.paths.iter().any(|p| {
-                matches!(
-                    crate::media_source::MediaSource::parse(p),
-                    Ok(crate::media_source::MediaSource::HttpMedia(_)
-                        | crate::media_source::MediaSource::LiveStream(_))
-                )
-            });
+        let remote_preparation = practice.is_none()
+            && (remote.is_some()
+                || shared.state.lock().unwrap().queue.paths.iter().any(|p| {
+                    matches!(
+                        crate::media_source::MediaSource::parse(p),
+                        Ok(crate::media_source::MediaSource::HttpMedia(_)
+                            | crate::media_source::MediaSource::LiveStream(_))
+                    )
+                }));
         decoder.cancel_on(shared.shutdown.clone());
+        let recording_epoch = Arc::new(AtomicU64::new(track.source_generation));
         let (ready_tx, ready_rx) = mpsc::channel();
         let worker_shared = shared.clone();
         let worker = std::thread::Builder::new()
             .name("crossamp-decode".into())
             .spawn(move || {
                 let original = worker_shared.state.lock().unwrap().transition.original();
-                if original {
+                if let Some(settings) = practice {
+                    practice::produce(worker_shared, track, decoder, ready_tx, settings);
+                } else if original {
                     produce(worker_shared, track, uniform(decoder), ready_tx)
                 } else {
                     mix_stream::produce(
@@ -505,6 +566,7 @@ impl Stream {
         }
         Ok((
             Self {
+                recording_epoch,
                 shared: shared.clone(),
                 chunk: None,
                 offset: 0,
@@ -518,6 +580,18 @@ impl Stream {
     }
 }
 fn uniform(mut decoder: AudioDecoder) -> Audio {
+    let guide = decoder.take_guide();
+    let (samples, format_error) = resample(decoder);
+    Audio {
+        guide,
+        samples,
+        format_error,
+    }
+}
+
+fn resample<S: Source<Item = f32>>(
+    mut decoder: S,
+) -> (UniformSourceIterator<Decoded<S>>, Arc<AtomicBool>) {
     let first = decoder.next();
     let format_error = Arc::new(AtomicBool::new(false));
     let channels = decoder.channels();
@@ -533,10 +607,7 @@ fn uniform(mut decoder: AudioDecoder) -> Audio {
         CHANNELS.try_into().unwrap(),
         RATE.try_into().unwrap(),
     );
-    Audio {
-        samples,
-        format_error,
-    }
+    (samples, format_error)
 }
 
 fn produce(shared: Arc<Shared>, mut track: Arc<Track>, source: Audio, ready: mpsc::Sender<()>) {
@@ -636,7 +707,12 @@ fn produce(shared: Arc<Shared>, mut track: Arc<Track>, source: Audio, ready: mps
         }
         drop(state);
         // No shared lock while touching the filesystem, decoding or resampling.
-        let pcm: Vec<f32> = source.as_mut().unwrap().by_ref().take(CHUNK).collect();
+        let audio = source.as_mut().unwrap();
+        let pcm: Vec<f32> = audio.samples.by_ref().take(CHUNK).collect();
+        let guide = audio.guide.as_mut().map(|g| {
+            let samples = g.wave.by_ref().take(pcm.len()).collect();
+            crate::karaoke::Block::new(&g.level, samples)
+        });
         let mut state = shared.state.lock().unwrap();
         // An edit may race a decode. A current-track block is still valid;
         // future-track work must never enter the new generation.
@@ -670,6 +746,7 @@ fn produce(shared: Arc<Shared>, mut track: Arc<Track>, source: Audio, ready: mps
             produced += pcm.len();
             state.samples += pcm.len();
             state.packets.push_back(Packet::Audio(Chunk {
+                guide,
                 track: track.clone(),
                 start: (produced - pcm.len()) as u64,
                 pcm,
@@ -725,6 +802,14 @@ impl Iterator for Stream {
             }
             match state.packets.pop_front() {
                 Some(Packet::Audio(chunk)) => {
+                    if self.shared.practice.is_none() {
+                        let epoch = if chunk.overlap.is_some() {
+                            0
+                        } else {
+                            chunk.track.source_generation
+                        };
+                        self.recording_epoch.store(epoch, Ordering::Relaxed);
+                    }
                     state.samples -= chunk.pcm.len();
                     if let Some(overlap) = &chunk.overlap {
                         state.active = Some(overlap.clone());
@@ -742,10 +827,10 @@ impl Iterator for Stream {
                     } else {
                         state.current = chunk.track.clone();
                         state.active = None;
-                        chunk
-                            .track
-                            .reserved_end
-                            .store(chunk.start + chunk.pcm.len() as u64, Ordering::Release);
+                        chunk.track.reserved_end.store(
+                            self.source_position(&chunk, chunk.pcm.len()),
+                            Ordering::Release,
+                        );
                     }
                     self.chunk = Some(chunk);
                     self.offset = 0;
@@ -773,8 +858,12 @@ impl Iterator for Stream {
                 }
             }
         }
+        let chunk = self.chunk.as_mut().unwrap();
+        let mut sample = chunk.pcm[self.offset];
+        if let Some(guide) = &mut chunk.guide {
+            sample = guide.mix(sample, self.offset);
+        }
         let chunk = self.chunk.as_ref().unwrap();
-        let sample = chunk.pcm[self.offset];
         self.offset += 1;
         if self.offset % 96 == 1 {
             self.shared.last_pcm_at_us.store(
@@ -798,7 +887,7 @@ impl Iterator for Stream {
             chunk
                 .track
                 .position
-                .store(chunk.start + self.offset as u64, Ordering::Relaxed);
+                .store(self.source_position(chunk, self.offset), Ordering::Relaxed);
         }
         Some(sample)
     }
@@ -1947,7 +2036,7 @@ mod tests {
         }
     }
 
-    fn write_pcm_wave(path: &std::path::Path, pcm: &[f32]) {
+    pub(super) fn write_pcm_wave(path: &std::path::Path, pcm: &[f32]) {
         let mut bytes = Vec::with_capacity(44 + pcm.len() * 2);
         let length = (pcm.len() * 2) as u32;
         bytes.extend(b"RIFF");

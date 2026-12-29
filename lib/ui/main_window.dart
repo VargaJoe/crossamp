@@ -1,5 +1,5 @@
 // CrossAmp - Copyright (c) 2026 VargaJoe
-// SPDX-License-Identifier: LicenseRef-CrossAmp-1.0
+// SPDX-License-Identifier: LicenseRef-CrossAmp-2.0
 
 import 'dart:async';
 import 'package:flutter/material.dart';
@@ -289,6 +289,7 @@ class _MainWindowPageState extends State<MainWindowPage>
             }
           }
           if (mounted && requestFullscreen == true) {
+            await s.karaokeAction('vocal', {'op': 'disable'});
             await _showMobileAuxiliaryNow('karaokeStage');
           }
         }
@@ -518,20 +519,24 @@ class _MainWindowPageState extends State<MainWindowPage>
       skin: s.skin,
       transitionStatus: s.transitionStatus,
       visualizer: SpectrumAnalyzer(
-        active: s.playback.status == 'playing' && !s.minimized,
+        active:
+            !s.controlling && s.playback.status == 'playing' && !s.minimized,
         readBands: native.visualizerGetBands,
         colors: s.skin?.visualizerColors ?? const [],
       ),
-      title: s.data['radioConnectionState'] != null &&
-              s.data['radioConnectionState'] != 'Connected'
-          ? '${s.data['radioConnectionState']} · ${s.playback.title}'
-          : s.shaded &&
-                  (s.data['visibleTransitionNotice'] as String?)?.isNotEmpty ==
-                      true
-              ? '${s.data['visibleTransitionNotice']} • ${s.playback.title}'
-              : s.playback.title.isEmpty
-                  ? 'CrossAmp - Open audio or add a stream'
-                  : s.playback.title,
+      title: s.controlling
+          ? "${s.flag('remoteOffline') ? 'OFFLINE' : 'REMOTE'} · ${s.data['remoteName']} · ${s.playback.title}"
+          : s.data['radioConnectionState'] != null &&
+                  s.data['radioConnectionState'] != 'Connected'
+              ? '${s.data['radioConnectionState']} · ${s.playback.title}'
+              : s.shaded &&
+                      (s.data['visibleTransitionNotice'] as String?)
+                              ?.isNotEmpty ==
+                          true
+                  ? '${s.data['visibleTransitionNotice']} • ${s.playback.title}'
+                  : s.playback.title.isEmpty
+                      ? 'CrossAmp - Open audio or add a stream'
+                      : s.playback.title,
       position: Duration(milliseconds: s.playback.positionMs),
       duration: Duration(milliseconds: s.playback.durationMs),
       seekIdentity: s.playback.path,
@@ -615,7 +620,8 @@ class _MainWindowPageState extends State<MainWindowPage>
         onAddFolder: () => _command('folder'),
         onAddStream: () => _command('stream'),
         onClear: () => _command('clear'),
-        onPlayIndex: (i) => _command('playIndex', {'index': i}),
+        onPlayIndex: (i) => _command('playIndex',
+            {'index': i, if (s.controlling) 'path': rendered[i].path}),
         onRemoveIndex: (i) => _command('remove', {'index': i}),
         onRemoveIndices: (indices) => _command('removeIndices', {
               'indices': indices,

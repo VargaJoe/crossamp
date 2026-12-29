@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # CrossAmp - Copyright (c) 2026 VargaJoe
-# SPDX-License-Identifier: LicenseRef-CrossAmp-1.0
+# SPDX-License-Identifier: LicenseRef-CrossAmp-2.0
 #
 # Run from a clean Linux x86_64 checkout or source snapshot.
 set -euo pipefail

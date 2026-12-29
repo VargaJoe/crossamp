@@ -1,5 +1,5 @@
 // CrossAmp - Copyright (c) 2026 VargaJoe
-// SPDX-License-Identifier: LicenseRef-CrossAmp-1.0
+// SPDX-License-Identifier: LicenseRef-CrossAmp-2.0
 
 //! Original procedural fallback artwork. No third-party skin assets are bundled.
 use crate::assets::{SkinAsset, SkinBitmap};

@@ -10,7 +10,7 @@ Pod::Spec.new do |s|
 Flutter FFI bridge for the CrossAmp Rust engine.
                        DESC
   s.homepage         = 'https://crossamp.vargajoe.eu/'
-  s.license          = { :type => 'LicenseRef-CrossAmp-1.0', :file => '../../LICENSE' }
+  s.license          = { :type => 'LicenseRef-CrossAmp-2.0', :file => '../../LICENSE' }
   s.author           = 'VargaJoe'
 
   # This will ensure the source files in Classes/ are included in the native

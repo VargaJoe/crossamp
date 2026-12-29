@@ -1,5 +1,5 @@
 // CrossAmp - Copyright (c) 2026 VargaJoe
-// SPDX-License-Identifier: LicenseRef-CrossAmp-1.0
+// SPDX-License-Identifier: LicenseRef-CrossAmp-2.0
 
 import 'dart:async';
 import 'dart:convert';
@@ -126,8 +126,22 @@ class KaraokeRepository {
       });
 
   Future<KaraokeSong> importLyrics(
+          String recordingPath, List<int> bytes, String lyricName,
+          {KaraokeCancellationToken? cancellation}) =>
+      _storeLyrics(recordingPath, bytes, lyricName, cancellation: cancellation);
+
+  Future<KaraokeSong> saveEditedLyrics(String recordingPath, String text,
+          {required String? recordingId,
+          required String? assetId,
+          required KaraokeCancellationToken cancellation}) =>
+      _storeLyrics(recordingPath, utf8.encode(text), 'lyrics-edited.lrc',
+          expected: (recordingId: recordingId, assetId: assetId),
+          cancellation: cancellation);
+
+  Future<KaraokeSong> _storeLyrics(
       String recordingPath, List<int> bytes, String lyricName,
-      {KaraokeCancellationToken? cancellation}) {
+      {({String? recordingId, String? assetId})? expected,
+      KaraokeCancellationToken? cancellation}) {
     // Snapshot at the API boundary: callers can release or reuse their buffer.
     if (bytes.length > LyricSheet.maxBytes) {
       return Future.error(
@@ -137,7 +151,9 @@ class KaraokeRepository {
     return _serial(() async {
       cancellation?._check();
       final sheet = LyricSheet.parse(original);
-      final name = p.basename(lyricName);
+      final name = expected != null && !sheet.timed
+          ? 'lyrics-edited.txt'
+          : p.basename(lyricName);
       if (utf8.encode(name).length > 1024) {
         throw const FormatException('The lyric filename is too long.');
       }
@@ -145,6 +161,13 @@ class KaraokeRepository {
       final fingerprint = await _fingerprint(recordingPath, cancellation);
       cancellation?._check();
       final previous = await _loadSong(fingerprint.id);
+      if (expected != null &&
+          ((expected.recordingId != null &&
+                  expected.recordingId != fingerprint.id) ||
+              expected.assetId != previous?.assetId)) {
+        throw StateError(
+            'The recording or its lyrics changed. Reopen the editor.');
+      }
       final assetId = 'sha256:${sha256.convert(original)}';
       await _storeAsset(assetId, original, sheet);
       cancellation?._check();
@@ -232,7 +255,17 @@ class KaraokeRepository {
       _paths[file.path] = cached;
       return cached;
     }
-    final result = await _hashRecording(file.path, cancellation);
+    var result = await _hashRecording(file.path, cancellation);
+    // Two accepted packages may share identical backing PCM but have different
+    // languages or guide tracks. Keep their editable lyric revisions separate.
+    final id = p.basename(file.parent.path);
+    if (p.equals(file.parent.parent.path,
+            p.join(_directory.parent.absolute.path, 'packages')) &&
+        p.basename(file.path) == 'backing.wav' &&
+        RegExp(r'^[0-9a-f]{32}$').hasMatch(id)) {
+      final digest = sha256.convert(utf8.encode('package:$id:${result.id}'));
+      result = _Fingerprint('sha256:$digest', result.signature);
+    }
     cancellation?._check();
     if (_FileSignature.fromStat(await file.stat(), file.path) !=
         result.signature) {

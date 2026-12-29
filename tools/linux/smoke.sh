@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # CrossAmp - Copyright (c) 2026 VargaJoe
-# SPDX-License-Identifier: LicenseRef-CrossAmp-1.0
+# SPDX-License-Identifier: LicenseRef-CrossAmp-2.0
 #
 # Exercise the normal release executable with a private X11 display, home,
 # D-Bus session and PulseAudio server. Never address a user's audio device.
