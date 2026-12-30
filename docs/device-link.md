@@ -5,7 +5,11 @@ Device link** on both devices, select each device’s Wi-Fi or Ethernet address
 and choose **Enable on this network**. Check the adapter name carefully on a PC
 with virtual or VPN adapters. Linking and discovery start off.
 
-1. On either device, choose **Invite → Create invitation (2 minutes)**.
+For Windows and Android, leave **Allow incoming connections** off on Windows.
+The PC opens the connection to the phone, even when the PC displays the QR
+code and plays the music. No inbound TCP listener is needed on the PC.
+
+1. On the PC, choose **Invite → Create invitation (2 minutes)**.
 2. Choose **Join** on the other device. On Android, choose **Scan invitation**
    to fill the form using the camera. Scanning happens on the device. You can
    also use **Copy invitation** on the inviter and paste it privately on either
@@ -15,13 +19,28 @@ with virtual or VPN adapters. Linking and discovery start off.
    approval**. The inviter checks the device, role and permissions before
    approving. Compare session fingerprints on both screens. Re-pair to swap roles.
 
+**If approval does not appear.** Keep the phone on the waiting screen.
+Enter the phone's displayed IPv4 address and port in the PC invitation panel
+and choose **Connect to phone**. This works without multicast and still needs
+the invitation and approval. Alternatively, invite on Android and paste the
+full invitation into **Join** on the PC. The requesting device selects its own
+role. For two PCs, enable incoming connections on just the inviting PC before
+starting the link. Windows may require permission on that PC.
+
 **Optional nearby search.** Enable **Show nearby** on the inviting device and
 choose **Find nearby** on the joining device. Match the six-character label and
 address, then enter the separate 43-character private key shown by the inviter.
 Spaces between groups are optional. The search listens for 12 seconds. While
 visible, the inviter announces a random public ID, port and expiry from the
 selected address using one-hop LAN multicast (239.255.81.53, UDP 48453).
-The key stays private. Discovery is optional even if the network blocks multicast.
+The key stays private. An outgoing-only PC can announce but does not listen
+for nearby invitations.
+
+For a PC invitation, a separate one-hop query runs while the invitation is
+active (239.255.81.54, UDP 48454). Only a joining phone with the invitation
+can authenticate and answer it. The desktop checks the reply before opening
+the connection. The query contains neither the invitation nor the key.
+Discovery stops on pairing, expiry or shutdown.
 
 The QR code and copied invitation contain the same 256-bit secret. Keep them
 out of screenshots and diagnostic reports. One request consumes the invitation,
@@ -65,11 +84,14 @@ By default, pair again after restart. Windows and Android can **Remember** the
 same pairing on both ends. This keeps the original role and approved permissions.
 The reconnect secret is stored separately from session keys using Windows DPAPI
 or Android Keystore. Enable linking on both devices, then choose **Reconnect**
-on the original joining device. Auto-reconnect is optional on that device.
+on the outgoing PC, regardless of which side displayed the QR code. For a
+pair of listening devices, reconnect from the original joining device.
+Auto-reconnect is optional on the device that initiates the connection.
+Pair again when switching an existing incoming desktop pairing to outgoing only.
 No listener starts automatically. Music sharing, transfers, playback commands
 and controller mode are never restored automatically. Two failed checks remove
 a stale session. If the private addresses change, forget and pair again.
-The inviting device reuses its saved listening port. If the port is occupied,
+The device accepting the connection reuses its saved listening port. If the port is occupied,
 free it or forget that pairing. Forgetting or revoking a device removes its
 local grant immediately. Clear stale entries separately on an offline peer.
 
@@ -77,14 +99,18 @@ Keep both apps open
 during transfer; an idle/background Android process may be suspended or killed.
 No new background-service claim is made for an idle link.
 
-HTTP carries ChaCha20-Poly1305 authenticated ciphertext, including media chunks,
-not plaintext commands or files. The vetted `cryptography` package provides the
+The desktop upgrades one direct HTTP connection to a persistent, bidirectional
+stream of length-prefixed messages. Both peers multiplex calls and responses
+on this connection, including control, heartbeat, streaming, sync and handoff.
+A lost stream invalidates the session. Two listening devices can still use
+individual HTTP requests. Both transports carry ChaCha20-Poly1305
+authenticated ciphertext for commands and media. The vetted `cryptography` package provides the
 [AEAD primitive](https://pub.dev/documentation/cryptography/latest/cryptography/Chacha20-class.html).
 Packets bind direction/path/request IDs; replies correlate to the exact request.
 The finite replay set never evicts accepted request IDs. Mutation requests are
 never automatically retried after timeout. The client pins outgoing sockets to
-the selected listener address and ignores proxies/redirects. Callback endpoints
-use the actual connecting IPv4 address and advertised listener port. Only RFC1918
+the selected local address and ignores proxies and redirects. A duplex session
+accepts messages only on its original connection. Only RFC1918
 and loopback IPv4 are accepted, never wildcard/public/hostname listeners or peers.
 IPv6-only and NAT/relay traversal are outside this milestone.
 

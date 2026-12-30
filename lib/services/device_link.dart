@@ -11,6 +11,9 @@ import 'package:cryptography/cryptography.dart';
 import 'package:flutter/foundation.dart';
 
 import 'device_trust_store.dart';
+import 'device_rendezvous.dart';
+
+part 'device_duplex.dart';
 
 part 'device_link_trust.dart';
 
@@ -138,6 +141,11 @@ class DeviceLink extends ChangeNotifier {
   final Map<String, _Session> _sessions = {};
   final Map<String, _RateWindow> _rates = {};
   final Set<HttpClient> _clients = {};
+  InternetAddress? _outgoingAddress;
+  final _channels = <_Channel>{};
+  final _dialing = <_Invite>{};
+  DeviceRendezvous? _search;
+  _WaitingPhone? _waiting;
   HttpServer? _server;
   StreamSubscription<HttpRequest>? _subscription;
   _Invite? _invite;
@@ -150,10 +158,10 @@ class DeviceLink extends ChangeNotifier {
   bool _disposed = false;
   String _message = 'Device linking is off.';
 
-  bool get isListening => _server != null;
+  bool get isListening => _server != null || _outgoingAddress != null;
   bool get isConnecting => _isConnecting;
-  InternetAddress? get listeningAddress => _server?.address;
-  int? get listeningPort => _server?.port;
+  InternetAddress? get listeningAddress => _outgoingAddress ?? _server?.address;
+  int? get listeningPort => _outgoingAddress != null ? 0 : _server?.port;
   String get message => _message;
   List<DevicePeer> get peers => List.unmodifiable(
         _sessions.values.where((s) => s.active).map((s) => s.peer),
@@ -184,7 +192,8 @@ class DeviceLink extends ChangeNotifier {
         (b[0] == 192 && b[1] == 168);
   }
 
-  Future<void> start(InternetAddress address, {int port = 0}) async {
+  Future<void> start(InternetAddress address,
+      {int port = 0, bool? outboundOnly}) async {
     if (_disposed) throw const DeviceLinkException('Device linking is closed.');
     if (!isAllowedAddress(address) || port < 0 || port > 65535) {
       throw const DeviceLinkException(
@@ -192,7 +201,7 @@ class DeviceLink extends ChangeNotifier {
         'address',
       );
     }
-    if (_server != null) {
+    if (isListening) {
       throw const DeviceLinkException('Device linking is already running.');
     }
     final generation = ++_generation;
@@ -200,26 +209,32 @@ class DeviceLink extends ChangeNotifier {
     if (generation != _generation || _disposed) {
       throw const DeviceLinkException('Device linking was stopped.');
     }
-    if (port == 0) {
-      port =
-          _trusted.values.where((t) => !t.client).firstOrNull?.listenPort ?? 0;
+    if (outboundOnly ?? (Platform.isWindows && !address.isLoopback)) {
+      _outgoingAddress = address;
+    } else {
+      if (port == 0) {
+        port =
+            _trusted.values.where((t) => !t.client).firstOrNull?.listenPort ??
+                0;
+      }
+      HttpServer server;
+      try {
+        server = await HttpServer.bind(address, port, shared: false);
+      } catch (_) {
+        throw const DeviceLinkException('The local listener could not start.');
+      }
+      if (_disposed || generation != _generation) {
+        await server.close(force: true);
+        throw const DeviceLinkException(
+            'Device linking was stopped.', 'stopped');
+      }
+      _server = server;
+      server.idleTimeout = const Duration(seconds: 10);
+      _subscription = server.listen(
+        (request) => unawaited(_serve(request, generation)),
+        onError: (_) {},
+      );
     }
-    HttpServer server;
-    try {
-      server = await HttpServer.bind(address, port, shared: false);
-    } catch (_) {
-      throw const DeviceLinkException('The local listener could not start.');
-    }
-    if (_disposed || generation != _generation) {
-      await server.close(force: true);
-      throw const DeviceLinkException('Device linking was stopped.', 'stopped');
-    }
-    _server = server;
-    server.idleTimeout = const Duration(seconds: 10);
-    _subscription = server.listen(
-      (request) => unawaited(_serve(request, generation)),
-      onError: (_) {},
-    );
     _expiryTimer = Timer.periodic(const Duration(seconds: 1), (_) => _expire());
     _healthTimer =
         Timer.periodic(const Duration(seconds: 12), (_) => _checkLinks());
@@ -247,9 +262,9 @@ class DeviceLink extends ChangeNotifier {
     final id = _randomId();
     final keyBytes = _bytes(32);
     final code = '$_scheme${_encode(utf8.encode(jsonEncode({
-          'v': _version,
-          'address': _server!.address.address,
-          'port': _server!.port,
+          'v': _outgoingAddress == null ? _version : 2,
+          'address': listeningAddress!.address,
+          'port': listeningPort,
           'id': id,
           'key': _encode(keyBytes),
           'expires': expires.millisecondsSinceEpoch,
@@ -257,6 +272,7 @@ class DeviceLink extends ChangeNotifier {
     final value = DeviceLinkInvitation._(code, expires);
     _invite = _Invite(id, SecretKey(keyBytes), value);
     _message = 'Invitation ready. It expires in two minutes.';
+    if (_outgoingAddress != null) _advertiseDesktop(_invite!);
     _changed();
     return value;
   }
@@ -289,6 +305,7 @@ class DeviceLink extends ChangeNotifier {
     final proofBytes = _bytes(32);
     final proof = SecretKey(proofBytes);
     final attemptId = _randomId();
+    _Channel? channel;
     var connected = false;
     var pairSent = false;
     _isConnecting = true;
@@ -299,6 +316,16 @@ class DeviceLink extends ChangeNotifier {
         connectGeneration == _connectGeneration &&
         isListening;
     try {
+      if (target.port == 0) {
+        channel = await _waitForDesktop(target);
+      } else if (_outgoingAddress != null) {
+        channel = await _dial(target.address, target.port);
+      }
+      if (!current()) {
+        throw const DeviceLinkException('Pairing cancelled.', 'cancelled');
+      }
+      _message = 'Waiting for approval on the other device.';
+      _changed();
       final firstId = _randomId();
       final packet =
           await _seal(target.key, target.id, firstId, 'pair-request', {
@@ -313,7 +340,8 @@ class DeviceLink extends ChangeNotifier {
         throw const DeviceLinkException('Pairing was cancelled.', 'cancelled');
       }
       pairSent = true;
-      final first = await _post(target.address, target.port, 'pair', packet);
+      final first = await _post(target.address, target.port, 'pair', packet,
+          channel: channel);
       final firstValue = await _open(
         proof,
         first,
@@ -331,7 +359,8 @@ class DeviceLink extends ChangeNotifier {
           'poll-request',
           const {},
         );
-        final response = await _post(target.address, target.port, 'poll', poll);
+        final response = await _post(target.address, target.port, 'poll', poll,
+            channel: channel);
         if (!current()) break;
         final value = await _open(
           proof,
@@ -366,7 +395,11 @@ class DeviceLink extends ChangeNotifier {
             throw const DeviceLinkException(
                 'The device connection limit was reached.');
           }
-          _sessions[sessionId] = _Session(peer, SecretKey(keyBytes), true);
+          if (channel?.closed == true) {
+            throw const DeviceLinkException('Connection closed.');
+          }
+          _sessions[sessionId] =
+              _Session(peer, SecretKey(keyBytes), true, channel);
           connected = true;
           _message = 'Connected to ${peer.deviceName}.';
           _changed();
@@ -406,16 +439,20 @@ class DeviceLink extends ChangeNotifier {
             'poll-request',
             const {'cancel': true},
           );
-          await _post(target.address, target.port, 'poll', cancel);
+          await _post(target.address, target.port, 'poll', cancel,
+              channel: channel);
         } catch (_) {
           // Unreachable hosts expire undelivered pairing requests separately.
         }
       }
+      if (!connected) channel?.close();
     }
   }
 
   void cancelConnect() {
     if (!_isConnecting) return;
+    _waiting?.cancel();
+    _waiting = null;
     ++_connectGeneration;
     _isConnecting = false;
     _message = 'Pairing was cancelled.';
@@ -475,7 +512,7 @@ class DeviceLink extends ChangeNotifier {
       throw const DeviceLinkException(
           'The device connection limit was reached.');
     }
-    final session = _Session(peer, SecretKey(keyBytes), false);
+    final session = _Session(peer, SecretKey(keyBytes), false, attempt.channel);
     _sessions[sessionId] = session;
     attempt.session = session;
     attempt.keyBytes = keyBytes;
@@ -540,6 +577,7 @@ class DeviceLink extends ChangeNotifier {
       session.peer.port,
       'rpc',
       packet,
+      channel: session.channel,
     );
     final value = await _open(
       session.key,
@@ -580,14 +618,19 @@ class DeviceLink extends ChangeNotifier {
         'rpc-request-$direction',
         const {'op': '_revoke', 'args': <String, dynamic>{}},
       );
-      await _post(session.peer.address, session.peer.port, 'rpc', packet);
+      await _post(session.peer.address, session.peer.port, 'rpc', packet,
+          channel: session.channel);
     } catch (_) {
       // Revocation is effective locally even when the peer is unavailable.
+    } finally {
+      session.channel?.close();
     }
   }
 
   Future<void> stop() async {
     ++_generation;
+    _waiting?.cancel();
+    _waiting = null;
     ++_connectGeneration;
     _isConnecting = false;
     for (final session in _sessions.values) {
@@ -597,6 +640,11 @@ class DeviceLink extends ChangeNotifier {
     _challenges.clear();
     _healthTimer?.cancel();
     _healthTimer = null;
+    _stopSearch();
+    _outgoingAddress = null;
+    for (final channel in _channels.toList()) {
+      channel.close();
+    }
     _invite = null;
     _attempt = null;
     _rates.clear();
@@ -624,56 +672,73 @@ class DeviceLink extends ChangeNotifier {
   }
 
   Future<void> _serve(HttpRequest request, int generation) async {
+    final incoming = _Inbound.http(request);
     // Bound response writes too, including peers which stop reading ciphertext.
     request.response.deadline = requestTimeout * 2;
     if (generation != _generation || !isListening) {
-      await _reject(request, HttpStatus.serviceUnavailable);
+      await _reject(incoming, HttpStatus.serviceUnavailable);
       return;
     }
     final remote = request.connectionInfo?.remoteAddress;
     if (remote == null ||
         !isAllowedAddress(remote) ||
-        request.method != 'POST' ||
+        (request.method != 'POST' &&
+            !(request.method == 'GET' && request.uri.path == _duplexPath)) ||
         request.uri.hasQuery ||
         request.uri.hasFragment ||
         !_rateAllowed(remote.address) ||
         _inflight >= _maxInflight ||
         request.contentLength > maxBodyBytes) {
-      await _reject(request, HttpStatus.badRequest);
+      await _reject(incoming, HttpStatus.badRequest);
       return;
     }
     ++_inflight;
     var authenticated = false;
     void acceptedAuthentication() => authenticated = true;
     try {
+      if (request.method == 'GET') {
+        await _upgradeConnection(request, generation);
+        authenticated = true;
+        return;
+      }
       final bytes = await _readBounded(request).timeout(requestTimeout);
       if (generation != _generation) return;
       final packet = _map(jsonDecode(utf8.decode(bytes)));
-      final path = request.uri.path;
-      if (path == '${_pathPrefix}pair') {
-        await _servePair(
-            request, packet, remote, generation, acceptedAuthentication);
-      } else if (path == '${_pathPrefix}poll') {
-        await _servePoll(request, packet, generation, acceptedAuthentication);
-      } else if (path == '${_pathPrefix}resume' ||
-          path == '${_pathPrefix}confirm') {
-        await _serveResume(request, packet, remote, generation,
-            acceptedAuthentication, path.endsWith('/confirm'));
-      } else if (path == '${_pathPrefix}rpc') {
-        await _serveRpc(request, packet, generation, acceptedAuthentication);
-      } else {
-        await _reject(request, HttpStatus.notFound);
-      }
+      await _dispatch(incoming, packet, remote, generation,
+          acceptedAuthentication, request.uri.path);
     } catch (_) {
-      await _reject(request, HttpStatus.badRequest);
+      await _reject(incoming, HttpStatus.badRequest);
     } finally {
       if (!authenticated) _rates[remote.address]?.failures++;
       --_inflight;
     }
   }
 
+  Future<void> _dispatch(
+      _Inbound request,
+      Map<String, dynamic> packet,
+      InternetAddress remote,
+      int generation,
+      void Function() acceptedAuthentication,
+      String path) async {
+    if (path == '${_pathPrefix}pair') {
+      await _servePair(
+          request, packet, remote, generation, acceptedAuthentication);
+    } else if (path == '${_pathPrefix}poll') {
+      await _servePoll(request, packet, generation, acceptedAuthentication);
+    } else if (path == '${_pathPrefix}resume' ||
+        path == '${_pathPrefix}confirm') {
+      await _serveResume(request, packet, remote, generation,
+          acceptedAuthentication, path.endsWith('/confirm'));
+    } else if (path == '${_pathPrefix}rpc') {
+      await _serveRpc(request, packet, generation, acceptedAuthentication);
+    } else {
+      await _reject(request, HttpStatus.notFound);
+    }
+  }
+
   Future<void> _servePair(
-    HttpRequest request,
+    _Inbound request,
     Map<String, dynamic> packet,
     InternetAddress remote,
     int generation,
@@ -693,19 +758,24 @@ class DeviceLink extends ChangeNotifier {
         await _open(invite.key, packet, invite.id, requestId, 'pair-request');
     final attemptId = _id(value['attempt']);
     final proof = SecretKey(_keyBytes(value['proof']));
-    final port = _port(value['port']);
+    final port = request.channel != null && value['port'] == 0
+        ? 0
+        : _port(value['port']);
     final permissions = _permissions(value['permissions']);
     if (permissions.isEmpty || generation != _generation) {
       throw const DeviceLinkException('Invalid pairing request.');
     }
     // These checks happen after authentication and without another await. A
     // concurrent replay cannot consume the invitation twice.
-    if (_invite != invite || !_now().isBefore(invite.value.expiresAt)) {
+    if (request.channel?.closed == true ||
+        _invite != invite ||
+        !_now().isBefore(invite.value.expiresAt)) {
       await _reject(request, HttpStatus.forbidden);
       return;
     }
     authenticated();
     _invite = null;
+    _stopSearch();
     final attempt = _PairAttempt(
       DevicePairingRequest._(
         id: attemptId,
@@ -717,6 +787,7 @@ class DeviceLink extends ChangeNotifier {
       ),
       port,
       proof,
+      request.channel,
     );
     _attempt = attempt;
     _message = 'A device is requesting approval.';
@@ -730,14 +801,16 @@ class DeviceLink extends ChangeNotifier {
   }
 
   Future<void> _servePoll(
-    HttpRequest request,
+    _Inbound request,
     Map<String, dynamic> packet,
     int generation,
     void Function() authenticated,
   ) async {
     _expire();
     final attempt = _attempt;
-    if (attempt == null || packet['id'] != attempt.request.id) {
+    if (attempt == null ||
+        request.channel != attempt.channel ||
+        packet['id'] != attempt.request.id) {
       await _reject(request, HttpStatus.forbidden);
       return;
     }
@@ -791,13 +864,15 @@ class DeviceLink extends ChangeNotifier {
   }
 
   Future<void> _serveRpc(
-    HttpRequest request,
+    _Inbound request,
     Map<String, dynamic> packet,
     int generation,
     void Function() authenticated,
   ) async {
     final session = _sessions[packet['id']];
-    if (session == null || !session.active) {
+    if (session == null ||
+        session.channel != request.channel ||
+        !session.active) {
       await _reject(request, HttpStatus.forbidden);
       return;
     }
@@ -894,12 +969,14 @@ class DeviceLink extends ChangeNotifier {
     }
   }
 
-  Future<Map<String, dynamic>> _post(
-    InternetAddress address,
-    int port,
-    String endpoint,
-    Map<String, dynamic> packet,
-  ) async {
+  Future<Map<String, dynamic>> _post(InternetAddress address, int port,
+      String endpoint, Map<String, dynamic> packet,
+      {_Channel? channel}) async {
+    if (channel != null) return channel.post(endpoint, packet);
+    if (_outgoingAddress != null || port == 0) {
+      throw const DeviceLinkException(
+          'Pair again to open a two-way connection.');
+    }
     if (!isAllowedAddress(address)) {
       throw const DeviceLinkException(
           'The device address is not private.', 'address');
@@ -1033,7 +1110,11 @@ class DeviceLink extends ChangeNotifier {
       }
       final value = _map(
           jsonDecode(utf8.decode(_decode(code.substring(_scheme.length)))));
-      if (value['v'] != _version) throw const FormatException();
+      if (value['v'] is! int || value['port'] is! int) {
+        throw const FormatException();
+      }
+      final reverse = value['v'] == 2 && value['port'] == 0;
+      if (!reverse && value['v'] != _version) throw const FormatException();
       final host = value['address'];
       if (host is! String ||
           !RegExp(r'^(0|[1-9]\d{0,2})(\.(0|[1-9]\d{0,2})){3}$')
@@ -1056,7 +1137,7 @@ class DeviceLink extends ChangeNotifier {
       }
       return _RemoteInvitation(
         address,
-        _port(value['port']),
+        reverse ? 0 : _port(value['port']),
         _id(value['id']),
         SecretKey(_keyBytes(value['key'])),
         expires,
@@ -1157,6 +1238,7 @@ class DeviceLink extends ChangeNotifier {
     var changed = false;
     if (_invite != null && !_now().isBefore(_invite!.value.expiresAt)) {
       _invite = null;
+      _stopSearch();
       changed = true;
     }
     final attempt = _attempt;
@@ -1265,10 +1347,16 @@ class DeviceLink extends ChangeNotifier {
   }
 
   static Future<void> _reply(
-      HttpRequest request, Map<String, dynamic> packet) async {
+      _Inbound incoming, Map<String, dynamic> packet) async {
+    if (incoming.channel != null) {
+      incoming.channel!.send(incoming.number, packet);
+      incoming.replied = true;
+      return;
+    }
+    final request = incoming.http!;
     final bytes = utf8.encode(jsonEncode(packet));
     if (bytes.length > maxBodyBytes) {
-      await _reject(request, HttpStatus.requestEntityTooLarge);
+      await _reject(incoming, HttpStatus.requestEntityTooLarge);
       return;
     }
     request.response
@@ -1283,8 +1371,15 @@ class DeviceLink extends ChangeNotifier {
     await request.response.close();
   }
 
-  static Future<void> _reject(HttpRequest request, int status) async {
+  static Future<void> _reject(_Inbound incoming, int status) async {
     try {
+      if (incoming.replied) return;
+      if (incoming.channel != null) {
+        incoming.channel!.send(incoming.number, null);
+        incoming.replied = true;
+        return;
+      }
+      final request = incoming.http!;
       request.response
         ..statusCode = status
         ..persistentConnection = false
@@ -1313,7 +1408,8 @@ class _RemoteInvitation {
 }
 
 class _PairAttempt {
-  _PairAttempt(this.request, this.port, this.proof);
+  _PairAttempt(this.request, this.port, this.proof, this.channel);
+  final _Channel? channel;
   final DevicePairingRequest request;
   final int port;
   final SecretKey proof;
@@ -1325,7 +1421,8 @@ class _PairAttempt {
 }
 
 class _Session {
-  _Session(this.peer, this.key, this.initiator);
+  _Session(this.peer, this.key, this.initiator, this.channel);
+  final _Channel? channel;
   final DevicePeer peer;
   final SecretKey key;
   final bool initiator;

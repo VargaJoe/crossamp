@@ -26,8 +26,12 @@ class _Trust {
         DeviceLink._id(data['id']),
         DeviceLink._name(data['name']),
         address,
-        DeviceLink._port(data['port']),
-        DeviceLink._port(data['local']),
+        data['port'] == 0 && data['client'] == false
+            ? 0
+            : DeviceLink._port(data['port']),
+        data['local'] == 0 && data['client'] == true
+            ? 0
+            : DeviceLink._port(data['local']),
         grants,
         data['controller'] as bool,
         data['client'] as bool,
@@ -126,7 +130,7 @@ extension DeviceTrust on DeviceLink {
         listeningPort!,
         p.permissions,
         p.localController,
-        s.initiator,
+        s.channel?.outbound ?? s.initiator,
         mac.bytes,
         false);
     await _saveTrust();
@@ -169,7 +173,7 @@ extension DeviceTrust on DeviceLink {
   // A fresh challenge binds the proof to one listener lifetime. Replaying a
   // hello can solicit a challenge but cannot create or replace a session.
   Future<void> _serveResume(
-      HttpRequest request,
+      _Inbound request,
       Map<String, dynamic> packet,
       InternetAddress remote,
       int generation,
@@ -204,16 +208,25 @@ extension DeviceTrust on DeviceLink {
     final bytes = _bytes(32);
     final response = await _seal(t.key, t.id, rid, 'resume-ready',
         {'session': id, 'key': DeviceLink._encode(bytes)});
-    await _activate(t, generation, id, bytes, DeviceLink._port(args['port']));
+    await _activate(
+        t,
+        generation,
+        id,
+        bytes,
+        request.channel != null && args['port'] == 0
+            ? 0
+            : DeviceLink._port(args['port']),
+        request.channel);
     await DeviceLink._reply(request, response);
   }
 
-  Future<void> _activate(
-      _Trust t, int generation, String id, List<int> bytes, int port) async {
+  Future<void> _activate(_Trust t, int generation, String id, List<int> bytes,
+      int port, _Channel? channel) async {
     final peer = await _makePeer(
         id, t.name, t.address, port, t.grants, bytes, t.controller);
     final old = _live(t.id);
-    if (!_valid(t, generation) ||
+    if (channel?.closed == true ||
+        !_valid(t, generation) ||
         _sessions.containsKey(id) ||
         (old == null && _sessions.length >= DeviceLink.maxPeers)) {
       throw const FormatException();
@@ -221,8 +234,10 @@ extension DeviceTrust on DeviceLink {
     if (old != null) {
       old.active = false;
       _sessions.remove(old.peer.id);
+      old.channel?.close();
     }
-    _sessions[id] = _Session(peer, SecretKey(bytes), t.client)..trustId = t.id;
+    _sessions[id] = _Session(peer, SecretKey(bytes), t.client, channel)
+      ..trustId = t.id;
     _message = 'Reconnected to ${t.name}.';
     _changed();
   }
@@ -235,16 +250,21 @@ extension DeviceTrust on DeviceLink {
       throw const DeviceLinkException('Choose an offline saved host.');
     }
     _changed();
+    _Channel? channel;
     Future<Map<String, dynamic>> exchange(String path, String send,
         String receive, Map<String, dynamic> args) async {
       final rid = _randomId();
       final request = await _seal(t.key, id, rid, send, args);
       if (!_valid(t, generation)) throw const FormatException();
-      final response = await _post(t.address, t.port, path, request);
+      final response =
+          await _post(t.address, t.port, path, request, channel: channel);
       return _open(t.key, response, id, rid, receive);
     }
 
     try {
+      if (_outgoingAddress != null || t.listenPort == 0) {
+        channel = await _dial(t.address, t.port);
+      }
       final challenge =
           await exchange('resume', 'resume-hello', 'resume-challenge', {});
       final result = await exchange('confirm', 'resume-proof', 'resume-ready', {
@@ -252,8 +272,9 @@ extension DeviceTrust on DeviceLink {
         'port': listeningPort,
       });
       await _activate(t, generation, DeviceLink._id(result['session']),
-          DeviceLink._keyBytes(result['key']), t.port);
+          DeviceLink._keyBytes(result['key']), t.port, channel);
     } catch (_) {
+      channel?.close();
       throw const DeviceLinkException(
           'Cannot reconnect. Enable linking on both devices or pair again.');
     } finally {
@@ -296,6 +317,7 @@ extension DeviceTrust on DeviceLink {
       if (s.active && !s.contacted && ++s.missed >= 2) {
         s.active = false;
         _sessions.remove(s.peer.id);
+        s.channel?.close();
         _message = 'Lost connection to ${s.peer.deviceName}.';
         _changed();
         final t = _trusted[s.trustId];

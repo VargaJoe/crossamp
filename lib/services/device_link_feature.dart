@@ -190,7 +190,12 @@ class DeviceLinkFeatureHost {
         if (address == null || !DeviceLink.isAllowedAddress(address)) {
           throw const FormatException('Select a private IPv4 address.');
         }
-        return _launch(() => bridge.link.start(address));
+        final outboundOnly = args['outboundOnly'];
+        if (outboundOnly != null && outboundOnly is! bool) {
+          throw const FormatException('Choose a valid connection mode.');
+        }
+        return _launch(() =>
+            bridge.link.start(address, outboundOnly: outboundOnly as bool?));
       case 'remember':
         return _launch(() => bridge.link.remember(_peer(args).id));
       case 'reconnect':
@@ -204,6 +209,9 @@ class DeviceLinkFeatureHost {
             bridge.link.setAuto(_string(args, 'id'), args['enabled'] == true));
       case 'createInvitation':
         bridge.link.createInvitation();
+      case 'dialPhone':
+        final endpoint = _string(args, 'endpoint', max: 21);
+        return _launch(() => bridge.link.dialPhone(endpoint));
       case 'connect':
         final code = _string(args, 'code');
         final permissions = _permissions(args['permissions']);
@@ -341,6 +349,7 @@ class DeviceLinkFeature extends ChangeNotifier {
       ? null
       : InternetAddress(_state['listeningAddress'] as String);
   int? get listeningPort => _state['listeningPort'] as int?;
+  bool get outboundOnly => isListening && listeningPort == 0;
   String get linkMessage =>
       _state['linkMessage'] as String? ?? 'Device linking is off.';
   String? get message => _state['message'] as String?;
@@ -424,8 +433,11 @@ class DeviceLinkFeature extends ChangeNotifier {
     }
   }
 
-  Future<void> start(InternetAddress address) =>
-      _action('start', {'address': address.address});
+  Future<void> start(InternetAddress address, {bool? outboundOnly}) =>
+      _action('start', {
+        'address': address.address,
+        if (outboundOnly != null) 'outboundOnly': outboundOnly,
+      });
   List<Map<String, dynamic>> get savedDevices => [
         for (final d in _state['savedDevices'] as List? ?? [])
           Map<String, dynamic>.from(d as Map),
@@ -439,6 +451,8 @@ class DeviceLinkFeature extends ChangeNotifier {
   Future<void> setAuto(String id, bool enabled) =>
       _action('setAuto', {'id': id, 'enabled': enabled});
   Future<void> createInvitation() => _action('createInvitation');
+  Future<void> dialPhone(String endpoint) =>
+      _action('dialPhone', {'endpoint': endpoint});
   Future<void> connect(String code,
           {required Set<DeviceLinkPermission> permissions,
           bool asController = false}) =>

@@ -3,6 +3,7 @@
 
 import 'dart:async';
 import 'dart:io';
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import '../services/device_link.dart';
 import '../services/device_link_feature.dart';
@@ -31,6 +32,8 @@ class _DeviceLinkPageState extends State<DeviceLinkPage> {
   InternetAddress? _selected;
   String? _error;
   bool _busy = false;
+  bool _allowIncoming = false;
+  bool _wasConnecting = false;
   String? _pendingId;
   int _peerCount = 0;
 
@@ -50,10 +53,13 @@ class _DeviceLinkPageState extends State<DeviceLinkPage> {
     if (!mounted) return;
     final pending = bridge.pending.firstOrNull?.id;
     if ((pending != null && pending != _pendingId) ||
+        (bridge.isConnecting && !_wasConnecting) ||
         bridge.peers.length > _peerCount) {
       if (_scroll.hasClients) _scroll.jumpTo(0);
     }
     _pendingId = pending;
+    _wasConnecting = bridge.isConnecting;
+    if (bridge.isListening) _allowIncoming = false;
     _peerCount = bridge.peers.length;
     setState(() {});
   }
@@ -78,7 +84,7 @@ class _DeviceLinkPageState extends State<DeviceLinkPage> {
       if (mounted) {
         _error = bridge.linkMessage.contains('timed out') ||
                 bridge.linkMessage.contains('reached')
-            ? 'Check both local addresses and private network access, then try creating the invitation on the other device.'
+            ? 'Check both network addresses. If the phone is waiting, enter its address and port below the QR code on the PC.'
             : 'Check both devices, sharing permissions and the selected tracks.';
       }
     }
@@ -145,7 +151,7 @@ class _DeviceLinkPageState extends State<DeviceLinkPage> {
             if (_error != null)
               Text(_error!,
                   style: TextStyle(color: Theme.of(context).colorScheme.error)),
-            Text(bridge.linkMessage),
+            Semantics(liveRegion: true, child: Text(bridge.linkMessage)),
             for (final request in bridge.pending)
               Card(
                   child: Padding(
@@ -246,19 +252,40 @@ class _DeviceLinkPageState extends State<DeviceLinkPage> {
                   ],
                   onChanged:
                       _busy ? null : (a) => setState(() => _selected = a)),
+              if (defaultTargetPlatform == TargetPlatform.windows)
+                ExpansionTile(
+                    tilePadding: EdgeInsets.zero,
+                    title: const Text('Advanced network settings'),
+                    subtitle: Text(_allowIncoming
+                        ? 'Incoming connections allowed for this session'
+                        : 'Outgoing only · Recommended for Android'),
+                    children: [
+                      SwitchListTile(
+                          contentPadding: EdgeInsets.zero,
+                          title: const Text('Allow incoming connections'),
+                          subtitle: const Text(
+                              'Leave this off for Android. To link two PCs, enable it on one PC, create an invitation there and paste it on the other. Windows Firewall may ask for permission.'),
+                          value: _allowIncoming,
+                          onChanged: _busy
+                              ? null
+                              : (value) =>
+                                  setState(() => _allowIncoming = value)),
+                    ]),
               Wrap(spacing: 8, children: [
                 FilledButton(
                     onPressed: _busy || _selected == null
                         ? null
-                        : () => _run(() => bridge.start(_selected!)),
+                        : () => _run(() => bridge.start(_selected!,
+                            outboundOnly: _allowIncoming ? false : null)),
                     child: const Text('Enable on this network')),
                 TextButton(
                     onPressed: _busy ? null : () => _run(_networks),
                     child: const Text('Refresh networks')),
               ]),
             ] else ...[
-              Text(
-                  'Enabled on ${bridge.listeningAddress!.address}:${bridge.listeningPort} · Keep both apps open during transfers.'),
+              Text(bridge.outboundOnly
+                  ? 'Enabled on ${bridge.listeningAddress!.address} · Outgoing only · Keep both apps open during transfers.'
+                  : 'Enabled on ${bridge.listeningAddress!.address}:${bridge.listeningPort} · Keep both apps open during transfers.'),
               TextButton(
                   onPressed: () => _urgent(bridge.close),
                   child: const Text('Turn off and disconnect all devices')),

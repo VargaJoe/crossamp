@@ -23,21 +23,26 @@ class NearbyInvitation {
   final int expires;
 
   String get locator => _id.substring(0, 6);
-  String get label => '$locator · ${address.address}:$port';
+  bool get outboundOnly => port == 0;
+  int get _version => outboundOnly ? 2 : 1;
+  String get label => outboundOnly
+      ? '$locator · ${address.address} · Outgoing only'
+      : '$locator · ${address.address}:$port';
   bool get expired => expires <= DateTime.now().millisecondsSinceEpoch;
 
   static const _prefix = 'crossamp-link:';
 
-  static NearbyInvitation _parse(
-      Object? host, Object? port, Object? id, Object? expires) {
+  static NearbyInvitation _parse(Object? version, Object? host, Object? port,
+      Object? id, Object? expires) {
     final address = host is String ? InternetAddress.tryParse(host) : null;
     final now = DateTime.now().millisecondsSinceEpoch;
     if (address == null ||
         address.address != host ||
         !_private(address) ||
+        version is! int ||
         port is! int ||
-        port < 1 ||
-        port > 65535 ||
+        !(version == 1 && port >= 1 && port <= 65535 ||
+            version == 2 && port == 0) ||
         id is! String ||
         !RegExp(r'^[\w-]{22}$').hasMatch(id) ||
         expires is! int ||
@@ -57,13 +62,14 @@ class NearbyInvitation {
     final encoded = code.substring(_prefix.length);
     final data =
         jsonDecode(utf8.decode(base64Url.decode(base64Url.normalize(encoded))));
-    if (data is! Map || data['v'] != 1) throw const FormatException();
+    if (data is! Map) throw const FormatException();
     final key = data['key'];
     if (key is! String || !RegExp(r'^[\w-]{43}$').hasMatch(key)) {
       throw const FormatException();
     }
     return (
-      _parse(data['address'], data['port'], data['id'], data['expires']),
+      _parse(data['v'], data['address'], data['port'], data['id'],
+          data['expires']),
       key
     );
   }
@@ -75,7 +81,7 @@ class NearbyInvitation {
     return _prefix +
         base64Url
             .encode(utf8.encode(jsonEncode({
-              'v': 1,
+              'v': _version,
               'address': address.address,
               'port': port,
               'id': _id,
@@ -86,15 +92,22 @@ class NearbyInvitation {
   }
 
   // The random public invitation ID also appears in the transport header.
-  List<int> beacon() => ascii.encode('CrossAmp/1 $port $_id $expires');
+  List<int> beacon() => ascii.encode('CrossAmp/$_version $port $_id $expires');
 
   static NearbyInvitation? decode(Datagram packet) {
     if (packet.data.length > 64 || !_private(packet.address)) return null;
     try {
       final parts = ascii.decode(packet.data).split(' ');
-      if (parts.length != 4 || parts.first != 'CrossAmp/1') return null;
-      return _parse(packet.address.address, int.tryParse(parts[1], radix: 10),
-          parts[2], int.tryParse(parts[3], radix: 10));
+      if (parts.length != 4) return null;
+      final version = switch (parts.first) {
+        'CrossAmp/1' => 1,
+        'CrossAmp/2' => 2,
+        _ => null,
+      };
+      final port = int.tryParse(parts[1], radix: 10);
+      if (port == null || port.toString() != parts[1]) return null;
+      return _parse(version, packet.address.address, port, parts[2],
+          int.tryParse(parts[3], radix: 10));
     } on FormatException {
       return null;
     }

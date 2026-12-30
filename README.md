@@ -47,7 +47,8 @@ Development began on **29 June 2026**. The first public beta shipped on
   vocal takes and prepare portable karaoke packages. Windows offers a
   separate stage window.
 - **Switch devices.** Open **Device link** on both players, select a private
-  network and invite the other device. Scan the QR code on Android or enter
+  network and invite the other device. Windows connects out to Android by
+  default. Scan the QR code on Android or enter
   the invitation manually. Approve the connection to control playback, edit
   the queue, stream music or hand off playback.
 

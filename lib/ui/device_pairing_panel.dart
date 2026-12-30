@@ -145,6 +145,11 @@ class _DevicePairingPanelState extends State<DevicePairingPanel>
         setState(() => _notice = 'Use the invitation from the other device.');
         return;
       }
+      if (target.outboundOnly && bridge.outboundOnly) {
+        setState(() => _notice =
+            'Both PCs are outgoing only. Turn off linking on one PC, allow incoming connections in Advanced network settings, and create a fresh invitation there.');
+        return;
+      }
     } on FormatException {
       setState(() => _notice = _selected == null
           ? 'Paste a complete, unexpired CrossAmp invitation.'
@@ -168,8 +173,9 @@ class _DevicePairingPanelState extends State<DevicePairingPanel>
     final disabled = widget.busy || _scanning;
     return Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
       Text('Pair a device', style: Theme.of(context).textTheme.titleMedium),
-      const Text(
-          'Create an invitation on one device and join on the other. Either device can play the music.'),
+      Text(bridge.outboundOnly
+          ? 'Use the same CrossAmp version on both devices. Invite your Android phone here, or join with an invitation from a device that allows incoming connections.'
+          : 'Create an invitation on one device and join on the other. Either device can play the music.'),
       const SizedBox(height: 8),
       Wrap(spacing: 8, children: [
         for (final join in [false, true])
@@ -222,8 +228,9 @@ class _DevicePairingPanelState extends State<DevicePairingPanel>
     _qr ??= QrImage(
         QrCode.fromData(data: code, errorCorrectLevel: QrErrorCorrectLevel.M));
     return [
-      const Text(
-          'On Android, choose Join → Scan invitation. Approve here after checking the device and permissions.'),
+      Text(target.outboundOnly
+          ? 'On Android, choose Join → Scan invitation, then Connect and wait for approval. This PC connects automatically. Check the device and permissions before approving here.'
+          : 'On Android, choose Join → Scan invitation. Approve here after checking the device and permissions.'),
       const SizedBox(height: 8),
       Center(
           child: Semantics(
@@ -233,6 +240,11 @@ class _DevicePairingPanelState extends State<DevicePairingPanel>
                   size: const Size.square(292), painter: _QrPainter(_qr!)))),
       Text(
           'Private invitation · expires at ${invitation.expiresAt.toLocal().toString().substring(11, 19)}'),
+      if (target.outboundOnly)
+        _PhoneFallback(
+            key: ValueKey(invitation.expiresAt),
+            feature: bridge,
+            disabled: disabled),
       Wrap(spacing: 8, children: [
         TextButton.icon(
             onPressed: () async {
@@ -256,8 +268,9 @@ class _DevicePairingPanelState extends State<DevicePairingPanel>
         contentPadding: EdgeInsets.zero,
         value: _discovery != null,
         title: const Text('Show nearby'),
-        subtitle: const Text(
-            'Announce this invitation’s ID, address, port and expiry on this LAN. The key stays private.'),
+        subtitle: Text(target.outboundOnly
+            ? 'Announce this invitation’s ID, address and expiry on this LAN. The key stays private.'
+            : 'Announce this invitation’s ID, address, port and expiry on this LAN. The key stays private.'),
         onChanged: disabled ? null : (_) => _discover(target),
       ),
       if (_discovery != null) ...[
@@ -278,7 +291,7 @@ class _DevicePairingPanelState extends State<DevicePairingPanel>
               onPressed: disabled ? null : _scan,
               icon: const Icon(Icons.qr_code_scanner),
               label: const Text('Scan invitation')),
-        if (invite == null)
+        if (invite == null && !bridge.outboundOnly)
           OutlinedButton.icon(
               onPressed: disabled ? null : () => _discover(),
               icon: const Icon(Icons.radar),
@@ -339,6 +352,74 @@ class _DevicePairingPanelState extends State<DevicePairingPanel>
           onPressed: disabled || widget.permissions.isEmpty ? null : _connect,
           child: const Text('Connect and wait for approval')),
     ];
+  }
+}
+
+class _PhoneFallback extends StatefulWidget {
+  const _PhoneFallback(
+      {super.key, required this.feature, required this.disabled});
+  final DeviceLinkFeature feature;
+  final bool disabled;
+
+  @override
+  State<_PhoneFallback> createState() => _PhoneFallbackState();
+}
+
+class _PhoneFallbackState extends State<_PhoneFallback> {
+  final _endpoint = TextEditingController();
+  bool _dialing = false;
+  String? _error;
+
+  @override
+  void dispose() {
+    _endpoint.dispose();
+    super.dispose();
+  }
+
+  Future<void> _dial() async {
+    if (_dialing || widget.disabled) return;
+    final endpoint = _endpoint.text.trim();
+    setState(() {
+      _dialing = true;
+      _error = null;
+    });
+    try {
+      await widget.feature.dialPhone(endpoint);
+    } catch (_) {
+      if (mounted) {
+        _error =
+            'Check the address and port. Keep the phone waiting on the same network and try again.';
+      }
+    } finally {
+      if (mounted) setState(() => _dialing = false);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final disabled = _dialing || widget.disabled;
+    return ExpansionTile(
+      tilePadding: EdgeInsets.zero,
+      title: const Text('Phone still waiting?'),
+      children: [
+        const Text(
+            'Enter the address and port shown on the phone after you choose Connect and wait for approval.'),
+        TextField(
+            controller: _endpoint,
+            enabled: !disabled,
+            autocorrect: false,
+            enableSuggestions: false,
+            onSubmitted: (_) => _dial(),
+            decoration: InputDecoration(
+                labelText: 'Phone IPv4 address and port',
+                hintText: '192.168.1.25:54321',
+                errorMaxLines: 5,
+                errorText: _error)),
+        OutlinedButton(
+            onPressed: disabled ? null : _dial,
+            child: Text(_dialing ? 'Connecting…' : 'Connect to phone')),
+      ],
+    );
   }
 }
 

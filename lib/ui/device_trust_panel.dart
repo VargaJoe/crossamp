@@ -65,6 +65,9 @@ class _DeviceTrustPanelState extends State<DeviceTrustPanel> {
                 ] else ...[
                   const Text(
                       'Remember on both devices to reuse approved permissions when linking is enabled. Music sharing stays off after reconnecting.'),
+                  if (link.outboundOnly)
+                    const Text(
+                        'For outgoing-only pairing, reconnect from this PC after enabling linking on both devices.'),
                   for (final p in available)
                     OutlinedButton.icon(
                         icon: const Icon(Icons.devices),
@@ -89,7 +92,9 @@ class _DeviceTrustPanelState extends State<DeviceTrustPanel> {
                               : (v) => _run(
                                   () => link.setAuto(d['id'] as String, v)))
                     else if (d['peerId'] == null)
-                      const Text('Reconnect from the device that joined.'),
+                      Text(link.outboundOnly
+                          ? 'This pairing requires incoming connections. Allow them or pair again in outgoing-only mode.'
+                          : "Reconnect from ${d['name']} after enabling linking on both devices."),
                     Wrap(spacing: 8, children: [
                       if (d['client'] == true && d['peerId'] == null)
                         OutlinedButton(

@@ -82,11 +82,13 @@ void main() {
   Future<void> pair(
       {bool asController = false, Set<DeviceLinkPermission>? grants}) async {
     await fa.start(InternetAddress.loopbackIPv4);
-    await fb.start(InternetAddress.loopbackIPv4);
+    await fb.start(InternetAddress.loopbackIPv4, outboundOnly: true);
     await fb.createInvitation();
     final connecting = fa.connect(fb.invitation!.code,
         asController: asController,
         permissions: grants ?? DeviceLinkPermission.values.toSet());
+    await _until(() => da.link.message.contains('Waiting for the PC'));
+    await fb.dialPhone('127.0.0.1:${fa.listeningPort}');
     await _until(() => fb.pending.isNotEmpty);
     expect(fb.pending.single.localController, !asController);
     await fb.approve(fb.pending.single.id,
@@ -366,7 +368,8 @@ void main() {
     expect(sb.controlling, isFalse);
   });
 
-  test('JSON mirrors pair over real HTTP and control the existing audio owner',
+  test(
+      'JSON mirrors pair over a duplex channel and control the existing audio owner',
       () async {
     await fa.refresh();
     expect(da.link.isListening, isFalse);
@@ -455,7 +458,28 @@ void main() {
         ha.handle('start', {'address': '0.0.0.0'}), throwsFormatException);
     await expectLater(
         ha.handle('start', {'address': '8.8.8.8'}), throwsFormatException);
+    await expectLater(
+        ha.handle('start', {'address': '127.0.0.1', 'outboundOnly': 'false'}),
+        throwsFormatException);
+    await expectLater(
+        ha.handle('dialPhone', {'endpoint': 42}), throwsFormatException);
     expect(da.link.isListening, isFalse);
+  });
+
+  test('JSON mirrors preserve outgoing-only mode and dispatch manual dialing',
+      () async {
+    await fa.start(InternetAddress.loopbackIPv4, outboundOnly: true);
+    expect(fa.outboundOnly, isTrue);
+    expect(fa.listeningPort, 0);
+    await fa.createInvitation();
+    expect(fa.invitation, isNotNull);
+    await expectLater(fa.dialPhone('not-an-endpoint'), throwsStateError);
+    expect(requests, contains('dialPhone'));
+    expect(fa.invitation, isNotNull);
+    await fa.close();
+    await fa.start(InternetAddress.loopbackIPv4, outboundOnly: false);
+    expect(fa.outboundOnly, isFalse);
+    expect(fa.listeningPort, greaterThan(0));
   });
 
   test('a disposed child ignores late snapshots without stopping owner linking',
