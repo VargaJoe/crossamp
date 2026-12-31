@@ -5,12 +5,17 @@ import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 import 'dart:math';
+import 'dart:typed_data';
 
 import 'package:path/path.dart' as p;
 
 import 'device_link.dart';
 
 const _chunkSize = 256 * 1024;
+// Keep the wire maximum compatible with older controllers. A decoder needs
+// the header quickly, and can abandon its first connection as soon as it seeks.
+const _headerBytes = 16 * 1024;
+const _minReadBytes = 32 * 1024;
 const _tracksPerPeer = 4;
 const _mime = {
   'mp3': 'audio/mpeg',
@@ -155,6 +160,21 @@ class _Route {
     return _opening ??= resolve!().then(_Manifest.parse);
   }
 
+  Future<Uint8List> fetch(_Manifest file, int offset, int length) async {
+    final chunk = await read({
+      'id': file.id,
+      'offset': offset,
+      'length': length,
+    });
+    final data = chunk['data'];
+    if (data is! String || data.length != ((length + 2) ~/ 3) * 4) {
+      throw _unavailable;
+    }
+    final bytes = base64Decode(data);
+    if (bytes.length != length) throw _unavailable;
+    return bytes;
+  }
+
   void release(HttpResponse response) {
     responses.remove(response);
     if (responses.isEmpty) _opening = null;
@@ -168,10 +188,54 @@ class _Route {
   }
 }
 
+// Only the most recently opened stream retains bytes, never the whole queue.
+// Keep the header and a bounded rolling window, including on fast links.
+class _ReadWindow {
+  _ReadWindow(this.route, this.file);
+  final _Route route;
+  final _Manifest file;
+  final _blocks = <int, Uint8List>{};
+  final _pending = <(int, int), Future<Uint8List>>{};
+
+  Future<Uint8List> fetch(int offset, int length) {
+    final key = (offset, length);
+    return _pending.putIfAbsent(key, () async {
+      try {
+        final bytes = await route.fetch(file, offset, length);
+        // A replacement decoder may need this block even if the socket
+        // which requested it closed while it was on the wire.
+        remember(offset, bytes);
+        return bytes;
+      } finally {
+        _pending.remove(key);
+      }
+    });
+  }
+
+  void remember(int offset, Uint8List bytes) {
+    if (bytes.length < _headerBytes) return;
+    _blocks[offset] = bytes;
+    while (_blocks.values.fold<int>(0, (n, b) => n + b.length) > 1024 * 1024) {
+      _blocks.remove(_blocks.keys.firstWhere((key) => key != 0));
+    }
+  }
+
+  Uint8List? at(int offset, int end) {
+    for (final entry in _blocks.entries) {
+      final skip = offset - entry.key;
+      if (skip < 0 || skip >= entry.value.length) continue;
+      return Uint8List.sublistView(
+          entry.value, skip, min(entry.value.length, end - entry.key + 1));
+    }
+    return null;
+  }
+}
+
 /// Loopback adapter for the native HTTP decoders. Neither the file path nor
 /// its Device Link capability is exposed to the decoder.
 class DeviceStreamClient {
   final _routes = <String, _Route>{};
+  _ReadWindow? _window;
   Future<HttpServer>? _listener;
   bool _disposed = false;
 
@@ -181,7 +245,7 @@ class DeviceStreamClient {
     final previous = _routes.keys.where(
         (key) => _routes[key]!.peer == peer && _routes[key]!.manifest != null);
     if (previous.length >= _tracksPerPeer) {
-      _routes.remove(previous.first)!.close();
+      _close(_routes.remove(previous.first)!);
     }
     return _register(route, manifest['extension']);
   }
@@ -205,8 +269,35 @@ class DeviceStreamClient {
 
   void discard(Iterable<String> urls) {
     for (final url in urls) {
-      _routes.remove(Uri.parse(url).path)?.close();
+      final route = _routes.remove(Uri.parse(url).path);
+      if (route != null) _close(route);
     }
+  }
+
+  void _close(_Route route) {
+    if (_window?.route == route) _window = null;
+    route.close();
+  }
+
+  Future<_ReadWindow> _openRead(_Route route, List<String>? range) async {
+    final previous = _window;
+    if (previous != null &&
+        previous.route == route &&
+        previous._blocks.isNotEmpty &&
+        _range(range, previous.file.size) != null) {
+      // Bytes must never turn a revoked stream into an offline copy. Confirm
+      // the exact session and file capability before serving a new request.
+      try {
+        await route.fetch(previous.file, 0, 1);
+        return previous;
+      } on DeviceLinkException {
+        if (_window == previous) _window = null;
+        if (route.resolve == null || route.responses.isEmpty) rethrow;
+        // A deferred playlist entry may have lost its host handle. Resolve
+        // it again through the catalog, without reusing any previous bytes.
+      }
+    }
+    return _ReadWindow(route, await route.acquire());
   }
 
   Future<String> _register(_Route route, String extension) async {
@@ -237,8 +328,13 @@ class DeviceStreamClient {
     final route = _routes[request.uri.path];
     var started = false;
     var cancelled = false;
-    unawaited(response.done.then<void>((_) => cancelled = true,
-        onError: (Object _) => cancelled = true));
+    void disconnected() {
+      cancelled = true;
+      route?.release(response);
+    }
+
+    unawaited(response.done.then<void>((_) => disconnected(),
+        onError: (Object _) => disconnected()));
     try {
       response.persistentConnection = false;
       response.headers.set(HttpHeaders.cacheControlHeader, 'no-store');
@@ -253,6 +349,17 @@ class DeviceStreamClient {
         response.headers.set(HttpHeaders.allowHeader, 'GET, HEAD');
         return;
       }
+      final ranges = request.headers[HttpHeaders.rangeHeader];
+      // Media3 reopens the same URL on seek and then asks for the target
+      // range. Its abandoned socket may still be waiting for a flush. Retire
+      // that read before it occupies a slot needed by the next track.
+      if (Platform.isAndroid &&
+          request.method == 'GET' &&
+          (ranges == null ||
+              (ranges.length == 1 &&
+                  RegExp(r'^bytes=\d+-$').hasMatch(ranges.single)))) {
+        route.close();
+      }
       final active = _routes.values
           .where((r) => r.peer == route.peer)
           .fold(0, (n, r) => n + r.responses.length);
@@ -261,10 +368,12 @@ class DeviceStreamClient {
         return;
       }
       route.responses.add(response);
-      final manifest = await route.acquire();
+      final window = request.method == 'HEAD'
+          ? _ReadWindow(route, await route.acquire())
+          : await _openRead(route, ranges);
       if (cancelled || !route.responses.contains(response)) return;
+      final manifest = window.file;
       response.headers.set(HttpHeaders.acceptRangesHeader, 'bytes');
-      final ranges = request.headers[HttpHeaders.rangeHeader];
       final range = _range(ranges, manifest.size);
       if (range == null) {
         response.statusCode = HttpStatus.requestedRangeNotSatisfiable;
@@ -281,28 +390,35 @@ class DeviceStreamClient {
       response.headers.set(HttpHeaders.contentTypeHeader, manifest.mime);
       response.contentLength = end - start + 1;
       if (request.method == 'HEAD') return;
+      _window = window;
 
       // Wait for socket backpressure before requesting another encrypted
       // chunk. A cancelled seek may leave at most one outstanding RPC.
+      var readSize = _minReadBytes;
       for (var offset = start; offset <= end;) {
-        final length = min(_chunkSize, end - offset + 1);
-        final chunk = await route.read({
-          'id': manifest.id,
-          'offset': offset,
-          'length': length,
-        });
-        if (cancelled || !route.responses.contains(response)) return;
-        final data = chunk['data'];
-        if (data is! String || data.length != ((length + 2) ~/ 3) * 4) {
-          throw _unavailable;
+        var bytes = window.at(offset, end);
+        if (bytes == null) {
+          // Leave room for a seek or a control request while the decoder
+          // probes the beginning of a new range on a slow wireless link.
+          final probing = offset - start < 4 * _headerBytes;
+          final length =
+              min(probing ? _headerBytes : readSize, end - offset + 1);
+          final elapsed = Stopwatch()..start();
+          bytes = await window.fetch(offset, length);
+          if (cancelled || !route.responses.contains(response)) return;
+          // Return to full-size reads on fast links to conserve the session's
+          // request budget. Each new range starts small again.
+          if (!probing && elapsed.elapsedMilliseconds < 100) {
+            readSize = min(readSize * 2, _chunkSize);
+          } else if (elapsed.elapsedMilliseconds > 300) {
+            readSize = max(readSize ~/ 2, _minReadBytes);
+          }
         }
-        final bytes = base64Decode(data);
-        if (bytes.length != length) throw _unavailable;
         started = true;
         response.add(bytes);
-        await response.flush();
+        await response.flush().timeout(const Duration(seconds: 10));
         if (cancelled || !route.responses.contains(response)) return;
-        offset += length;
+        offset += bytes.length;
       }
     } catch (_) {
       if (!started &&
@@ -321,7 +437,7 @@ class DeviceStreamClient {
   void revokeMissing(List<DevicePeer> peers) {
     _routes.removeWhere((_, route) {
       if (peers.contains(route.peer)) return false;
-      route.close();
+      _close(route);
       return true;
     });
     if (_routes.isEmpty) {

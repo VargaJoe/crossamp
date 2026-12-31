@@ -1821,6 +1821,31 @@ class PlayerController extends ChangeNotifier {
     return captured;
   }
 
+  // Media3 discovers the finite timeline asynchronously. The decode worker
+  // can probe while stopped, so no audio from the start needs to be played.
+  Future<void> _waitForDeviceTimeline(
+      String path, bool Function() accepts) async {
+    final elapsed = Stopwatch()..start();
+    var snapshot = playback;
+    while (true) {
+      if (_disposed || !accepts()) return;
+      if (snapshot.path != path ||
+          snapshot.error != null ||
+          snapshot.status == 'ended' ||
+          elapsed.elapsed >= const Duration(seconds: 12)) {
+        throw StateError(
+            'Cannot resume this stream at the requested position.');
+      }
+      if (snapshot.durationMs > 0) {
+        if (!identical(snapshot, playback)) _adopt(snapshot);
+        return;
+      }
+      await Future<void>.delayed(const Duration(milliseconds: 40));
+      if (_disposed || !accepts()) return;
+      snapshot = await backend.snapshot();
+    }
+  }
+
   /// Stage/seek/play in the existing owner lane, without briefly playing at 0.
   Future<void> resumeDevice(
           List<TrackItem> items, int index, int positionMs, String status,
@@ -1849,6 +1874,10 @@ class PlayerController extends ChangeNotifier {
         _adopt(await backend.load(queue[index].path), historyRestart: true);
         if (!accepts()) return;
         final source = queue[index].source;
+        if (source.isDeviceStream && !source.isLive && positionMs > 0) {
+          await _waitForDeviceTimeline(queue[index].path, accepts);
+          if (_disposed || !accepts()) return;
+        }
         if (!source.isLive && playback.durationMs > 0 && positionMs > 0) {
           listeningHistory.suspendAccounting();
           _adopt(await backend.seek(positionMs.clamp(0, playback.durationMs)),

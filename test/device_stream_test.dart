@@ -121,13 +121,101 @@ void main() {
 
   test('ordinary GET streams bounded chunks across the authenticated link',
       () async {
+    final before = await folder.list().length;
     final response = await request(await open());
     expect(response.statusCode, 200);
     final bytes =
         await response.fold(BytesBuilder(), (buffer, b) => buffer..add(b));
     expect(bytes.takeBytes(), audio);
-    expect(reads.map((r) => r['length']), [262144, audio.length - 262144]);
-    expect(await folder.list().length, 1);
+    expect(reads.take(4).map((r) => r['length']), everyElement(16384));
+    expect(reads[4]['length'], 32768);
+    expect(
+        reads.map((r) => r['length']), everyElement(lessThanOrEqualTo(262144)));
+    expect(await folder.list().length, before);
+  });
+
+  test('fast sequential reads grow, evict old blocks and retain the header',
+      () async {
+    const size = 3 * 1024 * 1024;
+    final url =
+        await client.open(sender, {...manifest, 'size': size}, (args) async {
+      reads.add(args);
+      return {'data': base64Encode(Uint8List(args['length'] as int))};
+    });
+    await (await request(url)).drain<void>();
+    expect(reads.map((r) => r['length']), contains(256 * 1024));
+    reads.clear();
+    await (await request(url, range: 'bytes=0-43')).drain<void>();
+    expect(reads.map((r) => r['length']), [1]);
+    reads.clear();
+    await (await request(url, range: 'bytes=100000-100199')).drain<void>();
+    expect(reads.map((r) => r['length']), [1, 200]);
+    expect(reads.last['offset'], 100000);
+  });
+
+  test('decoder reopen and unaligned seeks reuse bytes only after a live check',
+      () async {
+    final url = await open();
+    await (await request(url)).drain<void>();
+    reads.clear();
+    for (final (start, end) in [(0, 16383), (130007, 200003)]) {
+      final response = await request(url, range: 'bytes=$start-$end');
+      expect(response.statusCode, 206);
+      expect(await response.expand((x) => x).toList(),
+          audio.sublist(start, end + 1));
+    }
+    expect(reads.map((r) => r['length']), [1, 1]);
+    host.revokeMissing([]);
+    final blocked = await request(url, range: 'bytes=0-4095');
+    expect(blocked.statusCode, 502);
+    expect(await blocked.isEmpty, isTrue);
+  });
+
+  test('an evicted playlist handle reloads without stale bytes', () async {
+    final replacement = await File('${folder.path}/other.wav')
+        .writeAsBytes(List<int>.filled(audio.length, 7));
+    final url = await client.openDeferred(
+        sender,
+        () => host.publish(receiver, replacement),
+        (args) => host.read(receiver, args),
+        initial: manifest);
+    await (await request(url)).drain<void>();
+    host.revokeMissing([]);
+    final fresh = await request(url, range: 'bytes=0-63');
+    expect(await fresh.expand((x) => x).toList(), List<int>.filled(64, 7));
+  });
+
+  test('overlapping decoder requests share a pending block', () async {
+    final block = Completer<void>();
+    final started = Completer<void>();
+    final reopened = Completer<void>();
+    var probes = 0;
+    var pendingReads = 0;
+    final url = await client.open(sender, manifest, (args) async {
+      if (args['length'] == 1 && ++probes == 2) reopened.complete();
+      if (args['offset'] == 100000) {
+        pendingReads++;
+        if (!started.isCompleted) started.complete();
+        await block.future;
+      }
+      return host.read(receiver, args);
+    });
+    await (await request(url, range: 'bytes=0-16383')).drain<void>();
+    Future<List<int>> getBlock() async {
+      final response = await request(url, range: 'bytes=100000-116383');
+      return response.expand((bytes) => bytes).toList();
+    }
+
+    final first = getBlock();
+    await started.future;
+    final second = getBlock();
+    await reopened.future;
+    await Future<void>.delayed(Duration.zero);
+    block.complete();
+    for (final bytes in await Future.wait([first, second])) {
+      expect(bytes, audio.sublist(100000, 116384));
+    }
+    expect(pendingReads, 1);
   });
 
   test('invalid and multi-range requests never reach the host', () async {

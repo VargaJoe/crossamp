@@ -11,6 +11,28 @@ import 'package:flutter_test/flutter_test.dart';
 
 import 'player_controller_test.dart' show FakeAudioBackend;
 
+class _DelayedTimeline extends FakeAudioBackend {
+  int? probes;
+  bool failProbe = false;
+
+  @override
+  Future<Playback> load(String path) async {
+    final loaded = await super.load(path);
+    if (probes == null || !path.contains('/device-stream/')) return loaded;
+    return update(durationMs: 0);
+  }
+
+  @override
+  Future<Playback> snapshot() async {
+    if (state.path.contains('/device-stream/') && probes != null) {
+      if (failProbe) return update(status: 'ended');
+      if (probes == 0) return update(durationMs: 30000);
+      probes = probes! - 1;
+    }
+    return super.snapshot();
+  }
+}
+
 Future<void> _until(bool Function() ready) async {
   final deadline = DateTime.now().add(const Duration(seconds: 12));
   while (!ready()) {
@@ -47,7 +69,7 @@ void main() {
         backend: FakeAudioBackend(),
         storage: File('${root.path}/a/queue.json'));
     b = PlayerController(
-        backend: FakeAudioBackend(),
+        backend: _DelayedTimeline(),
         storage: File('${root.path}/b/queue.json'));
     await a.initialize();
     await b.initialize();
@@ -329,6 +351,56 @@ void main() {
     expect(b.playback.positionMs, 4210);
     expect(b.tracks.single.source.isDeviceStream, isTrue);
     expect(await db.inbox.exists(), isFalse);
+  });
+
+  test(
+      'waits for Android stream duration before playing from the captured position',
+      () async {
+    await pair();
+    await queue();
+    await sa.command('seek', {'ms': 8594});
+    await fa.shareMusic(fa.peers.single, true);
+    final backend = b.backend as _DelayedTimeline;
+    backend.probes = 2;
+    backend.calls.clear();
+    await fb.listen(fb.peers.single);
+    expect(a.playback.status, 'paused');
+    expect(b.playback.positionMs, 8594);
+    expect(backend.calls.where((op) => op.startsWith('seek:') || op == 'play'),
+        ['seek:8594', 'play']);
+  });
+
+  test('an unavailable stream timeline must not silently restart at zero',
+      () async {
+    await pair();
+    await queue();
+    await sa.command('seek', {'ms': 5000});
+    await fa.shareMusic(fa.peers.single, true);
+    final backend = b.backend as _DelayedTimeline;
+    backend.probes = 1;
+    backend.failProbe = true;
+    backend.calls.clear();
+    await expectLater(fb.listen(fb.peers.single), throwsStateError);
+    expect(backend.calls, isNot(contains('play')));
+    expect(b.error, contains('Cannot resume'));
+  });
+
+  test('local stop cancels a pending continuation before it can seek or play',
+      () async {
+    await pair();
+    await queue();
+    await sa.command('seek', {'ms': 5100});
+    await fa.shareMusic(fa.peers.single, true);
+    final backend = b.backend as _DelayedTimeline;
+    backend.probes = 500;
+    backend.calls.clear();
+    final listening = expectLater(fb.listen(fb.peers.single), throwsStateError);
+    await _until(() => backend.probes! < 500);
+    await sb.command('stop');
+    await listening;
+    expect(backend.calls, isNot(contains('seek:5100')));
+    expect(backend.calls, isNot(contains('play')));
+    expect(b.playback.status, 'stopped');
   });
 
   test('the offline workflow reuses verified files for a prepared handoff',
