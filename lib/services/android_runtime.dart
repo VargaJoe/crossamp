@@ -1,10 +1,11 @@
 // CrossAmp - Copyright (c) 2026 VargaJoe
-// SPDX-License-Identifier: LicenseRef-CrossAmp-1.0
+// SPDX-License-Identifier: LicenseRef-CrossAmp-2.0
 
 import 'dart:async';
 import 'dart:io';
 import 'package:flutter/services.dart';
 import 'player_controller.dart';
+import 'karaoke/practice.dart';
 
 final _focusPauseTicket = Object();
 final _focusResumeTicket = Object();
@@ -108,6 +109,7 @@ class AndroidAudioBackend
     implements
         AudioBackend,
         BalanceAudioBackend,
+        PracticeAudioBackend,
         RemoteSourceAudioBackend,
         KaraokeAudioBackend {
   AndroidAudioBackend(
@@ -123,6 +125,12 @@ class AndroidAudioBackend
 
   @override
   Future<Playback> karaoke(bool active) => _idle(() => _native.karaoke(active));
+
+  // Like seek, reconfiguring a pass never starts a paused source or acquires
+  // a new focus lease. The existing focus-loss actions remain authoritative.
+  @override
+  Future<Playback> practice(String path, Practice settings) =>
+      _native.practice(path, settings);
 
   @override
   bool get supportsRemoteSources => true;

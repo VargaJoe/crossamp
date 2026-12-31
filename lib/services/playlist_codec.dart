@@ -1,5 +1,5 @@
 // CrossAmp - Copyright (c) 2026 VargaJoe
-// SPDX-License-Identifier: LicenseRef-CrossAmp-1.0
+// SPDX-License-Identifier: LicenseRef-CrossAmp-2.0
 
 import 'dart:convert';
 import 'dart:io';
@@ -103,6 +103,10 @@ class PlaylistCodec {
       bool relativeLocalPaths = true,
       PlaylistLegacyEncoding legacyEncoding =
           PlaylistLegacyEncoding.windows1250}) {
+    if (tracks.any((t) => t.source.isDeviceStream)) {
+      throw const FormatException(
+          'Remove temporary device streams before exporting this playlist.');
+    }
     final extension = _extension(destinationPath);
     if (tracks.length > maxEntries) _tooMany();
     final output =

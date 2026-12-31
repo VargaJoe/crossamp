@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # CrossAmp - Copyright (c) 2026 VargaJoe
-# SPDX-License-Identifier: LicenseRef-CrossAmp-1.0
+# SPDX-License-Identifier: LicenseRef-CrossAmp-2.0
 #
 # From the repository root, after bash tools/linux/build.sh:
 #   bash tools/linux/package-deb.sh
@@ -166,10 +166,10 @@ The published release archives described in NOTICE.md cover published builds.
 Third-party licenses and notices are available in About and under
 /usr/lib/crossamp/data/flutter_assets/assets/release-notices/.
 
-Application code: LicenseRef-CrossAmp-1.0
+Application code: LicenseRef-CrossAmp-2.0
 EOF
 cat LICENSE >> "$doc/copyright"
-printf '\nArtwork, skins and visualizations: LicenseRef-CrossAmp-Artwork-1.0\n' >> "$doc/copyright"
+printf '\nArtwork, skins and visualizations: LicenseRef-CrossAmp-Artwork-1.1\n' >> "$doc/copyright"
 cat licenses/CrossAmp-artwork.txt >> "$doc/copyright"
 cat > "$root/DEBIAN/control" <<EOF
 Package: crossamp
@@ -186,8 +186,8 @@ Depends: libc6 (>= 2.36), libgcc-s1, libstdc++6, libgtk-3-0, libglib2.0-0,
 Recommends: libasound2-plugins, libgl1-mesa-dri
 Description: CrossAmp music player ($label)
  $summary for Debian 12 amd64 from CrossAmp $upstream.
- Code: LicenseRef-CrossAmp-1.0.
- Artwork, skins and visualizations: LicenseRef-CrossAmp-Artwork-1.0.
+ Code: LicenseRef-CrossAmp-2.0.
+ Artwork, skins and visualizations: LicenseRef-CrossAmp-Artwork-1.1.
  Source checkout: https://github.com/VargaJoe/crossamp/tree/$revision
 EOF
 dpkg-deb --build --root-owner-group "$root" "$stage/$deb"

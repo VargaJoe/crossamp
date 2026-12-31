@@ -1,6 +1,6 @@
 {
   "schema_version": 1,
-  "scope": "Android A0 streaming runtime additions; complete resolved Media3 closure is generated separately",
+  "scope": "Android streaming and QR runtime additions; the resolved dependency closure is generated separately",
   "license": "Apache-2.0",
   "license_file": "assets/visualizations/licenses/Apache-2.0.txt",
   "notice_file": "assets/visualizations/licenses/Android-streaming-NOTICES.txt",
@@ -159,6 +159,30 @@
         "androidx.media3:media3-common:1.8.0",
         "androidx.media3:media3-container:1.8.0"
       ]
+    },
+    {
+      "coordinate": "com.journeyapps:zxing-android-embedded:4.3.0",
+      "name": "zxing-android-embedded",
+      "version": "4.3.0",
+      "sha256": "4ab03353127c34e55cbb80fbc9a34031decbcfb1ec5e8f991944d2d494621a33",
+      "artifact": "zxing-android-embedded-4.3.0.aar",
+      "artifact_url": "https://repo.maven.apache.org/maven2/com/journeyapps/zxing-android-embedded/4.3.0/zxing-android-embedded-4.3.0.aar",
+      "source_url": "https://repo.maven.apache.org/maven2/com/journeyapps/zxing-android-embedded/4.3.0/zxing-android-embedded-4.3.0-sources.jar",
+      "upstream": "https://github.com/journeyapps/zxing-android-embedded",
+      "dependencies": [
+        "com.google.zxing:core:3.4.1"
+      ]
+    },
+    {
+      "coordinate": "com.google.zxing:core:3.4.1",
+      "name": "ZXing Core",
+      "version": "3.4.1",
+      "sha256": "acfa30338c26267b6cab665509c2251bb96e8350bfcad89d59b949ba77011f8d",
+      "artifact": "core-3.4.1.jar",
+      "artifact_url": "https://repo.maven.apache.org/maven2/com/google/zxing/core/3.4.1/core-3.4.1.jar",
+      "source_url": "https://repo.maven.apache.org/maven2/com/google/zxing/core/3.4.1/core-3.4.1-sources.jar",
+      "upstream": "https://github.com/zxing/zxing",
+      "dependencies": []
     }
   ]
 }

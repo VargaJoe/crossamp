@@ -1,5 +1,5 @@
 // CrossAmp - Copyright (c) 2026 VargaJoe
-// SPDX-License-Identifier: LicenseRef-CrossAmp-1.0
+// SPDX-License-Identifier: LicenseRef-CrossAmp-2.0
 
 // ai_engine/src/lib.rs
 // Stub – will be filled in Story 09 (Offline Voice Commands).

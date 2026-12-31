@@ -1,5 +1,5 @@
 // CrossAmp - Copyright (c) 2026 VargaJoe
-// SPDX-License-Identifier: LicenseRef-CrossAmp-1.0
+// SPDX-License-Identifier: LicenseRef-CrossAmp-2.0
 
 //! Typed source identity at the bridge boundary. Remote wire keys are private
 //! queue identities, never passed as protocols to the network decoder.
@@ -13,6 +13,7 @@ use std::{
 };
 
 pub(crate) enum AudioDecoder {
+    Karaoke(crate::karaoke::Wave, Option<crate::karaoke::Guide>),
     Local(
         rodio::Decoder<BufReader<File>>,
         crate::metadata::InputFormat,
@@ -20,15 +21,27 @@ pub(crate) enum AudioDecoder {
     Remote(crate::remote::RemoteDecoder),
 }
 impl AudioDecoder {
+    pub fn take_guide(&mut self) -> Option<crate::karaoke::Guide> {
+        match self {
+            Self::Karaoke(_, guide) => guide.take(),
+            _ => None,
+        }
+    }
+
     pub fn remote_state(&self) -> Option<Arc<crate::remote::RemoteState>> {
         match self {
             Self::Remote(d) => Some(d.state.clone()),
-            Self::Local(..) => None,
+            Self::Local(..) | Self::Karaoke(..) => None,
         }
     }
     pub fn input_format(&self) -> crate::metadata::InputFormat {
         match self {
             Self::Local(_, format) => *format,
+            Self::Karaoke(..) => crate::metadata::InputFormat {
+                channels: Some(2),
+                sample_rate: Some(48_000),
+                bitrate_kbps: Some(1536),
+            },
             Self::Remote(d) => d.state.input_format(),
         }
     }
@@ -43,6 +56,7 @@ impl Iterator for AudioDecoder {
     fn next(&mut self) -> Option<f32> {
         match self {
             Self::Local(d, _) => d.next(),
+            Self::Karaoke(d, _) => d.next(),
             Self::Remote(d) => d.next(),
         }
     }
@@ -51,24 +65,28 @@ impl Source for AudioDecoder {
     fn current_span_len(&self) -> Option<usize> {
         match self {
             Self::Local(d, _) => d.current_span_len(),
+            Self::Karaoke(..) => None,
             Self::Remote(d) => d.current_span_len(),
         }
     }
     fn channels(&self) -> rodio::ChannelCount {
         match self {
             Self::Local(d, _) => d.channels(),
+            Self::Karaoke(..) => 2.try_into().unwrap(),
             Self::Remote(d) => d.channels(),
         }
     }
     fn sample_rate(&self) -> rodio::SampleRate {
         match self {
             Self::Local(d, _) => d.sample_rate(),
+            Self::Karaoke(..) => 48_000.try_into().unwrap(),
             Self::Remote(d) => d.sample_rate(),
         }
     }
     fn total_duration(&self) -> Option<Duration> {
         match self {
             Self::Local(d, _) => d.total_duration(),
+            Self::Karaoke(d, _) => Some(d.duration()),
             Self::Remote(d) => d.total_duration(),
         }
     }
@@ -78,6 +96,13 @@ impl Source for AudioDecoder {
     ) -> std::result::Result<(), rodio::source::SeekError> {
         match self {
             Self::Local(d, _) => d.try_seek(position),
+            Self::Karaoke(d, guide) => {
+                d.seek(position)?;
+                if let Some(guide) = guide {
+                    guide.wave.seek(position)?;
+                }
+                Ok(())
+            }
             Self::Remote(d) => d.try_seek(position),
         }
     }

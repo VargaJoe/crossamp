@@ -82,13 +82,22 @@ sharing them with maintainers or placing them in issue reports.
 
 The [Device link](device-link.md) listens only after explicit enablement
 on a selected private IPv4 interface. Pairing uses a short-lived private invitation
-and host approval; session-only keys authenticate/encrypt commands and media.
+and host approval. Fresh session keys authenticate and encrypt commands and media.
+Optional Android QR scanning uses the camera locally. While an invitation is live,
+Show nearby may advertise its public ID, expiry and port by private LAN multicast.
+Find nearby listens for 12 seconds. The private key is never broadcast.
+
+Windows and Android can optionally remember a peer. CrossAmp protects the name,
+address, ports, role, permissions, reconnect preference and a dedicated reconnect
+secret with Windows DPAPI or Android Keystore. Forget removes the local record.
+Automatic reconnection requires explicit opt-in and an enabled listener.
+Library sharing must be enabled again after reconnecting.
 Control, receive and explicit-file-sharing permissions are visible and revocable.
 Every incoming transfer asks for approval. Selected queue files/stream URLs and
 metadata are shared with that peer; arbitrary folders/SAF roots and local paths
 are not exposed. Verified received copies persist in the local `device-inbox` so
-saved playlists remain usable after disconnect. No account/cloud/relay, network
-discovery broadcast or automatic listener/firewall configuration is added.
+saved playlists remain usable after disconnect. No account, cloud relay or
+automatic listener or firewall configuration is added.
 
 When a remote source is played, the selected server receives network requests and
 can observe the client's network address and request details. HLS playback can

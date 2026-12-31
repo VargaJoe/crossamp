@@ -1,5 +1,5 @@
 // CrossAmp - Copyright (c) 2026 VargaJoe
-// SPDX-License-Identifier: LicenseRef-CrossAmp-1.0
+// SPDX-License-Identifier: LicenseRef-CrossAmp-2.0
 
 #ifndef RUNNER_SYSTEM_CONTROLS_HOST_H_
 #define RUNNER_SYSTEM_CONTROLS_HOST_H_

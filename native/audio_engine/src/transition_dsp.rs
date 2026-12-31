@@ -1,5 +1,5 @@
 // CrossAmp - Copyright (c) 2026 VargaJoe
-// SPDX-License-Identifier: LicenseRef-CrossAmp-1.0
+// SPDX-License-Identifier: LicenseRef-CrossAmp-2.0
 
 //! Bounded worker-side transition DSP. All positions use 48 kHz stereo PCM frames.
 //! No allocation, analysis, or time stretching belongs on the device callback.

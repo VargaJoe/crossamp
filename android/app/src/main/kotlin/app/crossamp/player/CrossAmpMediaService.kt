@@ -1,5 +1,5 @@
 // CrossAmp - Copyright (c) 2026 VargaJoe
-// SPDX-License-Identifier: LicenseRef-CrossAmp-1.0
+// SPDX-License-Identifier: LicenseRef-CrossAmp-2.0
 
 package app.crossamp.player
 
@@ -10,6 +10,66 @@ import android.media.session.MediaSession
 import android.media.session.PlaybackState
 import android.os.*
 import java.util.concurrent.Executors
+
+/** One OS request, even when the foreground mic starts before Play or spans Pause.
+ * The service and Activity release only their own interest. Main thread only. */
+internal object AndroidAudioFocus {
+    private var request: AudioFocusRequest? = null
+    private var playback: ((Int) -> Unit)? = null
+    private var microphone: (() -> Unit)? = null
+    private var granted = false
+
+    fun forPlayback(audio: AudioManager, onChange: (Int) -> Unit): Boolean {
+        if (!acquire(audio)) return false
+        playback = onChange
+        return true
+    }
+
+    fun forMic(audio: AudioManager, onLoss: () -> Unit): Boolean {
+        // A mic start must not steal focus while playback waits out a call.
+        if (playback != null && !granted) return false
+        if (!acquire(audio)) return false
+        microphone = onLoss
+        return true
+    }
+
+    private fun acquire(audio: AudioManager): Boolean {
+        if (granted) return true
+        val current = request ?: createRequest().also { request = it }
+        granted = audio.requestAudioFocus(current) == AudioManager.AUDIOFOCUS_REQUEST_GRANTED
+        return granted
+    }
+
+    private fun createRequest(): AudioFocusRequest {
+        lateinit var current: AudioFocusRequest
+        current = AudioFocusRequest.Builder(AudioManager.AUDIOFOCUS_GAIN)
+            .setAudioAttributes(AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_MEDIA)
+                .setContentType(AudioAttributes.CONTENT_TYPE_MUSIC).build())
+            // Music keeps its source clock while Android ducks notifications.
+            .setWillPauseWhenDucked(false)
+            .setOnAudioFocusChangeListener({ change ->
+                if (request === current) {
+                    if (change != AudioManager.AUDIOFOCUS_LOSS_TRANSIENT_CAN_DUCK) {
+                        granted = change == AudioManager.AUDIOFOCUS_GAIN
+                    }
+                    if (change < 0) microphone?.invoke()
+                    playback?.invoke(change)
+                }
+            }, Handler(Looper.getMainLooper())).build()
+        return current
+    }
+
+    fun releasePlayback(audio: AudioManager) { playback = null; releaseIfIdle(audio) }
+    fun releaseMic(audio: AudioManager) { microphone = null; releaseIfIdle(audio) }
+
+    private fun releaseIfIdle(audio: AudioManager) {
+        if (playback != null || microphone != null) return
+        val old = request ?: return
+        request = null
+        granted = false
+        audio.abandonAudioFocusRequest(old)
+    }
+}
 
 /** Main-thread state; a permit belongs to one start and one service lifetime. */
 internal class PlaybackStartGate {
@@ -74,12 +134,10 @@ class CrossAmpMediaService : Service() {
     private val app get() = application as CrossAmpApplication
     private lateinit var audio: AudioManager
     private lateinit var session: MediaSession
-    private lateinit var focus: AudioFocusRequest
     private lateinit var wake: PowerManager.WakeLock
     private val main = Handler(Looper.getMainLooper())
     private val gate = PlaybackStartGate()
     private val focusRecovery = AudioFocusRecovery()
-    private var focusRequested = false
     private var playing = false
     private var title = "CrossAmp"
     private var subtitle: String? = null
@@ -100,26 +158,8 @@ class CrossAmpMediaService : Service() {
     override fun onCreate() {
         super.onCreate()
         instance = this
-        audio = getSystemService(AudioManager::class.java)
+        audio = app.getSystemService(AudioManager::class.java)
         wake = getSystemService(PowerManager::class.java).newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "CrossAmp:playback")
-        focus = AudioFocusRequest.Builder(AudioManager.AUDIOFOCUS_GAIN)
-            .setAudioAttributes(AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_MEDIA)
-                .setContentType(AudioAttributes.CONTENT_TYPE_MUSIC).build())
-            // Music keeps its source clock while Android ducks notifications.
-            .setWillPauseWhenDucked(false)
-            .setOnAudioFocusChangeListener({ change ->
-                if (instance === this && focusRequested) {
-                    when (change) {
-                        AudioManager.AUDIOFOCUS_GAIN -> {
-                            gate.focusResult(true)
-                            resumeAfterFocus(focusRecovery.gain())
-                        }
-                        AudioManager.AUDIOFOCUS_LOSS_TRANSIENT_CAN_DUCK -> Unit
-                        AudioManager.AUDIOFOCUS_LOSS_TRANSIENT -> pauseForFocus()
-                        AudioManager.AUDIOFOCUS_LOSS -> interrupt()
-                    }
-                }
-            }, main).build()
         session = MediaSession(this, "CrossAmp")
         session.setCallback(object : MediaSession.Callback() {
             override fun onPlay() { app.mediaCommand("play") }
@@ -148,18 +188,25 @@ class CrossAmpMediaService : Service() {
         intent?.getStringExtra("op")?.let { app.mediaCommand(it) }
         return START_NOT_STICKY
     }
+    private fun focusChanged(change: Int) {
+        if (instance !== this) return
+        when (change) {
+            AudioManager.AUDIOFOCUS_GAIN -> {
+                gate.focusResult(true)
+                resumeAfterFocus(focusRecovery.gain())
+            }
+            AudioManager.AUDIOFOCUS_LOSS_TRANSIENT -> pauseForFocus()
+            AudioManager.AUDIOFOCUS_LOSS -> interrupt()
+        }
+    }
     fun acquireFocus(): Boolean {
         main.removeCallbacks(retire)
-        if (!gate.hasFocus) {
-            focusRequested = audio.requestAudioFocus(focus) == AudioManager.AUDIOFOCUS_REQUEST_GRANTED
-            gate.focusResult(focusRequested)
-        }
+        if (!gate.hasFocus) gate.focusResult(AndroidAudioFocus.forPlayback(audio, ::focusChanged))
         return gate.hasFocus
     }
     fun releaseFocus() {
         focusRecovery.cancel()
-        focusRequested = false
-        audio.abandonAudioFocusRequest(focus)
+        AndroidAudioFocus.releasePlayback(audio)
         gate.invalidate()
     }
     private fun preparePlayback(complete: (Long?) -> Unit, resumeTicket: Long? = null) {

@@ -1,5 +1,5 @@
 // CrossAmp - Copyright (c) 2026 VargaJoe
-// SPDX-License-Identifier: LicenseRef-CrossAmp-1.0
+// SPDX-License-Identifier: LicenseRef-CrossAmp-2.0
 
 import 'dart:convert';
 import 'dart:io';
@@ -53,13 +53,13 @@ class CrossAmpAboutPage extends StatelessWidget {
         ListTile(
             contentPadding: EdgeInsets.zero,
             leading: const Icon(Icons.description_outlined),
-            title: const Text('CrossAmp Code License 1.0'),
+            title: const Text('CrossAmp Code License 2.0'),
             subtitle: Text(!android && Platform.isLinux
                 ? 'Linux source checkout · See dependency notices for the source revision.'
                 : 'Application source: CrossAmp-source.zip alongside the matching release.'),
             trailing: const Icon(Icons.chevron_right),
             onTap: () =>
-                _asset(context, 'CrossAmp Code License 1.0', 'LICENSE')),
+                _asset(context, 'CrossAmp Code License 2.0', 'LICENSE')),
         ListTile(
             contentPadding: EdgeInsets.zero,
             leading: const Icon(Icons.privacy_tip_outlined),
@@ -87,10 +87,10 @@ class CrossAmpAboutPage extends StatelessWidget {
         ListTile(
             contentPadding: EdgeInsets.zero,
             leading: const Icon(Icons.list_alt),
-            title: const Text('Android streaming licenses'),
-            subtitle: const Text('Media3, Guava & source locations'),
+            title: const Text('Android streaming and QR licenses'),
+            subtitle: const Text('Media3, Guava, ZXing & source locations'),
             trailing: const Icon(Icons.chevron_right),
-            onTap: () => _asset(context, 'Android streaming licenses',
+            onTap: () => _asset(context, 'Android streaming and QR licenses',
                 'assets/visualizations/licenses/Android-streaming-NOTICES.txt')),
         ListTile(
             contentPadding: EdgeInsets.zero,
@@ -196,6 +196,25 @@ class _PrivacyPage extends StatelessWidget {
             'device and remain available offline.'),
         const SizedBox(height: 16),
         const SelectableText(
+            'Device link accepts connections only when enabled. Each invitation '
+            'can optionally announce its local address, port, ID and expiry on '
+            'your private network. The pairing key stays private. Discovery '
+            'listens for up to 12 seconds. Your library is never shared '
+            'automatically.'),
+        const SizedBox(height: 16),
+        if (android || Platform.isWindows) ...[
+          SelectableText(android
+              ? 'Optional QR scanning uses the Android camera on this device. '
+                  'If you remember a device, Android Keystore protects the key '
+                  'used to encrypt its pairing record.'
+              : 'If you remember a device, Windows DPAPI protects its pairing '
+                  'record.'),
+          const SelectableText('The local record includes the pairing secret, '
+              'device name, role, grants, local IP address, ports and '
+              'reconnection preference. Saving it does not start a listener.'),
+          const SizedBox(height: 16),
+        ],
+        const SelectableText(
             'System logs are kept in memory during the session '
             'and can include playback or import errors. Imported copies and '
             'saved preferences use device storage; manage them with your '
@@ -209,7 +228,7 @@ class _NativeNoticesPage extends StatelessWidget {
   static const notices = <(String, String)>[
     ('Distribution & asset notices', 'assets/visualizations/NOTICE.md'),
     (
-      'CrossAmp artwork, skins & visualizations',
+      'CrossAmp artwork, skins & visualizations 1.1',
       'licenses/CrossAmp-artwork.txt'
     ),
     (

@@ -1,5 +1,5 @@
 // CrossAmp - Copyright (c) 2026 VargaJoe
-// SPDX-License-Identifier: LicenseRef-CrossAmp-1.0
+// SPDX-License-Identifier: LicenseRef-CrossAmp-2.0
 
 //! Verified HTTP ingress for FFmpeg. The decoder only sees tokenized loopback
 //! routes; redirects and playlist resources remain inside the verified client.

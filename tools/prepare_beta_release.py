@@ -117,8 +117,8 @@ def prepare(output):
         elif entry['kind'] == 'corresponding-source':
             web['kind'] = 'corresponding-source'
             web['evidence']['summary'] = {
-                'hu': 'A kiadáshoz ellenőrzött CrossAmp-forráskód (CrossAmp Code License 1.0).',
-                'en': 'Matching CrossAmp application source verified for this release (CrossAmp Code License 1.0).'}
+                'hu': 'A kiadáshoz ellenőrzött CrossAmp-forráskód (CrossAmp Code License 2.0).',
+                'en': 'Matching CrossAmp application source verified for this release (CrossAmp Code License 2.0).'}
             supplements.append(web)
         else:
             web['platform'] = entry['platform']

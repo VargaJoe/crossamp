@@ -1,71 +1,527 @@
-CrossAmp Code License 1.0
+CrossAmp Code License 2.0
 
 Copyright (c) 2026 VargaJoe
-SPDX-License-Identifier: LicenseRef-CrossAmp-1.0
+SPDX-License-Identifier: LicenseRef-CrossAmp-2.0
 
-1. Scope
 
-This license covers the original source code of CrossAmp, including
-the application, user interface, audio engine, skin engine,
-visualization engine, platform integrations, website and project
-tools supplied under this license.
+1. Scope and definitions
 
-"Code" includes that code in source or compiled form, in whole or in part,
-and any modifications or adaptations of it.
+This license applies to original CrossAmp software supplied
+under these terms, including the application, source code,
+software engines, libraries, platform integrations, plugins,
+website code and project tools.
 
-This license does not grant rights to separately licensed material,
-including artwork, logos, icons, skin designs, visualization presets,
-textures, fonts, media, dependencies and third-party code.
-Their own terms apply. See NOTICE.md where supplied. No trademark
-rights are granted.
+"Code" means that software in source, compiled or executable
+form, in whole or in part, including protected portions of
+the Code incorporated into other works, modifications,
+adaptations and derivative versions.
 
-2. Permission
+"Application" means CrossAmp or any modified or adapted
+version incorporating protected portions of the Code.
 
-Subject to the conditions below, each rights holder grants you a worldwide,
-non-exclusive, royalty-free license to use, run, study, copy, modify and
-distribute the Code. You may keep modifications private if you do not
-distribute them.
+"Project Owner" means the rights holder operating the
+CrossAmp project under the name VargaJoe.
 
-3. No charge
+"Rights Holder" means any person or entity entitled to
+license the relevant rights in the Code.
 
-You may distribute the Code only free of charge. You must not sell it,
-license it for a fee, or request or require payment for obtaining, using,
-accessing or receiving the Code or an application built from it. This
-applies equally to original and modified versions, source and binaries.
-You may not circumvent this rule through a paid download, subscription,
-unlock, mandatory donation or paid bundle that includes the Code.
+"Distribution" means providing a copy of the Code or
+Application to another person or entity, including through
+downloads, repositories, installation packages, application
+stores, container images, embedded devices or code
+delivered to a browser.
 
-You must not monetize the Code or an application built from it
-through embedded advertising, sponsored placements, commercial
-tracking, the sale of user data or other revenue-generating
-features integrated into the application.
+Ordinary configuration through supported interfaces,
+user preferences, playlists, user content and independently
+created customizations do not, by themselves, constitute
+modification of the Code.
 
-4. Distribution and source sharing
+This license does not apply to separately licensed material,
+including artwork, logos, icons, skin designs, visualization
+presets, textures, fonts, media, dependencies and third-party
+software.
 
-When you give others a copy of the Code, including a compiled application
-or code delivered to a browser, you must meet all of the following terms.
+Their respective terms apply. See NOTICE.md where supplied.
 
-- Include this license and preserve the applicable copyright and attribution
-  notices. Identify any changes you made.
-- Provide every recipient with the complete corresponding source of the
-  Code you distribute, including all your modifications, free of charge
-  under this same license. Include it with the copy or provide a clear
-  link to a working, free download of that exact source when you distribute
-  the copy. Keep the link available for as long as you distribute the copy.
-- Provide source in the form preferred for editing, including the build
-  scripts, dependency information and instructions needed to build your
-  version. You need not disclose passwords, signing keys or independently
-  developed and separately distributed tools.
-- Do not impose additional conditions that prevent recipients from
-  exercising the rights granted by this license.
+No trademark rights are granted.
 
-Distributing unmodified source with this license satisfies the source
-delivery requirement for that source. Providing the original source alone
-does not satisfy it for a modified version.
 
-5. Warranty and liability
+2. Permission to use
 
-To the extent permitted by applicable law, the Code is provided as is,
-without warranties of any kind. The rights holders and contributors accept
-no liability for damages arising from the use or distribution of the Code.
-Nothing here limits rights or remedies that applicable law makes mandatory.
+Subject to this license, each Rights Holder grants you a
+worldwide, non-exclusive, royalty-free license for the
+duration of the applicable copyright to use, run, study,
+copy, modify, adapt and distribute the Code.
+
+You may use the Code and Application for personal,
+educational, professional and business purposes.
+
+You may use the Application as a tool in your work,
+performances, creative activities and independent services,
+including activities for which you receive compensation.
+
+You may earn income from your own work, creations,
+performances, expertise and independent services.
+
+You may use the Application on multiple devices, through
+networks and in public or private environments.
+
+You may allow other persons to interact with the Application
+as part of an otherwise permitted activity.
+
+You may keep modifications private when you do not
+distribute them, subject to the commercial restrictions
+in this license.
+
+These permissions do not authorize the commercial
+exploitation of the Code or Application itself.
+
+
+3. Commercial exploitation of CrossAmp
+
+Commercial exploitation of the Code or Application itself
+requires separate prior written permission from the
+Project Owner for rights owned or controlled by the
+Project Owner, and from any other relevant Rights Holders
+for their respective portions.
+
+Without such permission, you must not:
+
+a. Sell, rent, lease or commercially license the Code
+   or Application, in original or modified form.
+
+b. Request or require payment for obtaining, downloading,
+   receiving, activating, accessing or using the Code,
+   Application or its functionality.
+
+c. Make access to the Code, Application or its functionality
+   conditional on a purchase, subscription, membership,
+   mandatory donation, paid account, activation key or
+   other compensation.
+
+d. Provide the Code or Application as a paid, hosted,
+   managed, subscription-based or otherwise monetized
+   software service.
+
+e. Incorporate protected portions of the Code into
+   software, hardware or another product or service
+   commercially supplied to third parties.
+
+f. Include the Code or Application as a commercial
+   component of a paid product, package or bundle.
+
+g. Monetize the Code or Application through integrated
+   advertising, sponsored placements, affiliate features,
+   commercial tracking, the sale of user data, paid
+   upgrades or other integrated revenue-generating
+   mechanisms.
+
+h. Use the Code as a software component that directly
+   delivers paid functionality to customers, whether
+   or not those customers receive or directly interact
+   with a copy of the Code.
+
+i. Receive compensation for developing, modifying,
+   adapting, maintaining or extending the Code itself,
+   except under a separate written authorization.
+
+These restrictions apply regardless of whether the
+Application is renamed, rebranded, modified, distributed
+without charge or provided without transferring a copy.
+
+They also apply when compensation is received indirectly,
+in kind, through an intermediary or through a related
+transaction intended to circumvent these restrictions.
+
+Providing the Application free of charge or publishing
+its source does not authorize commercial exploitation
+of the Application itself.
+
+
+4. Independent work and permitted services
+
+You may receive compensation for your own work, expertise,
+performances, creations and independent services when
+using the Application as a tool.
+
+The use of the Application in a business environment,
+the receipt of compensation for independent work and
+the economic benefit of using a free software tool do
+not, by themselves, constitute commercial exploitation
+of the Application.
+
+You may charge for genuine services involving:
+
+- Installation and deployment.
+- Configuration and administration.
+- Technical support and troubleshooting.
+- Training and instruction.
+- Integration through existing supported interfaces.
+- Assistance with the use of the Application.
+- Installation of existing updates and releases.
+
+These services are permitted provided that:
+
+a. The compensation is for the service actually performed.
+
+b. No payment is requested or required for the Code,
+   Application or the right to access or use it.
+
+c. The service does not involve compensated modification,
+   adaptation or development of the Code itself.
+
+d. The Application remains available to the customer
+   under its applicable license independently of any
+   optional paid service.
+
+e. Any Distribution complies with Section 6.
+
+You may develop, distribute and commercially offer
+independently created compatible software, plugins,
+extensions and creative materials that do not incorporate
+protected portions of the Code or other protected
+CrossAmp materials.
+
+Incidental interaction with the Application by employees,
+customers, guests or other participants is permitted
+when access to the Application or its functionality
+is not itself being sold.
+
+The actual substance of a transaction determines whether
+it involves commercial exploitation of the Code or
+Application.
+
+Describing a charge as a service fee, donation,
+administration fee or other compensation does not,
+by itself, establish compliance with this license.
+
+
+5. Modifications, forks and derivative versions
+
+You may create, maintain and distribute modifications,
+forks and derivative versions of the Code free of charge
+in accordance with this license.
+
+All commercial restrictions under this license apply
+equally to forks, modified versions, adaptations and
+derivative works incorporating protected portions
+of the Code.
+
+The extent of modification, number of new features,
+replacement of the user interface, change of name
+or addition of independently developed components
+does not exempt such works from these restrictions.
+
+Without separate prior written permission, you must not:
+
+a. Sell or commercially license a modified version,
+   fork or derivative version of the Code.
+
+b. Perform compensated development, modification,
+   customization or adaptation of the Code itself
+   for another person or entity.
+
+c. Receive compensation specifically for developing
+   or maintaining modifications to the Code.
+
+d. Solicit or accept donations, sponsorships,
+   crowdfunding or other voluntary compensation
+   specifically connected with the development,
+   maintenance, Distribution or provision of a fork
+   or derivative version of the Code.
+
+e. Offer paid editions, premium functionality or
+   paid access to such modified versions.
+
+The commercial restrictions apply to modifications
+of the Code itself, including modifications performed
+under employment, consulting or contracting arrangements.
+
+Ownership of your original modifications does not grant
+you permission to commercially exploit the underlying
+Code or the resulting derivative Application.
+
+The permitted independent services described in Section 4
+remain available, provided that they do not involve
+compensated modification of the Code.
+
+Independent creations that do not incorporate protected
+portions of the Code remain outside these restrictions.
+
+
+6. Distribution and corresponding source
+
+You may distribute the Code or Application only free
+of charge and subject to the following conditions.
+
+a. Include this license and preserve applicable copyright,
+   authorship and attribution notices.
+
+b. Clearly identify modifications and distinguish
+   modified versions from official CrossAmp releases.
+
+c. Provide every recipient with the complete corresponding
+   source of the Code you distribute, including all your
+   modifications, free of charge under this same license.
+
+d. Include that source with the distributed copy or
+   provide a clear, working link to a free download of
+   the exact corresponding source. Keep that link
+   available for as long as you distribute the copy.
+
+e. Provide source in the form preferred for editing,
+   including the build scripts, dependency information,
+   configuration templates and instructions reasonably
+   necessary to build the distributed version.
+
+f. Do not impose additional conditions that prevent
+   recipients from exercising the rights granted by
+   this license.
+
+You must not deliberately omit necessary files or
+arrange the build process to prevent recipients from
+studying, modifying or rebuilding the Code.
+
+You need not disclose passwords, private signing keys,
+personal data, user content or independently developed
+and separately distributed tools.
+
+Providing unmodified source together with this license
+satisfies the source delivery requirement for that source.
+
+Providing the original source alone does not satisfy
+these requirements for a modified version.
+
+Each recipient receives the applicable permissions
+directly from the relevant Rights Holders.
+
+You may not redistribute the Code under different terms
+or grant rights that you do not possess.
+
+
+7. User content and independent creations
+
+This license governs the Code and the permissions
+required to use the Application.
+
+It does not extend to independently created content,
+recordings, media, data, playlists, skins, visualizations,
+plugins, extensions or other works merely because they
+are created with, compatible with, processed by or used
+through CrossAmp.
+
+The Project Owner acquires no ownership or exploitation
+rights in such material through the use of CrossAmp.
+
+This license does not restrict the independent creation,
+modification, distribution, licensing, publication or
+sale of such material.
+
+The use of a supported file format, protocol, interface
+or data structure does not, by itself, make an independent
+work subject to this license.
+
+Independently developed compatible software remains
+outside this license to the extent that it does not
+incorporate or reproduce protected portions of the Code.
+
+Users and operators remain responsible for obtaining
+and complying with the rights and permissions necessary
+for the content they choose to use.
+
+Nothing in this section grants rights to protected
+portions of the Code or separately licensed CrossAmp
+materials.
+
+
+8. External services and third-party components
+
+This license applies to CrossAmp's own integration code,
+connectors, plugins and related implementations supplied
+under these terms.
+
+It does not extend to third-party services, platforms,
+APIs, SDKs, subscriptions, accounts, streams or content
+accessed through the Application.
+
+Accessing a paid service, purchasing media or using paid
+infrastructure does not, by itself, constitute commercial
+exploitation of CrossAmp.
+
+Providing general-purpose computing, internet connectivity,
+storage, hosting or development infrastructure does not
+constitute commercial exploitation of CrossAmp merely
+because an independently acting user chooses to use
+the Application through that infrastructure.
+
+Third-party software, libraries, dependencies and other
+components retain their respective licenses and rights.
+
+Nothing in this license restricts rights independently
+granted under those terms, including applicable rights
+to obtain source code, modify or replace libraries,
+recombine or relink software, obtain required installation
+information or reverse engineer software for debugging
+permitted library modifications.
+
+Applicable third-party notices and obligations must
+be preserved.
+
+
+9. Reserved rights and contributions
+
+The Project Owner retains the right to use, modify,
+distribute, sell, host, license and commercially exploit
+the Code under separate terms to the extent that the
+Project Owner owns or controls the necessary rights.
+
+This includes the right to offer commercial, proprietary,
+closed-source and otherwise separately licensed versions
+of the project.
+
+The Project Owner may grant individual permissions,
+exceptions and alternative licenses.
+
+Separate written agreements govern the rights they grant.
+
+Nothing in this license transfers ownership of a
+contribution or restricts a Rights Holder's independent
+exercise of their own rights.
+
+Contributors retain their rights in their original work.
+
+The incorporation of copyright-protected external
+contributions into official CrossAmp source code or
+releases requires a separate written contributor agreement
+or equivalent rights independently obtained by the
+Project Owner.
+
+Such agreements may authorize commercial use,
+modification, distribution, sublicensing and licensing
+under different terms.
+
+Submitting a contribution does not, by itself, establish
+that such a separate agreement has been concluded.
+
+Separate contributor agreements do not expand the public
+permissions granted by this license.
+
+All rights not expressly granted are reserved, subject
+to applicable law and independently obtained rights.
+
+
+10. Duration and termination
+
+The permissions granted by this license remain in effect
+for the duration specified in Section 2, subject to
+compliance with these terms.
+
+Deliberate unauthorized commercial exploitation or
+intentional circumvention of the commercial restrictions
+terminates your permissions under this license to the
+extent permitted by applicable law.
+
+Reinstatement following such conduct requires express
+written permission from the relevant Rights Holders.
+
+For a first, unintentional and reasonably curable
+violation of the distribution, attribution or source
+requirements, you may restore compliance within 30 days
+after becoming aware of the violation or receiving
+notice of it, whichever occurs first.
+
+You must promptly stop noncompliant Distribution until
+the violation has been corrected.
+
+Upon timely correction, the affected permissions are
+automatically reinstated to the extent permitted by law.
+
+This opportunity to cure does not authorize commercial
+exploitation or excuse deliberate violations.
+
+Other material violations may result in termination
+of the affected permissions by the relevant Rights
+Holders.
+
+Upon termination, you must cease exercising the affected
+permissions unless and until they are lawfully reinstated
+or separately granted.
+
+Termination does not affect the independent rights
+of recipients who lawfully obtained copies and remain
+in compliance with their applicable terms.
+
+Termination does not waive claims arising from prior
+violations.
+
+
+11. Warranty and liability
+
+The Code is provided as is and as available, without
+warranties of any kind, to the extent permitted by law.
+
+The Rights Holders and contributors do not guarantee
+uninterrupted operation, compatibility, security,
+accuracy or suitability for any particular purpose.
+
+To the maximum extent permitted by applicable law,
+the Rights Holders and contributors accept no liability
+for loss of data, loss of recordings, equipment damage,
+service interruption, loss of revenue or other damages
+arising from the use or inability to use the Code.
+
+Nothing in this license excludes or limits liability
+for intentional breach, death, personal injury, damage
+to health or any liability that applicable law does
+not permit the parties to exclude or limit.
+
+Mandatory consumer rights remain unaffected.
+
+
+12. General provisions
+
+Nothing in this license limits rights that applicable
+law does not permit the parties to exclude or restrict.
+
+These may include rights concerning backup copies,
+observation, study, testing, error correction,
+interoperability and legally permitted reverse
+engineering.
+
+The commercial restrictions in this license do not
+override such mandatory rights.
+
+Separate rights granted under applicable platform
+terms remain unaffected.
+
+The publication of a later license version does not
+automatically change the terms under which an earlier
+copy was lawfully obtained.
+
+This license does not automatically grant rights
+under any future version of this license.
+
+To the extent that a choice of law is legally effective,
+the contractual provisions of this license are governed
+by the laws of Hungary.
+
+Mandatory consumer protections and rules governing
+copyright protection, infringement, jurisdiction and
+applicable law remain unaffected.
+
+If any provision is invalid or unenforceable, the
+remaining provisions continue to apply to the extent
+permitted by law.
+
+Failure to enforce a provision does not, by itself,
+constitute a waiver of that provision.
+
+You may rely on the permissions offered by this license
+only in accordance with its terms.
+
+Nothing requires acceptance of this license to exercise
+rights independently available under applicable law
+or a separate valid license.
+
+
+End of CrossAmp Code License 2.0

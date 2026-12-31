@@ -1,11 +1,13 @@
 // CrossAmp - Copyright (c) 2026 VargaJoe
-// SPDX-License-Identifier: LicenseRef-CrossAmp-1.0
+// SPDX-License-Identifier: LicenseRef-CrossAmp-2.0
 
 #include "flutter_window.h"
 #include "visualization_host.h"
 #include "system_controls_host.h"
 
 #include <dwmapi.h>
+#include <dpapi.h>
+#pragma comment(lib, "crypt32.lib")
 #include <optional>
 #include <map>
 #include <string>
@@ -133,6 +135,28 @@ bool FlutterWindow::OnCreate() {
   });
   system_channel_->SetMethodCallHandler([this](const auto& call, auto result) {
     using V = flutter::EncodableValue;
+    if (call.method_name() == "sealTrust" || call.method_name() == "unsealTrust") {
+      const auto* bytes = call.arguments() ? std::get_if<std::vector<uint8_t>>(call.arguments()) : nullptr;
+      if (!bytes || bytes->empty() || bytes->size() > 65536) {
+        result->Error("arguments", "Invalid device record");
+        return;
+      }
+      DATA_BLOB input{static_cast<DWORD>(bytes->size()), const_cast<BYTE*>(bytes->data())};
+      DATA_BLOB output{};
+      const BOOL ok = call.method_name() == "sealTrust"
+          ? CryptProtectData(&input, L"CrossAmp paired devices", nullptr, nullptr,
+                             nullptr, CRYPTPROTECT_UI_FORBIDDEN, &output)
+          : CryptUnprotectData(&input, nullptr, nullptr, nullptr, nullptr,
+                               CRYPTPROTECT_UI_FORBIDDEN, &output);
+      if (!ok) {
+        result->Error("storage", "Cannot access saved devices for this Windows user");
+        return;
+      }
+      result->Success(V(std::vector<uint8_t>(output.pbData, output.pbData + output.cbData)));
+      SecureZeroMemory(output.pbData, output.cbData);
+      LocalFree(output.pbData);
+      return;
+    }
     if (call.method_name() == "initialize" || call.method_name() == "configure") {
       const auto* args = call.arguments() ? std::get_if<flutter::EncodableMap>(call.arguments()) : nullptr;
       if (!args) { result->Error("arguments", "Expected a hotkeys boolean"); return; }

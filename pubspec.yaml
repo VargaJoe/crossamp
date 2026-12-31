@@ -21,6 +21,7 @@ dependencies:
   contextual_menu: ^0.1.3
   cryptography: ^2.9.0
   crypto: ^3.0.8
+  qr: ^3.0.3
 
 dev_dependencies:
   flutter_test:

@@ -1,5 +1,5 @@
 // CrossAmp - Copyright (c) 2026 VargaJoe
-// SPDX-License-Identifier: LicenseRef-CrossAmp-1.0
+// SPDX-License-Identifier: LicenseRef-CrossAmp-2.0
 
 //! Asynchronous Flutter bridge entry points. All device ownership stays on one Rust thread.
 use anyhow::Result;
@@ -15,8 +15,18 @@ pub struct AudioOutputDevice {
     pub is_default: bool,
 }
 
+/// Practice is scoped to one local recording. A zero end disables looping.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct PracticeSettings {
+    pub start_ms: u32,
+    pub end_ms: u32,
+    pub tempo_percent: u32,
+    pub semitones: i32,
+}
+
 #[derive(Clone, Debug, PartialEq)]
 pub struct PlayerSnapshot {
+    pub practice: Option<PracticeSettings>,
     pub path: String,
     pub title: String,
     /// Ephemeral ICY now-playing text; does not rename the saved station.
@@ -111,6 +121,18 @@ pub fn player_pause() -> Result<PlayerSnapshot> {
 /// edited while active are saved and restored on exit.
 pub fn player_set_karaoke(active: bool) -> Result<PlayerSnapshot> {
     engine::request(engine::Command::Karaoke(active))
+}
+
+/// Set the live guide level for a managed package's absolute backing path.
+/// The level defaults to zero and lasts for the current player session.
+pub fn karaoke_guide(path: String, gain: f64) -> Result<()> {
+    engine::request(engine::Command::KaraokeGuide(path, gain))?;
+    Ok(())
+}
+
+/// Atomically reconfigure the audible recording, retaining source time.
+pub fn player_set_practice(path: String, settings: PracticeSettings) -> Result<PlayerSnapshot> {
+    engine::request(engine::Command::Practice(path, settings))
 }
 
 /// Stop playback and reset the loaded track to position zero.

@@ -1,5 +1,5 @@
 // CrossAmp - Copyright (c) 2026 VargaJoe
-// SPDX-License-Identifier: LicenseRef-CrossAmp-1.0
+// SPDX-License-Identifier: LicenseRef-CrossAmp-2.0
 
 //! Bounded rolling lookahead on the playback decoder. No second full-file decode,
 //! PCM cache, callback I/O, or decoder work is needed for an automatic boundary.
@@ -525,6 +525,7 @@ pub(super) fn produce(
             let (start, pcm) = deck.take(count);
             if !pcm.is_empty() {
                 pending.push_back(Chunk {
+                    guide: None,
                     track: deck.track.clone(),
                     pcm,
                     start,
@@ -542,6 +543,7 @@ pub(super) fn produce(
             let count = (deck.pcm.len() - config.samples()).min(CHUNK);
             let (start, pcm) = deck.take(count);
             pending.push_back(Chunk {
+                guide: None,
                 track: deck.track.clone(),
                 pcm,
                 start,
@@ -736,6 +738,7 @@ fn push_chunks(
 ) {
     for (index, samples) in pcm.chunks(CHUNK).enumerate() {
         pending.push_back(Chunk {
+            guide: None,
             track: track.clone(),
             start: start + (index * CHUNK) as u64,
             pcm: samples.to_vec(),

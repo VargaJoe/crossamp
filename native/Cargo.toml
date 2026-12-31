@@ -10,4 +10,4 @@ members = [
 version = "0.1.0"
 edition = "2021"
 authors = ["VargaJoe"]
-license = "LicenseRef-CrossAmp-1.0"
+license = "LicenseRef-CrossAmp-2.0"

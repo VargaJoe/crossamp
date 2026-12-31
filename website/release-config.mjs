@@ -1,11 +1,11 @@
-import {CROSSAMP_CODE_LICENSE, validateManifest} from './release-contract.mjs';
+import {CROSSAMP_CODE_LICENSE_V1, validateManifest} from './release-contract.mjs';
 
 // Opt in each release explicitly. Older records keep their original hosting,
 // licence and artifact selection even if built with today's configuration.
 const githubReleases = new Map([
   ['0.1.0-rc.4', {build:19, license:'MPL-2.0'}],
-  ['0.1.0-rc.5', {build:20, license:CROSSAMP_CODE_LICENSE}],
-  ['0.1.0-rc.6', {build:21, license:CROSSAMP_CODE_LICENSE, linux:true}],
+  ['0.1.0-rc.5', {build:20, license:CROSSAMP_CODE_LICENSE_V1}],
+  ['0.1.0-rc.6', {build:21, license:CROSSAMP_CODE_LICENSE_V1, linux:true}],
 ]);
 
 export function githubRelease(version) {

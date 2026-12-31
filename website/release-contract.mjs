@@ -1,7 +1,8 @@
 const platformExtensions = {'windows-x64':['.zip'], 'android-arm64':['.apk'], 'linux-amd64':['.deb']};
 export const PLATFORMS = Object.freeze(Object.keys(platformExtensions));
 export const SUPPLEMENT_KINDS = Object.freeze(['windows-installer', 'corresponding-source', 'third-party-notices', 'checksums']);
-export const CROSSAMP_CODE_LICENSE = 'LicenseRef-CrossAmp-1.0';
+export const CROSSAMP_CODE_LICENSE_V1 = 'LicenseRef-CrossAmp-1.0';
+export const CROSSAMP_CODE_LICENSE = 'LicenseRef-CrossAmp-2.0';
 const qualifications = new Set(['pending', 'partial', 'qualified']);
 const safeFile = /^downloads\/[A-Za-z0-9][A-Za-z0-9._-]{0,179}$/;
 const isoTime = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d+)?(?:Z|[+-]\d{2}:\d{2})$/;
@@ -51,7 +52,7 @@ export function validateManifest(input) {
   if (!input || typeof input !== 'object' || Array.isArray(input) ||
       input.schemaVersion !== 1 || typeof input.version !== 'string' ||
       !/^\d+\.\d+\.\d+(?:-[A-Za-z0-9.-]+)?$/.test(input.version) ||
-      (input.applicationLicense !== undefined && !['MPL-2.0', CROSSAMP_CODE_LICENSE].includes(input.applicationLicense)) ||
+      (input.applicationLicense !== undefined && !['MPL-2.0', CROSSAMP_CODE_LICENSE_V1, CROSSAMP_CODE_LICENSE].includes(input.applicationLicense)) ||
       input.channel !== 'release-candidate' || !qualifications.has(input.qualification) ||
       !validTime(input.generatedAt) || !Array.isArray(input.artifacts) ||
       (input.supplements !== undefined && !Array.isArray(input.supplements))) {

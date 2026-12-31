@@ -7,7 +7,7 @@ import '../frb_generated.dart';
 import '../metadata.dart';
 import 'package:flutter_rust_bridge/flutter_rust_bridge_for_generated.dart';
 
-// These function are ignored because they are on traits that is not defined in current crate (put an empty `#[frb]` on it to unignore): `assert_fields_are_eq`, `clone`, `clone`, `eq`, `eq`, `fmt`, `fmt`
+// These function are ignored because they are on traits that is not defined in current crate (put an empty `#[frb]` on it to unignore): `assert_fields_are_eq`, `assert_fields_are_eq`, `clone`, `clone`, `clone`, `eq`, `eq`, `eq`, `fmt`, `fmt`, `fmt`
 
 /// Read display metadata without loading a source into the audio queue. The
 /// bridge runs this synchronous probe on its worker pool, so large imports do
@@ -58,6 +58,17 @@ Future<PlayerSnapshot> playerPause() =>
 /// edited while active are saved and restored on exit.
 Future<PlayerSnapshot> playerSetKaraoke({required bool active}) =>
     RustLib.instance.api.crateApiPlayerPlayerSetKaraoke(active: active);
+
+/// Set the live guide level for a managed package's absolute backing path.
+/// The level defaults to zero and lasts for the current player session.
+Future<void> karaokeGuide({required String path, required double gain}) =>
+    RustLib.instance.api.crateApiPlayerKaraokeGuide(path: path, gain: gain);
+
+/// Atomically reconfigure the audible recording, retaining source time.
+Future<PlayerSnapshot> playerSetPractice(
+        {required String path, required PracticeSettings settings}) =>
+    RustLib.instance.api
+        .crateApiPlayerPlayerSetPractice(path: path, settings: settings);
 
 /// Stop playback and reset the loaded track to position zero.
 Future<PlayerSnapshot> playerStop() =>
@@ -150,6 +161,7 @@ class AudioOutputDevice {
 }
 
 class PlayerSnapshot {
+  final PracticeSettings? practice;
   final String path;
   final String title;
 
@@ -196,6 +208,7 @@ class PlayerSnapshot {
   final String? transitionNotice;
 
   const PlayerSnapshot({
+    this.practice,
     required this.path,
     required this.title,
     this.streamTitle,
@@ -221,6 +234,7 @@ class PlayerSnapshot {
 
   @override
   int get hashCode =>
+      practice.hashCode ^
       path.hashCode ^
       title.hashCode ^
       streamTitle.hashCode ^
@@ -248,6 +262,7 @@ class PlayerSnapshot {
       identical(this, other) ||
       other is PlayerSnapshot &&
           runtimeType == other.runtimeType &&
+          practice == other.practice &&
           path == other.path &&
           title == other.title &&
           streamTitle == other.streamTitle &&
@@ -269,4 +284,36 @@ class PlayerSnapshot {
           transitionOutgoingPath == other.transitionOutgoingPath &&
           transitionIncomingPath == other.transitionIncomingPath &&
           transitionNotice == other.transitionNotice;
+}
+
+/// Practice is scoped to one local recording. A zero end disables looping.
+class PracticeSettings {
+  final int startMs;
+  final int endMs;
+  final int tempoPercent;
+  final int semitones;
+
+  const PracticeSettings({
+    required this.startMs,
+    required this.endMs,
+    required this.tempoPercent,
+    required this.semitones,
+  });
+
+  @override
+  int get hashCode =>
+      startMs.hashCode ^
+      endMs.hashCode ^
+      tempoPercent.hashCode ^
+      semitones.hashCode;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is PracticeSettings &&
+          runtimeType == other.runtimeType &&
+          startMs == other.startMs &&
+          endMs == other.endMs &&
+          tempoPercent == other.tempoPercent &&
+          semitones == other.semitones;
 }

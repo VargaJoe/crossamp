@@ -3,10 +3,10 @@ import 'dart:convert';
 import 'dart:io';
 import 'package:cross_amp/main.dart' as app;
 import 'package:cross_amp/services/device_link_player.dart';
+import 'package:cross_amp/services/device_link.dart';
 import 'package:cross_amp/services/player_controller.dart';
 import 'package:cross_amp/services/player_session.dart';
 import 'package:cross_amp/src/rust/api/player.dart' as native;
-import 'package:flutter/material.dart';
 import 'package:flutter/foundation.dart';
 import 'device_link_fixture.dart';
 import 'media_library_smoke.dart' show requireLibrarySmokeProfile;
@@ -54,7 +54,8 @@ Future<void> main(List<String> arguments) async {
         'Listener started without explicit user action.');
     await bridge.link.start(InternetAddress.loopbackIPv4);
     await remote.link.start(InternetAddress.loopbackIPv4);
-    final connecting = remote.link.connect(bridge.link.createInvitation().code);
+    final connecting = remote.link
+        .connect(bridge.link.createInvitation().code, asController: true);
     await until(() => bridge.link.pending.isNotEmpty);
     await bridge.link.approve(bridge.link.pending.single.id);
     final toNative = await connecting;
@@ -126,28 +127,71 @@ Future<void> main(List<String> arguments) async {
     require(records.any((r) => r.outcome == 'deviceDeparture'),
         'Actual departure history missing.');
     report['historyDeparture'] = true;
-    // Reopening the UI must use the same live bridge, not create a listener.
-    final opened = session.command('deviceLink');
-    await Future<void>.delayed(const Duration(milliseconds: 600));
-    NavigatorState? navigator;
-    bool found = false;
-    void visit(Element e) {
-      if (e is StatefulElement && e.state is NavigatorState) {
-        navigator ??= e.state as NavigatorState;
-      }
-      if (e.widget.runtimeType.toString() == 'DeviceLinkPage') found = true;
-      e.visitChildren(visit);
-    }
-
-    visit(WidgetsBinding.instance.rootElement!);
-    require(found && navigator != null, 'Device link route missing.');
-    navigator!.pop();
-    await opened;
-    report['uiRoute'] = true;
     await bridge.link.revoke(bridge.link.peers.single.id);
     require(remote.link.peers.isEmpty && bridge.link.peers.isEmpty,
         'Revoke did not clear both peers.');
     report['revoke'] = true;
+    final reversed = bridge.link
+        .connect(remote.link.createInvitation().code, asController: true);
+    await until(() => remote.link.pending.isNotEmpty);
+    await remote.link.approve(remote.link.pending.single.id);
+    final toFixture = await reversed;
+    await bridge.remote.select(toFixture);
+    require(session.controlling && session.tracks.length == 2,
+        'Main player did not project the remote queue.');
+    await session.command('pause');
+    require(fake.playback.status == 'paused', 'Main Pause did not reach peer.');
+    await session.command('seek', {'ms': 4000});
+    await session.command('play');
+    require(
+        fake.playback.positionMs == 4000 && fake.playback.status == 'playing',
+        'Remote seek failed.');
+    report['mainController'] = true;
+    remote.music.share(remote.link.peers.single, true);
+    await bridge.music.listen(toFixture);
+    require(
+        !session.controlling &&
+            fake.playback.status == 'paused' &&
+            player.tracks.single.source.isDeviceStream,
+        'Stream handoff failed.');
+    await until(() =>
+        player.playback.status == 'playing' &&
+        player.playback.positionMs >= 4100);
+    report['streamPositionMs'] = player.playback.positionMs;
+    require(player.playback.positionMs < 8000, 'Stream position drifted.');
+    await player.seek(const Duration(seconds: 9));
+    await until(() => player.playback.positionMs >= 9000);
+    report['streamSeek'] = true;
+    await player.stop();
+    // Device Link lives in its own Flutter engine on desktop.
+    await session.command('deviceLink');
+    await session.waitUntilPanelReady('deviceLink');
+    require(session.panels.containsKey('deviceLink'),
+        'Device link window missing.');
+    report['uiRoute'] = true;
+    await bridge.link.remember(toFixture.id);
+    await remote.link.remember(toFixture.id);
+    for (final link in [bridge.link, remote.link]) {
+      final stored = await link.trustStore!.read();
+      require(stored != null && jsonDecode(stored).single['id'] == toFixture.id,
+          'Protected pairing record could not be read back.');
+      await link.stop();
+    }
+    await remote.link.start(InternetAddress.loopbackIPv4);
+    await bridge.link.start(InternetAddress.loopbackIPv4);
+    await bridge.link.reconnect(toFixture.id);
+    final fresh = bridge.link.peers.single;
+    require(
+        fresh.fingerprint != toFixture.fingerprint &&
+            fresh.fingerprint == remote.link.peers.single.fingerprint &&
+            !remote.music.sharing(remote.link.peers.single),
+        'Reconnect did not create an isolated session.');
+    await bridge.link.revoke(fresh.id);
+    require(
+        await bridge.link.trustStore!.read() == null &&
+            await remote.link.trustStore!.read() == null,
+        'Saved pairing survived revoke.');
+    report['protectedReconnect'] = true;
     report['passed'] = true;
   } catch (e, s) {
     report.addAll({'passed': false, 'error': '$e', 'stack': '$s'});

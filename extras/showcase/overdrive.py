@@ -1,5 +1,5 @@
 # CrossAmp - Copyright (c) 2026 VargaJoe
-# SPDX-License-Identifier: LicenseRef-CrossAmp-1.0
+# SPDX-License-Identifier: LicenseRef-CrossAmp-2.0
 """Overdrive. Original 120 BPM deep house cue. Python 3 + NumPy, no samples."""
 import sys
 import wave

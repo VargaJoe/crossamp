@@ -32,12 +32,12 @@ TARGETS = {"windows": "x86_64-pc-windows-msvc", "android": "aarch64-linux-androi
 # Keep local development evidence out of the qualified release target set.
 BUILD_TARGETS = {**TARGETS, "linux": "x86_64-unknown-linux-gnu"}
 MARKER = ".crossamp-license-inventory.json"
-APPLICATION_LICENSE = "LicenseRef-CrossAmp-1.0"
-ARTWORK_LICENSE = "LicenseRef-CrossAmp-Artwork-1.0"
+APPLICATION_LICENSE = "LicenseRef-CrossAmp-2.0"
+ARTWORK_LICENSE = "LicenseRef-CrossAmp-Artwork-1.1"
 ARTWORK_PATH = "licenses/CrossAmp-artwork.txt"
 LICENSE_HASHES = {
-    "LICENSE": "77b4df0e40090f67cf7c8a6b7d14ad8584dfa94b2fb8cbca6d526be1de9b514e",
-    ARTWORK_PATH: "30538af0dcff4695244a2b4d31e6c458f0d3f6feb97ecc14e3c114076b3cc753",
+    "LICENSE": "b946bb4744ece2591d57fe935884a59a8a93736888fb13838b3449a9da7a4b10",
+    ARTWORK_PATH: "60923268664691e1944864623291c1f4d650f6da303b60f7ffed06cd8f856a0c",
 }
 APPLICATION_ARCHIVE = "CrossAmp-source.zip"
 LOCAL_CARGO = {"rust_lib_cross_amp": "native/audio_engine", "skin_engine": "native/skin_engine",
@@ -268,7 +268,7 @@ class Inventory:
             raise RuntimeError("Local Cargo licence disagrees with LICENSE: " + item["name"])
         body = application_license(self.root)
         self.extracted_licenses[APPLICATION_LICENSE] = {
-            "licenseId": APPLICATION_LICENSE, "name": "CrossAmp Code License 1.0",
+            "licenseId": APPLICATION_LICENSE, "name": "CrossAmp Code License 2.0",
             "extractedText": body.decode("utf-8")}
         notice = self.write(f"notices/{item['id']}/LICENSE", body)
         item.update(first_party=True, declared_license=APPLICATION_LICENSE, notices=[notice],

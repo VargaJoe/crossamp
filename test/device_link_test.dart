@@ -7,6 +7,17 @@ import 'package:cryptography/cryptography.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 import 'package:cross_amp/services/device_link.dart';
+import 'package:cross_amp/services/device_trust_store.dart';
+
+class _PairStore implements DeviceTrustStore {
+  String? value;
+  @override
+  Future<String?> read() async => value;
+  @override
+  Future<void> write(String? data) async {
+    value = data;
+  }
+}
 
 void main() {
   final links = <DeviceLink>[];
@@ -280,6 +291,33 @@ void main() {
     expect(a.pending, isEmpty);
     expect(a.peers, isEmpty);
     await _pair(a, b);
+  });
+
+  test('an undelivered approval cannot be replaced or remembered', () async {
+    final store = _PairStore();
+    final host = DeviceLink(deviceName: 'Player', trustStore: store);
+    links.add(host);
+    await startAll([host]);
+    final raw = _RawDevice(host, host.createInvitation().code);
+    expect(
+        (await raw.post('pair', await raw.pairPacket())).status, HttpStatus.ok);
+    final peer = await host.approve(host.pending.single.id);
+    expect(host.createInvitation, throwsA(isA<DeviceLinkException>()));
+    await expectLater(
+        host.remember(peer.id), throwsA(isA<DeviceLinkException>()));
+    expect(store.value, isNull);
+    final poll = await raw
+        .seal(raw.proof, raw.attemptId, _randomId(), 'poll-request', {});
+    expect((await raw.post('poll', poll)).status, HttpStatus.ok);
+    await host.remember(peer.id);
+    expect(store.value, isNotNull);
+    final cancel = await raw.seal(raw.proof, raw.attemptId, _randomId(),
+        'poll-request', {'cancel': true});
+    expect((await raw.post('poll', cancel)).status, HttpStatus.ok);
+    expect(host.peers, isEmpty);
+    expect(host.savedDevices, isEmpty);
+    expect(store.value, isNull);
+    expect(host.createInvitation, returnsNormally);
   });
 
   test('proof-authenticated cancellation removes an already approved orphan',
